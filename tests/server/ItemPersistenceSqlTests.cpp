@@ -65,6 +65,22 @@ void Setup(CAsyncSQL& db,unsigned port,const std::string& pw,const char* user)
 {db.SetTimeouts(5);db.SetRetryConnectionErrors(false);Check(db.Setup("127.0.0.1",user,pw.c_str(),"player","utf8mb4",true,port),"owned SQL connection");}
 void Completion()
 {
+    {
+        auto source=book_runtime_fixture::Catalog();auto& profile=source.skillBookProfiles.back();
+        profile.targets={{180}};profile.steps[0].requiredSuccessfulReads=2;
+        const auto catalog=BuildItemCatalog(source).value();BookCharacter live;live.skills[180]={1,20,0};
+        auto facts=book_runtime_fixture::Facts();facts.externalSkill=BookSkillState{180,20,1};
+        const auto item=book_runtime_fixture::Item(5);
+        const auto plan=MakeBookRuntimeCommit(*catalog,{0xBA},ItemOwnerFence{f::Character(),7,1},std::array{f::Inventory()},std::array{item},{},live,item.id,facts,10000,{0,0});
+        Check(plan && plan->result.nextLevel==21 && plan->result.nextReadCount==0,"external successful reads participate in the native learning rule");
+        const auto write=p::PrepareItemWrite(*catalog,plan->commit);Check(write.has_value(),"external read and consumption share a valid SQL plan");
+        const auto step=std::ranges::find_if(*write,[](const auto& s){return s.query.starts_with("UPDATE player.warrior_skill_choices");});
+        Check(step!=write->end() && step->expectedAffectedRows==1 && step->params[6].u64==1,"external read CAS requires the exact captured previous count");
+        auto forged=plan->commit;forged.result[18]=0;
+        Check(!p::PrepareItemWrite(*catalog,forged),"forged external count cannot create an unearned level");
+        facts.externalSkill->level=19;
+        Check(!MakeBookRuntimeCommit(*catalog,{0xBB},ItemOwnerFence{f::Character(),7,1},std::array{f::Inventory()},std::array{item},{},live,item.id,facts,10000,{0,0}),"stale owner skill level refuses consumption");
+    }
     const auto c=BuildItemCatalog(f::Catalog()).value();const auto grant=f::Grant(*c);
     auto prepared=p::PrepareItemWrite(*c,grant);Check(prepared.has_value(),"write plan created");
     Check(prepared->size()<SqlTransactionLimits::Steps,"bounded write plan");
@@ -848,7 +864,7 @@ SqlFixtureContext ActualSql(CAsyncSQL& admin,CAsyncSQL& writer,unsigned port,con
 
     {auto bow=source.weapons.front();auto b=*std::ranges::find(source.items,bow.key,&ItemBaseRow::key);bow.key=ItemKey::Create(1,31001).value();bow.subtype=WeaponSubtype::Bow;bow.ammoPolicy=2;b.key=bow.key;b.contentCode="bow.sql_ammo";b.nameKey=b.contentCode+".name";b.descriptionKey=b.contentCode+".description";source.items.push_back(b);source.weapons.push_back(bow);
      auto ammo=source.items[3];ammo.key=ItemKey::Create(21,31001).value();ammo.contentCode="ammo.sql_arrows";ammo.nameKey=ammo.contentCode+".name";ammo.descriptionKey=ammo.contentCode+".description";ammo.maxStack=3;ammo.refinementProfile=1;ammo.usePolicy=1;ammo.appearanceProfile.reset();ammo.baseBonusProfile.reset();source.items.push_back(ammo);source.ammunition.push_back({ammo.key,2});}
-    effect_runtime_fixture::Extend(source);book_runtime_fixture::Extend(source);book_aid_fixture::Extend(source);polymorph_runtime_fixture::Extend(source);fish_processing_fixture::Extend(source);tool_runtime_fixture::Extend(source);
+    effect_runtime_fixture::Extend(source);book_runtime_fixture::Extend(source);book_runtime_fixture::ExtendExpansion(source);book_aid_fixture::Extend(source);polymorph_runtime_fixture::Extend(source);fish_processing_fixture::Extend(source);tool_runtime_fixture::Extend(source);
     const auto petSeal=ItemKey::Create(ItemCategory::Companion,1).value();
     const auto mountSeal=ItemKey::Create(ItemCategory::Companion,2).value();
     const auto growthSeal=ItemKey::Create(ItemCategory::Companion,3).value();
@@ -1693,6 +1709,29 @@ void FreshCharacters(CAsyncSQL& admin,CAsyncSQL& writer,const ItemCatalog& c){
  Check(p::ClaimOwnerSession(writer,c,owner).has_value()&&p::IssueFreshCharacterItems(writer,c,98001,std::span(&birth,1),3000000).has_value()&&p::LoadCurrentItemOwner(writer,c,owner)->items==born.items,"relogin preserves concrete native starter identity");
 }
 
+void ExpansionBooksSql(CAsyncSQL& admin,CAsyncSQL& writer,const ItemCatalog& c)
+{
+    const ItemOwner owner{ItemOwnerKind::Character,880298};const auto bag=f::Inventory(owner);
+    Check(p::ProvisionOwner(admin,c,owner,std::span(&bag,1),{}).has_value(),"expansion owner provisioned");
+    BookCharacter live;live.experience=1000;live.skills[180]={1,20,0};
+    Query(admin,"INSERT INTO player.player(id,exp,skill_level) VALUES(880298,1000,?)",{U::Blob(Bytes(LegacyBookSkillBytes(live)))});
+    Execute(admin,"INSERT INTO player.warrior_skill_choices VALUES(880298,180,20,1,0)");
+    Check(p::ClaimOwnerSession(writer,c,owner).has_value(),"expansion owner session claimed");
+    auto state=p::LoadCurrentItemOwner(writer,c,owner).value();const auto id=ItemInstanceId::Create(p::ReserveItemInstanceIds(writer,c,1)->first).value();
+    const auto grant=MakeGrantCommit(c,{0xBC,1},state.fence,state.storages,state.items,{book_runtime_fixture::Key(6),0,3},std::array{id});
+    Check(grant && p::CommitItems(writer,c,*grant).has_value(),"expansion books granted");state=p::LoadCurrentItemOwner(writer,c,owner).value();
+    auto facts=book_runtime_fixture::Facts();facts.externalSkill=BookSkillState{180,20,1};
+    const auto plan=MakeBookRuntimeCommit(c,{0xBC,2},state.fence,state.storages,state.items,state.learning,live,id,facts,10000,{0,1000});
+    Check(plan.has_value(),"expansion level-up planned from the external read checkpoint");
+    Execute(admin,"UPDATE player.warrior_skill_choices SET successful_reads=0 WHERE player_id=880298");
+    Check(!p::CommitItems(writer,c,plan->commit),"raced external skill rolls the complete item transaction back");
+    Check(p::LoadCurrentItemOwner(writer,c,owner)->items==state.items && p::LoadCurrentItemOwner(writer,c,owner)->learning==state.learning,"external CAS failure spends neither book nor native progression");
+    Execute(admin,"UPDATE player.warrior_skill_choices SET successful_reads=1 WHERE player_id=880298");
+    Check(p::CommitItems(writer,c,plan->commit).has_value() && p::CommitItems(writer,c,plan->commit)->replay,"expansion learning and exact consumption commit once on replay");
+    state=p::LoadCurrentItemOwner(writer,c,owner).value();
+    Check(Find(state,id.Value()).count==2 && state.learning.character.skills[180].level==21 && state.learning.progress.front().reads==0,"native book and level survive reload");
+    Check(Scalar(admin,"SELECT CONCAT(skill_level,':',successful_reads,':',next_read) FROM player.warrior_skill_choices WHERE player_id=880298")=="21:0:11","external canonical skill row matches native learning after reload");
+}
 }
 int main(int argc,char** argv)
 {
@@ -1706,6 +1745,7 @@ int main(int argc,char** argv)
             Check(token.size()==32,"owned token required");CAsyncSQL admin,writer;const auto port=std::stoul(portText);Setup(admin,port,pw,"root");
             Check(Scalar(admin,"SELECT token FROM protos.ic_persistence_owner")==token,"owned sandbox identity");Setup(writer,port,pw,"item_writer");auto fixture=ActualSql(admin,writer,port,pw);
             const auto c=fixture.catalog;
+            ExpansionBooksSql(admin,writer,*c);
             PermanentCompanionSql(admin,writer,*c,fixture.petSeal,fixture.mountSeal);
             GrowthPetBirthSql(admin,writer,*c,fixture.hatchEgg,fixture.growthSeal,fixture.petSeal,fixture.petBook);
             FixedCompanionSql(admin,writer,*c);

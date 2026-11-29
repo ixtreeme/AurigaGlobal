@@ -9,7 +9,7 @@ from pathlib import Path
 
 from legacy_item_migration import MigrationError,PROTO_FIELDS,NAME_FIELDS,source_level,name_parts,value_hash,file_hash
 from convert_quest_tokens import Catalog,verified_asset,translation_for,SOURCE_STACK_LIMIT
-from legacy_equipment_rules import bonus,APPLY_NAMES
+from legacy_equipment_rules import bonus,bonus_tiers,APPLY_NAMES
 
 SLOTS={0:2,1:3,2:4,3:6,4:5,5:7,6:8}
 WEAR={0:1,1:2,2:256,3:8,4:4,5:32,6:64}
@@ -138,6 +138,9 @@ def attribute_document(tables,row):
         active=[]
         seen=set()
         for source in tables.get(table+'.effective',tables.get(table,[])):
+            # This source-only fifth-class roll has no actor/weapon in the
+            # supported four-class runtime. It must not consume a bonus slot.
+            if source['apply']=='ATTBONUS_IRR_ARTIGLIO':continue
             maximum=source.get(slot,0)
             if slot=='talisman':maximum=int(maximum)&255 # Database loader stores eligibility in unsigned char.
             if not source['prob'] or not maximum:continue
@@ -145,11 +148,15 @@ def attribute_document(tables,row):
             # The old ordinary-item roll is capped at five; values 6+ in the
             # source eligibility byte do not select the costume-only columns.
             maximum=min(maximum,5)
-            identity=source.get('apply_index',APPLY_NAMES.get(source['apply']))
+            identity='STATUS_INC' if source['apply']=='STATUS_INC' else source.get('apply_index',APPLY_NAMES.get(source['apply']))
             if identity is None:raise MigrationError('unported_attribute_name:'+source['apply'])
             if identity in seen:raise MigrationError('ambiguous_attribute_pool_requires_source_loader_capture')
             seen.add(identity)
-            try:entries=[bonus(identity,source['lv'+str(i)]) for i in range(1,maximum+1)]
+            try:
+                if identity=='STATUS_INC':
+                    entries=[dict(bonus_id='177',value_scaled=str(source['lv'+str(i)])) for i in range(1,maximum+1)]
+                    if any(not re.fullmatch(r'-?[0-9]+',e['value_scaled']) for e in entries):raise ValueError('fractional_all_attributes_requires_review')
+                else:entries=bonus_tiers(identity,[source['lv'+str(i)] for i in range(1,maximum+1)])
             except ValueError as e:raise MigrationError(str(e)) from None
             if any(e is None or int(e['value_scaled'])==0 for e in entries):raise MigrationError('zero_attribute_tier')
             key=entries[0]['bonus_id']

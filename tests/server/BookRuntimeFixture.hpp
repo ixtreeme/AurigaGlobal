@@ -18,6 +18,14 @@ inline void Extend(ItemCatalogSource& s)
     for(unsigned i=0;i<6;++i){auto item=base;item.key=Key(i);item.contentCode="skill_book.runtime_"+std::to_string(i);item.maxStack=20;s.items.push_back(item);s.skillBooks.push_back({item.key,22100+i});}
 }
 inline ItemCatalogSource Catalog(){auto s=persistent_item_fixture::Catalog();Extend(s);return s;}
+inline void ExtendExpansion(ItemCatalogSource& s)
+{
+    auto profile=s.skillBookProfiles.back();profile.id=22106;profile.code="book.runtime_expansion";
+    profile.targets={{180}};profile.steps={{20,21,0,2,10000,10000,0,1000,1000,true}};
+    s.skillBookProfiles.push_back(profile);auto base=s.items.back();
+    base.key=Key(6);base.contentCode="skill_book.runtime_expansion";base.maxStack=20;
+    s.items.push_back(base);s.skillBooks.push_back({base.key,profile.id});
+}
 inline SkillBookAdmission Facts(){SkillBookAdmission a;a.characterLevel=100;a.empire=1;a.alive=a.skillSystemEnabled=a.targetAllowedByRules=true;return a;}
 inline PersistentItem Item(unsigned n,std::uint64_t id=80){PersistentItem item{ItemInstanceId::Create(id).value(),Key(n),persistent_item_fixture::Character()};item.count=5;item.placement=ItemPlacement{ItemStorageKind::Inventory,1,static_cast<std::uint32_t>(n)};if(n==2)item.bookSkill=1;return item;}
 }

@@ -1,4 +1,5 @@
 #include <item/BookRuntime.hpp>
+#include <WarriorSkillIds.hpp>
 #include <item/SoulRuntime.hpp>
 #include <item/AmmoRuntime.hpp>
 #include "ItemPersistenceSql.hpp"
@@ -704,6 +705,27 @@ std::expected<SqlTransaction,E> PrepareItemWrite(const ItemCatalog& c,const Item
     if(r.learning)
     {
         const auto& a=*r.learning;const auto before=EncodeBookLearning(a.before),after=EncodeBookLearning(a.after);const auto hash=BookLearningDigest(a.owner,a.after);if(!before || !after || !hash)return std::unexpected(E::InvalidStoredData);
+        if(r.result.size()>=4 && r.result[0]=='B' && r.result[1]=='O' && r.result[2]=='K' && r.result[3]==2){
+            if(r.result.size()!=28 || r.kind!=ItemOperationKind::Consume || r.items.size()!=1 || !r.items[0].before)return std::unexpected(E::InvalidStoredData);
+            const auto read=[&](unsigned at,unsigned width){uint64_t n=0;for(unsigned j=0;j<width;++j)n|=uint64_t(r.result[at+j])<<(j*8);return n;};
+            const auto skill=read(15,2),level=read(17,1),reads=read(18,2),next=read(20,8);
+            const auto* profile=BookItemProfile(c,r.items[0].before->key);
+            if(!WarriorExpansion::IsSkill(skill) || level<20 || level>=30 || reads>=level-18 || next>INT64_MAX ||
+               !profile || profile->operation!=SkillBookOperation::Learn || profile->targetMode!=SkillBookTargetMode::Fixed || profile->targets.size()!=1 || profile->targets[0].skillId!=skill)return std::unexpected(E::InvalidStoredData);
+            const auto progress=std::ranges::find(a.after.progress,skill,&BookProgress::skill);
+            if(progress==a.after.progress.end() || a.after.character.skills[skill].level!=progress->level ||
+               a.after.character.skills[skill].nextReadSeconds!=(progress->readyAtMs+999)/1000)return std::unexpected(E::InvalidStoredData);
+            const auto outcome=static_cast<SkillBookOutcome>(r.result[4]);
+            const bool failed=outcome==SkillBookOutcome::Failed,advance=!failed && reads+1>=level-18;
+            if((outcome!=SkillBookOutcome::Failed && outcome!=SkillBookOutcome::Progress && outcome!=SkillBookOutcome::Learned) ||
+                progress->level!=level+advance || progress->reads!=(failed ? reads : advance ? 0 : reads+1) ||
+                outcome!=(failed ? SkillBookOutcome::Failed : advance ? SkillBookOutcome::Learned : SkillBookOutcome::Progress) ||
+                r.outcomeCode!=0x2200+static_cast<unsigned>(outcome))return std::unexpected(E::InvalidStoredData);
+            // One prepared transaction owns both learning and consumption.
+            // A stale external skill checkpoint rolls the complete write back.
+            tx.push_back({"UPDATE player.warrior_skill_choices SET skill_level=?,successful_reads=?,next_read=? WHERE player_id=? AND skill_id=? AND skill_level=? AND successful_reads=? AND next_read=?",
+                {U::UInt(progress->level),U::UInt(progress->reads),U::UInt(a.after.character.skills[skill].nextReadSeconds),U::UInt(a.owner.id),U::UInt(skill),U::UInt(level),U::UInt(reads),U::UInt(next)},1,{}});
+        }
         if(!a.before.revision){tx.push_back({"SELECT 1 WHERE NOT EXISTS(SELECT 1 FROM player.item_book_learning WHERE owner_kind=? AND owner_id=?)",Owner(a.owner),{},1});auto p=Owner(a.owner);Append(p,{U::UInt(a.after.revision),U::Blob(Bytes(*after)),U::Blob(Bytes(*hash)),U::Blob(Bytes(r.operationId))});tx.push_back({"INSERT INTO player.item_book_learning(owner_kind,owner_id,state_revision,state_blob,state_sha256,last_operation) VALUES(?,?,?,?,?,?)",std::move(p),1,{}});}
         else{const auto oldHash=BookLearningDigest(a.owner,a.before);SqlParams p{U::UInt(a.after.revision),U::Blob(Bytes(*after)),U::Blob(Bytes(*hash)),U::Blob(Bytes(r.operationId))};Append(p,Owner(a.owner));Append(p,{U::UInt(a.before.revision),U::Blob(Bytes(*before)),U::Blob(Bytes(*oldHash))});tx.push_back({"UPDATE player.item_book_learning SET state_revision=?,state_blob=?,state_sha256=?,last_operation=? WHERE owner_kind=? AND owner_id=? AND state_revision=? AND state_blob=? AND state_sha256=?",std::move(p),1,{}});}
         const auto& c=a.after.character;

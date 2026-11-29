@@ -25,7 +25,7 @@ class BonusRegistryTests(unittest.TestCase):
         self.doc = json.loads((ROOT / 'config/item_combat/bonus_registry.json').read_text(encoding='utf-8'))
 
     def test_current_contract_and_order(self):
-        self.assertEqual(len(generator.validate(self.doc)), 144)
+        self.assertEqual(len(generator.validate(self.doc)), 177)
         header, sql = generator.render(self.doc), generator.render_sql(self.doc)
         self.assertEqual(header, (ROOT / 'SRC/Server/common/item/BonusRegistry.hpp').read_bytes())
         self.assertEqual(sql, (ROOT / 'db/migrations/item_combat/007_bonus_registry_seed.sql').read_bytes())

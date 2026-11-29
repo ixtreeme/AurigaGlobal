@@ -27,8 +27,8 @@ def main():
         sandbox.verify()
         sandbox.client.query("CREATE DATABASE player CHARACTER SET utf8mb4 COLLATE utf8mb4_bin")
         paths = sorted((ROOT / "db/migrations/item_combat").glob("[0-9][0-9][0-9]_*.sql"))
-        if [int(path.name[:3]) for path in paths] != list(range(65)):
-            raise RuntimeError("expected complete native catalog drafts 000..057")
+        if [int(path.name[:3]) for path in paths] != list(range(66)):
+            raise RuntimeError("expected complete native catalog drafts 000..065")
         paths.append(ROOT / "db/migrations/item_instance/001_item_persistence.sql")
         paths.append(ROOT / "db/migrations/item_instance/002_instance_id_allocator.sql")
         paths.append(ROOT / "db/migrations/item_instance/003_owned_ground.sql")
@@ -74,6 +74,7 @@ def main():
         sandbox.client.query("CREATE TABLE player.player_deleted LIKE player.player")
         sandbox.client.query("ALTER TABLE player.player ADD gold BIGINT UNSIGNED NOT NULL DEFAULT 0, ADD account_id INT UNSIGNED NOT NULL DEFAULT 0, ADD alignment INT UNSIGNED NOT NULL DEFAULT 0, ADD level TINYINT UNSIGNED NOT NULL DEFAULT 1, ADD level_step TINYINT UNSIGNED NOT NULL DEFAULT 0, ADD stat_point SMALLINT NOT NULL DEFAULT 0, ADD random_hp SMALLINT NOT NULL DEFAULT 0, ADD random_sp SMALLINT NOT NULL DEFAULT 0")
         sandbox.client.query("CREATE TABLE player.item(id BIGINT UNSIGNED PRIMARY KEY,owner_id INT UNSIGNED NOT NULL) ENGINE=InnoDB")
+        sandbox.client.query("CREATE TABLE player.warrior_skill_choices(player_id INT UNSIGNED NOT NULL,skill_id INT UNSIGNED NOT NULL,skill_level TINYINT UNSIGNED NOT NULL,successful_reads SMALLINT UNSIGNED NOT NULL,next_read BIGINT UNSIGNED NOT NULL,PRIMARY KEY(player_id,skill_id)) ENGINE=InnoDB")
         sandbox.client.query("ALTER TABLE player.player ADD job TINYINT UNSIGNED NOT NULL DEFAULT 0, ADD skill_group TINYINT UNSIGNED NOT NULL DEFAULT 1")
         sandbox.client.query("CREATE TABLE player.guild(id INT UNSIGNED PRIMARY KEY, master INT UNSIGNED NOT NULL) ENGINE=InnoDB")
         sandbox.client.query("CREATE TABLE player.guild_member(pid INT UNSIGNED PRIMARY KEY,guild_id INT UNSIGNED NOT NULL,grade TINYINT UNSIGNED NOT NULL) ENGINE=InnoDB")
@@ -106,6 +107,7 @@ def main():
         sandbox.client.query("GRANT INSERT,DELETE ON player.item_storage TO 'item_writer'@'localhost'")
         sandbox.client.query("GRANT INSERT,UPDATE ON player.item_owner_fence TO 'item_writer'@'localhost'")
         sandbox.client.query("GRANT UPDATE ON player.player TO 'item_writer'@'localhost'")
+        sandbox.client.query("GRANT UPDATE ON player.warrior_skill_choices TO 'item_writer'@'localhost'")
         sandbox.client.query("GRANT INSERT,UPDATE ON player.item_shared_storage_gate TO 'item_writer'@'localhost'")
         sandbox.client.query("GRANT UPDATE ON player.item_instance_id_allocator TO 'item_writer'@'localhost'")
         sandbox.client.query("GRANT ALL ON mission.* TO 'item_writer'@'localhost'")

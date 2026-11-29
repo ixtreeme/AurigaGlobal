@@ -888,7 +888,7 @@ int32_t GET_ATTACK_SPEED(entt::entity character)
 {
     if (!IsBattleCharacter(character))
         return 1000;
-    const int64_t denominator = 100 + ecs::PointSystem::GetPrecise(character, POINT_ATT_SPEED) +
+    const double denominator = 100 + ecs::PointSystem::GetPrecise(character, POINT_ATT_SPEED) +
         (MountSystem::IsRiding(character) ? 50 : 0);
     if (denominator <= 0)
         return 1000;

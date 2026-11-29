@@ -82,6 +82,12 @@ int64_t GetPreciseRaw(entt::entity e, uint8_t type) {
     if (!g_registry.valid(e) || type >= POINT_MAX_NUM) return 0;
     const auto* stats = g_registry.try_get<CharacterStatsComponent>(e);
     if (!stats) return 0;
+    if(IsPrecisionPoint(type) && type!=POINT_MAX_HP && type!=POINT_MAX_SP) {
+        const auto index=ecs::PointRouter::g_pointMap[type].index;
+        const double base=static_cast<double>(stats->points[index])+static_cast<double>(stats->bonusFractionRaw[type])/kBonusScale;
+        int64_t projected=0;
+        return ToRaw(ProjectEquipmentPointPrecise(e,type,base),projected) ? projected : 0;
+    }
     // HP/SP remain final, integral resources on the wire, not flat modifiers.
     const int64_t whole = Get(e, type);
     if (whole > std::numeric_limits<int64_t>::max() / kBonusScale ||

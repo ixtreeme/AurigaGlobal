@@ -19,6 +19,7 @@ namespace { bool nested=false, destroyOwner=false; }
 void DESC::Packet(const void*, int) { std::abort(); }
 namespace ecs::PlayerRuntime { LPDESC GetDesc(entt::entity) { return nullptr; } }
 namespace ecs::PointSystem {
+double ProjectEquipmentPointPrecise(entt::entity,uint8_t,double base) { return base; }
 int64_t Get(entt::entity e, uint8_t type) {
     auto* s=g_registry.try_get<ecs::CharacterStatsComponent>(e);
     return s ? s->points[type] : 0;

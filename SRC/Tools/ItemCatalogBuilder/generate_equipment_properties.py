@@ -21,7 +21,7 @@ def definitions():
         result.append(dict(id=identity,cpp_name=name,code='equipment.'+slug(name),display_key='bonus.equipment.'+slug(name)+'.name',
                            unit=unit,target=target,stage='StatFlat',channel='Any',action='Any',mode='Any',family='Any',rank='Any',element='Any',
                            stacking='Add',aggregate_cap='RawStat' if unit=='Raw' else 'StatPercent' if unit=='BasisPoints' else 'Attribute',
-                           allowed_sources=['TimedEffect'] if identity in {r[0] for r in DIRECT_POINTS} else ['ItemBase','Refinement','TimedEffect','Instance'] if identity in effect_ids else ['ItemBase','Refinement'],
+                           allowed_sources=['TimedEffect'] if identity in {r[0] for r in DIRECT_POINTS} else ['ItemBase','Refinement','TimedEffect','Instance'] if identity in effect_ids else ['ItemBase','Refinement','Instance'] if name=='AllAttributes' else ['ItemBase','Refinement'],
                            minimum=-(10**15 if unit=='Raw' else 100000),maximum=10**15 if unit=='Raw' else 100000))
     return result
 
@@ -49,6 +49,11 @@ def unity_source():
     lines+=['                default:return false;','            }','        }', '        public static bool TryName(string key,out string name)','        {','            switch(key ?? "")','            {']
     for identity,name,_,label in [(i,n,u,l) for i,_,n,_,u,l in EFFECTS]+PROPERTIES+[(i,n,u,l) for i,n,_,u,l in DIRECT_POINTS]:
         lines.append('                case "bonus.equipment.'+slug(name)+'": case "bonus.equipment.'+slug(name)+'.name": name='+json.dumps(label,ensure_ascii=False)+'; return true;')
+    labels={i:label for i,_,_,_,_,label in EFFECTS}
+    labels.update({29:'Erő',30:'Ügyesség',31:'Életerő',32:'Intelligencia'})
+    for row in bonuses:
+        if 'precision_base' in row:
+            lines.append('                case '+json.dumps(row['display_key'])+': name='+json.dumps(labels[row['precision_base']],ensure_ascii=False)+'; return true;')
     lines+=['                default:name=null;return false;','            }','        }','    }','}','']
     return '\n'.join(lines)
 

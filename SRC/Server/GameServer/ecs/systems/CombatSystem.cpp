@@ -3738,7 +3738,7 @@ bool Damage(entt::entity victim, entt::entity attacker, int64_t dam, uint8_t dam
 
 				iCriticalPct -= ecs::PointSystem::GetPrecise(victim, POINT_RESIST_CRITICAL);
 
-				if ((HasTypedEquipment(attacker) || HasTypedEquipment(victim)) ? number(0,9999) < std::clamp<int64_t>(int64_t(iCriticalPct)*100 + petCritical + TypedEquipmentBonus(attacker,auriga::item::BonusId::CritChance) - TypedEquipmentBonus(victim,auriga::item::BonusId::CritResistance),0,10000) : number(1,100) <= iCriticalPct)
+				if ((HasTypedEquipment(attacker) || HasTypedEquipment(victim)) ? number(0,999999999) < auriga::item::PreciseChanceThreshold(iCriticalPct + (petCritical + TypedEquipmentBonus(attacker,auriga::item::BonusId::CritChance) - TypedEquipmentBonus(victim,auriga::item::BonusId::CritResistance))/100.0) : number(1,100) <= iCriticalPct)
 				{
 					IsCritical = true;
 					dam *= 2;
@@ -3893,7 +3893,7 @@ bool Damage(entt::entity victim, entt::entity attacker, int64_t dam, uint8_t dam
 			{
 				iCriticalPct -= ecs::PointSystem::GetPrecise(victim, POINT_RESIST_CRITICAL);
 
-				if ((HasTypedEquipment(attacker) || HasTypedEquipment(victim)) ? number(0,9999) < std::clamp<int64_t>(int64_t(iCriticalPct)*100 + petCritical + TypedEquipmentBonus(attacker,auriga::item::BonusId::CritChance) - TypedEquipmentBonus(victim,auriga::item::BonusId::CritResistance),0,10000) : number(1,100) <= iCriticalPct)
+				if ((HasTypedEquipment(attacker) || HasTypedEquipment(victim)) ? number(0,999999999) < auriga::item::PreciseChanceThreshold(iCriticalPct + (petCritical + TypedEquipmentBonus(attacker,auriga::item::BonusId::CritChance) - TypedEquipmentBonus(victim,auriga::item::BonusId::CritResistance))/100.0) : number(1,100) <= iCriticalPct)
 				{
 					IsCritical = true;
 					dam *= 2;
@@ -3933,8 +3933,8 @@ bool Damage(entt::entity victim, entt::entity attacker, int64_t dam, uint8_t dam
 			}
 
 #ifdef ENABLE_BUG_FIXES
-			if (int64_t iStealHP_ptr = ecs::PointSystem::GetPrecise(attacker, POINT_STEAL_HP)) {
-				if (number(1, 100) <= iStealHP_ptr) {
+			if (double iStealHP_ptr = ecs::PointSystem::GetPrecise(attacker, POINT_STEAL_HP)) {
+				if (number(0,999999999) < auriga::item::PreciseChanceThreshold(iStealHP_ptr)) {
 					double iHP = std::min<int64_t>((int64_t)dam, std::max<int64_t>((int64_t)0, static_cast<int64_t>(ecs::PlayerRuntime::GetHP(victim)))) * ecs::PointSystem::GetPrecise(attacker, POINT_STEAL_HP) / 100;
 
 
@@ -3969,9 +3969,9 @@ bool Damage(entt::entity victim, entt::entity attacker, int64_t dam, uint8_t dam
 				}
 			}
 
-			if (int64_t iStealSP_ptr = ecs::PointSystem::GetPrecise(attacker, POINT_STEAL_SP)) {
+			if (double iStealSP_ptr = ecs::PointSystem::GetPrecise(attacker, POINT_STEAL_SP)) {
 				if (ecs::PlayerRuntime::IsPC(victim) && ecs::PlayerRuntime::IsPC(attacker)) {
-					if (number(1, 100) <= iStealSP_ptr) {
+					if (number(0,999999999) < auriga::item::PreciseChanceThreshold(iStealSP_ptr)) {
 						double iSP = std::min<int64_t>((int64_t)dam, std::max<int64_t>((int64_t)0, static_cast<int64_t>(ecs::PlayerRuntime::GetSP(victim)))) * ecs::PointSystem::GetPrecise(attacker, POINT_STEAL_SP) / 100;
 
 

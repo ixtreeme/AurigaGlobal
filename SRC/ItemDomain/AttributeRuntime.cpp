@@ -1,4 +1,5 @@
 #include <item/AttributeRuntime.hpp>
+#include "StaticAttributeExclusions.hpp"
 #include <algorithm>
 #include <set>
 
@@ -48,13 +49,14 @@ std::expected<AttributeRuntimeQuote,S> PrepareAttributeRuntime(const ItemCatalog
         else for(unsigned i=begin;i<begin+group->capacity;++i)if(working.slots[i] && working.lockedSlot!=i){++q.draws;working.slots[i].reset();}
         std::set<BonusId> excluded;
         if(q.pairedAddon){excluded.insert(BonusId::NormalDamagePercent);excluded.insert(BonusId::SkillDamagePercent);}
-        for(unsigned i=begin<5 ? 0 : 5;i<(begin<5 ? 5u : 8u);++i)if(working.slots[i])excluded.insert(working.slots[i]->bonus);
+        for(unsigned i=begin<5 ? 0 : 5;i<(begin<5 ? 5u : 8u);++i)if(working.slots[i])excluded.insert(CanonicalBonusId(working.slots[i]->bonus));
         if(group->excludeStatic)
         {
             const auto profiles=c.BonusProfilesAt(target->key,target->refinementLevel);if(!profiles)return std::unexpected(S::Invalid);
-            for(const auto* profile:{profiles->base,profiles->refinement})if(profile)for(const auto& entry:profile->Data().entries)excluded.insert(entry.bonus);
+            const auto fixed=StaticAttributeExclusions(c,target->key,target->refinementLevel);
+            excluded.insert(fixed.begin(),fixed.end());
         }
-        for(const auto& candidate:p->candidates)if(candidate.pool==service->pool && candidate.weight && !excluded.contains(candidate.bonus))
+        for(const auto& candidate:p->candidates)if(candidate.pool==service->pool && candidate.weight && !excluded.contains(CanonicalBonusId(candidate.bonus)))
         {AttributeRuntimeChoice choice{candidate.bonus,candidate.weight,{}};for(const auto& value:candidate.values)choice.values.push_back(value.value);q.choices.push_back(std::move(choice));}
         for(const auto& tier:service->tiers)q.tiers.push_back({tier.tier,tier.chanceBp});
     }

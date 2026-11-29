@@ -15,7 +15,7 @@ from generate_item_categories import unique_object
 
 ROOT = Path(__file__).resolve().parents[3]
 ENUMS = {
-    "unit": ("BonusUnit", ["Raw", "BasisPoints", "Integer"]),
+    "unit": ("BonusUnit", ["Raw", "BasisPoints", "Integer", "MilliPercent"]),
     "target": ("BonusTarget", ["PhysicalAttack", "MagicalAttack", "PhysicalDefense", "MagicalDefense",
                                "OutgoingDamage", "IncomingDamage", "FlatPenetration", "PercentPenetration",
                                "Resistance", "CritChance", "CritResistance", "CritMultiplierExtra", "BlockReduction", "Evasion", "MovementSpeed", "AttackSpeed", "CastSpeed",
@@ -116,7 +116,7 @@ def validate(document):
         raise ValueError("registry needs 1..4096 definitions")
     seen = {name: set() for name in ("id", "cpp_name", "code", "display_key")}
     for row in rows:
-        if not isinstance(row, dict) or set(row) != FIELDS:
+        if not isinstance(row, dict) or set(row) not in (FIELDS, FIELDS | {"precision_base"}):
             raise ValueError("invalid bonus definition members")
         if type(row["id"]) is not int or not 1 <= row["id"] <= 4294967295:
             raise ValueError("bonus id must be a nonzero uint32")
@@ -129,7 +129,7 @@ def validate(document):
             if row[name] not in ENUMS[name][1]:
                 raise ValueError("unknown bonus " + name)
         for name in ("minimum", "maximum"):
-            bound = 10**15 if row["unit"] == "Raw" else 100000
+            bound = 10**15 if row["unit"] == "Raw" else 1000000 if row["unit"] == "MilliPercent" else 100000
             if type(row[name]) is not int or not -bound <= row[name] <= bound:
                 raise ValueError("invalid individual bonus bound")
         if row["minimum"] > row["maximum"]:
@@ -137,7 +137,19 @@ def validate(document):
         sources = row["allowed_sources"]
         if not isinstance(sources, list) or not sources or any(not isinstance(v, str) or v not in SOURCES for v in sources) or len(set(sources)) != len(sources):
             raise ValueError("invalid or duplicate bonus source")
-        semantic_contract(row)
+        if "precision_base" in row:
+            base = next((b for b in rows if b['id'] == row['precision_base']), None)
+            if not base or 'precision_base' in base or base['unit'] not in ('Integer', 'BasisPoints'):
+                raise ValueError('invalid precise bonus base')
+            multiplier = 1000 if base['unit'] == 'Integer' else 10
+            if row['unit'] != ('Raw' if base['unit'] == 'Integer' else 'MilliPercent'):
+                raise ValueError('invalid precise bonus unit')
+            if any(row[k] != base[k] for k in (*[k for k in ENUMS if k != 'unit'], 'allowed_sources')):
+                raise ValueError('precise bonus changes its semantic target')
+            if (row['minimum'], row['maximum']) != (base['minimum'] * multiplier, base['maximum'] * multiplier):
+                raise ValueError('precise bonus bounds must preserve the source range')
+        else:
+            semantic_contract(row)
         for name in seen:
             if row[name] in seen[name]:
                 raise ValueError("duplicate bonus " + name)
@@ -164,7 +176,20 @@ def render(document):
               '    for (const auto& definition : BonusDefinitions)',
               '        if (definition.id == id) return &definition;', '    return nullptr;', '}',
               'constexpr const BonusDefinition* FindBonusDefinition(BonusId id) noexcept', '{',
-              '    return FindBonusDefinition(static_cast<std::uint32_t>(id));', '}', '} // namespace auriga::item', '']
+              '    return FindBonusDefinition(static_cast<std::uint32_t>(id));', '}']
+    precise = [row for row in rows if 'precision_base' in row]
+    lines += ['struct BonusPrecision { std::uint32_t base, precise; };',
+              f'inline constexpr std::array<BonusPrecision, {len(precise)}> BonusPrecisions {{{{']
+    lines += [f"    {{{row['precision_base']}, {row['id']}}}," for row in precise]
+    lines += ['}};', 'constexpr std::uint32_t PreciseBonusId(std::uint32_t base) noexcept {',
+              '    for (const auto& row : BonusPrecisions) if (row.base == base) return row.precise;',
+              '    return 0;', '}',
+              'constexpr std::uint32_t CanonicalBonusId(std::uint32_t id) noexcept {',
+              '    for (const auto& row : BonusPrecisions) if (row.precise == id) return row.base;',
+              '    return id;', '}',
+              'constexpr BonusId CanonicalBonusId(BonusId id) noexcept {',
+              '    return static_cast<BonusId>(CanonicalBonusId(static_cast<std::uint32_t>(id)));',
+              '}', '} // namespace auriga::item', '']
     return '\n'.join(lines).encode('utf-8')
 
 

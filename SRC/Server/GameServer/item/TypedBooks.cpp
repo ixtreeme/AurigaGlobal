@@ -25,6 +25,7 @@
 #include "../entity/char_manager.h"
 #include "../network/desc.h"
 #include "../core/packet.h"
+#include "../warrior/WarriorSkillSystem.hpp"
 #include <item/BookRuntime.hpp>
 #include <openssl/rand.h>
 namespace
@@ -50,6 +51,7 @@ std::optional<std::uint64_t> Draw(std::uint64_t maximum)
 bool InGame(entt::entity e){const auto* d=g_registry.valid(e) ? ecs::PlayerRuntime::GetDesc(e) : nullptr;return d && d->IsPhase(PHASE_GAME);}
 std::optional<item::BookCharacter> Character(entt::entity e)
 {
+    if(WarriorExpansion::IsEnabled() && !WarriorExpansion::EnsureLoaded(e))return {};
     const auto* skills=g_registry.try_get<ecs::SkillLevels>(e);if(!skills || !skills->loaded)return {};item::BookCharacter result;result.alignment=CombatSystem::GetRealAlignment(e);result.experience=ecs::PlayerRuntime::GetExp(e);
     const auto* typed=g_registry.try_get<ecs::TypedItems>(e);
     const auto savedHair=typed ? typed->state.learning.character.hair : std::nullopt;
@@ -64,6 +66,12 @@ std::optional<item::BookCharacter> Character(entt::entity e)
 }
 void Apply(entt::entity e,const item::BookLearning& state,bool notify=false)
 {
+    bool expansionChanged=false;
+    for(const auto& p:state.progress)if(WarriorExpansion::IsSkill(p.skill) && p.level>=20 && p.level<=30 &&
+        state.character.skills[p.skill].level==p.level && state.character.skills[p.skill].nextReadSeconds==(p.readyAtMs+999)/1000)
+        if(!WarriorExpansion::AdoptCommittedBookCheckpoint(e,p.skill,{p.level,p.reads,(p.readyAtMs+999)/1000}))
+            LOG_ERROR("TypedBooks: committed expansion checkpoint unavailable pid {} skill {}",ecs::PlayerRuntime::GetPlayerID(e),p.skill);
+        else expansionChanged=true;
     const auto oldLevel=ecs::PointSystem::GetLevel(e);const auto oldStep=ecs::PointSystem::Get(e,POINT_LEVEL_STEP);
     g_registry.emplace_or_replace<ApplyingBook>(e);std::array<TPlayerSkill,255> skills{};
     for(unsigned n=0;n<255;++n){const auto& p=state.character.skills[n];skills[n]={p.mastery,p.level,p.nextReadSeconds};}
@@ -74,6 +82,7 @@ void Apply(entt::entity e,const item::BookLearning& state,bool notify=false)
     if(state.character.hair && ecs::PlayerRuntime::GetPart(e,PART_HAIR)!=state.character.hair->part){ecs::PlayerRuntime::SetPart(e,PART_HAIR,state.character.hair->part);NetworkSyncSystem::UpdatePacket(e);}
     if(state.character.alignment)CombatSystem::UpdateAlignment(e,int64_t(*state.character.alignment)-CombatSystem::GetRealAlignment(e));
     g_registry.emplace_or_replace<ecs::TypedBookRevision>(e,state.revision);ecs::PointSystem::Compute(e);if(notify && state.character.progression && (state.character.progression->level>oldLevel || state.character.progression->step>oldStep)){ecs::PointSystem::Change(e,POINT_HP,int64_t(ecs::PointSystem::GetMaxHP(e))-ecs::PointSystem::Get(e,POINT_HP));ecs::PointSystem::Change(e,POINT_SP,int64_t(ecs::PointSystem::GetMaxSP(e))-ecs::PointSystem::Get(e,POINT_SP));ecs::PointSystem::Change(e,POINT_STAMINA,int64_t(ecs::PlayerRuntime::GetMaxStamina(e))-ecs::PlayerRuntime::GetStamina(e));}g_registry.remove<ApplyingBook>(e);SkillSystem::SendSkillLevelPacket(e);NetworkSyncSystem::PointsPacket(e);
+    if(expansionChanged)WarriorExpansion::SendState(e);
 }
 item::SkillBookAdmission Facts(entt::entity e,const item::PersistentItem& source)
 {
@@ -83,6 +92,13 @@ item::SkillBookAdmission Facts(entt::entity e,const item::PersistentItem& source
     if(const auto* typed=g_registry.try_get<ecs::TypedItems>(e))for(const auto& i:typed->state.items){const auto* entry=c->Find(i.key);const auto* costume=entry ? std::get_if<item::ItemCostumeRow>(&entry->category) : nullptr;if(costume && i.placement && i.placement->kind==item::ItemStorageKind::Equipment && costume->kind==item::CostumeKind::Hair)a.hairCostumeEquipped=true;}
     if(!p || p->operation==item::SkillBookOperation::HorsePoint)return a;
     const auto skill=p->targetMode==item::SkillBookTargetMode::Fixed ? p->targets.front().skillId : source.bookSkill.value_or(0);const auto* proto=CSkillManager::instance().Get(skill);
+    if(WarriorExpansion::IsSkill(skill)){
+        if(!WarriorExpansion::IsEnabled()){a.skillSystemEnabled=false;a.targetAllowedByRules=false;return a;}
+        const auto checkpoint=WarriorExpansion::CaptureBookCheckpoint(e,skill);
+        if(!checkpoint || p->operation!=item::SkillBookOperation::Learn)a.targetAllowedByRules=false;
+        else {a.externalSkill=item::BookSkillState{static_cast<uint16_t>(skill),checkpoint->level,checkpoint->reads};a.externalNextReadSeconds=checkpoint->nextRead;}
+        return a;
+    }
     if(!proto || !skill || skill>=255){a.targetAllowedByRules=false;return a;}
     const auto level=SkillSystem::GetSkillLevel(e,skill);const auto step=std::ranges::find(p->steps,level,&item::SkillBookStep::currentLevel);
     if((step!=p->steps.end() && step->nextLevel>item::BookRuntimeSkillCap(proto->dwType,proto->bMaxLevel)) || a.characterLevel<proto->bLevelLimit)a.targetAllowedByRules=false;

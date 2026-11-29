@@ -119,6 +119,12 @@ std::expected<SkillBookAdmission,SkillBookError> BookRuntimeAdmission(const Item
     }
     const auto progress=std::ranges::find(before.progress,skill,&BookProgress::skill);
     if(progress!=before.progress.end()){facts.cooldownRemainingMs=progress->readyAtMs-std::min(now,progress->readyAtMs);if(facts.skill && progress->level==facts.skill->level)facts.skill->successfulReads=progress->reads;}
+    if(facts.externalSkill){
+        if(!facts.skill || facts.externalSkill->skillId!=skill || facts.externalSkill->level!=facts.skill->level || facts.externalNextReadSeconds>INT64_MAX/1000)return std::unexpected(SkillBookError::InvalidState);
+        facts.skill->successfulReads=facts.externalSkill->successfulReads;
+        const auto ready=facts.externalNextReadSeconds*1000;
+        facts.cooldownRemainingMs=ready-std::min(now,ready);
+    }
     if(skill && profile->operation!=SkillBookOperation::Forget && (progress==before.progress.end() || live.skills[skill].nextReadSeconds>(progress->readyAtMs+999)/1000)){const auto old=live.skills[skill].nextReadSeconds*1000;facts.cooldownRemainingMs=std::max(facts.cooldownRemainingMs,old-std::min(now,old));}
     return facts;
 }
@@ -137,6 +143,12 @@ std::expected<BookRuntimePlan,SkillBookError> MakeBookRuntimeCommit(const ItemCa
     if(result->consumeChanceBonus)--after.chanceTokens;if(result->consumeDelayBypass)--after.bypassTokens;
     std::ranges::sort(after.progress,{},&BookProgress::skill);consume->learning=ItemLearningChange{fence.owner,before,after};consume->outcomeCode=0x2200+static_cast<unsigned>(result->outcome);consume->result={'B','O','K',1,static_cast<std::uint8_t>(result->outcome),static_cast<std::uint8_t>(decisions.successRollBp),static_cast<std::uint8_t>(decisions.successRollBp>>8)};
     for(unsigned i=0;i<8;++i)consume->result.push_back(static_cast<std::uint8_t>(decisions.readDelayMs>>(8*i)));
+    if(facts.externalSkill){
+        consume->result[3]=2;
+        const auto& expected=*facts.externalSkill;
+        const auto append=[&](std::uint64_t value,unsigned width){for(unsigned j=0;j<width;++j)consume->result.push_back(static_cast<std::uint8_t>(value>>(j*8)));};
+        append(expected.skillId,2);append(expected.level,1);append(expected.successfulReads,2);append(facts.externalNextReadSeconds,8);
+    }
     if(!ValidateItemCommit(c,*consume))return std::unexpected(SkillBookError::InvalidState);return BookRuntimePlan{std::move(*consume),*result};
 }
 }

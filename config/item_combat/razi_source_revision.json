@@ -1,0 +1,21 @@
+{
+  "format_version": 1,
+  "dump_sha256": "18ca7e19148f0f93defe593de57103e1ef30eb75c40cc6ab0fd4e3a41f2b2a3a",
+  "attribute_duplicates": [
+    {
+      "apply": "STUN_PCT",
+      "retained_sha256": "eab6f5ae8973abe76ccd1d72a93942c291b8b42c1880da9ce79a39ca995cb9e6",
+      "discarded_sha256": "0a4928ab927f56d993f2f7679d2858df784984dc88daaab3ede69cb43c0fff6a"
+    },
+    {
+      "apply": "ATTBONUS_DESERT",
+      "retained_sha256": "e6872e0b953ab7b49396b5ebed23c5ffdb5f14cb48a2a6eea4780716ecce067a",
+      "discarded_sha256": "fd6a55ae289e4d52f5edd54639da5cde16f5f7c921b1ff1dc0ff9823e9e46a2e"
+    }
+  ],
+  "precision": "exact_thousandths",
+  "unsupported_actor": "fifth_class_inactive",
+  "new_toggle_active_seconds": 900,
+  "attribute_duplicates_decision": "User approved retaining first modified rows, 2026-11-29",
+  "expansion_books": "native definitions; use locked until the separate skill system is installed (user decision 2026-11-29)"
+}

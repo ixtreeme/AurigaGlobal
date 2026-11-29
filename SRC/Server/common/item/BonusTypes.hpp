@@ -5,7 +5,7 @@
 namespace auriga::item
 {
 // New domain codes. These are not legacy APPLY/POINT numeric values.
-enum class BonusUnit : std::uint8_t { Raw = 1, BasisPoints = 2, Integer = 3 };
+enum class BonusUnit : std::uint8_t { Raw = 1, BasisPoints = 2, Integer = 3, MilliPercent = 4 };
 enum class BonusStage : std::uint8_t
 {
     StatFlat = 1, StatPercent = 2, OutgoingAction = 3, OutgoingMode = 4,

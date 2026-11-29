@@ -38,6 +38,9 @@ struct EquipmentStats
     FixedCompanionSource fixedCompanion;
     bool operator==(const EquipmentStats&) const = default;
     std::int64_t Bonus(BonusId id) const noexcept {return bonuses[static_cast<unsigned>(id)];}
+    // Exact thousandths of the source point/percentage, combining old and
+    // precise native definitions without rounding either contribution.
+    std::optional<std::int64_t> BonusMilli(BonusId id) const noexcept;
 };
 enum class EquipmentStatsError { InvalidItem, InvalidSlot, Duplicate, Overflow, UnsupportedState };
 std::expected<FixedCompanionSource,EquipmentStatsError> CollectFixedCompanionBonuses(const ItemCatalog&,const PersistentItem&,
@@ -59,5 +62,6 @@ std::expected<std::int64_t,EquipmentStatsError> AddEquipmentValue(std::int64_t,s
 // then three effect groups (age, birth traits, learned skills), each encoded
 // as count:u8 {PetEffect:u8,value:i64}. Totals are applied exactly once.
 std::vector<std::byte> EncodeEquipmentStats(const EquipmentStats*,std::uint32_t vid,std::uint64_t revision,
-    std::uint64_t inventoryRevision,const std::array<std::int64_t,13>& points);
+    std::uint64_t inventoryRevision,const std::array<std::int64_t,13>& points,
+    std::span<const std::int64_t> milliPoints={});
 }

@@ -1106,7 +1106,7 @@ add_dependencies(ServerTests BonusValueTests)
 add_executable(BonusPrecisionIntegrationTests EXCLUDE_FROM_ALL
     ${CMAKE_SOURCE_DIR}/tests/server/BonusPrecisionIntegrationTests.cpp
     ecs/systems/BonusPrecisionSystem.cpp)
-target_link_libraries(BonusPrecisionIntegrationTests PRIVATE SERVER EnTT::EnTT)
+target_link_libraries(BonusPrecisionIntegrationTests PRIVATE SERVER EnTT::EnTT AurigaItemCatalog)
 add_test(NAME bonus_precision_integration COMMAND BonusPrecisionIntegrationTests)
 set_tests_properties(bonus_precision_integration PROPERTIES LABELS server TIMEOUT 60)
 add_dependencies(ServerTests BonusPrecisionIntegrationTests)

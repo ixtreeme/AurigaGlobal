@@ -79,10 +79,15 @@ void SendTypedEquipment(entt::entity e)
 {
     if(!g_registry.valid(e))return;const auto* p=g_registry.try_get<ecs::TypedEquipmentProjection>(e);auto* desc=ecs::PlayerRuntime::GetDesc(e);
     if(!p || !p->fence.revision || !desc || !desc->IsPhase(PHASE_GAME))return;
-    const auto projection=*p;std::array<std::int64_t,13> points{};unsigned i=0;
+    const auto projection=*p;std::array<std::int64_t,13> points{},milliPoints{};unsigned i=0;
     for(auto type:{POINT_ST,POINT_DX,POINT_HT,POINT_IQ,POINT_ATT_GRADE,POINT_MAGIC_ATT_GRADE,POINT_DEF_GRADE,POINT_MAGIC_DEF_GRADE,POINT_ATT_SPEED,POINT_MOV_SPEED,POINT_CASTING_SPEED,POINT_MAX_HP,POINT_MAX_SP})
-        points[i++]=(type==POINT_ATT_SPEED || type==POINT_MOV_SPEED || type==POINT_CASTING_SPEED)
-            ? ecs::PointSystem::GetLimitPoint(e,static_cast<std::uint8_t>(type)) : ecs::PointSystem::Get(e,static_cast<std::uint8_t>(type));
-    const auto bytes=auriga::item::EncodeEquipmentStats(projection.stats ? &*projection.stats : nullptr,ecs::PlayerRuntime::GetPacketVID(e),projection.revision,projection.fence.revision,points);
+    {
+        const auto precise=(type==POINT_ATT_SPEED || type==POINT_MOV_SPEED || type==POINT_CASTING_SPEED)
+            ? ecs::PointSystem::GetLimitPoint(e,static_cast<std::uint8_t>(type)) : ecs::PointSystem::GetPrecise(e,static_cast<std::uint8_t>(type));
+        milliPoints[i]=static_cast<std::int64_t>(std::round(precise*1000));
+        points[i]=milliPoints[i]/1000;
+        ++i;
+    }
+    const auto bytes=auriga::item::EncodeEquipmentStats(projection.stats ? &*projection.stats : nullptr,ecs::PlayerRuntime::GetPacketVID(e),projection.revision,projection.fence.revision,points,milliPoints);
     desc->Packet(bytes.data(),static_cast<int>(bytes.size()));
 }

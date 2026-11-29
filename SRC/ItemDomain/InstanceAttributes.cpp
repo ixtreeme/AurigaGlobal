@@ -1,8 +1,10 @@
 #include <item/InstanceAttributes.hpp>
 #include <item/ItemCatalog.hpp>
 #include "ContentValidation.hpp"
+#include "StaticAttributeExclusions.hpp"
 #include <algorithm>
 #include <set>
+#include <map>
 #include <tuple>
 #include <cmath>
 
@@ -30,17 +32,28 @@ std::set<BonusId> Excluded(const ItemCatalog& catalog,ItemKey key,std::uint16_t 
 {
     std::set<BonusId> result;
     const auto begin=pool==AttributePool::Normal ? 0 : 5, end=pool==AttributePool::Normal ? 5 : 8;
-    for(int i=begin;i<end;++i)if(state.slots[i])result.insert(state.slots[i]->bonus);
+    for(int i=begin;i<end;++i)if(state.slots[i])result.insert(CanonicalBonusId(state.slots[i]->bonus));
     if(Group(p,pool)->excludeStatic)
     {
-        const auto profiles=catalog.BonusProfilesAt(key,level).value();
-        for(const auto* profile:{profiles.base,profiles.refinement})if(profile)
-            for(const auto& e:profile->Data().entries)result.insert(e.bonus);
+        const auto fixed=StaticAttributeExclusions(catalog,key,level);
+        result.insert(fixed.begin(),fixed.end());
     }
     return result;
 }
 unsigned TargetMask(const ItemCatalogEntry& e)
 {const auto* armor=std::get_if<ItemArmorRow>(&e.category);return e.base.key.Category()==ItemCategory::Weapon ? 1 : armor ? (armor->slot==EquipmentSlot::Pendant ? 16 : 2) : e.base.key.Category()==ItemCategory::Accessory ? 4 : e.base.key.Category()==ItemCategory::Costume ? 8 : 0;}
+}
+std::set<BonusId> StaticAttributeExclusions(const ItemCatalog& c,ItemKey key,std::uint16_t level)
+{
+    std::set<BonusId> result;const auto profiles=c.BonusProfilesAt(key,level);if(!profiles)return result;
+    std::map<BonusId,std::int64_t> totals;
+    for(const auto* profile:{profiles->base,profiles->refinement})if(profile)for(const auto& b:profile->Data().entries){
+        const auto* d=FindBonusDefinition(b.bonus);
+        const auto factor=d->unit==BonusUnit::Integer ? 1000LL : d->unit==BonusUnit::BasisPoints ? 10LL : 1LL;
+        totals[CanonicalBonusId(b.bonus)]+=b.valueScaled*factor;
+    }
+    for(const auto [id,value]:totals)if(value)result.insert(id);
+    return result;
 }
 bool ValidAttributeProfile(const AttributeProfile& p)
 {
@@ -108,7 +121,7 @@ std::expected<void,AttributeError> ValidateInstanceAttributes(const ItemCatalog&
             // Donor-only rare slots are independent of the random rare pool.
             // Ordinary costumes often publish only their normal reroll group.
             if((donor ? i>=2 : !g || i>=g->capacity) || !Bonus(e->bonus,e->valueScaled) || (!Candidate(*p,pool,e->bonus) && !donor && !addon) ||
-               !(pool==AttributePool::Normal ? normal : rare).insert(e->bonus).second)return std::unexpected(E::InvalidState);
+               !(pool==AttributePool::Normal ? normal : rare).insert(CanonicalBonusId(e->bonus)).second)return std::unexpected(E::InvalidState);
         }
     }
     if(s.lockedSlot && (!p->allowLock || *s.lockedSlot>=5 || !s.slots[*s.lockedSlot]))return std::unexpected(E::InvalidState);
@@ -131,7 +144,7 @@ std::expected<InstanceAttributes,AttributeError> AttributeRerollBase(const ItemC
     const int hit=-2*skill+(std::abs(skill)<=20 ? std::abs(int(rolls[2])+int(rolls[3])-16)+int(rolls[4]%4)+1 : int(rolls[4]%5)+1);
     for(const auto entry:{BonusEntry{BonusId::NormalDamagePercent,hit*100LL},BonusEntry{BonusId::SkillDamagePercent,skill*100LL}})
     {
-        if(!entry.valueScaled || Excluded(c,key,level,*profile,AttributePool::Normal,after).contains(entry.bonus))continue;
+        if(!entry.valueScaled || Excluded(c,key,level,*profile,AttributePool::Normal,after).contains(CanonicalBonusId(entry.bonus)))continue;
         const auto free=std::ranges::find_if(after.slots.begin(),after.slots.begin()+5,[](const auto& b){return !b;});
         if(free==after.slots.begin()+5)return std::unexpected(E::NoEffect);*free=entry;
     }
@@ -156,10 +169,10 @@ std::expected<InstanceAttributes,AttributeError> RollBirthMagicAttributes(const 
         for(const auto& t:profile.tiers)if(t.draw==ordinal){if(remaining<=t.chanceBp){tier=t.tier;break;}remaining-=t.chanceBp;}
         if(!tier)return std::unexpected(E::UnassignedTier);
         const auto excluded=Excluded(c,key,level,*attributes,AttributePool::Normal,after);std::uint32_t total=0;
-        for(const auto& candidate:attributes->candidates)if(candidate.pool==AttributePool::Normal && !excluded.contains(candidate.bonus))total+=candidate.weight;
+        for(const auto& candidate:attributes->candidates)if(candidate.pool==AttributePool::Normal && !excluded.contains(CanonicalBonusId(candidate.bonus)))total+=candidate.weight;
         if(!total)continue;
         const auto type=draw(total);if(!type)return std::unexpected(E::InvalidDecision);remaining=*type;
-        for(const auto& candidate:attributes->candidates)if(candidate.pool==AttributePool::Normal && candidate.weight && !excluded.contains(candidate.bonus)) {
+        for(const auto& candidate:attributes->candidates)if(candidate.pool==AttributePool::Normal && candidate.weight && !excluded.contains(CanonicalBonusId(candidate.bonus))) {
             if(remaining>candidate.weight){remaining-=candidate.weight;continue;}
             *free=BonusEntry{candidate.bonus,candidate.values[std::min<std::size_t>(tier,candidate.values.size())-1].value};break;
         }
@@ -238,7 +251,7 @@ std::expected<AttributePlan,AttributeError> PlanAttributeService(const ItemCatal
         if(!tier)return std::unexpected(E::UnassignedTier);
         const auto excluded=Excluded(c,r.items.target.item,r.items.target.refinementLevel,*p,service->pool,plan.after);
         std::vector<const AttributeCandidate*> candidates;std::uint32_t total=0;
-        for(const auto& a:p->candidates)if(a.pool==service->pool && !excluded.contains(a.bonus)){candidates.push_back(&a);total+=a.weight;}
+        for(const auto& a:p->candidates)if(a.pool==service->pool && !excluded.contains(CanonicalBonusId(a.bonus))){candidates.push_back(&a);total+=a.weight;}
         if(!total)return std::unexpected(E::NoCandidate);
         if(!draw.bonusRoll || draw.bonusRoll>total)return std::unexpected(E::InvalidDecision);
         auto roll=draw.bonusRoll;const AttributeCandidate* selected=nullptr;

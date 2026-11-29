@@ -90,11 +90,11 @@
 namespace ecs::PointSystem {
 
 namespace {
-int64_t PolymorphPointValue(entt::entity e,uint8_t type,int64_t value)
+template<class T> T PolymorphPointValue(entt::entity e,uint8_t type,T value)
 {
     const auto* p=g_registry.try_get<ecs::TypedPolymorphProjection>(e);if(!p || !p->race)return value;
-    if(p->bonus==4 && type==POINT_MOV_SPEED)return std::clamp<int64_t>(value+p->magnitude,0,INT_MAX);
-    if((p->bonus==2 && type==POINT_ATT_GRADE) || (p->bonus==3 && (type==POINT_DEF_GRADE || type==POINT_CLIENT_DEF_GRADE)))return std::clamp<int64_t>(value*(10000+p->magnitude)/10000,0,INT_MAX);
+    if(p->bonus==4 && type==POINT_MOV_SPEED)return std::clamp<T>(value+p->magnitude,0,INT_MAX);
+    if((p->bonus==2 && type==POINT_ATT_GRADE) || (p->bonus==3 && (type==POINT_DEF_GRADE || type==POINT_CLIENT_DEF_GRADE)))return std::clamp<T>(value*(10000+p->magnitude)/10000,0,INT_MAX);
     return value;
 }
 
@@ -1789,6 +1789,10 @@ void ApplyPoint(entt::entity e, uint8_t bApplyType, double iVal)
 
 // Lifted whole off CHARACTER: it already read the instant array through
 // the entity, so only the receiver had to change.
+double ProjectEquipmentPointPrecise(entt::entity e,uint8_t type,double base)
+{
+    return PolymorphPointValue(e,type,EquipmentPointPreciseValue(e,type,base));
+}
 double GetLimitPoint(entt::entity e, uint8_t type)
 {
 	if (type >= POINT_MAX_NUM)
@@ -1797,7 +1801,7 @@ double GetLimitPoint(entt::entity e, uint8_t type)
 		return 0;
 	}
 
-	int64_t val = PolymorphPointValue(e,type,EquipmentPointValue(e, type, ecs::PointSystem::ReadInstantArray(e, type)));
+	double val = GetPrecise(e,type);
 	int max_val = INT_MAX;
 	int limit = INT_MAX;
 	int min_limit = -INT_MAX;

@@ -152,11 +152,44 @@ enum class BonusId : std::uint32_t
     WeaponDefensePiercing = 142,
     MaximumStaminaFlat = 143,
     PremiumAttack = 144,
+    PreciseStrength = 145,
+    PreciseDexterity = 146,
+    PreciseConstitution = 147,
+    PreciseIntelligence = 148,
+    PreciseAttackSpeedFlat = 149,
+    PreciseMovementSpeedFlat = 150,
+    PreciseCastSpeedFlat = 151,
+    PreciseHpRegeneration = 152,
+    PreciseSpRegeneration = 153,
+    PreciseCriticalProcChance = 154,
+    PrecisePiercingProcChance = 155,
+    PreciseAnimalDamage = 156,
+    PreciseOrcDamage = 157,
+    PreciseMysticDamage = 158,
+    PreciseUndeadDamage = 159,
+    PreciseDevilDamage = 160,
+    PreciseHpAbsorption = 161,
+    PreciseSpAbsorption = 162,
+    PreciseMeleeReflection = 163,
+    PreciseExperienceDoubleChance = 164,
+    PreciseGoldDoubleChance = 165,
+    PreciseItemDropChance = 166,
+    PreciseMonsterDamage = 167,
+    PrecisePremiumExperience = 168,
+    PreciseSkillDamagePercent = 169,
+    PreciseNormalDamagePercent = 170,
+    PreciseSkillDefensePercent = 171,
+    PreciseNormalDefensePercent = 172,
+    PreciseStoneDamage = 173,
+    PreciseBossDamage = 174,
+    PreciseNormalMonsterDamage = 175,
+    PreciseHumanDamage = 176,
+    AllAttributes = 177,
 };
-inline constexpr std::uint32_t MaximumBonusId = 144;
+inline constexpr std::uint32_t MaximumBonusId = 177;
 inline constexpr std::uint32_t BonusRegistrySchemaVersion = 1;
 inline constexpr std::string_view BonusRegistryStatus = "draft";
-inline constexpr std::array<BonusDefinition, 144> BonusDefinitions {{
+inline constexpr std::array<BonusDefinition, 177> BonusDefinitions {{
     {1, "physical_attack.flat", "bonus.physical_attack.flat", BonusUnit::Raw, BonusTarget::PhysicalAttack, BonusStage::StatFlat, BonusChannel::Physical, BonusAction::Any, BonusMode::Any, BonusFamily::Any, BonusRank::Any, BonusElement::Any, BonusStack::Add, BonusCap::RawStat, 15, -1000000000000000LL, 1000000000000000LL},
     {2, "magical_attack.flat", "bonus.magical_attack.flat", BonusUnit::Raw, BonusTarget::MagicalAttack, BonusStage::StatFlat, BonusChannel::Magical, BonusAction::Any, BonusMode::Any, BonusFamily::Any, BonusRank::Any, BonusElement::Any, BonusStack::Add, BonusCap::RawStat, 15, -1000000000000000LL, 1000000000000000LL},
     {3, "physical_defense.flat", "bonus.physical_defense.flat", BonusUnit::Raw, BonusTarget::PhysicalDefense, BonusStage::StatFlat, BonusChannel::Physical, BonusAction::Any, BonusMode::Any, BonusFamily::Any, BonusRank::Any, BonusElement::Any, BonusStack::Add, BonusCap::RawStat, 15, -1000000000000000LL, 1000000000000000LL},
@@ -301,6 +334,39 @@ inline constexpr std::array<BonusDefinition, 144> BonusDefinitions {{
     {142, "equipment.weapon_defense_piercing", "bonus.equipment.weapon_defense_piercing.name", BonusUnit::BasisPoints, BonusTarget::EquipmentPointPercent, BonusStage::StatFlat, BonusChannel::Any, BonusAction::Any, BonusMode::Any, BonusFamily::Any, BonusRank::Any, BonusElement::Any, BonusStack::Add, BonusCap::StatPercent, 15, -100000LL, 100000LL},
     {143, "equipment.maximum_stamina_flat", "bonus.equipment.maximum_stamina_flat.name", BonusUnit::Raw, BonusTarget::EquipmentPointRaw, BonusStage::StatFlat, BonusChannel::Any, BonusAction::Any, BonusMode::Any, BonusFamily::Any, BonusRank::Any, BonusElement::Any, BonusStack::Add, BonusCap::RawStat, 15, -1000000000000000LL, 1000000000000000LL},
     {144, "equipment.premium_attack", "bonus.equipment.premium_attack.name", BonusUnit::BasisPoints, BonusTarget::EquipmentPointPercent, BonusStage::StatFlat, BonusChannel::Any, BonusAction::Any, BonusMode::Any, BonusFamily::Any, BonusRank::Any, BonusElement::Any, BonusStack::Add, BonusCap::StatPercent, 4, -100000LL, 100000LL},
+    {145, "precision.bonus.strength", "bonus.precision.bonus.strength", BonusUnit::Raw, BonusTarget::Strength, BonusStage::StatFlat, BonusChannel::Any, BonusAction::Any, BonusMode::Any, BonusFamily::Any, BonusRank::Any, BonusElement::Any, BonusStack::Add, BonusCap::Attribute, 15, -100000000LL, 100000000LL},
+    {146, "precision.bonus.dexterity", "bonus.precision.bonus.dexterity", BonusUnit::Raw, BonusTarget::Dexterity, BonusStage::StatFlat, BonusChannel::Any, BonusAction::Any, BonusMode::Any, BonusFamily::Any, BonusRank::Any, BonusElement::Any, BonusStack::Add, BonusCap::Attribute, 15, -100000000LL, 100000000LL},
+    {147, "precision.bonus.constitution", "bonus.precision.bonus.constitution", BonusUnit::Raw, BonusTarget::Constitution, BonusStage::StatFlat, BonusChannel::Any, BonusAction::Any, BonusMode::Any, BonusFamily::Any, BonusRank::Any, BonusElement::Any, BonusStack::Add, BonusCap::Attribute, 15, -100000000LL, 100000000LL},
+    {148, "precision.bonus.intelligence", "bonus.precision.bonus.intelligence", BonusUnit::Raw, BonusTarget::Intelligence, BonusStage::StatFlat, BonusChannel::Any, BonusAction::Any, BonusMode::Any, BonusFamily::Any, BonusRank::Any, BonusElement::Any, BonusStack::Add, BonusCap::Attribute, 15, -100000000LL, 100000000LL},
+    {149, "precision.equipment.attack_speed_flat", "bonus.precision.equipment.attack_speed_flat", BonusUnit::Raw, BonusTarget::EquipmentPointInteger, BonusStage::StatFlat, BonusChannel::Any, BonusAction::Any, BonusMode::Any, BonusFamily::Any, BonusRank::Any, BonusElement::Any, BonusStack::Add, BonusCap::Attribute, 15, -100000000LL, 100000000LL},
+    {150, "precision.equipment.movement_speed_flat", "bonus.precision.equipment.movement_speed_flat", BonusUnit::Raw, BonusTarget::EquipmentPointInteger, BonusStage::StatFlat, BonusChannel::Any, BonusAction::Any, BonusMode::Any, BonusFamily::Any, BonusRank::Any, BonusElement::Any, BonusStack::Add, BonusCap::Attribute, 15, -100000000LL, 100000000LL},
+    {151, "precision.equipment.cast_speed_flat", "bonus.precision.equipment.cast_speed_flat", BonusUnit::Raw, BonusTarget::EquipmentPointInteger, BonusStage::StatFlat, BonusChannel::Any, BonusAction::Any, BonusMode::Any, BonusFamily::Any, BonusRank::Any, BonusElement::Any, BonusStack::Add, BonusCap::Attribute, 15, -100000000LL, 100000000LL},
+    {152, "precision.equipment.hp_regeneration", "bonus.precision.equipment.hp_regeneration", BonusUnit::MilliPercent, BonusTarget::EquipmentPointPercent, BonusStage::StatFlat, BonusChannel::Any, BonusAction::Any, BonusMode::Any, BonusFamily::Any, BonusRank::Any, BonusElement::Any, BonusStack::Add, BonusCap::StatPercent, 15, -1000000LL, 1000000LL},
+    {153, "precision.equipment.sp_regeneration", "bonus.precision.equipment.sp_regeneration", BonusUnit::MilliPercent, BonusTarget::EquipmentPointPercent, BonusStage::StatFlat, BonusChannel::Any, BonusAction::Any, BonusMode::Any, BonusFamily::Any, BonusRank::Any, BonusElement::Any, BonusStack::Add, BonusCap::StatPercent, 15, -1000000LL, 1000000LL},
+    {154, "precision.equipment.critical_proc_chance", "bonus.precision.equipment.critical_proc_chance", BonusUnit::MilliPercent, BonusTarget::EquipmentPointPercent, BonusStage::StatFlat, BonusChannel::Any, BonusAction::Any, BonusMode::Any, BonusFamily::Any, BonusRank::Any, BonusElement::Any, BonusStack::Add, BonusCap::StatPercent, 15, -1000000LL, 1000000LL},
+    {155, "precision.equipment.piercing_proc_chance", "bonus.precision.equipment.piercing_proc_chance", BonusUnit::MilliPercent, BonusTarget::EquipmentPointPercent, BonusStage::StatFlat, BonusChannel::Any, BonusAction::Any, BonusMode::Any, BonusFamily::Any, BonusRank::Any, BonusElement::Any, BonusStack::Add, BonusCap::StatPercent, 15, -1000000LL, 1000000LL},
+    {156, "precision.equipment.animal_damage", "bonus.precision.equipment.animal_damage", BonusUnit::MilliPercent, BonusTarget::EquipmentPointPercent, BonusStage::StatFlat, BonusChannel::Any, BonusAction::Any, BonusMode::Any, BonusFamily::Any, BonusRank::Any, BonusElement::Any, BonusStack::Add, BonusCap::StatPercent, 15, -1000000LL, 1000000LL},
+    {157, "precision.equipment.orc_damage", "bonus.precision.equipment.orc_damage", BonusUnit::MilliPercent, BonusTarget::EquipmentPointPercent, BonusStage::StatFlat, BonusChannel::Any, BonusAction::Any, BonusMode::Any, BonusFamily::Any, BonusRank::Any, BonusElement::Any, BonusStack::Add, BonusCap::StatPercent, 15, -1000000LL, 1000000LL},
+    {158, "precision.equipment.mystic_damage", "bonus.precision.equipment.mystic_damage", BonusUnit::MilliPercent, BonusTarget::EquipmentPointPercent, BonusStage::StatFlat, BonusChannel::Any, BonusAction::Any, BonusMode::Any, BonusFamily::Any, BonusRank::Any, BonusElement::Any, BonusStack::Add, BonusCap::StatPercent, 15, -1000000LL, 1000000LL},
+    {159, "precision.equipment.undead_damage", "bonus.precision.equipment.undead_damage", BonusUnit::MilliPercent, BonusTarget::EquipmentPointPercent, BonusStage::StatFlat, BonusChannel::Any, BonusAction::Any, BonusMode::Any, BonusFamily::Any, BonusRank::Any, BonusElement::Any, BonusStack::Add, BonusCap::StatPercent, 15, -1000000LL, 1000000LL},
+    {160, "precision.equipment.devil_damage", "bonus.precision.equipment.devil_damage", BonusUnit::MilliPercent, BonusTarget::EquipmentPointPercent, BonusStage::StatFlat, BonusChannel::Any, BonusAction::Any, BonusMode::Any, BonusFamily::Any, BonusRank::Any, BonusElement::Any, BonusStack::Add, BonusCap::StatPercent, 15, -1000000LL, 1000000LL},
+    {161, "precision.equipment.hp_absorption", "bonus.precision.equipment.hp_absorption", BonusUnit::MilliPercent, BonusTarget::EquipmentPointPercent, BonusStage::StatFlat, BonusChannel::Any, BonusAction::Any, BonusMode::Any, BonusFamily::Any, BonusRank::Any, BonusElement::Any, BonusStack::Add, BonusCap::StatPercent, 15, -1000000LL, 1000000LL},
+    {162, "precision.equipment.sp_absorption", "bonus.precision.equipment.sp_absorption", BonusUnit::MilliPercent, BonusTarget::EquipmentPointPercent, BonusStage::StatFlat, BonusChannel::Any, BonusAction::Any, BonusMode::Any, BonusFamily::Any, BonusRank::Any, BonusElement::Any, BonusStack::Add, BonusCap::StatPercent, 15, -1000000LL, 1000000LL},
+    {163, "precision.equipment.melee_reflection", "bonus.precision.equipment.melee_reflection", BonusUnit::MilliPercent, BonusTarget::EquipmentPointPercent, BonusStage::StatFlat, BonusChannel::Any, BonusAction::Any, BonusMode::Any, BonusFamily::Any, BonusRank::Any, BonusElement::Any, BonusStack::Add, BonusCap::StatPercent, 15, -1000000LL, 1000000LL},
+    {164, "precision.equipment.experience_double_chance", "bonus.precision.equipment.experience_double_chance", BonusUnit::MilliPercent, BonusTarget::EquipmentPointPercent, BonusStage::StatFlat, BonusChannel::Any, BonusAction::Any, BonusMode::Any, BonusFamily::Any, BonusRank::Any, BonusElement::Any, BonusStack::Add, BonusCap::StatPercent, 15, -1000000LL, 1000000LL},
+    {165, "precision.equipment.gold_double_chance", "bonus.precision.equipment.gold_double_chance", BonusUnit::MilliPercent, BonusTarget::EquipmentPointPercent, BonusStage::StatFlat, BonusChannel::Any, BonusAction::Any, BonusMode::Any, BonusFamily::Any, BonusRank::Any, BonusElement::Any, BonusStack::Add, BonusCap::StatPercent, 15, -1000000LL, 1000000LL},
+    {166, "precision.equipment.item_drop_chance", "bonus.precision.equipment.item_drop_chance", BonusUnit::MilliPercent, BonusTarget::EquipmentPointPercent, BonusStage::StatFlat, BonusChannel::Any, BonusAction::Any, BonusMode::Any, BonusFamily::Any, BonusRank::Any, BonusElement::Any, BonusStack::Add, BonusCap::StatPercent, 15, -1000000LL, 1000000LL},
+    {167, "precision.equipment.monster_damage", "bonus.precision.equipment.monster_damage", BonusUnit::MilliPercent, BonusTarget::EquipmentPointPercent, BonusStage::StatFlat, BonusChannel::Any, BonusAction::Any, BonusMode::Any, BonusFamily::Any, BonusRank::Any, BonusElement::Any, BonusStack::Add, BonusCap::StatPercent, 15, -1000000LL, 1000000LL},
+    {168, "precision.equipment.premium_experience", "bonus.precision.equipment.premium_experience", BonusUnit::MilliPercent, BonusTarget::EquipmentPointPercent, BonusStage::StatFlat, BonusChannel::Any, BonusAction::Any, BonusMode::Any, BonusFamily::Any, BonusRank::Any, BonusElement::Any, BonusStack::Add, BonusCap::StatPercent, 15, -1000000LL, 1000000LL},
+    {169, "precision.equipment.skill_damage_percent", "bonus.precision.equipment.skill_damage_percent", BonusUnit::MilliPercent, BonusTarget::EquipmentPointPercent, BonusStage::StatFlat, BonusChannel::Any, BonusAction::Any, BonusMode::Any, BonusFamily::Any, BonusRank::Any, BonusElement::Any, BonusStack::Add, BonusCap::StatPercent, 15, -1000000LL, 1000000LL},
+    {170, "precision.equipment.normal_damage_percent", "bonus.precision.equipment.normal_damage_percent", BonusUnit::MilliPercent, BonusTarget::EquipmentPointPercent, BonusStage::StatFlat, BonusChannel::Any, BonusAction::Any, BonusMode::Any, BonusFamily::Any, BonusRank::Any, BonusElement::Any, BonusStack::Add, BonusCap::StatPercent, 15, -1000000LL, 1000000LL},
+    {171, "precision.equipment.skill_defense_percent", "bonus.precision.equipment.skill_defense_percent", BonusUnit::MilliPercent, BonusTarget::EquipmentPointPercent, BonusStage::StatFlat, BonusChannel::Any, BonusAction::Any, BonusMode::Any, BonusFamily::Any, BonusRank::Any, BonusElement::Any, BonusStack::Add, BonusCap::StatPercent, 15, -1000000LL, 1000000LL},
+    {172, "precision.equipment.normal_defense_percent", "bonus.precision.equipment.normal_defense_percent", BonusUnit::MilliPercent, BonusTarget::EquipmentPointPercent, BonusStage::StatFlat, BonusChannel::Any, BonusAction::Any, BonusMode::Any, BonusFamily::Any, BonusRank::Any, BonusElement::Any, BonusStack::Add, BonusCap::StatPercent, 15, -1000000LL, 1000000LL},
+    {173, "precision.equipment.stone_damage", "bonus.precision.equipment.stone_damage", BonusUnit::MilliPercent, BonusTarget::EquipmentPointPercent, BonusStage::StatFlat, BonusChannel::Any, BonusAction::Any, BonusMode::Any, BonusFamily::Any, BonusRank::Any, BonusElement::Any, BonusStack::Add, BonusCap::StatPercent, 15, -1000000LL, 1000000LL},
+    {174, "precision.equipment.boss_damage", "bonus.precision.equipment.boss_damage", BonusUnit::MilliPercent, BonusTarget::EquipmentPointPercent, BonusStage::StatFlat, BonusChannel::Any, BonusAction::Any, BonusMode::Any, BonusFamily::Any, BonusRank::Any, BonusElement::Any, BonusStack::Add, BonusCap::StatPercent, 15, -1000000LL, 1000000LL},
+    {175, "precision.equipment.normal_monster_damage", "bonus.precision.equipment.normal_monster_damage", BonusUnit::MilliPercent, BonusTarget::EquipmentPointPercent, BonusStage::StatFlat, BonusChannel::Any, BonusAction::Any, BonusMode::Any, BonusFamily::Any, BonusRank::Any, BonusElement::Any, BonusStack::Add, BonusCap::StatPercent, 15, -1000000LL, 1000000LL},
+    {176, "precision.equipment.human_damage", "bonus.precision.equipment.human_damage", BonusUnit::MilliPercent, BonusTarget::EquipmentPointPercent, BonusStage::StatFlat, BonusChannel::Any, BonusAction::Any, BonusMode::Any, BonusFamily::Any, BonusRank::Any, BonusElement::Any, BonusStack::Add, BonusCap::StatPercent, 15, -1000000LL, 1000000LL},
+    {177, "equipment.all_attributes", "bonus.equipment.all_attributes.name", BonusUnit::Integer, BonusTarget::EquipmentPointInteger, BonusStage::StatFlat, BonusChannel::Any, BonusAction::Any, BonusMode::Any, BonusFamily::Any, BonusRank::Any, BonusElement::Any, BonusStack::Add, BonusCap::Attribute, 11, -100000LL, 100000LL},
 }};
 constexpr const BonusDefinition* FindBonusDefinition(std::uint32_t id) noexcept
 {
@@ -311,5 +377,51 @@ constexpr const BonusDefinition* FindBonusDefinition(std::uint32_t id) noexcept
 constexpr const BonusDefinition* FindBonusDefinition(BonusId id) noexcept
 {
     return FindBonusDefinition(static_cast<std::uint32_t>(id));
+}
+struct BonusPrecision { std::uint32_t base, precise; };
+inline constexpr std::array<BonusPrecision, 32> BonusPrecisions {{
+    {29, 145},
+    {30, 146},
+    {31, 147},
+    {32, 148},
+    {37, 149},
+    {38, 150},
+    {39, 151},
+    {40, 152},
+    {41, 153},
+    {45, 154},
+    {46, 155},
+    {48, 156},
+    {49, 157},
+    {50, 158},
+    {51, 159},
+    {52, 160},
+    {53, 161},
+    {54, 162},
+    {69, 163},
+    {73, 164},
+    {74, 165},
+    {75, 166},
+    {91, 167},
+    {94, 168},
+    {99, 169},
+    {100, 170},
+    {101, 171},
+    {102, 172},
+    {135, 173},
+    {136, 174},
+    {138, 175},
+    {47, 176},
+}};
+constexpr std::uint32_t PreciseBonusId(std::uint32_t base) noexcept {
+    for (const auto& row : BonusPrecisions) if (row.base == base) return row.precise;
+    return 0;
+}
+constexpr std::uint32_t CanonicalBonusId(std::uint32_t id) noexcept {
+    for (const auto& row : BonusPrecisions) if (row.precise == id) return row.base;
+    return id;
+}
+constexpr BonusId CanonicalBonusId(BonusId id) noexcept {
+    return static_cast<BonusId>(CanonicalBonusId(static_cast<std::uint32_t>(id)));
 }
 } // namespace auriga::item

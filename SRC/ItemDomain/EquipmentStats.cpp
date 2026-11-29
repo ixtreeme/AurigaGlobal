@@ -16,6 +16,17 @@ bool Add(std::int64_t& to,std::int64_t value)
 }
 std::expected<std::int64_t,E> AddEquipmentValue(std::int64_t a,std::int64_t b)
 {if(!Add(a,b))return std::unexpected(E::Overflow);return a;}
+std::optional<std::int64_t> EquipmentStats::BonusMilli(BonusId id) const noexcept
+{
+    const auto base=CanonicalBonusId(static_cast<unsigned>(id));
+    const auto* definition=FindBonusDefinition(base);if(!definition)return {};
+    const auto factor=definition->unit==BonusUnit::Integer ? 1000LL : definition->unit==BonusUnit::BasisPoints ? 10LL : 1LL;
+    const auto value=bonuses[base];
+    if(value>INT64_MAX/factor || value<INT64_MIN/factor)return {};
+    auto total=value*factor;const auto precise=PreciseBonusId(base);
+    if(precise && !Add(total,bonuses[precise]))return {};
+    return total;
+}
 std::expected<std::int64_t,E> ScaleEquipmentValue(std::int64_t value,std::int64_t numerator,std::int64_t denominator,bool truncate)
 {
     if(denominator<=0 || numerator<0 || value==INT64_MIN)return std::unexpected(E::Overflow);
@@ -78,10 +89,10 @@ std::expected<EquipmentStats,E> BuildEquipmentStats(const ItemCatalog& c,ItemOwn
             {
                 if(value==INT64_MIN)return false;
                 const auto* definition=FindBonusDefinition(id);const auto magnitude=value<0 ? -value : value;
-                const std::int64_t quantum=grade->truncateBonus ? (definition->unit==BonusUnit::Raw ? 1000 : definition->unit==BonusUnit::BasisPoints ? 100 : 1) : 1;
+                const std::int64_t quantum=grade->truncateBonus ? (definition->unit==BonusUnit::Raw || definition->unit==BonusUnit::MilliPercent ? 1000 : definition->unit==BonusUnit::BasisPoints ? 100 : 1) : 1;
                 const auto delta=ScaleEquipmentValue(magnitude/quantum,grade->bonusIncreaseBp,10000,grade->truncateBonus);if(!delta)return false;
                 const auto scaledDelta=ScaleEquipmentValue(*delta,quantum,1);if(!scaledDelta)return false;
-                const std::int64_t minimum=definition->unit==BonusUnit::Raw ? grade->minimumRaw : definition->unit==BonusUnit::BasisPoints ? grade->minimumBp : grade->minimumInteger;
+                const std::int64_t minimum=definition->unit==BonusUnit::Raw ? grade->minimumRaw : definition->unit==BonusUnit::MilliPercent ? grade->minimumBp*10 : definition->unit==BonusUnit::BasisPoints ? grade->minimumBp : grade->minimumInteger;
                 const auto boosted=AddEquipmentValue(magnitude,std::max(*scaledDelta,minimum));if(!boosted)return false;
                 value=value<0 ? -*boosted : *boosted;
             }
@@ -144,18 +155,24 @@ std::expected<EquipmentStats,E> BuildEquipmentStats(const ItemCatalog& c,ItemOwn
         const auto maximum=AddEquipmentValue(std::max<std::int64_t>(0,flat),std::int64_t(INT32_MAX)*1000);
         if(!maximum || !ScaleEquipmentValue(*maximum,std::max<std::int64_t>(0,10000+bp)))return std::unexpected(E::Overflow);
     }
+    for(const auto& precision:BonusPrecisions)
+        if(!out.BonusMilli(static_cast<BonusId>(precision.base)))return std::unexpected(E::Overflow);
     return out;
 }
 std::vector<std::byte> EncodeEquipmentStats(const EquipmentStats* stats,std::uint32_t vid,std::uint64_t revision,
-    std::uint64_t inventoryRevision,const std::array<std::int64_t,13>& points)
+    std::uint64_t inventoryRevision,const std::array<std::int64_t,13>& points,std::span<const std::int64_t> milliPoints)
 {
+    if(!milliPoints.empty() && milliPoints.size()!=13)return {};
     const EquipmentStats empty;const auto& s=stats ? *stats : empty;
     std::vector<std::byte> bytes;const auto put=[&](std::uint64_t value,unsigned size){for(unsigned i=0;i<size;++i)bytes.push_back(std::byte((value>>(8*i))&255));};
     const auto nonzero=[](const auto& values){return std::ranges::any_of(values,[](auto v){return v!=0;});};
     const bool natural=s.petBonuses.seal && (nonzero(s.petBonuses.bonuses.age) || nonzero(s.petBonuses.bonuses.traits));
     const bool fixed=s.fixedCompanion.seal!=0;
     const bool extendedPet=s.petBonuses.seal && std::ranges::any_of(s.petBonuses.bonuses.total.begin()+19,s.petBonuses.bonuses.total.end(),[](auto value){return value!=0;});
-    put(231,1);put(0,4);put(extendedPet ? 6 : fixed ? 5 : s.petBonuses.seal ? natural ? 4 : 3 : s.tool ? 2 : 1,1);put(stats ? 0 : 1,1);put(vid,4);put(revision,8);put(inventoryRevision,8);
+    const unsigned features=extendedPet ? 6 : fixed ? 5 : s.petBonuses.seal ? natural ? 4 : 3 : s.tool ? 2 : 1;
+    put(231,1);put(0,4);put(milliPoints.empty() ? features : 7,1);
+    if(!milliPoints.empty())put(features,1); // v7 frames the unchanged v1-v6 feature body.
+    put(stats ? 0 : 1,1);put(vid,4);put(revision,8);put(inventoryRevision,8);
     put(s.weapon ? static_cast<unsigned>(*s.weapon) : 0,1);for(auto value:s.flat.Values())put(static_cast<std::uint64_t>(value),8);
     for(auto value:points)put(static_cast<std::uint64_t>(value),8);
     put(std::ranges::count_if(s.bonuses,[](auto value){return value!=0;}),1);
@@ -182,6 +199,7 @@ std::vector<std::byte> EncodeEquipmentStats(const EquipmentStats* stats,std::uin
         put(s.fixedCompanion.bonuses.size(),1);
         for(const auto& bonus:s.fixedCompanion.bonuses){put(static_cast<unsigned>(bonus.bonus),4);put(static_cast<std::uint64_t>(bonus.valueScaled),8);}
     }
+    for(auto value:milliPoints)put(static_cast<std::uint64_t>(value),8);
     for(unsigned i=0;i<4;++i)bytes[1+i]=std::byte((bytes.size()>>(8*i))&255);return bytes;
 }
 }

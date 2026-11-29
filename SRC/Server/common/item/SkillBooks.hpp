@@ -71,6 +71,11 @@ struct SkillBookAdmission
     bool skillSystemEnabled = false, targetAllowedByRules = false;
     bool delayBypassAvailable = false, chanceBonusAvailable = false;
     bool hairCostumeEquipped = false;
+    // Trusted owner checkpoint for a skill domain with its own persisted reads.
+    // The commit receipt carries this expected state into the same SQL CAS as
+    // item consumption; it never comes from the client packet.
+    std::optional<BookSkillState> externalSkill;
+    std::uint64_t externalNextReadSeconds = 0;
 };
 enum class SkillBookOutcome : std::uint8_t { Failed = 1, Progress = 2, Learned = 3, Forgotten = 4, HorsePoint = 5 };
 struct SkillBookPlan

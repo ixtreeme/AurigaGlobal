@@ -25,7 +25,7 @@ import re
 from legacy_item_migration import MigrationError, value_hash, file_hash, strict_json, NAME_FIELDS
 from convert_quest_tokens import Catalog, translation_for, verified_asset, read_visuals, read_locales
 from convert_legacy_equipment import asset, effects
-from legacy_equipment_rules import bonus, APPLY_NAMES
+from legacy_equipment_rules import bonus, bonus_tiers, APPLY_NAMES
 
 TOOL_VERSION = 1
 RACE_BY_CLASS = ((0, 4), (5, 1), (2, 6), (7, 3))  # (male, female) race of warrior, assassin, sura, shaman
@@ -197,7 +197,7 @@ def costume_attributes(tables, column):
         if identity in seen:
             raise MigrationError('ambiguous_attribute_pool')
         seen.add(identity)
-        entries = [bonus(identity, source[f'lv{i}_costume']) for i in range(1, maximum + 1)]
+        entries = bonus_tiers(identity, [source[f'lv{i}_costume'] for i in range(1, maximum + 1)])
         if any(e is None or int(e['value_scaled']) == 0 for e in entries):
             raise MigrationError('zero_attribute_tier')
         key = entries[0]['bonus_id']

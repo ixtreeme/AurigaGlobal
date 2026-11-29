@@ -1,6 +1,7 @@
 #pragma once
 #include <item/EquipmentStats.hpp>
 #include <item/PendantElement.hpp>
+#include <item/PreciseBonusMath.hpp>
 #include "../ecs/Registry.hpp"
 #include "../entity/char.h"
 #include "../ecs/systems/PlayerRuntimeSystem.hpp"
@@ -123,13 +124,13 @@ inline std::int64_t EquipmentPointValue(entt::entity e,std::uint8_t type,std::in
     const auto* p=g_registry.try_get<ecs::TypedEquipmentProjection>(e);if(!p || !p->stats || !IsEquipmentDerivedPoint(type))return base;
     const auto& s=*p->stats;std::int64_t flat=0,bp=0;bool raw=false;
     const auto binding=EquipmentPointBindingFor(type);
-    const auto property=binding ? s.Bonus(binding->bonus)/binding->divisor : 0;
+    const auto property=binding ? s.BonusMilli(binding->bonus).value_or(0)/1000 : 0;
     switch(type)
     {
-    case POINT_ST:flat=s.Bonus(BonusId::Strength);break;
-    case POINT_DX:flat=s.Bonus(BonusId::Dexterity);break;
-    case POINT_HT:flat=s.Bonus(BonusId::Constitution);break;
-    case POINT_IQ:flat=s.Bonus(BonusId::Intelligence);break;
+    case POINT_ST:flat=s.BonusMilli(BonusId::Strength).value_or(0)/1000+s.Bonus(BonusId::AllAttributes);break;
+    case POINT_DX:flat=s.BonusMilli(BonusId::Dexterity).value_or(0)/1000+s.Bonus(BonusId::AllAttributes);break;
+    case POINT_HT:flat=s.BonusMilli(BonusId::Constitution).value_or(0)/1000+s.Bonus(BonusId::AllAttributes);break;
+    case POINT_IQ:flat=s.BonusMilli(BonusId::Intelligence).value_or(0)/1000+s.Bonus(BonusId::AllAttributes);break;
     case POINT_ATT_GRADE:flat=s.flat.physicalAttackRaw;bp=s.Bonus(BonusId::PhysicalAttackPercent);raw=true;break;
     case POINT_MAGIC_ATT_GRADE:flat=s.flat.magicalAttackRaw;bp=s.Bonus(BonusId::MagicalAttackPercent);raw=true;break;
     case POINT_DEF_GRADE:case POINT_CLIENT_DEF_GRADE:flat=s.flat.physicalDefenseRaw-s.Bonus(BonusId::ArmorPhysicalDefense);raw=true;break;
@@ -146,6 +147,34 @@ inline std::int64_t EquipmentPointValue(entt::entity e,std::uint8_t type,std::in
     const auto scaled=ScaleEquipmentValue(std::max<std::int64_t>(0,*value),std::max<std::int64_t>(0,10000+bp));if(!scaled)return 0;
     const auto result=raw ? ScaleEquipmentValue(*scaled,1,1000).value_or(0) : *scaled;
     return std::clamp<std::int64_t>(result,0,INT_MAX);
+}
+inline double EquipmentPointPreciseValue(entt::entity e,std::uint8_t type,double base)
+{
+    using namespace auriga::item;
+    const auto* p=g_registry.try_get<ecs::TypedEquipmentProjection>(e);
+    if(!p || !p->stats || !IsEquipmentDerivedPoint(type))return base;
+    const auto& s=*p->stats;
+    const auto binding=EquipmentPointBindingFor(type);
+    double flat=binding ? s.BonusMilli(binding->bonus).value_or(0)/1000.0 : 0.0;
+    const bool nonnegative=type==POINT_ST || type==POINT_DX || type==POINT_HT || type==POINT_IQ ||
+        type==POINT_ATT_GRADE || type==POINT_MAGIC_ATT_GRADE || type==POINT_DEF_GRADE || type==POINT_CLIENT_DEF_GRADE ||
+        type==POINT_MAGIC_DEF_GRADE || type==POINT_MOV_SPEED || type==POINT_ATT_SPEED || type==POINT_CASTING_SPEED;
+    std::int64_t bp=0;
+    switch(type) {
+    case POINT_ST:flat=s.BonusMilli(BonusId::Strength).value_or(0)/1000.0+s.Bonus(BonusId::AllAttributes);break;
+    case POINT_DX:flat=s.BonusMilli(BonusId::Dexterity).value_or(0)/1000.0+s.Bonus(BonusId::AllAttributes);break;
+    case POINT_HT:flat=s.BonusMilli(BonusId::Constitution).value_or(0)/1000.0+s.Bonus(BonusId::AllAttributes);break;
+    case POINT_IQ:flat=s.BonusMilli(BonusId::Intelligence).value_or(0)/1000.0+s.Bonus(BonusId::AllAttributes);break;
+    case POINT_ATT_GRADE:flat=s.flat.physicalAttackRaw/1000.0;bp=s.Bonus(BonusId::PhysicalAttackPercent);break;
+    case POINT_MAGIC_ATT_GRADE:flat=s.flat.magicalAttackRaw/1000.0;bp=s.Bonus(BonusId::MagicalAttackPercent);break;
+    case POINT_DEF_GRADE:case POINT_CLIENT_DEF_GRADE:flat=(s.flat.physicalDefenseRaw-s.Bonus(BonusId::ArmorPhysicalDefense))/1000.0;break;
+    case POINT_MAGIC_DEF_GRADE:flat=s.flat.magicalDefenseRaw/1000.0;break;
+    case POINT_MOV_SPEED:bp=s.Bonus(BonusId::MovementSpeedPercent);break;
+    case POINT_ATT_SPEED:bp=s.Bonus(BonusId::AttackSpeedPercent);break;
+    case POINT_CASTING_SPEED:bp=s.Bonus(BonusId::CastSpeedPercent);break;
+    default:break;
+    }
+    return std::clamp((base+flat)*std::max(0.0,1.0+bp/10000.0),nonnegative ? 0.0 : static_cast<double>(INT_MIN),static_cast<double>(INT_MAX));
 }
 void RefreshTypedEquipment(entt::entity);
 void SendTypedEquipment(entt::entity);

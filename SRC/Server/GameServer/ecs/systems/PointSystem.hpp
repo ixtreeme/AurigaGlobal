@@ -12,6 +12,7 @@ int64_t Get(entt::entity e, uint8_t type);
 bool IsPrecisionPoint(uint8_t type);
 double GetPrecise(entt::entity e, uint8_t type);
 int64_t GetPreciseRaw(entt::entity e, uint8_t type);
+double ProjectEquipmentPointPrecise(entt::entity e,uint8_t type,double base);
 void ChangePrecise(entt::entity e, uint8_t type, double amount, bool bAmount = false, bool bBroadcast = false);
 void SendPrecisionPoints(entt::entity e);
 int64_t GetReal(entt::entity e, uint8_t type);

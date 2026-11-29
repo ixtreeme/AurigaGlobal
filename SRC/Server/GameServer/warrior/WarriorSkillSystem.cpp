@@ -44,6 +44,8 @@ bool ReadBook(entt::entity, uint32_t, int64_t)
 {
     return false;
 }
+std::optional<BookCheckpoint> CaptureBookCheckpoint(entt::entity, uint32_t) { return {}; }
+bool AdoptCommittedBookCheckpoint(entt::entity, uint32_t, BookCheckpoint) { return false; }
 bool ValidateCast(entt::entity, uint32_t, entt::entity)
 {
     return false;
@@ -767,6 +769,22 @@ void SendState(entt::entity e)
         text << ' ' << row.skill << ' ' << int(row.level) << ' ' << row.reads << ' ' << row.nextRead;
     ecs::ChatSystem::Send(e, CHAT_TYPE_COMMAND, "%s", text.str().c_str());
     SkillSystem::SendSkillLevelPacket(e);
+}
+std::optional<BookCheckpoint> CaptureBookCheckpoint(entt::entity e, uint32_t id)
+{
+    if (!IsChosen(e,id)) return {};
+    const auto* row=Find(e,id);
+    if (!row || !BooksRequired(row->level)) return {};
+    return BookCheckpoint{row->level,row->reads,static_cast<uint64_t>(row->nextRead)};
+}
+bool AdoptCommittedBookCheckpoint(entt::entity e, uint32_t id, BookCheckpoint value)
+{
+    if (!EnsureLoaded(e) || value.level<20 || value.level>30 ||
+        (value.reads && (!BooksRequired(value.level) || value.reads>=BooksRequired(value.level))) || value.nextRead>INT64_MAX) return false;
+    auto* row=Find(e,id);if (!row) return false;
+    // SQL already committed this checkpoint with the native item transaction.
+    row->level=value.level;row->reads=value.reads;row->nextRead=static_cast<time_t>(value.nextRead);
+    return true;
 }
 bool ReadBook(entt::entity e, uint32_t id, int64_t experienceCost)
 {

@@ -119,15 +119,45 @@ EFFECTS = [
 # APPLY64 really maps to POINT_ATT_BONUS, while these consumables directly use
 # the separate capped premium attack point.
 DIRECT_POINTS = [(144,'PremiumAttack','POINT_MALL_ATTBONUS','BasisPoints','Prémium támadás (legfeljebb +300 sebzés)')]
-PROPERTIES = [(116,'ArmorPhysicalDefense','Raw','Felszerelés fizikai védelme')]
+PROPERTIES = [(116,'ArmorPhysicalDefense','Raw','Felszerelés fizikai védelme'),
+              (177,'AllAttributes','Integer','Összes alapérték')]
 APPLY = {source:(identity,{'Raw':1000,'BasisPoints':100,'Integer':1}[unit]) for identity,source,_,_,unit,_ in EFFECTS}
 APPLY.update({3:(31,1),4:(32,1),5:(29,1),6:(30,1)})
 APPLY_NAMES={point.removeprefix('POINT_'):source for _,source,_,point,_,_ in EFFECTS}
 APPLY_NAMES.update(CON=3,INT=4,STR=5,DEX=6,CAST_SPEED=9,ATT_BONUS_TO_MONSTER=63,ATTBONUS_RUNE=121)
+APPLY_NAMES.update(ATT_BONUS_TO_WARRIOR=59,ATT_BONUS_TO_ASSASSIN=60,ATT_BONUS_TO_SURA=61,ATT_BONUS_TO_SHAMAN=62)
 
 
 def bonus(source,value):
-    if source==0 and value==0:return None
+    from decimal import Decimal
+    amount=Decimal(str(value))
+    if not amount.is_finite():raise ValueError('non_finite_source_bonus')
+    if source==0 and amount==0:return None
     if source not in APPLY:raise ValueError('unported_apply:'+str(source))
     identity,scale=APPLY[source]
-    return dict(bonus_id=str(identity),value_scaled=str(value*scale))
+    scaled=amount*scale
+    if scaled!=scaled.to_integral_value():
+        precise=precision_definitions().get(identity)
+        if precise is None:raise ValueError('source_bonus_precision_requires_native_definition:'+str(source))
+        identity=precise['id'];scaled=amount*1000
+    if scaled!=scaled.to_integral_value():raise ValueError('source_bonus_exceeds_three_decimals')
+    return dict(bonus_id=str(identity),value_scaled=str(int(scaled)))
+
+
+def bonus_tiers(source,values):
+    """One candidate identity and one unit for every tier in a roll pool."""
+    from decimal import Decimal
+    values=list(values);entries=[bonus(source,value) for value in values]
+    if len({e['bonus_id'] for e in entries if e})<=1:return entries
+    base=APPLY[source][0];precise=precision_definitions().get(base)
+    if precise is None:raise ValueError('mixed_bonus_tier_units')
+    return [dict(bonus_id=str(precise['id']),value_scaled=str(int(Decimal(str(value))*1000))) for value in values]
+
+
+from functools import lru_cache
+@lru_cache(maxsize=1)
+def precision_definitions():
+    import json
+    from pathlib import Path
+    path=Path(__file__).resolve().parents[3]/'config/item_combat/bonus_registry.json'
+    return {r['precision_base']:r for r in json.loads(path.read_text(encoding='utf-8'))['bonuses'] if 'precision_base' in r}
