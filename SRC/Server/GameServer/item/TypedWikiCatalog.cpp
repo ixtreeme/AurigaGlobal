@@ -7,6 +7,7 @@
 
 #include <Headers/Header_GC.h>
 #include <item/ItemCatalog.hpp>
+#include <item/WikiCatalogPolicy.hpp>
 
 #include <array>
 #include <limits>
@@ -195,6 +196,8 @@ void HandleTypedWikiCatalog(entt::entity player, const char* data)
     {
         for (unsigned i = 0; i < 8; ++i)
             fingerprint |= std::uint64_t{catalog->ContentHash()[i]} << (8 * i);
+        // Publication policy is part of the page identity, independently of item mechanics.
+        fingerprint ^= 0x57494b4900000002ULL;
         if (!fingerprint) fingerprint = 1;
     }
 
@@ -225,6 +228,7 @@ void HandleTypedWikiCatalog(entt::entity player, const char* data)
         for (auto it = hasCursor ? entries.upper_bound(*after) : entries.begin(); it != entries.end(); ++it)
         {
             const auto& [key, entry] = *it;
+            if (!items::IsWikiPublishedCode(entry.base.contentCode)) continue;
             const auto level = FirstAvailableLevel(*catalog, entry.base);
             if (!level) continue;
 

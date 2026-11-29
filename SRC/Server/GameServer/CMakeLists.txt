@@ -1147,3 +1147,8 @@ add_executable(GuildBuildingMaterialsTests EXCLUDE_FROM_ALL
 target_link_libraries(GuildBuildingMaterialsTests PRIVATE SERVER)
 target_include_directories(GuildBuildingMaterialsTests PRIVATE ${AURIGA_MISSION_JSON_INCLUDE})
 add_test(NAME native_guild_building_materials COMMAND GuildBuildingMaterialsTests)
+
+add_executable(WikiCatalogPolicyTests EXCLUDE_FROM_ALL
+    ${CMAKE_SOURCE_DIR}/tests/server/WikiCatalogPolicyTests.cpp)
+add_test(NAME native_wiki_catalog_policy COMMAND WikiCatalogPolicyTests)
+add_dependencies(ServerTests WikiCatalogPolicyTests)

@@ -78,3 +78,13 @@ Wiki presentation uses the existing typed C++ catalog, preview, source, loot
 and refinement handlers; localized guide pages and 3D previews remain supported.
 Use the open-Editor bridge modes `wiki-offline` (original parity plus authored UI
 checks) and `wiki-live` (owned local endpoint) to validate the integration.
+
+`ExportNativeItemNames.py` stages the reviewed Hungarian `item.*.name` keys
+from `config/server_manager/content_names_hu.json` into the client locale
+resource. Runtime lookup uses the server's native name key. Existing explicit
+typed-equipment translations keep precedence. The Wiki publication policy in
+`common/item/WikiCatalogPolicy.hpp` reserves diagnostic `cNN[a-z]_*`, `local_*`,
+`qa.*`, `test.*`, `fixture.*`, `costume_probe.*` and default `new_item_N` codes
+for local validation. Reviewed `catalog.*` content remains public. The client
+mirrors this rule for connections to an older local build; item instances and
+their native identities remain available to their original owners.

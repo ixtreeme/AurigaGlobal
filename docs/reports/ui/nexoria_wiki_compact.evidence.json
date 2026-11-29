@@ -1,0 +1,61 @@
+{
+  "date": "2026-11-29",
+  "timezone": "Europe/Bratislava",
+  "unity": "6000.3.27f1",
+  "unityBranch": "/main",
+  "unityChangeset": 242,
+  "serverBranch": "main",
+  "binding": {
+    "nativeCatalogRows": 6644,
+    "costumesWithExplicitIcons": 960,
+    "costumesWithLocalizedNames": 960,
+    "windowWidth": 864.4998,
+    "windowHeight": 617.4999,
+    "nativeItemNavigation": true,
+    "diagnosticRowsPublished": 0
+  },
+  "nativeFlow": {
+    "success": true,
+    "catalogItems": 6644,
+    "chestLootRows": 49,
+    "bossLootRows": 95,
+    "catalogPackets": 26,
+    "previewPackets": 2,
+    "sourcePackets": 2,
+    "lootPackets": 2,
+    "refinePackets": 1
+  },
+  "baselineWikiRows": 7148,
+  "diagnosticRowsRemoved": 504,
+  "reviewedHungarianNameKeys": 6438,
+  "nameSourceSha256": "14797efca63fd3f4f9d51205e2133aad99d7e10d9d02107dc191ba6af0d58737",
+  "gameServerSha256": "e7c762c5bea4b6629244d5d16db120e761888bab1e38b40dfc37274b41a70a2a",
+  "checks": {
+    "gameServerBuild": true,
+    "wikiPublicationCppTest": true,
+    "itemFoundationBoundary": true,
+    "typedProtocolHeaderTests": 2,
+    "unityCompilation": true,
+    "originalWikiParity": true,
+    "authoredWikiUi": true,
+    "nativeServerWikiFlow": true,
+    "costumeHoverLocalizedName": true,
+    "nativeItemKeyNavigation": true,
+    "dungeonRegression": true,
+    "ownedWorldStopped": true
+  },
+  "readability": {
+    "wiki-guide-1280": "texts=41 small=0 legacy=0 overlap=0 min=14,4px",
+    "wiki-guide-1920": "texts=42 small=0 legacy=0 overlap=0 min=14,2px",
+    "wiki-guide-phone": "texts=39 small=0 legacy=0 overlap=0 min=19,5px",
+    "wiki-home-1920": "texts=38 small=0 legacy=0 overlap=0 min=14,2px",
+    "wiki-item-1920": "texts=35 small=0 legacy=0 overlap=0 min=14,2px",
+    "wiki-live-boss-1920": "texts=36 small=0 legacy=0 overlap=0 min=14,2px",
+    "wiki-live-chest-1920": "texts=44 small=0 legacy=0 overlap=0 min=14,2px",
+    "wiki-live-costumes-1296": "texts=23 small=0 legacy=0 overlap=0 min=14,2px",
+    "wiki-live-costumes-1920": "texts=23 small=0 legacy=0 overlap=0 min=14,2px",
+    "wiki-monster-1920": "texts=38 small=0 legacy=0 overlap=0 min=14,2px",
+    "wiki-search-1920": "texts=45 small=0 legacy=0 overlap=0 min=14,2px"
+  },
+  "scope": "Editor UI captures plus authenticated native GameServer queries in an isolated local world. The running Server2-Local processes were not restarted; the client also filters diagnostic rows received from older native builds. No standalone player build or physical mobile-device test."
+}
