@@ -69,3 +69,12 @@ The runtime bindings and local server/client verification are recorded in
 unconfigured item costs, countdown and sample advice. Runtime labels use the
 server's bounded ten-second HP-loss journal and the existing native restart
 actions. Evidence is in `docs/reports/ui/nexoria_death_recap.evidence.json`.
+
+`ExportNexoriaWiki.py` imports `D:/Nexoria UI/Wiki/Nexoria_Wiki.psd`. It exports
+the original frame, search artwork and category row states through Photoshop,
+excluding the demonstration categories, item table, article title and update
+date. Existing window records and texture GUIDs are preserved. The native
+Wiki presentation uses the existing typed C++ catalog, preview, source, loot
+and refinement handlers; localized guide pages and 3D previews remain supported.
+Use the open-Editor bridge modes `wiki-offline` (original parity plus authored UI
+checks) and `wiki-live` (owned local endpoint) to validate the integration.

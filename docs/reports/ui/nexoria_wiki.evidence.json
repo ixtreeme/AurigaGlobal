@@ -1,0 +1,50 @@
+{
+  "date": "2026-11-29",
+  "timezone": "Europe/Bratislava",
+  "unity": "6000.3.27f1",
+  "unityBranch": "/main",
+  "changeset": 241,
+  "serverBranch": "main",
+  "source": "D:/Nexoria UI/Wiki/Nexoria_Wiki.psd",
+  "sourceSha256": "64eb585bb16bf06c0a20a9911dc2ec311c6384be09b5304e70a2c8790a5af9ff",
+  "nativePhotoshop": true,
+  "assets": 4,
+  "nativeServerChecks": {
+    "success": true,
+    "catalogItems": 7148,
+    "chestLootRows": 49,
+    "bossLootRows": 95,
+    "catalogPackets": 28,
+    "previewPackets": 1,
+    "sourcePackets": 1,
+    "lootPackets": 2,
+    "refinePackets": 1
+  },
+  "checks": {
+    "unityCompilation": true,
+    "originalWikiParity": true,
+    "nativeWikiUi": true,
+    "dungeonMenuRegression": true,
+    "typedProtocolHeaderTests": 2,
+    "itemFoundationBoundary": true,
+    "ownedWorldStopped": true
+  },
+  "readability": {
+    "wiki-guide-1280": "texts=40 small=0 legacy=0 overlap=0 min=14,2px",
+    "wiki-guide-1920": "texts=44 small=0 legacy=0 overlap=0 min=15,0px",
+    "wiki-guide-phone": "texts=41 small=0 legacy=0 overlap=0 min=20,1px",
+    "wiki-home-1920": "texts=41 small=0 legacy=0 overlap=0 min=15,0px",
+    "wiki-item-1920": "texts=33 small=0 legacy=0 overlap=0 min=13,8px",
+    "wiki-live-boss-1920": "texts=42 small=0 legacy=0 overlap=0 min=15,0px",
+    "wiki-live-chest-1920": "texts=48 small=0 legacy=0 overlap=0 min=15,0px",
+    "wiki-monster-1920": "texts=39 small=0 legacy=0 overlap=0 min=15,0px",
+    "wiki-search-1920": "texts=43 small=0 legacy=0 overlap=0 min=13,8px"
+  },
+  "scope": "Unity Editor production UI with synthetic fixtures plus authenticated native GameServer queries on an isolated local endpoint. Boss preview was rendered in 3D. No standalone player build or physical mobile device test in this work unit.",
+  "contentSources": {
+    "itemsLootRefinesSourcesPreview": "existing typed C++ Wiki handlers",
+    "guides": "existing localized Wiki resources",
+    "monsterMetadata": "existing staged Wiki mob resources"
+  },
+  "preview": "build/nexoria-wiki-20261129/wiki-live-boss-1920.png"
+}
