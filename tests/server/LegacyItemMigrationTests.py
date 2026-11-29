@@ -311,7 +311,7 @@ class MappingTests(unittest.TestCase):
 
     def test_suffixless_family_cannot_silently_exceed_technical_ceiling(self):
         data=source();data['player.item']=[]
-        data['player.item_proto']=[proto(1000+i,0,1001+i if i<256 else 0) for i in range(257)]
+        data['player.item_proto']=[proto(900000+i,0,900001+i if i<256 else 0) for i in range(257)]
         for row in data['player.item_proto']:
             for name in migration.NAME_FIELDS:row[name]='Aqua Sword'
         plan=self.plan(data)

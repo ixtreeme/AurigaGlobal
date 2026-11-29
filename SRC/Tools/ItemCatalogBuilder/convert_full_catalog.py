@@ -43,11 +43,14 @@ ARMOR_SLOTS={0:2,1:3,2:4,3:6,4:5,5:7,6:8,7:21}
 WEAPON_TYPES={0:1,1:2,2:3,3:4,4:5,5:6,7:7}
 
 def source_level(row):
-    """Authoritative base-name suffix, as ItemSystem::MakeProtoRef reads it.
+    """Reviewed source corrections, otherwise the original base-name suffix.
 
-    Translations are display text; a mistranslated +N must not change gameplay.
-    Keep such discrepancies in the per-source ledger.
+    Unreviewed translations cannot change gameplay. The hash-pinned review
+    explicitly repairs stale internal names; other discrepancies stay in the ledger.
     """
+    from reviewed_refinement_levels import reviewed_level
+    reviewed=reviewed_level(row)
+    if reviewed is not None:return reviewed,None
     name=row.get('name','');suffix=name[name.rfind('+')+1:] if '+' in name else ''
     match=re.match(r'-?[0-9]+',suffix)
     level=max(0,int(match[0])) if match else 0
@@ -97,6 +100,8 @@ class FullCatalogCompiler:
             'GameServer/ecs/components/item_components.hpp','GameServer/item/unique_item.h',
             'GameServer/combat/skill.h','common/length.h','GameServer/combat/affect.h',
             'GameServer/ecs/systems/PlayerRuntimeSystem.cpp','GameServer/ecs/components/pet_mount_components.hpp')}
+        from reviewed_refinement_levels import PATH as REVIEWED_LEVELS
+        self.rule_inputs['reviewed_equipment_levels']=file_hash(REVIEWED_LEVELS)
         self.bonus_bounds={int(r['id']):(int(r['minimum']),int(r['maximum'])) for r in preserved['bonuses']}
         self.groups={g['vnum']:g for g in groups}
         self.blends={r["item_vnum"]:r for r in blends}

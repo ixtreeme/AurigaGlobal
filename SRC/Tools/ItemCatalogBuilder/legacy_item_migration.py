@@ -178,6 +178,10 @@ def name_parts(text):
 
 
 def source_level(row):
+    from reviewed_refinement_levels import reviewed_level
+    reviewed = reviewed_level(row)
+    if reviewed is not None:
+        return reviewed, None
     levels = {name_parts(row.get(name))[1] for name in NAME_FIELDS if row.get(name)} - {None}
     if len(levels) > 1:
         return None, 'contradictory_localized_levels'
@@ -583,6 +587,8 @@ def analyze(tables, source_hash, owner_keys=None):
                                  'complete_instance_state_conversion', 'all_content_references_converted',
                                  'native_catalog_validation', 'new_server_database_and_unity_runtime',
                                  'local_closed_smoke'])
+    from reviewed_refinement_levels import PATH as REVIEWED_LEVELS
+    result['reviewed_refinement_levels_sha256'] = file_hash(REVIEWED_LEVELS)
     result['refinement_recipe_draft'] = refinement_recipe_drafts(result,tables.get('protos.refinement_recipe',[]))
     result['relational_reference_drafts'] = relational_reference_drafts(tables,mapping)
     result['summary']['ordinary_smith_recipe_drafts'] = len(result['refinement_recipe_draft']['recipes'])

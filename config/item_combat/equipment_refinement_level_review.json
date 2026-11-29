@@ -1,0 +1,4347 @@
+{
+  "format_version": 1,
+  "scope": "offline_source_conversion_only",
+  "extended_levels": "x10-x13 become +10-+13; original bonuses preserved",
+  "states": [
+    {
+      "source_id": 1199,
+      "source_row_sha256": "57f3c30e82cd226653249dbe091c7652e3c54cbbd375a55f64b2eb19a884bd40",
+      "level": 10,
+      "name": "Zodiákus Tőr +10",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 12001,
+      "source_row_sha256": "09a46bd3b7ccaadecd3f1708ecef06cb7040665963871a5c5c40f376bb474a57",
+      "level": 1,
+      "name": "Vízi Öltözék +1",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 12002,
+      "source_row_sha256": "27cff061511bb8f8d4e4193625dba67ca74d0fed37a8206890dd97caac0e0b31",
+      "level": 2,
+      "name": "Vízi Öltözék +2",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 12003,
+      "source_row_sha256": "90d136be3bd16b47ba0da28f5635a4383b9079456dc9ca0549d6a45d9d1cb5ed",
+      "level": 3,
+      "name": "Vízi Öltözék +3",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 12004,
+      "source_row_sha256": "396e612d5826fbf091e8bf9f3017483c4a2f0b4d376c593d5a8be453251d6645",
+      "level": 4,
+      "name": "Vízi Öltözék +4",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 12005,
+      "source_row_sha256": "92e50dd38c24d9c1ac5eee57944e40695c064eb5120450632f4be3ce9fed77e9",
+      "level": 5,
+      "name": "Vízi Öltözék +5",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 12006,
+      "source_row_sha256": "05cc2cafda91d28c98603e1ef6afde69f67e64025d096dc16aa8a8e7c8871176",
+      "level": 6,
+      "name": "Vízi Öltözék +6",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 12007,
+      "source_row_sha256": "7f6f243028258ae5fac8ff700737c16d3e2d7ff2545869b91c8b63f61932c272",
+      "level": 7,
+      "name": "Vízi Öltözék +7",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 12008,
+      "source_row_sha256": "5e2d9a21b506088cfae57b938cbd6507f1164b53c838714e62cc01fc95db340a",
+      "level": 8,
+      "name": "Vízi Öltözék +8",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 12009,
+      "source_row_sha256": "9a7f4c3c981426f1ad234d3bd24e1b63bcc96d685beaa9e72788df787f03c040",
+      "level": 9,
+      "name": "Vízi Öltözék +9",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 12050,
+      "source_row_sha256": "5c1d54b6e2f6eb6df59849d6c120d6ca2e72d92730aeaa4b997b25598caa909a",
+      "level": 0,
+      "name": "Kianit Vért +0",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 12057,
+      "source_row_sha256": "d544a74316a1447c671e07cfb0d41239e6dc4ffd86ef69a95e86b1d503b57d93",
+      "level": 7,
+      "name": "Kianit Vért +7",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 1209,
+      "source_row_sha256": "423ddced859f8d27337f88421f478bbf7ee7fca0acd9b67fe721d7dab9e05168",
+      "level": 11,
+      "name": "Zodiákus Tőr +11",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 12100,
+      "source_row_sha256": "7934e36a02e17921f79e0211f504c97603c066fcd15318b3ba5768c64ed6e16d",
+      "level": 10,
+      "name": "Kianit Vért +10",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 12101,
+      "source_row_sha256": "0aa8fcea42bab26d0c303d9f8ff9643e8872d9c0be013b05bae7f666357abc1c",
+      "level": 11,
+      "name": "Kianit Vért +11",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 12102,
+      "source_row_sha256": "d67a76539f58e08e6e233610d12869adda295753e63c2e1f6f1bb084ad0378fc",
+      "level": 12,
+      "name": "Kianit Vért +12",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 12103,
+      "source_row_sha256": "09297efc3e119e87f464ce8b24a3c417cd86f732a27dab41ed3f8891a2034c68",
+      "level": 13,
+      "name": "Kianit Vért +13",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 12104,
+      "source_row_sha256": "e1fc7b03a0bb99359fd92910dbeb0e7fa96c2e5229337cc6d60cf029f8640d9f",
+      "level": 10,
+      "name": "Kianit Öltözék +10",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 12105,
+      "source_row_sha256": "bb703e0e7be8800f855b1dd49cb2181fd89cbdf74efa663019e46ead35301356",
+      "level": 11,
+      "name": "Kianit Öltözék +11",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 12106,
+      "source_row_sha256": "c2e05cd1a2319cb9c7959f3bb5dadc0b7e06f3d80c38ee6a65fbd1f61d08e46e",
+      "level": 12,
+      "name": "Kianit Öltözék +12",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 12107,
+      "source_row_sha256": "14136da0e30d0a06c4690b69b17f1bb185730944c1c669dcb83ded6d422224cb",
+      "level": 13,
+      "name": "Kianit Öltözék +13",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 12108,
+      "source_row_sha256": "0b9f24a5e058b1a134566c47a3ca6af69c94ec3c02c7b03e469d9475f90b8348",
+      "level": 10,
+      "name": "Kianit Lemezvért +10",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 12109,
+      "source_row_sha256": "9d61d79983a66a7dee1900abc7eba381a7540798ed8b8719cbe544763feecbfd",
+      "level": 11,
+      "name": "Kianit Lemezvért +11",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 12110,
+      "source_row_sha256": "2084a2b47f53d5572b4420a35ebaeabf6da8455c9348308ad09527674259ac5e",
+      "level": 12,
+      "name": "Kianit Lemezvért +12",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 12111,
+      "source_row_sha256": "9854aa14b108b579959a16fad7d80230146851ac37ea955fb6ced11f7e49a0aa",
+      "level": 13,
+      "name": "Kianit Lemezvért +13",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 12112,
+      "source_row_sha256": "172f0524b5cad9f66eca24287c94b909a035b03fb37a9a43abe512a94795aca2",
+      "level": 10,
+      "name": "Kianit Ruha +10",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 12113,
+      "source_row_sha256": "fd8bcdd82ed3dac3b34f21d0c78545b7fce8e3fb575adc0793c8ec2d114c2157",
+      "level": 11,
+      "name": "Kianit Ruha +11",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 12114,
+      "source_row_sha256": "04e68933d9246a55a5d9ed22d71bd78bb29cd90023409354f182a3682a3d315d",
+      "level": 12,
+      "name": "Kianit Ruha +12",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 12115,
+      "source_row_sha256": "cacaa0bd76c79d7ee501baf3f691bbe9b754be5c532c2407dba4ba5c599f60df",
+      "level": 13,
+      "name": "Kianit Ruha +13",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 1219,
+      "source_row_sha256": "35bb5f7dedcac02e39f284e2015fcd85fb9f797251eb7f617c2ef8d128bcf026",
+      "level": 12,
+      "name": "Zodiákus Tőr +12",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 1229,
+      "source_row_sha256": "c08f11981b9a8ea1e771ef643e0573780448b4405e30b6e34adc4dc62ace6532",
+      "level": 13,
+      "name": "Zodiákus Tőr +13",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 12781,
+      "source_row_sha256": "557c03677ca61b496b3b671bf5e636422885625b4a57b5068c47c53a64752179",
+      "level": 1,
+      "name": "Komor Sárkány Sisak +1",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 12782,
+      "source_row_sha256": "dc0e2b6bb9f070c95a670a6fd7fe15768b2c96d6ab9ea900eabd9e108e5a4e0d",
+      "level": 2,
+      "name": "Komor Sárkány Sisak +2",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 12783,
+      "source_row_sha256": "c537181b1a211212bf5eb966181b921a85c08742adb8c8c9e06429b72f7d987f",
+      "level": 3,
+      "name": "Komor Sárkány Sisak +3",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 12784,
+      "source_row_sha256": "b757bc9864a660d1cc193cd25b4dd3120d52ad446960b35258fa3539d8f5f4a9",
+      "level": 4,
+      "name": "Komor Sárkány Sisak +4",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 12785,
+      "source_row_sha256": "2b5568e5744318bd4d6cf03a9bfbd38b03195b876d912cdaca4595dc806fa4b6",
+      "level": 5,
+      "name": "Komor Sárkány Sisak +5",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 12786,
+      "source_row_sha256": "a2614c180f7f39e92c4f7091598eb89f86b5cbd858838cbb50be13336b3c4d01",
+      "level": 6,
+      "name": "Komor Sárkány Sisak +6",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 12787,
+      "source_row_sha256": "0419fca09a61f57947bbb51ed90da11bfd84a7895fb445b0e06d8d62f29319b8",
+      "level": 7,
+      "name": "Komor Sárkány Sisak +7",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 12788,
+      "source_row_sha256": "c01f709086046bc4773d7e161ae7ae1834ed1d31f04fc2c22b60f193ff8cd45b",
+      "level": 8,
+      "name": "Komor Sárkány Sisak +8",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 12789,
+      "source_row_sha256": "3e4503a05d3ef62d404d6113a94f0eae6b9b9be5b1aa2de8028507c4c5eb8c3c",
+      "level": 9,
+      "name": "Komor Sárkány Sisak +9",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 12790,
+      "source_row_sha256": "4327168b61bfdda68445f7d07ebb419f8887f807f1eef987177d4b1067c5d481",
+      "level": 10,
+      "name": "Komor Sárkány Sisak +10",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 12791,
+      "source_row_sha256": "0bd08e5615c1717f29643622c7b563f774d2de7ae1ee5e595a598b593018acfc",
+      "level": 11,
+      "name": "Komor Sárkány Sisak +11",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 12792,
+      "source_row_sha256": "f53ad2a907927ccae91e33cb33dc218a58bccb518f2cd42800c4a6cf431b164c",
+      "level": 12,
+      "name": "Komor Sárkány Sisak +12",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 12793,
+      "source_row_sha256": "ac647d4a1eabe24f6f4408b269bbcdb39b1768b90ac2a3f437c88a5f69900488",
+      "level": 13,
+      "name": "Komor Sárkány Sisak +13",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 12801,
+      "source_row_sha256": "22ed543232524557db748e1418044d8b1d3488affdb01a162e9185f57a3fd6b1",
+      "level": 1,
+      "name": "Bűvös Sárkány Sisak +1",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 12802,
+      "source_row_sha256": "5ebb07cabf97af4b7b06130f1e491cd8794f5bff1f01df246410d9f4ac216996",
+      "level": 2,
+      "name": "Bűvös Sárkány Sisak +2",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 12803,
+      "source_row_sha256": "2986f86ff7ebb91e621405e8f700432c9c6dd766f2dab93e0aafedba5401dffd",
+      "level": 3,
+      "name": "Bűvös Sárkány Sisak +3",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 12804,
+      "source_row_sha256": "7aae918edfe7b4b4d9b546d066c4a445939c38d0660ec90ae88a734ed31ebaa2",
+      "level": 4,
+      "name": "Bűvös Sárkány Sisak +4",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 12805,
+      "source_row_sha256": "9b4482e51156541623f8c7a2fefb36dc0db0f14fec440d2fd6b618a43c8dfd02",
+      "level": 5,
+      "name": "Bűvös Sárkány Sisak +5",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 12806,
+      "source_row_sha256": "d5d3477e11d4b64946280015056a19670e4dcacd3f8531323379d18fb5350e52",
+      "level": 6,
+      "name": "Bűvös Sárkány Sisak +6",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 12807,
+      "source_row_sha256": "9bee86a0d976f61cdfebdd8333375f7ce527dfa1037a504aa562cf8d33a30b44",
+      "level": 7,
+      "name": "Bűvös Sárkány Sisak +7",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 12808,
+      "source_row_sha256": "4eb9079a34e5981749212eb5ff46bb240c750957e85e68fc65e464c477a65203",
+      "level": 8,
+      "name": "Bűvös Sárkány Sisak +8",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 12809,
+      "source_row_sha256": "9e7292cc3b5a6516244b94a3aaf260c6e75b3f869d76a53d780e0bc6261f506f",
+      "level": 9,
+      "name": "Bűvös Sárkány Sisak +9",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 12810,
+      "source_row_sha256": "d4176e19abd6038c24e6cce22ae8224ae059d7c8468819fdec3fb27ae39a4170",
+      "level": 10,
+      "name": "Bűvös Sárkány Sisak +10",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 12811,
+      "source_row_sha256": "94716622c81584db5129835f8c35762a6bbea9657e03a6b8f1bc713fb97748a8",
+      "level": 11,
+      "name": "Bűvös Sárkány Sisak +11",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 12812,
+      "source_row_sha256": "0b48d657f5600c795f7511c98522a3966bed7dd0ff194ea59bb9e25665490a45",
+      "level": 12,
+      "name": "Bűvös Sárkány Sisak +12",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 12813,
+      "source_row_sha256": "d451c259ae23de78b6ad97592da50a15cfd3fb34a59a3b896319f6555a7c34a1",
+      "level": 13,
+      "name": "Bűvös Sárkány Sisak +13",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 12821,
+      "source_row_sha256": "d97af1bb95b7da57838bb5954fb14829643ee1d055c10e8618889fba7ea6c285",
+      "level": 1,
+      "name": "Ádáz Sárkány Sisak +1",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 12822,
+      "source_row_sha256": "232f648af15988c4a79b78b4f8fc7730b88c6b8a308b9c2eb36cc526b5962c5d",
+      "level": 2,
+      "name": "Ádáz Sárkány Sisak +2",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 12823,
+      "source_row_sha256": "5a56e3840e4a8fece8ece3ef7146a87018c9aec1bac4605420b5bb70015d3af8",
+      "level": 3,
+      "name": "Ádáz Sárkány Sisak +3",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 12824,
+      "source_row_sha256": "e72910cf857a0532b8703a4430623bb22b14b7bc046f2f6638fd8067cae2f9ec",
+      "level": 4,
+      "name": "Ádáz Sárkány Sisak +4",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 12825,
+      "source_row_sha256": "25bf4b2cef77f127a9112011fef18633553ff899954c231d324a2f53907e5fe7",
+      "level": 5,
+      "name": "Ádáz Sárkány Sisak +5",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 12826,
+      "source_row_sha256": "aa23b2b073a56449bf0272c1c46194e4ceee429369af69e09408b5cc7458946e",
+      "level": 6,
+      "name": "Ádáz Sárkány Sisak +6",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 12827,
+      "source_row_sha256": "7135b1b1806361ca49942a66e551923ffacbb8bd948e7022ab5fb047aa044f6b",
+      "level": 7,
+      "name": "Ádáz Sárkány Sisak +7",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 12828,
+      "source_row_sha256": "a68d7dd1e08d646e551f13be395eea5570355d43c56d8d780e39d0ff5b9370ce",
+      "level": 8,
+      "name": "Ádáz Sárkány Sisak +8",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 12829,
+      "source_row_sha256": "1760f63fec42fd14cd3c5abf596f5a96ba21505ed2e37ebd438017690248fd7d",
+      "level": 9,
+      "name": "Ádáz Sárkány Sisak +9",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 12830,
+      "source_row_sha256": "816930076441c97c1fd135ee7c7a3ac7995c32118f21b1ae2dc28d622589e958",
+      "level": 10,
+      "name": "Ádáz Sárkány Sisak +10",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 12831,
+      "source_row_sha256": "cee4e7658d681ac0d10f45fc37d9c56839151b23605a33a2449c2b13a56d0034",
+      "level": 11,
+      "name": "Ádáz Sárkány Sisak +11",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 12832,
+      "source_row_sha256": "7d197bee47b898ed13ef9a375975f259569a96f171d9adb6ac2cd6f607c28957",
+      "level": 12,
+      "name": "Ádáz Sárkány Sisak +12",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 12833,
+      "source_row_sha256": "76f19f8c8d8f4f808d1e4b9cf688c7e29b71aa26f4f777ef0e40cfcd5a48076c",
+      "level": 13,
+      "name": "Ádáz Sárkány Sisak +13",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 12841,
+      "source_row_sha256": "298650d28ddb970bb1dc8caae89a78b9c8bcfb2a7c65edfda9b6a3a780716e41",
+      "level": 1,
+      "name": "Boldog Sárkány Sisak +1",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 12842,
+      "source_row_sha256": "bc6cfb3a01450f8cb78cdbf01183c4a14a66f0bf1258a1d81691e2a09a882d20",
+      "level": 2,
+      "name": "Boldog Sárkány Sisak +2",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 12843,
+      "source_row_sha256": "4cedf3a703566b6c72b86e073d5d86eba9419064761679e9b35f604c6814a221",
+      "level": 3,
+      "name": "Boldog Sárkány Sisak +3",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 12844,
+      "source_row_sha256": "0d57864ca502d133d058fee0d6399417c2acc93034e4f243fa8d6d4ac26924fc",
+      "level": 4,
+      "name": "Boldog Sárkány Sisak +4",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 12845,
+      "source_row_sha256": "85d0ac2dd4ba56494903ee43304763e4b2bca87dfe0df99b35f9c39e47a875f3",
+      "level": 5,
+      "name": "Boldog Sárkány Sisak +5",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 12846,
+      "source_row_sha256": "ff50836fa45e4ea804497b7c4777b8ae3f16e6ce08e9cc20c3d73d8e37d57df6",
+      "level": 6,
+      "name": "Boldog Sárkány Sisak +6",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 12847,
+      "source_row_sha256": "403b20125921446a4a3b8666a1c98a51ddf6c8ea37589a78afdd459cdc63af4a",
+      "level": 7,
+      "name": "Boldog Sárkány Sisak +7",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 12848,
+      "source_row_sha256": "b0ab7c37f4047abc82154de72fd338590dac5661180d1631c373b5a3d7ebf780",
+      "level": 8,
+      "name": "Boldog Sárkány Sisak +8",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 12849,
+      "source_row_sha256": "f29e6e99a14a2129aced7ceac20d168132e6d715c0c3d12781bbecd2b46a488f",
+      "level": 9,
+      "name": "Boldog Sárkány Sisak +9",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 12850,
+      "source_row_sha256": "7882a268d2b7ed44721dfa6a646022354b712db7187dca860097af249d0b81a1",
+      "level": 10,
+      "name": "Boldog Sárkány Sisak +10",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 12851,
+      "source_row_sha256": "b47b5425ea012812f78b18fe35b31fc1060fa71c854347781b7497f1f8306e42",
+      "level": 11,
+      "name": "Boldog Sárkány Sisak +11",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 12852,
+      "source_row_sha256": "5bdf27c53fa8492c0abeaf0fc90a1f148a9fa76f92cc69326e8288d83f6becf5",
+      "level": 12,
+      "name": "Boldog Sárkány Sisak +12",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 12853,
+      "source_row_sha256": "c96ccafbe68cdc114e8795550409cf08dbf8253a8c4009785f4f2b769ded3cb5",
+      "level": 13,
+      "name": "Boldog Sárkány Sisak +13",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 12854,
+      "source_row_sha256": "15c9ea0488005cd938beb8127233b98c1d7c9bdcb28ae2b2d1a1afd47ddb6545",
+      "level": 10,
+      "name": "Sárkányacél Sisak +10",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 12855,
+      "source_row_sha256": "5a0278eb9129d6eb7f885ce4f3dd97dcbfb706fb208ce1834535c7f4cfa1da72",
+      "level": 11,
+      "name": "Sárkányacél Sisak +11",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 12856,
+      "source_row_sha256": "63150c287333e4f71b3427aa43da3383425cfdb3bf185866e0fd2cff1e92bf8a",
+      "level": 12,
+      "name": "Sárkányacél Sisak +12",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 12857,
+      "source_row_sha256": "1ccfeaae9b8c5add6e3acdf30552d154d1e6b0a7e2cfdab1cb5ff6fe1fbabd16",
+      "level": 13,
+      "name": "Sárkányacél Sisak +13",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 12858,
+      "source_row_sha256": "49b059817bc58b26bad085b6491506e03ceb2e70470213b4c119c37c1dbcacba",
+      "level": 10,
+      "name": "Sárkány Csuklya +10",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 12859,
+      "source_row_sha256": "954898c2d0be6486282e006f070c7ba709df60dd64ac12504aa19747f98ec0b8",
+      "level": 11,
+      "name": "Sárkány Csuklya +11",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 12860,
+      "source_row_sha256": "6872012add6e411bbbeba082dc6a30c5d22951d96aa9cab32cbb2962ec7cb553",
+      "level": 12,
+      "name": "Sárkány Csuklya +12",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 12861,
+      "source_row_sha256": "577576fe1722954a9a3911633638e64c2b3608f69ae083dac2a9875249780872",
+      "level": 13,
+      "name": "Sárkány Csuklya +13",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 12862,
+      "source_row_sha256": "08af5443e5f67882a949be9b435c85ec5bc22b3fee9a83cd047e52f95c568382",
+      "level": 10,
+      "name": "Sárkánypikkely Sisak +10",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 12863,
+      "source_row_sha256": "27b2e63027222a7e0884a104b2b71b7cd4db16fdbcef1eec971f2a5191759adc",
+      "level": 11,
+      "name": "Sárkánypikkely Sisak +11",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 12864,
+      "source_row_sha256": "848397975d4aa3b4e601930ef1408006f418bfc911dfb4383a48dd045008c4f8",
+      "level": 12,
+      "name": "Sárkánypikkely Sisak +12",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 12865,
+      "source_row_sha256": "bff4334b855b82faddb238a6e2197faaf1cc90ccb5d9dd8b5b308f47933bb3e9",
+      "level": 13,
+      "name": "Sárkánypikkely Sisak +13",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 13070,
+      "source_row_sha256": "a2a7a8aeff8f9a998a20e7206e1e7b34570739480d979e565ad976b2d130c268",
+      "level": 10,
+      "name": "Sólyom Pajzs +10",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 13071,
+      "source_row_sha256": "ada89724608fa43210c2bd0c7a0a12cce6f91990fcd7eae0d7400998f2a58702",
+      "level": 11,
+      "name": "Sólyom Pajzs +11",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 13073,
+      "source_row_sha256": "f735568e7a5374d6c841dc8dbc798cca86bdf5f476721eea6e1c22a5a14ea628",
+      "level": 13,
+      "name": "Sólyom Pajzs +13",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 13090,
+      "source_row_sha256": "fd01f431106abcb7fe580e9c40f4f3f0f0a1b905355db0957503357d09687ce3",
+      "level": 10,
+      "name": "Tigris Pajzs +10",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 13091,
+      "source_row_sha256": "0ef9a86462bfaa44c5d20c8d48b80307eaa1fc9c93d356edb2622c331d1fbbc2",
+      "level": 11,
+      "name": "Tigris Pajzs +11",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 13092,
+      "source_row_sha256": "067047ee8f65d4eed78c79cf02b92fe600704a746ab7cb49378c66b4cf43bd73",
+      "level": 12,
+      "name": "Tigris Pajzs +12",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 13093,
+      "source_row_sha256": "e28f952e2c25540439196556c65add54734f901fcc56abbfd5cb58548ff710db",
+      "level": 13,
+      "name": "Tigris Pajzs +13",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 13110,
+      "source_row_sha256": "a5afbaf7d2c2fa631fd26422d2b82d38410e6dcd0517c82f5263e3454d7c4e73",
+      "level": 10,
+      "name": "Oroszlánél Pajzs +10",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 13111,
+      "source_row_sha256": "f90d2d77fa945c4a0cfa3ef0eb59213c5283e60b22c116bf69ba9adee847ecd6",
+      "level": 11,
+      "name": "Oroszlánél Pajzs +11",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 13112,
+      "source_row_sha256": "ba3cb0f9786221a434059104601bafdbf756613bd909dc96a898a984cf8a5a75",
+      "level": 12,
+      "name": "Oroszlánél Pajzs +12",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 13113,
+      "source_row_sha256": "5f75058bbfbd281952f2d10845d63cb6f15269caf2a7c807116fac804fbf093f",
+      "level": 13,
+      "name": "Oroszlánél Pajzs +13",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 13130,
+      "source_row_sha256": "18654fd2d3bb0557318fb07cd5b2651b6c43cbc3abf95a7c21c2479f324eaa58",
+      "level": 10,
+      "name": "Sárkánypikkely Pajzs +10",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 13131,
+      "source_row_sha256": "cb1810f2a7937fb95bb3b01d29a2ea912297af6f3de1e9910c9a8edbb5b79d8b",
+      "level": 11,
+      "name": "Sárkánypikkely Pajzs +11",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 13132,
+      "source_row_sha256": "05db4d88e861c883272dfa0dba6f07f26ad44e0953ec296ce653e94a3c8ad868",
+      "level": 12,
+      "name": "Sárkánypikkely Pajzs +12",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 13133,
+      "source_row_sha256": "4b5ff11f0d4db531244484247e2818868aba12528fa2cca1eeb5daf5015e6a3d",
+      "level": 13,
+      "name": "Sárkánypikkely Pajzs +13",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 13150,
+      "source_row_sha256": "9352e649db14515c328766dd5657bcd438c2f8e179647b250571ac51d300161f",
+      "level": 10,
+      "name": "Titán Pajzs +10",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 13151,
+      "source_row_sha256": "91b2e9237ed94c0c29599fe1adae7da06d0e06608a6d53d671c056113399ea22",
+      "level": 11,
+      "name": "Titán Pajzs +11",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 13152,
+      "source_row_sha256": "54a2f9e2707319635e9fd836d1c68ad17db5925db11bad8d4be31cdbf490ce88",
+      "level": 12,
+      "name": "Titán Pajzs +12",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 13153,
+      "source_row_sha256": "f23e43f62f74e454319b3981d6eb7879eb7842c6ced6b55672ff2617a4b2e26d",
+      "level": 13,
+      "name": "Titán Pajzs +13",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 13170,
+      "source_row_sha256": "70f4e36848630a451db078eba59babe668dd70e206f2f61905d4b05d324c16e7",
+      "level": 10,
+      "name": "Háromcsászár Pajzs +10",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 13171,
+      "source_row_sha256": "56dff78480a24b2557e83ce1c666c6f2dda5098e1aec72c07ec64a90bc749c0d",
+      "level": 11,
+      "name": "Háromcsászár Pajzs +11",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 13172,
+      "source_row_sha256": "cb3b57bef3e54a6acd6d34cd0150dd89b9129c46f387bc2735e9f220a855afd5",
+      "level": 12,
+      "name": "Háromcsászár Pajzs +12",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 13173,
+      "source_row_sha256": "d3aa80085ab6a1ff172be5dd97d6a65f49af147f64f73a452ac61173356081e6",
+      "level": 13,
+      "name": "Háromcsászár Pajzs +13",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 14230,
+      "source_row_sha256": "6e9b2bfd1048815f79d7a4c7b61fb0aefc7f76882cbedee50012ea2a56e1204c",
+      "level": 10,
+      "name": "Lélekkristály karkötő x10",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 14231,
+      "source_row_sha256": "2ca9dcaafcef67aeaaec255f0acb9996fb8601237079de2ddbae5e57551f1662",
+      "level": 11,
+      "name": "Lélekkristály karkötő x11",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 14232,
+      "source_row_sha256": "057a58ce709d8d31b8a02388a814e17d63ab6da1da7c812e841691df772f077c",
+      "level": 12,
+      "name": "Lélekkristály karkötő x12",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 14233,
+      "source_row_sha256": "dd8277289df90ad317015977f3e2bc9ca46bb2526c3dfa3e25253cacebd12462",
+      "level": 13,
+      "name": "Lélekkristály karkötő x13",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 15010,
+      "source_row_sha256": "da4c375c7c6f49f22285f0c6e98700742d0b044b6384e1f81b9c5a1b2c784d59",
+      "level": 10,
+      "name": "Kianit karköto x10",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 15011,
+      "source_row_sha256": "2d0aa0230aa5d20554f4ec87c241c01c93fede9937295c08a31a9b5e9af56fbc",
+      "level": 11,
+      "name": "Kianit karköto x11",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 15012,
+      "source_row_sha256": "0fd56a2c085e26b0ce74e0e571b436b00d4b24f2c0eb5a6dcb109f62d195be61",
+      "level": 12,
+      "name": "Kianit karköto x12",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 15013,
+      "source_row_sha256": "9cdc5cd315252d76d24567509b60414cf00af402527356fc0051bc6d3d25edeb",
+      "level": 13,
+      "name": "Kianit karköto x13",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 1519,
+      "source_row_sha256": "7f862593ba87960e9d054a4a3bbfe74f0e6124341c9ca88a5b142d3dbaa8bd7d",
+      "level": 10,
+      "name": "Kianit Tőr +10",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 1529,
+      "source_row_sha256": "a77866de9be9636109d0b33b973a25293f2947022a3a8d7f9b4318c90882d30e",
+      "level": 11,
+      "name": "Kianit Tőr +11",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 15460,
+      "source_row_sha256": "f207ab9fe98ca4d5fc0deaf124b6a841f9cc1e3ebf0e5065514a3c2f59fac0cb",
+      "level": 10,
+      "name": "Tűzcipő x10",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 15461,
+      "source_row_sha256": "a79ec7e097288df698ccf253152ca38850a848f83477a25ca5366b1eb03b6745",
+      "level": 11,
+      "name": "Tűzcipő x11",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 15462,
+      "source_row_sha256": "7f65f588500dba35bf33e5325500c9a23f7a860fd7ceb09e44ea598f62f1dc2d",
+      "level": 12,
+      "name": "Tűzcipő x12",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 15463,
+      "source_row_sha256": "b14b517212242541d17a40d15b0842c714ba8e08e61426e1dab043b100235340",
+      "level": 13,
+      "name": "Tűzcipő x13",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 15464,
+      "source_row_sha256": "c06282164c8fe968628344e0741a7cccbd3450cd30453d54c5b7c957afade8f2",
+      "level": 10,
+      "name": "Óceán cipő x10",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 15465,
+      "source_row_sha256": "8660fe80595efc7992358cd9eb0ca7dfa96326887326cab7ff14d96ede890eac",
+      "level": 11,
+      "name": "Óceán cipő x11",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 15466,
+      "source_row_sha256": "a4c42b3a25a84fcd0e6168adb9b09bb12bb3b0d163dc5d5556b5e25c7043b91c",
+      "level": 12,
+      "name": "Óceán cipő x12",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 15467,
+      "source_row_sha256": "c3cbfdb31514fe5551ec5e2252bae91e7439da2ee090e745c1f17ddb8bb1ea46",
+      "level": 13,
+      "name": "Óceán cipő x13",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 1549,
+      "source_row_sha256": "3fffa6406926f5a8e6fc8c72424aea50f8c4fafd2cec0c639943640033917e54",
+      "level": 13,
+      "name": "Kianit Tőr +13",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 1610,
+      "source_row_sha256": "ae1a4fe68a8921500cbd819a4110dfef0eaa59c9a21b3c201b06ecf45ba72530",
+      "level": 10,
+      "name": "Isteni Tőr +10",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 1611,
+      "source_row_sha256": "13de9185f5fa9f530b2e01836e45c8d54796f1dfd39b167022a63e33a09a29c0",
+      "level": 11,
+      "name": "Isteni Tőr +11",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 1612,
+      "source_row_sha256": "83b863530c091ab04a9dda332a05d87a203c06273aa68397db3047b97802a7ee",
+      "level": 12,
+      "name": "Isteni Tőr +12",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 1613,
+      "source_row_sha256": "077781a8250423590931d686f4dd8e86c67d881517181690c0f536673b3e69fa",
+      "level": 13,
+      "name": "Isteni Tőr +13",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 16230,
+      "source_row_sha256": "499f05642d942e4a0bf146025bd8b0e5af316d22e8d23457422f897856d3139d",
+      "level": 10,
+      "name": "Lélekkristály nyaklánc x10",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 16231,
+      "source_row_sha256": "cdb22e7763009ad72d696b3a6ebaade8cdf2a52f5105a5de2181a80879079db2",
+      "level": 11,
+      "name": "Lélekkristály nyaklánc x11",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 16232,
+      "source_row_sha256": "0edc6c62aa8037ed79c169a97594a3725b2a5cd900bed7e7609f4dce28eabe8a",
+      "level": 12,
+      "name": "Lélekkristály nyaklánc x12",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 16233,
+      "source_row_sha256": "2d0ea6aa2472cab58ad49934d21cc30ccedf2f711ff77fe0d5b09d038a7f766b",
+      "level": 13,
+      "name": "Lélekkristály nyaklánc x13",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 1630,
+      "source_row_sha256": "c209cf1a7f41c800d3747fd7cc6b4e92e70cea6e4185d01e1877e9a92ee91038",
+      "level": 10,
+      "name": "Isteni Íj +10",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 1631,
+      "source_row_sha256": "91ef5338f21447100a6619cec62e3d63a0aea9bf8f0ed2bdeb36dc63aa061704",
+      "level": 11,
+      "name": "Isteni Íj +11",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 1632,
+      "source_row_sha256": "a49eb5cb07da8ae1dead3adcf382984ba1276a237c860e804e317c4ce4489b8e",
+      "level": 12,
+      "name": "Isteni Íj +12",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 1633,
+      "source_row_sha256": "c93f0760e87d951bad7c7239856a72c71c5457299892980cbba677c56b3943e3",
+      "level": 13,
+      "name": "Isteni Íj +13",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 1650,
+      "source_row_sha256": "5a6d0b85824bc2ad0b4b17ccfb08d8320171a1a1180758186d2dc85c0d3fc960",
+      "level": 10,
+      "name": "Isteni Harang +10",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 1651,
+      "source_row_sha256": "ebba4d5e1295042cc10d7b0f2baa3b67782b69b7e2818e22ad4d76c5c76e1a15",
+      "level": 11,
+      "name": "Isteni Harang +11",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 1652,
+      "source_row_sha256": "a8cc11a39dbbe70dfc2ef9c31a2408f27ff8d3fef4273681ee88a975ee1832fd",
+      "level": 12,
+      "name": "Isteni Harang +12",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 1653,
+      "source_row_sha256": "1c7c4b479e3eff620a22f411e09a8154c15fe902192e157df56c75c787d733e0",
+      "level": 13,
+      "name": "Isteni Harang +13",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 16590,
+      "source_row_sha256": "a70c3e62c0fc0a0c2b5c0160faf711dd8dd5b38d58761bfd64c64650000296af",
+      "level": 10,
+      "name": "Kianit nyaklánc x10",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 16591,
+      "source_row_sha256": "45b84bbb09192220b980f0cea54c31c54314a04602c4604f34cc7916123abacd",
+      "level": 11,
+      "name": "Kianit nyaklánc x11",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 16592,
+      "source_row_sha256": "f37d73ba898cce5abf772e9dacfc1f8f21e8b6371198f1619083340eaa8fa840",
+      "level": 12,
+      "name": "Kianit nyaklánc x12",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 16593,
+      "source_row_sha256": "48bfa2f944148bf484ebc33cd63bd4e775dd4139e15147d899d280df3458d12c",
+      "level": 13,
+      "name": "Kianit nyaklánc x13",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 1670,
+      "source_row_sha256": "5aafed6c931f5bbd54ebb24d28e3055ccebf4e4042385d2aac1c7583b990b74a",
+      "level": 10,
+      "name": "Isteni Legyező +10",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 1671,
+      "source_row_sha256": "8c8e61fe31026582b5153b037dcfba165847a70a6b23bc9122781facc8d6100e",
+      "level": 11,
+      "name": "Isteni Legyező +11",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 1672,
+      "source_row_sha256": "2f44e062192235a80605c6e0d4444374beab351f0f0f72dd5cf5030fb7fe06ac",
+      "level": 12,
+      "name": "Isteni Legyező +12",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 1673,
+      "source_row_sha256": "4b25e6c19bccec2907f7944dd20f36ca34eeb2d8ffbe3c91467956f16082e34d",
+      "level": 13,
+      "name": "Isteni Legyező +13",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 1690,
+      "source_row_sha256": "a306731e666d9efdca9aa1b20009c31857b6ce8dd874416cd14a96fc58470107",
+      "level": 10,
+      "name": "Isteni Nagykard +10",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 1691,
+      "source_row_sha256": "e9c46200b8090882cda75120a672642aca1304be0d64a41ac527b0c954c7f489",
+      "level": 11,
+      "name": "Isteni Nagykard +11",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 1692,
+      "source_row_sha256": "bdf87c266ccbc74f926dafe49b103edd695fc0504dbf0891deba26af8474681c",
+      "level": 12,
+      "name": "Isteni Nagykard +12",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 1693,
+      "source_row_sha256": "fdec871be5e1dccd08219fc327af15ca795554aab1c676de8c85041018e41ece",
+      "level": 13,
+      "name": "Isteni Nagykard +13",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 1710,
+      "source_row_sha256": "831cdba69dced17c6bed6d5670a7ffc24e268c8cae80ce33d1a9ba2f75c85496",
+      "level": 10,
+      "name": "Zodiákus Sisak +10",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 1711,
+      "source_row_sha256": "1856ac862004ac2dce8b1914d848466d066a594e46239f21ae8421d58b57e1c7",
+      "level": 11,
+      "name": "Zodiákus Sisak +11",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 1712,
+      "source_row_sha256": "2d4ee2830e93c4214b17e385666a4f1c9322afd12ee095669e6ffa3bb3497335",
+      "level": 12,
+      "name": "Zodiákus Sisak +12",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 1713,
+      "source_row_sha256": "375499efff22cb23a6cfcf2849a4248920920134d60f81af0303a6893e206e9f",
+      "level": 13,
+      "name": "Zodiákus Sisak +13",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 17230,
+      "source_row_sha256": "22403cd463625f04a9e3b383a48485b7e3b4827a36b454119b7033fc714d07f3",
+      "level": 10,
+      "name": "Lélekkristály fülbev.x10",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 17231,
+      "source_row_sha256": "bb82bcaa6caf8353d62f4fd9de2e66342f754f6e41995dc82ab629e4257ccdeb",
+      "level": 11,
+      "name": "Lélekkristály fülbev.x11",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 17232,
+      "source_row_sha256": "6b272a7e7c7b7009bd721393cd80ab8fdd5b6317ec907494310eb68224fd906c",
+      "level": 12,
+      "name": "Lélekkristály fülbev.x12",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 17233,
+      "source_row_sha256": "0b27dea9c0018fa9e29e75ac5fbdd488d68bd0db06afc8e809ab8c15256afa41",
+      "level": 13,
+      "name": "Lélekkristály fülbev.x13",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 1730,
+      "source_row_sha256": "5a59edc51e6beeda5f3e0a80322e269e9236cf017fb69114edd8a722bdc0fb6b",
+      "level": 10,
+      "name": "Zodiákus Pajzs +10",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 1731,
+      "source_row_sha256": "f90e657ddad2b7e878f357215f0ef318c9b79f4cdcf4d7a0cbe16b85dac26352",
+      "level": 11,
+      "name": "Zodiákus Pajzs +11",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 1732,
+      "source_row_sha256": "c4f16c0709e84c144cc244e1a1edd7a1fa091dab1edf018562c950609b06f4a8",
+      "level": 12,
+      "name": "Zodiákus Pajzs +12",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 1733,
+      "source_row_sha256": "a2582a74023221e3a26b6c1766c5a00e801c2c653223d327e3d8e8f1de7bb8db",
+      "level": 13,
+      "name": "Zodiákus Pajzs +13",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 1750,
+      "source_row_sha256": "c09d66b4cb065192c7b7faa1a4e294ed6347fc6d310a2db376d717ba8736100f",
+      "level": 10,
+      "name": "Zodiákus Karkötő +10",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 1751,
+      "source_row_sha256": "175e02bee9c0c2974a9750a7534285fff32b52f048ed5aeac44cd8e4037cf425",
+      "level": 11,
+      "name": "Zodiákus Karkötő +11",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 1752,
+      "source_row_sha256": "4a08babfc8d761d9a3ffdaa1328212793acec64b351b31412ed3e81014490c84",
+      "level": 12,
+      "name": "Zodiákus Karkötő +12",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 1753,
+      "source_row_sha256": "6ef24b9b8def7943434386d22c0325a1a12460723b2f898a23646f438924e1fd",
+      "level": 13,
+      "name": "Zodiákus Karkötő +13",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 17580,
+      "source_row_sha256": "13ccad4621f05906238e33075cbf77cf54a3bcc0d4cee3cef870b8d54d7e6973",
+      "level": 10,
+      "name": "Kianit fülbevaló x10",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 17581,
+      "source_row_sha256": "64d1dcb046f04c2d5a39c9aea509330401dcda031eaad3f4a1fd8863c89238e7",
+      "level": 11,
+      "name": "Kianit fülbevaló x11",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 17582,
+      "source_row_sha256": "315822dd256078ace23c59c89acdd1255b7875e98263ae0eab46c88760905946",
+      "level": 12,
+      "name": "Kianit fülbevaló x12",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 17583,
+      "source_row_sha256": "e8819b95fdaf6380219a23abfac079f52914a7c20be3bb55565af075a870679c",
+      "level": 13,
+      "name": "Kianit fülbevaló x13",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 1770,
+      "source_row_sha256": "b9c6486a5a34a5ff91f2acc4580db500fbcc00e6b630fb50cbcedf91ff591614",
+      "level": 10,
+      "name": "Zodiákus Cipő +10",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 1771,
+      "source_row_sha256": "15d9a49315b359cbf78d975fee1f7d9ae3efdadeb873316eff7d51e099b3fa59",
+      "level": 11,
+      "name": "Zodiákus Cipő +11",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 1772,
+      "source_row_sha256": "4e2067997a39b2683dfbc7ab993ffe11ebd292636088bf8c9eb89eeb52122a90",
+      "level": 12,
+      "name": "Zodiákus Cipő +12",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 1773,
+      "source_row_sha256": "c375c261c48623836d750fcef6687ac9e8a9aa6a95159609dec877147f8c8f8a",
+      "level": 13,
+      "name": "Zodiákus Cipő +13",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 1790,
+      "source_row_sha256": "cc18573c7f7e75f7968e28d33d7427037aa246a3326384e2e1ca6dd85b26ce3d",
+      "level": 10,
+      "name": "Zodiákus Nyaklánc +10",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 1791,
+      "source_row_sha256": "2081334d44ce63ad2978dfda67e3ff94470aa3b9a4d2b569c53937e391ed1cc2",
+      "level": 11,
+      "name": "Zodiákus Nyaklánc +11",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 1792,
+      "source_row_sha256": "522735c28717378ec5297f2d7b8a7d3effa727850bf58627c9118782a323184d",
+      "level": 12,
+      "name": "Zodiákus Nyaklánc +12",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 1793,
+      "source_row_sha256": "1018e6215fdc0fd1a563cb918b7d252586183794cd9f9c211c1e9d35e43a06b4",
+      "level": 13,
+      "name": "Zodiákus Nyaklánc +13",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 1810,
+      "source_row_sha256": "b7f76e3cd6cbb93b35832a1a4a77ca53e21b64e7059470ab6b1af98cc2a04e62",
+      "level": 10,
+      "name": "Zodiákus Fülbevaló +10",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 1811,
+      "source_row_sha256": "af155626c51cd4d9c14b453145c374fb94f4587933df1d3da4eff90026d6e724",
+      "level": 11,
+      "name": "Zodiákus Fülbevaló +11",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 1812,
+      "source_row_sha256": "2546f3a0605b0bcfdc88800096367f35dd62ff63a6ca8fcfc45e77ae17a67de6",
+      "level": 12,
+      "name": "Zodiákus Fülbevaló +12",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 1813,
+      "source_row_sha256": "2df28c4a20a1b4b3d7477790461c2be7b1a8526b90da4747637bdc78333ac041",
+      "level": 13,
+      "name": "Zodiákus Fülbevaló +13",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 1850,
+      "source_row_sha256": "975831fb83c3a3be6edd0cb1568cbedc22fbd825dc0be3ebecf796a79e9244de",
+      "level": 10,
+      "name": "Isteni Páncél +10",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 1851,
+      "source_row_sha256": "99a3448d7004fb26659580d315191cbd7aeb0442010b3f240c0e3042d96482e4",
+      "level": 11,
+      "name": "Isteni Páncél +11",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 1852,
+      "source_row_sha256": "b786978ebfd44ebdadad1e426eca5acfb5c724e163eea92a25fc4a5e2eb9f6f5",
+      "level": 12,
+      "name": "Isteni Páncél +12",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 1853,
+      "source_row_sha256": "8bec853ec292cd5ec1392fe9f79bba4885814a16d21f249562b318544b4feb17",
+      "level": 13,
+      "name": "Isteni Páncél +13",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 1870,
+      "source_row_sha256": "6f301bc2b3ac4bc93632f893c31cf3c54cdd19862a922eabc2ba74e17424bb31",
+      "level": 10,
+      "name": "Isteni Öltözet +10",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 1871,
+      "source_row_sha256": "97f9ca1f3b7c8c894ded9af1432d760511d866ee1448ecb7a307a55c3eb87191",
+      "level": 11,
+      "name": "Isteni Öltözet +11",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 1872,
+      "source_row_sha256": "194f2413982a9fe4a1521c861ef76484cd8630efbcda830e3bce926a39201d17",
+      "level": 12,
+      "name": "Isteni Öltözet +12",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 1873,
+      "source_row_sha256": "c46f3d81e6e0fa75243ae2fc7fe9e919b2c2a710350101eac881cc30b6ca6c13",
+      "level": 13,
+      "name": "Isteni Öltözet +13",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 1890,
+      "source_row_sha256": "d39b26b2d6c54e7c31dd5195398b7c68b1cbf25098fa87cd9b432993b30309d0",
+      "level": 10,
+      "name": "Isteni Lemezvért +10",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 1891,
+      "source_row_sha256": "75b6f34761636b774bcfe4b8f4ebe79e39ec0702b36a2131d8239a74bd0be1c9",
+      "level": 11,
+      "name": "Isteni Lemezvért +11",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 1892,
+      "source_row_sha256": "3f3c72e1fea518d7abd21fd90e13e577886187ad98d0fd17b97db1df75837c3f",
+      "level": 12,
+      "name": "Isteni Lemezvért +12",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 1893,
+      "source_row_sha256": "7a3807566e69c8aa044404c4687adc6e8a9d79eab7183fd33cce27f0f1f75bce",
+      "level": 13,
+      "name": "Isteni Lemezvért +13",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 1910,
+      "source_row_sha256": "a0d1df359375107b1d35b2b4c2f59b0bcfdd6a230cb7aaf5d7ef8660dd91c820",
+      "level": 10,
+      "name": "Isteni Ruha +10",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 1911,
+      "source_row_sha256": "909b21cbcb164cf5a26780a5bc711858ba0264e3986bad00d494cdec38ddd471",
+      "level": 11,
+      "name": "Isteni Ruha +11",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 1912,
+      "source_row_sha256": "60fdce91b1c83dda84763a79433bb8fa3b3159a4fc1824dff4b0a3b659f8d8c8",
+      "level": 12,
+      "name": "Isteni Ruha +12",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 1913,
+      "source_row_sha256": "e6ce94534fb24e8dc14e1e887c95288277dfa5deba39d41441ead2f33ef8f092",
+      "level": 13,
+      "name": "Isteni Ruha +13",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 1930,
+      "source_row_sha256": "4a3543fac681c9cff74599702c2bccbc2ec5fa4051d16dac4906b0be91b7e390",
+      "level": 10,
+      "name": "Isteni Kard +10",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 19309,
+      "source_row_sha256": "95c69007161d70be839f7d9ddbf66d152b1fcfbfc79735ebc416246beedb075a",
+      "level": 10,
+      "name": "Zodiákus páncél x10",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 1931,
+      "source_row_sha256": "7eeddc2297d74a199fa868de4a94b01976ae24ecce907bc6295152bb4324f2d1",
+      "level": 11,
+      "name": "Isteni Kard +11",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 19310,
+      "source_row_sha256": "9d5bbb816013f380542bce390b931b558e9838cdfd22cc87ca5e968393cf26f2",
+      "level": 11,
+      "name": "Zodiákus páncél x11",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 19311,
+      "source_row_sha256": "7bba2f1e1c144b6ebd0e316c23bf69826f6f3e686f7ed2838ff60f907bd76924",
+      "level": 12,
+      "name": "Zodiákus páncél x12",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 19312,
+      "source_row_sha256": "a8f5b2e4a2c6673642a8735ac92b2b7ab82066af12af2467e319008974f31455",
+      "level": 13,
+      "name": "Zodiákus páncél x13",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 1932,
+      "source_row_sha256": "76245b28b174bf2a23a1494e690b4d129026e8cc96c5b8440a71c48ab386f0e5",
+      "level": 12,
+      "name": "Isteni Kard +12",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 1933,
+      "source_row_sha256": "9a0f8310783ebc5b27e618ac6cc139a962305143644776f8c79a90a79243bad4",
+      "level": 13,
+      "name": "Isteni Kard +13",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 1950,
+      "source_row_sha256": "d34e21eb87c64d5252400dbb3965ab84d7705f4cfe579e2bce3538d144817afa",
+      "level": 10,
+      "name": "Isteni Penge +10",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 19509,
+      "source_row_sha256": "a4715258e0a72eb9247ad27835df648c3464980d60a496748e82f2280baaac37",
+      "level": 10,
+      "name": "Zodiákus öltözék x10",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 1951,
+      "source_row_sha256": "1b2d1eba63602b8a332e5c10b9ebc6c70f12cd52b88c4f88bbc34ba21703ad0b",
+      "level": 11,
+      "name": "Isteni Penge +11",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 19510,
+      "source_row_sha256": "fe32370633cfcc127a6f21c19c88e0c4b1df98ee6d32d1f94cc642250b04529d",
+      "level": 11,
+      "name": "Zodiákus öltözék x11",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 19511,
+      "source_row_sha256": "44630fb15bda387c08a43df70fe8f88f6dc6e11cd76c17a4ac581e233527ea79",
+      "level": 12,
+      "name": "Zodiákus öltözék x12",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 19512,
+      "source_row_sha256": "22b8946db8d896b9b08092f7d1f5a5f0e2612255db3b4a4875f996b8461d35dc",
+      "level": 13,
+      "name": "Zodiákus öltözék x13",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 1952,
+      "source_row_sha256": "68e15689502e4c2bf731aa56f9128a38bf87e0e6e509c0c4eef37fc910504cb1",
+      "level": 12,
+      "name": "Isteni Penge +12",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 1953,
+      "source_row_sha256": "6695e4c29f6f4738b5ba682453b29dc6d0581c0c1a4798084e7bf0a081ead89a",
+      "level": 13,
+      "name": "Isteni Penge +13",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 19709,
+      "source_row_sha256": "d2dc500f4280c4c2d512166b0fdaeeb61610669e90f5e86682174b12ec149776",
+      "level": 10,
+      "name": "Zodiákus lemezvért x10",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 19710,
+      "source_row_sha256": "f72e618c28449657e2c8151096a2e602b45844460f767fa529e74f7539a7eb1e",
+      "level": 11,
+      "name": "Zodiákus lemezvért x11",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 19711,
+      "source_row_sha256": "e08249821b593aa6f7e475edcb34a4ea5bc9816560200a3b399758b2910c1d94",
+      "level": 12,
+      "name": "Zodiákus lemezvért x12",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 19712,
+      "source_row_sha256": "9ab9976ec9add955506f47208ff53bcba56b15a18c394bdc78170910ad5115b0",
+      "level": 13,
+      "name": "Zodiákus lemezvért x13",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 19909,
+      "source_row_sha256": "72753672f66ea91728a453d684d683aa20d254bb598796c880b69e4ea567fefe",
+      "level": 10,
+      "name": "Zodiákus ruha x10",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 19910,
+      "source_row_sha256": "7c3c082233a52bead48d2503dfe6b66c0466b115ffdab244def1f551a3efacd5",
+      "level": 11,
+      "name": "Zodiákus ruha x11",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 19911,
+      "source_row_sha256": "550bfb619f5aec67f55613a06f497500dd966096dd20932219e1ed46bd11ca9a",
+      "level": 12,
+      "name": "Zodiákus ruha x12",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 19912,
+      "source_row_sha256": "85d87707eed53fcffa71340ebcf6349e23fe5e8ab1133dd59baec9bbf220b128",
+      "level": 13,
+      "name": "Zodiákus ruha x13",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 2219,
+      "source_row_sha256": "a3f2f869ab729f0ebca575b581842fce04aa349029ca80a2f8e51bfac6697321",
+      "level": 10,
+      "name": "Zodiákus Íj +10",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 2229,
+      "source_row_sha256": "86c749c4594e84b5828307197424ca3ef798ea69270679b55b5c4336f6106707",
+      "level": 11,
+      "name": "Zodiákus Íj +11",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 2239,
+      "source_row_sha256": "8ee9fcb0f4cbe485747842c8e5f9035b02654f4bcad377731e007be2f8797d2f",
+      "level": 12,
+      "name": "Zodiákus Íj +12",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 2249,
+      "source_row_sha256": "af3c54ff164fd18a49903ab571a73ba3c96952be199d1e21a5805da0bcb3f49e",
+      "level": 13,
+      "name": "Zodiákus Íj +13",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 2519,
+      "source_row_sha256": "3874a2dcfcb13f830264fa7196bc29d438a7eab77d3faf8d1108595d71fa55e8",
+      "level": 10,
+      "name": "Kianit Íj +10",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 2529,
+      "source_row_sha256": "3f3e5ac934bd2ba7beb6f1b069673847e095e7bc9aa5a2bb1f25cf0d42c5abca",
+      "level": 11,
+      "name": "Kianit Íj +11",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 2539,
+      "source_row_sha256": "4579ba28dc290ef8f5af13d9df16580dcb4b7c3421e59e3825778a4fa673085c",
+      "level": 12,
+      "name": "Kianit Íj +12",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 2549,
+      "source_row_sha256": "2098227412d3bb73378086bff058d0302e2f0b404a4bd6a64d0ec0864dc5738b",
+      "level": 13,
+      "name": "Kianit Íj +13",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 3239,
+      "source_row_sha256": "85499b5d8f92ef282dfd954769eb8911d446d18604c40df0deddfba3eeb112b5",
+      "level": 10,
+      "name": "Zodiákus Pallos +10",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 3249,
+      "source_row_sha256": "bcdcbe9e954579a99e8293b26faef6c18dcff725bff9f17c23ada7f87c22fb93",
+      "level": 11,
+      "name": "Zodiákus Pallos +11",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 3259,
+      "source_row_sha256": "c885a93b6bfed2f1b3c96c1ca0d4856f6c22852a245502b4ce22adb7fd47a498",
+      "level": 12,
+      "name": "Zodiákus Pallos +12",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 3269,
+      "source_row_sha256": "4ead443e485910ea835e2bc82476d5a1c4fd2cbdb0724e45b7c16c3753531197",
+      "level": 13,
+      "name": "Zodiákus Pallos +13",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 329,
+      "source_row_sha256": "279d0fa2bcfc5dae42656f2b9e726cdca2c5876caa972edef10354367e3f66f2",
+      "level": 10,
+      "name": "Zodiákus Penge +10",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 339,
+      "source_row_sha256": "0f5b488d528a17fb3eed5e9814a457cf6cc7ea2a2d2384ad6ca41f5cdfc1edbf",
+      "level": 11,
+      "name": "Zodiákus Penge +11",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 349,
+      "source_row_sha256": "470300662d3ed97258fc848fb82a30e161fee974372b1e462db9d7ebad0866d8",
+      "level": 12,
+      "name": "Zodiákus Penge +12",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 3519,
+      "source_row_sha256": "ac8a3df9c03b7382874d890b93a47a305bef3b85600bfba5fca15d8b36841583",
+      "level": 10,
+      "name": "Kianit Nagykard +10",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 3529,
+      "source_row_sha256": "d12f92bd4e12b7f7e0ff5b75e7b4ffd0729972e5641852163f3cdb32cfdb7e43",
+      "level": 11,
+      "name": "Kianit Nagykard +11",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 3539,
+      "source_row_sha256": "42555c65367e05d681503dfbef8e5700f09d26f48e02f21bbe49a15d5952b6c5",
+      "level": 12,
+      "name": "Kianit Nagykard +12",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 3549,
+      "source_row_sha256": "27770179263cabd368c1f5a4bfbcc7c491c7c3ae46908dd590f63c99b049f2a5",
+      "level": 13,
+      "name": "Kianit Nagykard +13",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 359,
+      "source_row_sha256": "19d2eb40b3908888f588523f74917a76bafc177032989d7b3a779da206fc4c15",
+      "level": 13,
+      "name": "Zodiákus Penge +13",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 369,
+      "source_row_sha256": "a1516ccf63ff73e282f5de9d7fc7f5b18612868c5e87d8710de8051f179009b7",
+      "level": 10,
+      "name": "Zodiákus Kard +10",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 379,
+      "source_row_sha256": "23b279e14b4893c19d3aca94a9a157411f5fa08901210a95779ee265f59c31c2",
+      "level": 11,
+      "name": "Zodiákus Kard +11",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 389,
+      "source_row_sha256": "df9b491a450eabc21009aa3c41cd0ecee0e41021da3d86406a64e39ea14b7ab7",
+      "level": 12,
+      "name": "Zodiákus Kard +12",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 399,
+      "source_row_sha256": "a2d2b73c845e3f90af6f91424b3ce15b83dcd8531cc7c249bd4e1f0f9d1924f9",
+      "level": 13,
+      "name": "Zodiákus Kard +13",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 409,
+      "source_row_sha256": "e3948742f406658c1d129b192169f812e81e9101efe7a305db3491e7c7ff6536",
+      "level": 10,
+      "name": "Méregkard +10",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 419,
+      "source_row_sha256": "6839f935e9f84662ea0466da14c22cea730ea0cbde6d593cf90249baf0cb9189",
+      "level": 11,
+      "name": "Méregkard +11",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 429,
+      "source_row_sha256": "e61d42fb6854f947c9dd7e04ee468aae6c55e4d7cc6250401330929a87778645",
+      "level": 12,
+      "name": "Méregkard +12",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 439,
+      "source_row_sha256": "b94d2ef55a7511fe949b7a2951d0de297cdaea156fe8885c56961a42e7c99fc9",
+      "level": 13,
+      "name": "Méregkard +13",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 449,
+      "source_row_sha256": "516b110a6b6dc7519bf77ae200a9c593cf572ba45d04c39bc3431ace5bf5c39a",
+      "level": 10,
+      "name": "Oroszlánkard +10",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 459,
+      "source_row_sha256": "6b8f85f508137118b3908520705fceb1f4faf2f88efcb82897199622c2f38cd3",
+      "level": 11,
+      "name": "Oroszlánkard +11",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 5179,
+      "source_row_sha256": "eae6ce4ebd51f5e934ad2a8402d4cd8687687b8a944dffa47b55e676f8d8a9e4",
+      "level": 10,
+      "name": "Zodiákus Harang +10",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 5189,
+      "source_row_sha256": "b6fe44b0df044070a51d8a4462cb7aaeab2a1bf2694ad60687b6f729c312a963",
+      "level": 11,
+      "name": "Zodiákus Harang +11",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 5199,
+      "source_row_sha256": "479995ec5d5f41b7cb8fc2326444a9ad844d6821118d3c9068b68c0d94c879da",
+      "level": 12,
+      "name": "Zodiákus Harang +12",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 5209,
+      "source_row_sha256": "58c3d0b03b40d011386f93e6536532523d43cddc179bbd9def3044e2c1767d60",
+      "level": 13,
+      "name": "Zodiákus Harang +13",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 529,
+      "source_row_sha256": "8bf670ce1f4d986fd5065b147869c6687dd9fa5659cc30934a690c7f74986cc3",
+      "level": 10,
+      "name": "Kianit Penge +10",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 539,
+      "source_row_sha256": "cea5116627fe8be06080a22e2c696ef9a72374f065c631200fe5aa3c15912f05",
+      "level": 11,
+      "name": "Kianit Penge +11",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 549,
+      "source_row_sha256": "5218be829bd7d5846e33afd02b46cb865d0ec57a03c49f15ea9f25b3a3ebcf08",
+      "level": 12,
+      "name": "Kianit Penge +12",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 5519,
+      "source_row_sha256": "992b108bb74278bcc9852705fac71f1a634bad794a4f0fa5cd473c8091af0544",
+      "level": 10,
+      "name": "Kianit Harang +10",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 5529,
+      "source_row_sha256": "3da4910865e8dade41f1b9f578ae6ce911687b9a033a179b055f24574a6606ad",
+      "level": 11,
+      "name": "Kianit Harang +11",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 5539,
+      "source_row_sha256": "1ed6cf04f0f8dd1eb4ce41666e826311d35db1c640f5d715968789c26d7b7185",
+      "level": 12,
+      "name": "Kianit Harang +12",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 5549,
+      "source_row_sha256": "e7a6fd76bbcf9c6b3205289552e6cee5a0216ee4d9df8d06b9080d4219df94f0",
+      "level": 13,
+      "name": "Kianit Harang +13",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 559,
+      "source_row_sha256": "93fe7776ad388ac51c1645953222c1481d3d6502323cfa1512ed70d920a3d468",
+      "level": 13,
+      "name": "Kianit Penge +13",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 569,
+      "source_row_sha256": "10161835c6c71e2f0097abb4f84ca5b7149f9712814047eee1c2e4b4ad634def",
+      "level": 10,
+      "name": "Kianit Kard +10",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 579,
+      "source_row_sha256": "d16196a7aa0948a6d1a49b0dc0436b260458ad90f43ac646fef31ad141d611a8",
+      "level": 11,
+      "name": "Kianit Kard +11",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 589,
+      "source_row_sha256": "8589b4207fe81e805ac4f719f48658465e1ad14a2732238c6f8368cf90b02128",
+      "level": 12,
+      "name": "Kianit Kard +12",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 599,
+      "source_row_sha256": "e8ed9fa002e63bd2376bbc82c1a1e3d995511318d5800ecb19a9948e48d8b1ff",
+      "level": 13,
+      "name": "Kianit Kard +13",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 609,
+      "source_row_sha256": "0270f153ea38c2a9f71e4c08d05c3da9741e848c7546626cc825f31ba9b09d66",
+      "level": 12,
+      "name": "Oroszlánkard +12",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 619,
+      "source_row_sha256": "99364904f8f3238a966869fe95b00142ed0cf7d6c4c8fe65bb5e5ffc99ebeade",
+      "level": 13,
+      "name": "Oroszlánkard +13",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 629,
+      "source_row_sha256": "229de49dc4e2c677bce5a8ded9cae960c3bf2cc4d4be381b67d26b5083de3ac3",
+      "level": 10,
+      "name": "Harag Kard +10",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 639,
+      "source_row_sha256": "021f5f57584dd9ac06ab40e4b8c5f637acf5b6b90840d26d038d44cdd8f07a15",
+      "level": 11,
+      "name": "Harag Kard +11",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 649,
+      "source_row_sha256": "b70c4f58a715181b270bad4e332631f67063ece4669ca4702c80146a0c721b7e",
+      "level": 12,
+      "name": "Harag Kard +12",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 659,
+      "source_row_sha256": "3a0c7049dea87132313448dcf9ac3770e46434141900306b0e73a9aab50ed14d",
+      "level": 13,
+      "name": "Harag Kard +13",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 669,
+      "source_row_sha256": "6d9b49d84623b3fbc798f9711e068b5c46935dedad2466e44a3f9c890fa51ba7",
+      "level": 10,
+      "name": "Varjúacél Íj +10",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 679,
+      "source_row_sha256": "a8b93c9dee321409c24a28c74c70c01737c39523c886c30049faeaab26782726",
+      "level": 11,
+      "name": "Varjúacél Íj +11",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 689,
+      "source_row_sha256": "deb3aab9c693aa7586616902496a7b1d5a4facb5204c4718b06538c516887c77",
+      "level": 12,
+      "name": "Varjúacél Íj +12",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 699,
+      "source_row_sha256": "9dc59a3adf890b55eda88047cec28a59afaf387de02dbd31b17af7226f0d21de",
+      "level": 13,
+      "name": "Varjúacél Íj +13",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 709,
+      "source_row_sha256": "ec8c800a0990d47978eef35af000aa510807ef7b2d240dd73d11f3dfb625b081",
+      "level": 10,
+      "name": "Ördögszárny Chakram +10",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 719,
+      "source_row_sha256": "af3a206a5bb04e8b6775592edbb627c0e036ab43c8ccd25db9e606e8248a2fe9",
+      "level": 11,
+      "name": "Ördögszárny Chakram +11",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 729,
+      "source_row_sha256": "0e87d07a452f278cd6ef9c064160d23c681510352dcf9dbf89a7155f075c8b59",
+      "level": 12,
+      "name": "Ördögszárny Chakram +12",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 7319,
+      "source_row_sha256": "111f979b62e09e4bc8ad49f1983267e936c090e9342ec1885834130948c9455b",
+      "level": 10,
+      "name": "Zodiákus Legyező +10",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 7329,
+      "source_row_sha256": "4ed249afb1b90926274d70a8a8c3e56c8d4cded2cdd4e348bc5764a911bc5117",
+      "level": 11,
+      "name": "Zodiákus Legyező +11",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 7339,
+      "source_row_sha256": "4532896ab0877428218b42ea853a40fa5fbd027fcb1787be666e124d842955f4",
+      "level": 12,
+      "name": "Zodiákus Legyező +12",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 7349,
+      "source_row_sha256": "cf92327652ab0d37d486a51264ffa17f3ca91b4b95a4599bcf5006663c9be95b",
+      "level": 13,
+      "name": "Zodiákus Legyező +13",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 739,
+      "source_row_sha256": "a95a3ea926e881c984ac6f4968a3884fdfaf5b5111d262dcdb06ddf43172c6f5",
+      "level": 13,
+      "name": "Ördögszárny Chakram +13",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 749,
+      "source_row_sha256": "6053b0640d158c8c7ea6a8c60397495f1430df46bc1140f6531e57b4f322f75c",
+      "level": 10,
+      "name": "Orchidea Harang +10",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 7519,
+      "source_row_sha256": "95e40c5b75b0278dfe90da014848241761dfbe2a154d36d3e65fd6705494027d",
+      "level": 10,
+      "name": "Kianit Legyező +10",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 7529,
+      "source_row_sha256": "ee0b198385e8edc5bc5e1d48e22c1e71c724e540ded5714c55b4fd8b473c0ff9",
+      "level": 11,
+      "name": "Kianit Legyező +11",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 7539,
+      "source_row_sha256": "1fa3981b13ecf9508dce2f8a8684b5adaf12daabd4446e7118d16d3beacd2dfd",
+      "level": 12,
+      "name": "Kianit Legyező +12",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 7549,
+      "source_row_sha256": "ae60e61a1c909be81fadcba425cd92b415908f168e07547d069d0453a304f590",
+      "level": 13,
+      "name": "Kianit Legyező +13",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 759,
+      "source_row_sha256": "c0fc48bbd6918e4803a49fcd9ea5524b12df482241a9ccc86ca6948dd8c56644",
+      "level": 11,
+      "name": "Orchidea Harang +11",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 769,
+      "source_row_sha256": "259f9f0a3f7233681807ae92695f95daf2d41bd006dacfa8d50e044782d0cb13",
+      "level": 12,
+      "name": "Orchidea Harang +12",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 779,
+      "source_row_sha256": "bcaffe418b0983d0068c198c141256d3c293ee21469bc307523394b8b431b4d3",
+      "level": 13,
+      "name": "Orchidea Harang +13",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8060,
+      "source_row_sha256": "5537f192c7c4d6c350606fefeca7900500f1a2fa6c3944cf7373d3d201413e10",
+      "level": 10,
+      "name": "Aqua Tőr +10",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8061,
+      "source_row_sha256": "430b596fe05d8ff76e1cb142044777ce04ca930f4163aa8e2e5f144d172dff0f",
+      "level": 11,
+      "name": "Aqua Tőr +11",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8062,
+      "source_row_sha256": "723b9a9b4de0e252bf32a3accb8091c0aadfd97277c84c35616bf5f90fb9b599",
+      "level": 12,
+      "name": "Aqua Tőr +12",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8063,
+      "source_row_sha256": "fc0b2bb009257896b1f6019cba2e5fa12152dbf92b2d688e26a88e64ce0a5977",
+      "level": 13,
+      "name": "Aqua Tőr +13",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8080,
+      "source_row_sha256": "7f924d8537e04cee38b64cae10dd5eb2f2d9099aea95e675f9ec4284ae0e016b",
+      "level": 10,
+      "name": "Aqua Íj +10",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8081,
+      "source_row_sha256": "07833f6d5d742cd88fb6bbcaadb42317991797521983e3348b79f76ecbb16e39",
+      "level": 11,
+      "name": "Aqua Íj +11",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8082,
+      "source_row_sha256": "896da3908795eafd9a4d07e3b501d50fc9d4d202e590b3337aed7e980a3929b7",
+      "level": 12,
+      "name": "Aqua Íj +12",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8083,
+      "source_row_sha256": "e2b4124e8665e71ab29a02a4261336d3fc868167a0305579a626eeb91d4326b3",
+      "level": 13,
+      "name": "Aqua Íj +13",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8100,
+      "source_row_sha256": "1f5183dc9817a8bbdbd985f228eb8a872bc28013875529885475a17801be8b2d",
+      "level": 10,
+      "name": "Aqua Harang +10",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8101,
+      "source_row_sha256": "14f4bddd9918c98e628c498f4cfb25646a0dcee7e741c0825a9490f24397db38",
+      "level": 11,
+      "name": "Aqua Harang +11",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8102,
+      "source_row_sha256": "0b079813827390e1a6636de5d0b67453f7aff1aa39a7385ce54c168cb1a02b2a",
+      "level": 12,
+      "name": "Aqua Harang +12",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8103,
+      "source_row_sha256": "4abef44d6ed6160224fe78d950513ab16c9818d5d5416ef69d05cc9c622e2062",
+      "level": 13,
+      "name": "Aqua Harang +13",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8120,
+      "source_row_sha256": "551464d70d097498fd7806716d9d6ea8f90f1faea43edafac55ed4039a62885a",
+      "level": 10,
+      "name": "Aqua Legyező +10",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8121,
+      "source_row_sha256": "8210abf278c0f96cc49231f04a62ebc3b5942ec3677ae7b22fc1f0c481834aa5",
+      "level": 11,
+      "name": "Aqua Legyező +11",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8122,
+      "source_row_sha256": "a037202815c02c99b382f8a0128eac4ffe5bb396dedf584971536f891924d8c3",
+      "level": 12,
+      "name": "Aqua Legyező +12",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8123,
+      "source_row_sha256": "f36342bc76d63fdaf40d988c0fdbec4167034d29a4708318b6bee083838630ea",
+      "level": 13,
+      "name": "Aqua Legyező +13",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8140,
+      "source_row_sha256": "52728436e4333e87752a12f5ad7eafc2f0a0e0f2ca3075343e55d7874aa0ea2b",
+      "level": 10,
+      "name": "Aqua Nagykard +10",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8141,
+      "source_row_sha256": "ff4305e2e2f60d1b40299215df3f62b553f7a75b2df86caf4b333e274c7f7b17",
+      "level": 11,
+      "name": "Aqua Nagykard +11",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8142,
+      "source_row_sha256": "fec16540890fa84780bd1e6783ee208b640fb0ddf8993ed3dd536cc16d931667",
+      "level": 12,
+      "name": "Aqua Nagykard +12",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8143,
+      "source_row_sha256": "6448f76f6ddefed7873b1120906cf11a42678693c9047b38752e3f1014998d15",
+      "level": 13,
+      "name": "Aqua Nagykard +13",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8160,
+      "source_row_sha256": "2ddbd20eedd49bd4cfc4c27563617530c7ebe547189a619281c6499f0528de48",
+      "level": 10,
+      "name": "Aqua Sisak +10",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8161,
+      "source_row_sha256": "ae02d772514fdb8038588bce7fba7c0b3ae21d2bec9094ad33ccbac2f64208d2",
+      "level": 11,
+      "name": "Aqua Sisak +11",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8162,
+      "source_row_sha256": "e1edb1bc8f62f197269d6a83114ac92f6387e3f38d975adc9083248096c138c9",
+      "level": 12,
+      "name": "Aqua Sisak +12",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8163,
+      "source_row_sha256": "e9dde804215383bef4eb04b686ba3007b27ce585817d9577235a1fff0b15c52f",
+      "level": 13,
+      "name": "Aqua Sisak +13",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8200,
+      "source_row_sha256": "2f177cd818b6f9cb22261198cb5cf9e5cdd0ccecdaeec55782e03070d893b022",
+      "level": 10,
+      "name": "Aqua Pajzs +10",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8201,
+      "source_row_sha256": "13a35600b73c75c4eb066c0e9c9eabca1c2694628c575c0a4f396d84ed7f4b09",
+      "level": 11,
+      "name": "Aqua Pajzs +11",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8202,
+      "source_row_sha256": "b2d1828293e64c7b154fce9b3498e1c05133588455dcb0f5103526d79b4f4cbf",
+      "level": 12,
+      "name": "Aqua Pajzs +12",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8203,
+      "source_row_sha256": "8a7773fb52fe976f0783a49d8bcc902b7ee3f7496e33a4b8306dd76b23888c03",
+      "level": 13,
+      "name": "Aqua Pajzs +13",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8220,
+      "source_row_sha256": "92c489d91bb8082a42d7e799ef8fb5863dee6c699c49e65c590275951cc36e57",
+      "level": 10,
+      "name": "Aqua Karkötő +10",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8221,
+      "source_row_sha256": "a6f30a26e8c7c6fdac0303b17f35242d7be600e960a61715b1fefb0ba46ca078",
+      "level": 11,
+      "name": "Aqua Karkötő +11",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8222,
+      "source_row_sha256": "d88f9fe52c39747f03b566f66f6458cb630a2e314ba00e9c6d15e6ea18b40341",
+      "level": 12,
+      "name": "Aqua Karkötő +12",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8223,
+      "source_row_sha256": "1dbf5926aad4e98fee718293c62bf6803ee7117910752a11b3cff119560fcfc1",
+      "level": 13,
+      "name": "Aqua Karkötő +13",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8240,
+      "source_row_sha256": "76db5010130912478b2e8e33ba6ac669996ebbda31c5fb3453dc7d8c0a5e7fa6",
+      "level": 10,
+      "name": "Aqua Cipő +10",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8241,
+      "source_row_sha256": "e8bc082ef652f5fc3e565815b0fb2d32ac49cb99ed713a10177dbf688731de10",
+      "level": 11,
+      "name": "Aqua Cipő +11",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8242,
+      "source_row_sha256": "4fe1427a37b8ab6413220d908ab71b0d4127956cd7d2b4c976ed822195226806",
+      "level": 12,
+      "name": "Aqua Cipő +12",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8243,
+      "source_row_sha256": "909dddb9ac9c7477dcb1d6d5bd444123d842a0c6178e2b86e38313864f406584",
+      "level": 13,
+      "name": "Aqua Cipő +13",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8260,
+      "source_row_sha256": "86c2f227f76f6cdb277d1c0072f82e73d03da98dcf5906c379c3f0a9112a879a",
+      "level": 10,
+      "name": "Aqua Nyaklánc +10",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8261,
+      "source_row_sha256": "3aa56e11a0e68b04bf419be842b4da3371ca0ba78f37cf12de2ea03364b4f576",
+      "level": 11,
+      "name": "Aqua Nyaklánc +11",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8262,
+      "source_row_sha256": "aa1f2a675917885022df369de03b6fdef9a2723a1b88bd5f6144f23e803de45e",
+      "level": 12,
+      "name": "Aqua Nyaklánc +12",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8263,
+      "source_row_sha256": "f38eec0b1c377b72fcf22bc42bae69a2c9e67ca9db466e4f08a0aeee317aaff0",
+      "level": 13,
+      "name": "Aqua Nyaklánc +13",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8280,
+      "source_row_sha256": "c2fd19362116d1f085a8f8d895c4381a82f560fb4b18e082dc1369d66b85f762",
+      "level": 10,
+      "name": "Aqua Fülbevaló +10",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8281,
+      "source_row_sha256": "a9381d1c859b6228230bd2d0faa8cf8c3af1b9abcb0786c099e6f02b4a59f52b",
+      "level": 11,
+      "name": "Aqua Fülbevaló +11",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8282,
+      "source_row_sha256": "5699f306883749690dc3f053654aa49c63c2e56239e90b3430e25f27438d4f48",
+      "level": 12,
+      "name": "Aqua Fülbevaló +12",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8283,
+      "source_row_sha256": "8db7448e540efc55cc58dc2e1de5275a20cae07f7d601ef1f82c2782c5a7707e",
+      "level": 13,
+      "name": "Aqua Fülbevaló +13",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8330,
+      "source_row_sha256": "f8c1d4d7b1ab009a223a004110aeee2f7760e88201b8114a65c713237ae90f97",
+      "level": 10,
+      "name": "Aqua Lemezvért +10",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8331,
+      "source_row_sha256": "fbcdeac11c7ca6ae08641d0264d69e615db6e72b21deaa9f4c447fd81db857aa",
+      "level": 11,
+      "name": "Aqua Lemezvért +11",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8332,
+      "source_row_sha256": "4141ffbab57f556f4538bd04832266bb4146852a46ce77709d823a8c639b96a2",
+      "level": 12,
+      "name": "Aqua Lemezvért +12",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8333,
+      "source_row_sha256": "a5fadd453226f09336a9e31a24100536a1e3669272bf7b07d1fef578e6a7e0a3",
+      "level": 13,
+      "name": "Aqua Lemezvért +13",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8360,
+      "source_row_sha256": "7c66c9ec23075c6552ab8a1a55357cb0da28107ed9b4ad8df75a5494a4726c85",
+      "level": 10,
+      "name": "Aqua Öltöny +10",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8361,
+      "source_row_sha256": "991dadac1c050605318764a631c730017e214b65b4cbcdce448c58b9247652ba",
+      "level": 11,
+      "name": "Aqua Öltöny +11",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8362,
+      "source_row_sha256": "f22e0e8b0fb924e1846f0e6d3454ef6c18223978a83f50d33afc1a0932ce09fd",
+      "level": 12,
+      "name": "Aqua Öltöny +12",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8363,
+      "source_row_sha256": "e41f1fbe913bb396476a621d9a7ac73af753d6a63e63f0ec6f8fbb0c97d10ccf",
+      "level": 13,
+      "name": "Aqua Öltöny +13",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8380,
+      "source_row_sha256": "a806cf61d6825625e7d2b1d3265973673699cf506a4004fec47803baa4daa63d",
+      "level": 10,
+      "name": "Aqua Páncél +10",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8381,
+      "source_row_sha256": "b92e1eb476d0653e7abaf4ef59db8699912e8034aae5b4a319dc6d061bdd44f1",
+      "level": 11,
+      "name": "Aqua Páncél +11",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8382,
+      "source_row_sha256": "62a1ccf393ecfac7446ff76d81f5b79e68b4a8551dc39dc83f604bdacd515997",
+      "level": 12,
+      "name": "Aqua Páncél +12",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8383,
+      "source_row_sha256": "6cca2cc530723bfa75df283ee31b9b501a4d072b2641fad7dbaaa006971edb26",
+      "level": 13,
+      "name": "Aqua Páncél +13",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8400,
+      "source_row_sha256": "4dae21cf49e0239b7886cd59bd40203a6ec2eea9685192ec0494500ea8bfb237",
+      "level": 10,
+      "name": "Aqua Ruha +10",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8401,
+      "source_row_sha256": "647dcda2c6f6e5f64ee1d43d9f6213f1d57e3ec89023de4d77e0cf578c51245c",
+      "level": 11,
+      "name": "Aqua Ruha +11",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8402,
+      "source_row_sha256": "c7ea9a7358bafe4951b442a177621207d7174ee8eca5f5c44e94e67d886f2e5e",
+      "level": 12,
+      "name": "Aqua Ruha +12",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8403,
+      "source_row_sha256": "b7f902569700eadedccdf4b33eca4c6c3040a45a0eab0fde2463190f2304a13b",
+      "level": 13,
+      "name": "Aqua Ruha +13",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8420,
+      "source_row_sha256": "f6aa0f47d8d95c3d112d6ce68aeeaade1a829c46d7a5068e4f1b880ec8883632",
+      "level": 10,
+      "name": "Aqua Kard +10",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8421,
+      "source_row_sha256": "76384b16e54e046c272f00142306f80277dfeb21b70f8d5e3d0ad17db18f2815",
+      "level": 11,
+      "name": "Aqua Kard +11",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8422,
+      "source_row_sha256": "b4588c37af8d876e1466da794e1e053ff971ad1921cd6a9e664051ed15617619",
+      "level": 12,
+      "name": "Aqua Kard +12",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8423,
+      "source_row_sha256": "15114a82b0aa31bc45e4ab54c780534aa8bb8740af20f5355d2ac891783f691e",
+      "level": 13,
+      "name": "Aqua Kard +13",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8440,
+      "source_row_sha256": "4e3e4997c7be1e159e74f3f35070ef9ad04b2b929fcf8838e82ac4959b388137",
+      "level": 10,
+      "name": "Aqua Penge +10",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8441,
+      "source_row_sha256": "e56856da9a27484375b152d686f04f2bc9adfa31bc51e72b7832e87a2201718a",
+      "level": 11,
+      "name": "Aqua Penge +11",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8442,
+      "source_row_sha256": "70bae19d1c35b828ff83ba8e570564ad0cf651ca718707bf3919ee1100cce6cd",
+      "level": 12,
+      "name": "Aqua Penge +12",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8443,
+      "source_row_sha256": "0041ba6d18822ec9fe871f27ed7e2cfa3c66cf15c9184c63052392b9016fb953",
+      "level": 13,
+      "name": "Aqua Penge +13",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8571,
+      "source_row_sha256": "a763637885c0aa327a9805352c2fc487c900e8501acc6ad07bd57e74f2f33cd6",
+      "level": 1,
+      "name": "Fagyos Aqua Kard +1",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8572,
+      "source_row_sha256": "97bf5aac528e06fc9d76d471a4c37244d953f0d1ce2c416ccd618bd02b98a32b",
+      "level": 2,
+      "name": "Fagyos Aqua Kard +2",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8573,
+      "source_row_sha256": "ab08d5d16daccefdce88c9d4d01786a27157c1aba384bd913f86b1498ba7ab2b",
+      "level": 3,
+      "name": "Fagyos Aqua Kard +3",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8574,
+      "source_row_sha256": "4b60885f04007d987c02939fbf722401f10598199013087a88bd71bd19425210",
+      "level": 4,
+      "name": "Fagyos Aqua Kard +4",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8575,
+      "source_row_sha256": "5092f5d96bfcc5d24699ba249211985d9994e1a26d8ae86fdff1f4c2584a12bc",
+      "level": 5,
+      "name": "Fagyos Aqua Kard +5",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8576,
+      "source_row_sha256": "45cce542d38b1bebaa4bb0a2ffe723ea781e8ebf573199a217c1029b5ae413ae",
+      "level": 6,
+      "name": "Fagyos Aqua Kard +6",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8577,
+      "source_row_sha256": "c6c7969249b7d38709319b8f4ba1feccf4d6b2d7a4e6bfb2b3bb570a3f16cf82",
+      "level": 7,
+      "name": "Fagyos Aqua Kard +7",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8578,
+      "source_row_sha256": "2e1dade01ef89ae60f0811956b84ed985a1a6c89a44727f47580a97813563437",
+      "level": 8,
+      "name": "Fagyos Aqua Kard +8",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8579,
+      "source_row_sha256": "de6abfeac5803102355eee5276029486565abedd8e4c9a772ae734491b7209a1",
+      "level": 9,
+      "name": "Fagyos Aqua Kard +9",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8581,
+      "source_row_sha256": "a7f5e9ad0085907e2ad3b1151e4b50874ddc1a10f3124bbef57a7a2e7ff6d64e",
+      "level": 1,
+      "name": "Fagyos Aqua Nagykard +1",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8582,
+      "source_row_sha256": "062bff270f5e34a26ce205aa6d9362ce2c067994e1a56c472153608715c45682",
+      "level": 2,
+      "name": "Fagyos Aqua Nagykard +2",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8583,
+      "source_row_sha256": "8d377b6e665cba0ddac871448d93f5a288a4aade94338fb9e6f250bb01ad46c5",
+      "level": 3,
+      "name": "Fagyos Aqua Nagykard +3",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8584,
+      "source_row_sha256": "3ce94c9c3e73fc9e02ef50394e243f227e458b714d9864569f55a08743bc6beb",
+      "level": 4,
+      "name": "Fagyos Aqua Nagykard +4",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8585,
+      "source_row_sha256": "f40f7b6d18b605c195233b007088e7ff0e0119c94acb3cf536f38a0f501f4ecb",
+      "level": 5,
+      "name": "Fagyos Aqua Nagykard +5",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8586,
+      "source_row_sha256": "146c3c62f83f5fd2b1feedc604e0b15bf2278004e6785039c62b071b79960a25",
+      "level": 6,
+      "name": "Fagyos Aqua Nagykard +6",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8587,
+      "source_row_sha256": "8e827ef450940e86826a77fe4c8b63cc276bff031ac6db29b05a1cfd6174b4b4",
+      "level": 7,
+      "name": "Fagyos Aqua Nagykard +7",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8588,
+      "source_row_sha256": "4bceab540ec6ac38f2bb024a09c4bca9138aa6581573ce4d0c0a81bd74bc35b7",
+      "level": 8,
+      "name": "Fagyos Aqua Nagykard +8",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8589,
+      "source_row_sha256": "9970230ae87c4a5254e043cd429fba60f6775acc585b42e541f16e346df996ca",
+      "level": 9,
+      "name": "Fagyos Aqua Nagykard +9",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8591,
+      "source_row_sha256": "3ca4a175d1cdaf89cf0d7cc2d5684fe6a735268535ff4cfc0ce042934b032f85",
+      "level": 1,
+      "name": "Fagyos Aqua Íj +1",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8592,
+      "source_row_sha256": "f4ab39ca95190227322523f50f2adf7515717cc87bedcd0e4249ef18b65eea74",
+      "level": 2,
+      "name": "Fagyos Aqua Íj +2",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8593,
+      "source_row_sha256": "15e105dca7b3697c62b7511c9ac660fdd2f0648719ae0bfd64663d7410e5617e",
+      "level": 3,
+      "name": "Fagyos Aqua Íj +3",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8594,
+      "source_row_sha256": "253f60b9127ccaa12e0cd8a0c88cb6e41c4c28496083d5ef832ddabaca139af6",
+      "level": 4,
+      "name": "Fagyos Aqua Íj +4",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8595,
+      "source_row_sha256": "a496bcaf9665c43d1dfe0cf870874e90dfe61b2c06e3bdf217e0f2925ecd5033",
+      "level": 5,
+      "name": "Fagyos Aqua Íj +5",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8596,
+      "source_row_sha256": "e262ef39d6f518fb7090e2ab2bd1a6266fb662badbfafc2469ad43e77a369164",
+      "level": 6,
+      "name": "Fagyos Aqua Íj +6",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8597,
+      "source_row_sha256": "f56ab269948abddbbb371bce452d4efa9a4fd19ecd44018c729877d3a383e2e2",
+      "level": 7,
+      "name": "Fagyos Aqua Íj +7",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8598,
+      "source_row_sha256": "04d3761fdc3753813a3d45a2be5bc13771bb7abfb2c1894c9cfc00b2d453a366",
+      "level": 8,
+      "name": "Fagyos Aqua Íj +8",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8599,
+      "source_row_sha256": "085876b9e6c471d100264691f8bb33d493761e502d1973cf3ca1b5b1b4d50b11",
+      "level": 9,
+      "name": "Fagyos Aqua Íj +9",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8601,
+      "source_row_sha256": "be813375a1677147572c9c3156c56b55b2239fceb163dc3b0a4aac0b82c86c50",
+      "level": 1,
+      "name": "Fagyos Aqua Tőr +1",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8602,
+      "source_row_sha256": "4ba3f22a9c46b6202fd5efe779bc4a5c16db1c488f29b45e3c83f8d85084618d",
+      "level": 2,
+      "name": "Fagyos Aqua Tőr +2",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8603,
+      "source_row_sha256": "39ef4ad49fa6f2e08028f558362a2a260bf1f3c6e75c9d651f0d379303bd7eb7",
+      "level": 3,
+      "name": "Fagyos Aqua Tőr +3",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8604,
+      "source_row_sha256": "9c9120b3da6e1232563fd9c6b93996ec655e7a42685ce655e4d9c3ca21f9dde6",
+      "level": 4,
+      "name": "Fagyos Aqua Tőr +4",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8605,
+      "source_row_sha256": "03ee4ffea462cf8996dcc70b1f2c7be2e07e87cbd4300dd93a7c8cf1d8acd576",
+      "level": 5,
+      "name": "Fagyos Aqua Tőr +5",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8606,
+      "source_row_sha256": "65312db201e27c5f258160e2badccea39700f616d782649478491e3311b744d4",
+      "level": 6,
+      "name": "Fagyos Aqua Tőr +6",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8607,
+      "source_row_sha256": "77c4bb4ee71b30b29a3ea8243db1b125c9c484cc387cabac5e27db25b39ec01a",
+      "level": 7,
+      "name": "Fagyos Aqua Tőr +7",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8608,
+      "source_row_sha256": "72ebcf054f122e9b9d9e8ac4d5d60ef722c85bdfd8532893621725e478cf635e",
+      "level": 8,
+      "name": "Fagyos Aqua Tőr +8",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8609,
+      "source_row_sha256": "0ec02d125917160a7f349c80fe167d53f10f7dfcacffb0f152927197faf39a60",
+      "level": 9,
+      "name": "Fagyos Aqua Tőr +9",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8611,
+      "source_row_sha256": "a0e3fb94a9895aee57638cf45fff82413dbc26ddc67f26f3b225720f74a9eca6",
+      "level": 1,
+      "name": "Fagyos Aqua Legyező +1",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8612,
+      "source_row_sha256": "c8609ca246822ecb80c2953e11d5a81096d2c8321e0b610cf6997685bb936ea5",
+      "level": 2,
+      "name": "Fagyos Aqua Legyező +2",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8613,
+      "source_row_sha256": "ae6df867c6406f3d7b12100ab4684cf85f633b3a19ba7f11e695e4f0efa307ae",
+      "level": 3,
+      "name": "Fagyos Aqua Legyező +3",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8614,
+      "source_row_sha256": "b8168b4a9bd0cb034779aa46a3dca71c9d83e5a99df7afcf57831c92818137a0",
+      "level": 4,
+      "name": "Fagyos Aqua Legyező +4",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8615,
+      "source_row_sha256": "3da95882d37026648502b7ab117510f2357cf6e770be6fae307c04447cd12286",
+      "level": 5,
+      "name": "Fagyos Aqua Legyező +5",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8616,
+      "source_row_sha256": "c1fbbcb8182c00743d102d08c5ad2ab78ce7c6f8b4da76c5c48ea321b6239a65",
+      "level": 6,
+      "name": "Fagyos Aqua Legyező +6",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8617,
+      "source_row_sha256": "27ee0ec729e72a88164652d991f38ef02b2d44675fdd2cb966367a0892927daa",
+      "level": 7,
+      "name": "Fagyos Aqua Legyező +7",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8618,
+      "source_row_sha256": "45e13f466abe09e6d411c81467dbe9505186b662c62fe0efdc5278d99990580f",
+      "level": 8,
+      "name": "Fagyos Aqua Legyező +8",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8619,
+      "source_row_sha256": "cfea05524c04b99249ed891869493a70793387a1bbe93b436ff6f490891ccee1",
+      "level": 9,
+      "name": "Fagyos Aqua Legyező +9",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8621,
+      "source_row_sha256": "6638811df8a66a014336ab940339513636737976ce7a101fc94f90ef7d2e9fa1",
+      "level": 1,
+      "name": "Fagyos Aqua Harang +1",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8622,
+      "source_row_sha256": "137349d48848ddd23e3d1772ec87fe8b7dbf140c732b458135df741944b16024",
+      "level": 2,
+      "name": "Fagyos Aqua Harang +2",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8623,
+      "source_row_sha256": "1e417c8a37b0dda08aeaacfdebd089a900b5a7c28b405ba637ed17e7a5a15909",
+      "level": 3,
+      "name": "Fagyos Aqua Harang +3",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8624,
+      "source_row_sha256": "58e87ce0111d55d47a078498fa21feefeadb6fb9e9d50a8c8a63ae2243d80149",
+      "level": 4,
+      "name": "Fagyos Aqua Harang +4",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8625,
+      "source_row_sha256": "24e4b35ad8fecf482dfa308d6d21ea1c610c878efccc49f0d3805d01379627be",
+      "level": 5,
+      "name": "Fagyos Aqua Harang +5",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8626,
+      "source_row_sha256": "42cd6104b74915807e96a65d67b02a17b78ab67f270a9b56eeff50b9c7d8f5dc",
+      "level": 6,
+      "name": "Fagyos Aqua Harang +6",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8627,
+      "source_row_sha256": "03121fe7474bcbc7f0b02ac82e71e19579571dd8c3ed6e698f900f54b46804b5",
+      "level": 7,
+      "name": "Fagyos Aqua Harang +7",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8628,
+      "source_row_sha256": "9b36e396bdfa8c0e5ec27bcf29ee4e0f0fae0bce607bbaa3426837dbb6395b92",
+      "level": 8,
+      "name": "Fagyos Aqua Harang +8",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8629,
+      "source_row_sha256": "f4bc0ab4f0c0d6e4d3dc4ceef1835cdb701242f3d8b9b7ee20e65ae476bf2b12",
+      "level": 9,
+      "name": "Fagyos Aqua Harang +9",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8631,
+      "source_row_sha256": "7e2986bc26b458504671d99cc0ab721d78c3d6b1f6122d02c633eeb3fc247283",
+      "level": 1,
+      "name": "Fagyos Aqua Penge +1",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8632,
+      "source_row_sha256": "90871103f912942a8ff449ac6d47b35f8af6fbc05a3d33a450f4ee5b1cb24f49",
+      "level": 2,
+      "name": "Fagyos Aqua Penge +2",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8633,
+      "source_row_sha256": "e1f955b3ec00b3a15767eaa1e6c8105df67fabdce227f5cecb0e49db5819362b",
+      "level": 3,
+      "name": "Fagyos Aqua Penge +3",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8634,
+      "source_row_sha256": "e7071a9bb073e268075893f810c60e39e24cfab7720b40d0582090f08167e58b",
+      "level": 4,
+      "name": "Fagyos Aqua Penge +4",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8635,
+      "source_row_sha256": "399027587879f10a18d23c1d9a307c72ae20729364fa323479199e6f68bb3883",
+      "level": 5,
+      "name": "Fagyos Aqua Penge +5",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8636,
+      "source_row_sha256": "06f249791b869579725450584c91ed504445e9103fcd26e92770bf2b9177885f",
+      "level": 6,
+      "name": "Fagyos Aqua Penge +6",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8637,
+      "source_row_sha256": "10b808be7739c53b22831ed4daf43ee1ac79861f73a93f96446bc7f35d65d10a",
+      "level": 7,
+      "name": "Fagyos Aqua Penge +7",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8638,
+      "source_row_sha256": "b44e8ecf2635a94130fd77a8eb029acba971e9fee49e70c2cf7b26ac9427e3bb",
+      "level": 8,
+      "name": "Fagyos Aqua Penge +8",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8639,
+      "source_row_sha256": "09737ca116c47d4cf8c2804fedebc778c127d66ab014008222029b29269b2d56",
+      "level": 9,
+      "name": "Fagyos Aqua Penge +9",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8641,
+      "source_row_sha256": "24c21937fd48c4efc8dd9ab02e04b4fdd2721b0889c056b68c4876dd881333ec",
+      "level": 1,
+      "name": "Véres Zodiákus Lemezvért +1",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8642,
+      "source_row_sha256": "bf0770c909a2093b0c6140ec940eda77270be734a8893d2d8ea2649236af80f6",
+      "level": 2,
+      "name": "Véres Zodiákus Lemezvért +2",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8643,
+      "source_row_sha256": "1882e235f9df2947d089d87481776f03001f637fa553952f59613dcf83d9655c",
+      "level": 3,
+      "name": "Véres Zodiákus Lemezvért +3",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8644,
+      "source_row_sha256": "fe93854c84646464b71c09aac1d59f897b8e05e3b485bf00bba12669ad988ab6",
+      "level": 4,
+      "name": "Véres Zodiákus Lemezvért +4",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8645,
+      "source_row_sha256": "7b9b4d980cdccb3d28ca842f060f8c0815519fdf631f887bc5794ae6b97f2305",
+      "level": 5,
+      "name": "Véres Zodiákus Lemezvért +5",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8646,
+      "source_row_sha256": "fcd556d97d08ff47358a1bd51ccd4a42c38a01bb315258a30525cd8ef0529fbf",
+      "level": 6,
+      "name": "Véres Zodiákus Lemezvért +6",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8647,
+      "source_row_sha256": "98cde5f3d7285f672afbcbf105d4dd4aaac601a37241bc3a5b207ba067e6de7d",
+      "level": 7,
+      "name": "Véres Zodiákus Lemezvért +7",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8648,
+      "source_row_sha256": "b94df512aa27eda345a2b8183142a062a385729955e67b6cf86625a6788b8c21",
+      "level": 8,
+      "name": "Véres Zodiákus Lemezvért +8",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8649,
+      "source_row_sha256": "e42142b76f2735c9c4ea32d6223650815fb2cb15b18460cd69057b161dc48ec9",
+      "level": 9,
+      "name": "Véres Zodiákus Lemezvért +9",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8651,
+      "source_row_sha256": "6ff1588b37fefc6e99032867d552c8bb86f9ad1ec202d2be8e4096be33ed71d9",
+      "level": 1,
+      "name": "Véres Zodiákus Öltöny +1",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8652,
+      "source_row_sha256": "39f294f03721c42efdcfb1dc63242a68d9dbf077b5545e2f92106c868fca3515",
+      "level": 2,
+      "name": "Véres Zodiákus Öltöny +2",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8653,
+      "source_row_sha256": "6f8269ccc56d27589c94242b73b189ee083680d38e0f5c06ceac567ec4c1b17c",
+      "level": 3,
+      "name": "Véres Zodiákus Öltöny +3",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8654,
+      "source_row_sha256": "09549862ba71d9269a0efbcac1c46bcfa0d25e8bec754e9c6651c5c7fd6a2773",
+      "level": 4,
+      "name": "Véres Zodiákus Öltöny +4",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8655,
+      "source_row_sha256": "8fe3abd9025633f86941802b9d2164967347720251107185b87f6350436b25b3",
+      "level": 5,
+      "name": "Véres Zodiákus Öltöny +5",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8656,
+      "source_row_sha256": "6c9cb6a7ba28311dcb4703d29cac3d82502a9801a4d28be9db270e0564a77e43",
+      "level": 6,
+      "name": "Véres Zodiákus Öltöny +6",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8657,
+      "source_row_sha256": "c42f6082396f7fca84b2be0a93397988e93b9db257b6d871bee976545bb52314",
+      "level": 7,
+      "name": "Véres Zodiákus Öltöny +7",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8658,
+      "source_row_sha256": "e98290a82a91ae937002b04d64577fd18808be0abdf06f8e179b1154123b38d2",
+      "level": 8,
+      "name": "Véres Zodiákus Öltöny +8",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8659,
+      "source_row_sha256": "bd0640cb94f2e8aaa09bba9ad42e213a56b1a42af2a70c14c5fd54dc982b4c9f",
+      "level": 9,
+      "name": "Véres Zodiákus Öltöny +9",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8661,
+      "source_row_sha256": "243e31b5947a38f3c99e77609b679b8a1b9df4754ffb064f0a05f0c8a9617428",
+      "level": 1,
+      "name": "Véres Zodiákus Páncél +1",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8662,
+      "source_row_sha256": "59c606ad4bce69e98e8bd7371c926f1bb9d9a39e9ea6bfd188422c694d9b0df1",
+      "level": 2,
+      "name": "Véres Zodiákus Páncél +2",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8663,
+      "source_row_sha256": "2939b81ed5c7e99a4f4a801a725016f4fcd1ea8190b34b1b7c005e47a5fbc447",
+      "level": 3,
+      "name": "Véres Zodiákus Páncél +3",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8664,
+      "source_row_sha256": "7ca09496f861df1d1737b966a8679303fa425c7340e19ade73ce161571e43314",
+      "level": 4,
+      "name": "Véres Zodiákus Páncél +4",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8665,
+      "source_row_sha256": "654f8b1692817daf43f2cee98c4239f592217dfd254c468ac1a5569e2679786c",
+      "level": 5,
+      "name": "Véres Zodiákus Páncél +5",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8666,
+      "source_row_sha256": "ea2fbec95da12d5d74ebc9b96186c70d24e491613740f3ab20bd5a5e2b8b483a",
+      "level": 6,
+      "name": "Véres Zodiákus Páncél +6",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8667,
+      "source_row_sha256": "d036439dba4bf956ab2d9f19e61fe6542b464edd8fe79965f22044011a6c3488",
+      "level": 7,
+      "name": "Véres Zodiákus Páncél +7",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8668,
+      "source_row_sha256": "aaf25f819d9079c7a35c0e2005ab110b9503dd60115c2f0a73ae439eba22dd0f",
+      "level": 8,
+      "name": "Véres Zodiákus Páncél +8",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8669,
+      "source_row_sha256": "31be0a0a639d565ec1bc28ce6b3cc03a0fe9d879738015030fb8f0a3d36e0750",
+      "level": 9,
+      "name": "Véres Zodiákus Páncél +9",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8671,
+      "source_row_sha256": "765c4154caddd01bb5b9f82ca8e143cb65fae5422134fe4c21823258068ab19c",
+      "level": 1,
+      "name": "Véres Zodiákus Ruha +1",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8672,
+      "source_row_sha256": "99f070cbd874d82b7a55e8aa76f190a168973858a0efe2cd619061b5336766c9",
+      "level": 2,
+      "name": "Véres Zodiákus Ruha +2",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8673,
+      "source_row_sha256": "0596f5fb793b956af5a7586fdf4f9646e8a6215b3cff3084217df08a2a0d9505",
+      "level": 3,
+      "name": "Véres Zodiákus Ruha +3",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8674,
+      "source_row_sha256": "2ccee23dab966d6512159c99921d851d27085130bf6681f6bedeb051f8120902",
+      "level": 4,
+      "name": "Véres Zodiákus Ruha +4",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8675,
+      "source_row_sha256": "41c1fb0d5508352f5be44c077a970663d1d316cbb1ac35b48060b14167f2fa29",
+      "level": 5,
+      "name": "Véres Zodiákus Ruha +5",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8676,
+      "source_row_sha256": "0e4d678597e403a4d356d4f58c2c4c3844a714c319837d23c5b71959e5795e5f",
+      "level": 6,
+      "name": "Véres Zodiákus Ruha +6",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8677,
+      "source_row_sha256": "ef74bbdc2463a02735fe6194cf260627781d76d4b32f2597d1d64990a9043f22",
+      "level": 7,
+      "name": "Véres Zodiákus Ruha +7",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8678,
+      "source_row_sha256": "281a55118b55e50dd060771a10c6419fe8097f9f1892ea3b4adcae955479fc1f",
+      "level": 8,
+      "name": "Véres Zodiákus Ruha +8",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8679,
+      "source_row_sha256": "c213fccfa7f60a92bf407f9ef63f635eb54d448e3411b872ff5b51ecb1a79fca",
+      "level": 9,
+      "name": "Véres Zodiákus Ruha +9",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8681,
+      "source_row_sha256": "c0f2601d7bf278ef27a1456833dfe4911d538fa9abb42741635888291f143d10",
+      "level": 1,
+      "name": "Véres Zodiákus Sisak +1",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8682,
+      "source_row_sha256": "77798ca490ea445888d507293642225748b94654c972216d91f16f9e37986f07",
+      "level": 2,
+      "name": "Véres Zodiákus Sisak +2",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8683,
+      "source_row_sha256": "55daa9957bcafb8659404112ecdbc9bfd2d674eaa054d7a6baf87373b4884725",
+      "level": 3,
+      "name": "Véres Zodiákus Sisak +3",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8684,
+      "source_row_sha256": "c2c137cfbea14b1ba46e1a3d2b0d62bad33fe82d7c73775c01294bee1cc38112",
+      "level": 4,
+      "name": "Véres Zodiákus Sisak +4",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8685,
+      "source_row_sha256": "a26a11c99bb80038237d9cea49a27b71083e6ffddf6e72a008c74b280578c586",
+      "level": 5,
+      "name": "Véres Zodiákus Sisak +5",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8686,
+      "source_row_sha256": "77af2b83ec268416179942db4bd1d85d3435743186c90095a2371baaa0d31f53",
+      "level": 6,
+      "name": "Véres Zodiákus Sisak +6",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8687,
+      "source_row_sha256": "ce119362b600ede8710c6d238e15d64a03414d9c9dade2829d243d9d1b26acbf",
+      "level": 7,
+      "name": "Véres Zodiákus Sisak +7",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8688,
+      "source_row_sha256": "502d1be347c59af5e4ba56aae80865cd6ca8f112d21ed9eef23a0eee751ca524",
+      "level": 8,
+      "name": "Véres Zodiákus Sisak +8",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8689,
+      "source_row_sha256": "30908fe7e127d906e4121b9090ce5eafc35e3a34893097aa632b755956521ca5",
+      "level": 9,
+      "name": "Véres Zodiákus Sisak +9",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8690,
+      "source_row_sha256": "c2c39cc50c9d5a9f02a78f05dfa60490c0d30e259e61d9e7f15f251d35c57956",
+      "level": 0,
+      "name": "Véres Zodiákus Pajzs +0",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8691,
+      "source_row_sha256": "a4e8c22964422368caeef2322ec6cf2a70c6752b612aec4383ba4cb1db2d8c30",
+      "level": 1,
+      "name": "Véres Zodiákus Pajzs +1",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8692,
+      "source_row_sha256": "62e90924c899ca08c244437b293f84d2f2a51b5cc413e335efbaea417b5ef667",
+      "level": 2,
+      "name": "Véres Zodiákus Pajzs +2",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8693,
+      "source_row_sha256": "f07d7706b4b1461d8c5a58d8a463f50372760e816268f5e5d71442a7a8a175c3",
+      "level": 3,
+      "name": "Véres Zodiákus Pajzs +3",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8694,
+      "source_row_sha256": "58e9f2bd82910cbd087f9308cc1ab1579e8d9f31658cbc8c8cd475bee453cb30",
+      "level": 4,
+      "name": "Véres Zodiákus Pajzs +4",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8695,
+      "source_row_sha256": "97970f253336e1f009b2f9a066409e9a3989c4a4877daa6ba925b5670aa68eed",
+      "level": 5,
+      "name": "Véres Zodiákus Pajzs +5",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8696,
+      "source_row_sha256": "da603dce3bc0a5cd6eb6e92e3c31d2e4b35e2d07e8903314e8621f4fc42019a7",
+      "level": 6,
+      "name": "Véres Zodiákus Pajzs +6",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8697,
+      "source_row_sha256": "e0b95cb0916ea0327dba168369f139a124793bf74661a203a556e51a9737a937",
+      "level": 7,
+      "name": "Véres Zodiákus Pajzs +7",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8698,
+      "source_row_sha256": "f4b9d941d76f7baa03b120eb78727ed3d586982ae92684a87923f56cd9abc89f",
+      "level": 8,
+      "name": "Véres Zodiákus Pajzs +8",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8700,
+      "source_row_sha256": "bc7e858345c3a4fdf8a8e6fb895d3c6fc7bf3ffd5ed5c65d4f3fa4a62bdded6f",
+      "level": 0,
+      "name": "Véres Zodiákus Karkötő +0",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8701,
+      "source_row_sha256": "cae2480746e7c7dd387533912aae6352ce755853d3606295a3920ca2c83a4ea5",
+      "level": 1,
+      "name": "Véres Zodiákus Karkötő +1",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8702,
+      "source_row_sha256": "4c5fb95ae13c376dfff2064b1f16fc806b11903583286c0e78827cc6c8a543d8",
+      "level": 2,
+      "name": "Véres Zodiákus Karkötő +2",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8703,
+      "source_row_sha256": "81425551f087538857efd8ebed33a7ac72d20b5135cb7b47829bc5835990b243",
+      "level": 3,
+      "name": "Véres Zodiákus Karkötő +3",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8704,
+      "source_row_sha256": "9a8130a2a26f0463c41afb4baf66a8f342af468899792a34b43bae6f2c7e4b08",
+      "level": 4,
+      "name": "Véres Zodiákus Karkötő +4",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8705,
+      "source_row_sha256": "e05c6195f256f800d40169555832ba77e3b891d51500ae96519272e09cdb336a",
+      "level": 5,
+      "name": "Véres Zodiákus Karkötő +5",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8706,
+      "source_row_sha256": "4563f8832995a2cac70e3aac3607d8f686218591eff70d10f2443fd673d98f5c",
+      "level": 6,
+      "name": "Véres Zodiákus Karkötő +6",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8707,
+      "source_row_sha256": "b8ef369fc7a55664885c8822f7e1a5dcbd300431d8b7fe27fde8200423d195b4",
+      "level": 7,
+      "name": "Véres Zodiákus Karkötő +7",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8708,
+      "source_row_sha256": "80c0f92b62476db06a051e3eea455f348204e0ab51a320861681aa300b5912ff",
+      "level": 8,
+      "name": "Véres Zodiákus Karkötő +8",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8710,
+      "source_row_sha256": "14107e06a7fd9d7d9fc2a5c58c2a0ed80350d6e3dbc746cceb0fd1d31078bb98",
+      "level": 0,
+      "name": "Véres Zodiákus Cipő +0",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8711,
+      "source_row_sha256": "926a64bc4f0a363619a015556badcc78c54eac596a4dfedf6bd51f8d1a3697e3",
+      "level": 1,
+      "name": "Véres Zodiákus Cipő +1",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8712,
+      "source_row_sha256": "1f2fe7d9643a81964294eaf1151430a237ea26ff161cc0ac01994cc09eab1b8c",
+      "level": 2,
+      "name": "Véres Zodiákus Cipő +2",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8713,
+      "source_row_sha256": "be6afeec62827a967a1d65a5a595d8b68233066d68f7b20767b5ca9f1a3c7870",
+      "level": 3,
+      "name": "Véres Zodiákus Cipő +3",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8714,
+      "source_row_sha256": "aef26d4e3003ae73bb11537f3c54107a8c25fbc38e970a956d3a2353ae44316a",
+      "level": 4,
+      "name": "Véres Zodiákus Cipő +4",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8715,
+      "source_row_sha256": "a9d0c9408df55fdb8ef913bc101486b5ca0038657bc90a15d449c71e6bbef185",
+      "level": 5,
+      "name": "Véres Zodiákus Cipő +5",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8716,
+      "source_row_sha256": "634a400b47384f6ec54a0e4c1a3fc438a8e44728a0b99573a15c409a98c11b26",
+      "level": 6,
+      "name": "Véres Zodiákus Cipő +6",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8717,
+      "source_row_sha256": "a9e79c544728463712df5aa04384b5a12154df4f2b33e46be1e27f45f3a69564",
+      "level": 7,
+      "name": "Véres Zodiákus Cipő +7",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8718,
+      "source_row_sha256": "0b5aaaf07c5671e72daa84b930c7bdc1b951d96cd4ab982c0c037f86d928145f",
+      "level": 8,
+      "name": "Véres Zodiákus Cipő +8",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8720,
+      "source_row_sha256": "06e2f6cb1b08bb71d366f94ccde5bea277b75d1e919e30d5b2fd64c4b562fd6b",
+      "level": 0,
+      "name": "Véres Zodiákus Nyaklánc +0",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8721,
+      "source_row_sha256": "6025f8d6289bee5148873296332b9547ae519fd421780a15cf44486333c28ccd",
+      "level": 1,
+      "name": "Véres Zodiákus Nyaklánc +1",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8722,
+      "source_row_sha256": "7f78d0ed56f2c3077472cf5477c3e6f14f4f7abb56b4caa22cac3010186f0634",
+      "level": 2,
+      "name": "Véres Zodiákus Nyaklánc +2",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8723,
+      "source_row_sha256": "8cb4888f39e14073930261abc1f04d17a4498dba41b675dcbb79b6438c872a23",
+      "level": 3,
+      "name": "Véres Zodiákus Nyaklánc +3",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8724,
+      "source_row_sha256": "dc00e5f53d6f2031c364d4ac6e3d48921de439bd5ed893226f05665b3ca8df97",
+      "level": 4,
+      "name": "Véres Zodiákus Nyaklánc +4",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8725,
+      "source_row_sha256": "052997ae938b0ba2180b3a3032ca8330c8c373cb68bbb2396dacc4a7d63dd277",
+      "level": 5,
+      "name": "Véres Zodiákus Nyaklánc +5",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8726,
+      "source_row_sha256": "5d787532dc0cb5d17aafba0c2212dab74e80f5b436961963cafe0e10b02af1e6",
+      "level": 6,
+      "name": "Véres Zodiákus Nyaklánc +6",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8727,
+      "source_row_sha256": "8e3be5c122945d17bea0b4dcbb6a4c9f6f0019e774e61c8bfc6e550738cbaf75",
+      "level": 7,
+      "name": "Véres Zodiákus Nyaklánc +7",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8728,
+      "source_row_sha256": "ba8f3676d9a34e13a0652668f328ade3e90a11021862dd789eda4339e695bd1d",
+      "level": 8,
+      "name": "Véres Zodiákus Nyaklánc +8",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8730,
+      "source_row_sha256": "262bcbc96b0acde860acc56814e67cd36d0134b8f2bd8f356373d2b2fa24f193",
+      "level": 0,
+      "name": "Véres Zodiákus Fülbevaló +0",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8731,
+      "source_row_sha256": "763a785742746fc56f9a8b41fa329fc990e33e38ee43df34c275b939a4596b34",
+      "level": 1,
+      "name": "Véres Zodiákus Fülbevaló +1",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8732,
+      "source_row_sha256": "7df21260c8d1224cc611ff848597818d703379c0f0b18afc6c2284203712df65",
+      "level": 2,
+      "name": "Véres Zodiákus Fülbevaló +2",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8733,
+      "source_row_sha256": "4710fa86b76a96811024eab892268da68449932c2f15190aa3946f5f415ab0cf",
+      "level": 3,
+      "name": "Véres Zodiákus Fülbevaló +3",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8734,
+      "source_row_sha256": "72c617801ec2bc73703e00bc75fc2b83c9ac8443a535a14bb92075e66a3a15ec",
+      "level": 4,
+      "name": "Véres Zodiákus Fülbevaló +4",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8735,
+      "source_row_sha256": "12ae31f7f1dfe1e0c80f470c6c8307a2626f638a4b571cf856e97b4db69212fb",
+      "level": 5,
+      "name": "Véres Zodiákus Fülbevaló +5",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8736,
+      "source_row_sha256": "82d49b60bb4507502e02c7c63ef2fcd0cca86c791f5bc2ff97ed9f81316fca5b",
+      "level": 6,
+      "name": "Véres Zodiákus Fülbevaló +6",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8737,
+      "source_row_sha256": "d569a6378f4d78227ba5835d3215e3b63a185c1f6c09d64688030f19e7490286",
+      "level": 7,
+      "name": "Véres Zodiákus Fülbevaló +7",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8738,
+      "source_row_sha256": "89b330d131503a0034410ee352f473c26095819c9db164b3d7d986af8e7151db",
+      "level": 8,
+      "name": "Véres Zodiákus Fülbevaló +8",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8741,
+      "source_row_sha256": "f5fb1a89b56d636f4b35ddaafa33ce48a96fc55fffaa5e885ba8ca994fbc71f9",
+      "level": 1,
+      "name": "Fagyos Aqua Sisak +1",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8742,
+      "source_row_sha256": "969519d41de47b7717323db5ed5e678a71e3c112fe30f69cd346976fd7526639",
+      "level": 2,
+      "name": "Fagyos Aqua Sisak +2",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8743,
+      "source_row_sha256": "770a5fc753e9df4f1da73ca8b7bd96f7d8c1f3ec230d093de96a9f1c5d2282aa",
+      "level": 3,
+      "name": "Fagyos Aqua Sisak +3",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8744,
+      "source_row_sha256": "d0ea3c2f678b3841246a37f2e00b4f4c2626f1729aa12b2d908cac71230bc577",
+      "level": 4,
+      "name": "Fagyos Aqua Sisak +4",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8745,
+      "source_row_sha256": "29edc8aedd269ca4c7dcd5d6110f1ce5e4c8738234544f036bc15a088eb73991",
+      "level": 5,
+      "name": "Fagyos Aqua Sisak +5",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8746,
+      "source_row_sha256": "b52a65e9456fd81aca73bf35cb88062351d55f1cc854b295c55b419ea31f583e",
+      "level": 6,
+      "name": "Fagyos Aqua Sisak +6",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8747,
+      "source_row_sha256": "562f9e45c36b49d491c4ce813a0edc991940626eaee237b2c4b21de3d997a560",
+      "level": 7,
+      "name": "Fagyos Aqua Sisak +7",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8748,
+      "source_row_sha256": "eb1ea2b6213d8734f36ec2cb6e2efae75951e07ffd7637667c350341d420449b",
+      "level": 8,
+      "name": "Fagyos Aqua Sisak +8",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8749,
+      "source_row_sha256": "35a66b2a6ccc95a761dbf5acde0a7cba6415e2d4891501e04da3e14fcd9ec011",
+      "level": 9,
+      "name": "Fagyos Aqua Sisak +9",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8750,
+      "source_row_sha256": "2b56e72cb79113e7174558d5d018854966a84b42c6d8c2675d75ad1b89ce74ed",
+      "level": 0,
+      "name": "Fagyos Aqua Pajzs +0",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8751,
+      "source_row_sha256": "7f94095d044c070e4e01058d5dcf4f2068ebb5a5c21d51b9b14827fe0039f5ea",
+      "level": 1,
+      "name": "Fagyos Aqua Pajzs +1",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8752,
+      "source_row_sha256": "413974c4817c823d58b6e724727529aa329135d820c79cbb188621fafffc9813",
+      "level": 2,
+      "name": "Fagyos Aqua Pajzs +2",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8753,
+      "source_row_sha256": "b74c397e820b5d69145fe3e2a54e00074e1f7d9311f59e87c89c09e5f89178e4",
+      "level": 3,
+      "name": "Fagyos Aqua Pajzs +3",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8754,
+      "source_row_sha256": "d8bb2b19204e48c5c4ce930373ff13cc7ff6c81314f2bd161be6b4be05017cfc",
+      "level": 4,
+      "name": "Fagyos Aqua Pajzs +4",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8755,
+      "source_row_sha256": "98f1b1ef030d6014786e7bd1f7ae331b01f32be503ef87789f095908a5c0212c",
+      "level": 5,
+      "name": "Fagyos Aqua Pajzs +5",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8756,
+      "source_row_sha256": "e9bc88e82f31eff3b0e036f6789b5515a1ca2dba5c24b394c4c807ff7d428c2b",
+      "level": 6,
+      "name": "Fagyos Aqua Pajzs +6",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8757,
+      "source_row_sha256": "3537d7ffe0625e22a091032678ac0ee5e3814287f290b689be66160861d9bbc3",
+      "level": 7,
+      "name": "Fagyos Aqua Pajzs +7",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8758,
+      "source_row_sha256": "c74916c90d35b9a1542c3f62772adae3699cc09cc49b29b3f4339979a82e1dd0",
+      "level": 8,
+      "name": "Fagyos Aqua Pajzs +8",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8760,
+      "source_row_sha256": "1708de174ae0267a472b43b631a947f6596bed660b768d5280c3013f21fd8050",
+      "level": 0,
+      "name": "Fagyos Aqua Karkötő +0",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8761,
+      "source_row_sha256": "3efc6605597527671d00937d4904d9c8f426ff869569d07a2a6de8800496c3ac",
+      "level": 1,
+      "name": "Fagyos Aqua Karkötő +1",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8762,
+      "source_row_sha256": "cda36bd1a98e927f6629a83d9b5bce25589526fa8e4d2df7ceea4d95c60d4fad",
+      "level": 2,
+      "name": "Fagyos Aqua Karkötő +2",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8763,
+      "source_row_sha256": "c2d99fddf2d7459960e43732aa627cf1f31f2810c4241ef2a14eebfc4accce5d",
+      "level": 3,
+      "name": "Fagyos Aqua Karkötő +3",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8764,
+      "source_row_sha256": "7bab788227352936304d622ec39abf7511531fcf56db76d0b0fe6510872ab8d2",
+      "level": 4,
+      "name": "Fagyos Aqua Karkötő +4",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8765,
+      "source_row_sha256": "62013ebedea03e57623295e70d4b31ead5a0d234ea4678457dfe4d5dabb44d3b",
+      "level": 5,
+      "name": "Fagyos Aqua Karkötő +5",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8766,
+      "source_row_sha256": "22408c3644e6951ad9a190fb2c5bd1a46d0a706e65a311c9012dba94ab124748",
+      "level": 6,
+      "name": "Fagyos Aqua Karkötő +6",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8767,
+      "source_row_sha256": "20a8d8ccab3257de665dff9e5d6750057ff6f8e2edd0ce0a0f4c80186a78f482",
+      "level": 7,
+      "name": "Fagyos Aqua Karkötő +7",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8768,
+      "source_row_sha256": "76ebbcfb06f664109a07732b00eb25cabb3e3e6f55d4ecb62ccad85b37cabcb8",
+      "level": 8,
+      "name": "Fagyos Aqua Karkötő +8",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8770,
+      "source_row_sha256": "ff21d4e877916ff32e4281a66e6befc1c7b51325c2ee7f4ad6066d31c003a88e",
+      "level": 0,
+      "name": "Fagyos Aqua Cipő +0",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8771,
+      "source_row_sha256": "4ace09e6d62ba4637bd1de09cd623ee1f4eddb175f031dcfc3d0e9e61f980002",
+      "level": 1,
+      "name": "Fagyos Aqua Cipő +1",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8772,
+      "source_row_sha256": "fbe728b9209d77729ba4bdaa703c32b6d14d4ad97068b90df6cc284ba289fc58",
+      "level": 2,
+      "name": "Fagyos Aqua Cipő +2",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8773,
+      "source_row_sha256": "dde2edc03de60ccceabf9f60f19a43a4350a142792658b609aae3bd65783022f",
+      "level": 3,
+      "name": "Fagyos Aqua Cipő +3",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8774,
+      "source_row_sha256": "ce619796459a334a0fe6d2888fe82c61393184665282abd80d9101539b3b1e6b",
+      "level": 4,
+      "name": "Fagyos Aqua Cipő +4",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8775,
+      "source_row_sha256": "33403b23d1002c9b5048a08ddafbd4507b20e9e390053f9f4bfe88767876fc1b",
+      "level": 5,
+      "name": "Fagyos Aqua Cipő +5",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8776,
+      "source_row_sha256": "4597cca24be3da43e3a8eca186675e4fc64ee0d7d328f105c01da729b6630a91",
+      "level": 6,
+      "name": "Fagyos Aqua Cipő +6",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8777,
+      "source_row_sha256": "51e7aa37a60a076c48c846941ed7175c64232244ef0e02dd0fb1335a2674166d",
+      "level": 7,
+      "name": "Fagyos Aqua Cipő +7",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8778,
+      "source_row_sha256": "5e7ec5f5b82acb6b516968bc9e80495b99aaad74f1b2d32a163c3dac69738132",
+      "level": 8,
+      "name": "Fagyos Aqua Cipő +8",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8780,
+      "source_row_sha256": "17f098c2307d4efbcb16b8c1f3f2767e2dcc9f5322d6982077749186d677b1fd",
+      "level": 0,
+      "name": "Fagyos Aqua Nyaklánc +0",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8781,
+      "source_row_sha256": "98e71a4fca65942a39a686fcbf142743c5aa0b102e1b3202357e8cb96c325dbf",
+      "level": 1,
+      "name": "Fagyos Aqua Nyaklánc +1",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8782,
+      "source_row_sha256": "1cc4c49093b2cdbc2fd803543379b8fcba6aa38fb40f97e69c9fb5671e188ba2",
+      "level": 2,
+      "name": "Fagyos Aqua Nyaklánc +2",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8783,
+      "source_row_sha256": "a45a81d0506ebfb2c501d68c7da350b6661c9dac87bb7dc55cf0b13aaceb77a7",
+      "level": 3,
+      "name": "Fagyos Aqua Nyaklánc +3",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8784,
+      "source_row_sha256": "c598ac163c5fdafaea6fcb8365380cee60344e81bff76d24d323df3e6526a51c",
+      "level": 4,
+      "name": "Fagyos Aqua Nyaklánc +4",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8785,
+      "source_row_sha256": "2e1d171e3e271f091ffe7c72b7466522d3875431173703f4831a5f4b93fbcf21",
+      "level": 5,
+      "name": "Fagyos Aqua Nyaklánc +5",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8786,
+      "source_row_sha256": "4ef89dc45205c17a737df288d9a4392ea57fb7a738a41f8b2d77a40c53b4c1cc",
+      "level": 6,
+      "name": "Fagyos Aqua Nyaklánc +6",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8787,
+      "source_row_sha256": "1d56e384ecac4d2c9ef8c759e496cc7d6941bbaa979498005c31b9d22499cc4f",
+      "level": 7,
+      "name": "Fagyos Aqua Nyaklánc +7",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8788,
+      "source_row_sha256": "55bf66d95313d87ae7de9cc970a9c5ce2d7aa13f3f9dff533ff3e3d426fcd84b",
+      "level": 8,
+      "name": "Fagyos Aqua Nyaklánc +8",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8790,
+      "source_row_sha256": "425e87360ab902e4b56532a36e8edf3085ca82164f8964e3f3f65937ecad4de4",
+      "level": 0,
+      "name": "Fagyos Aqua Fülbevaló +0",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8791,
+      "source_row_sha256": "0a28baba800eb44584c173aa059e14a9cf1637c98ec38bba69acd9e036f5c413",
+      "level": 1,
+      "name": "Fagyos Aqua Fülbevaló +1",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8792,
+      "source_row_sha256": "339bf8650b9d80ff6f009acf8d32688aed18332f82cf57ad4fa9d3fafbae6906",
+      "level": 2,
+      "name": "Fagyos Aqua Fülbevaló +2",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8793,
+      "source_row_sha256": "5e6d031698a413fb6eb80663469f1be3934c7d467c784d9ee1808f13837b29a3",
+      "level": 3,
+      "name": "Fagyos Aqua Fülbevaló +3",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8794,
+      "source_row_sha256": "265540a79764f48ab3d85efc9a5b4ef55e7a9c4d42e5957284aa2902cefe7d62",
+      "level": 4,
+      "name": "Fagyos Aqua Fülbevaló +4",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8795,
+      "source_row_sha256": "ae7ebd853eddfa5ee3812862df319575eb6e0d5933938b8f341653576f66dffb",
+      "level": 5,
+      "name": "Fagyos Aqua Fülbevaló +5",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8796,
+      "source_row_sha256": "19240786289b698f6beaa6dcc73209dfe82ed9fbcae10d3ff5a3faef9fa009e5",
+      "level": 6,
+      "name": "Fagyos Aqua Fülbevaló +6",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8797,
+      "source_row_sha256": "5f8db2d014fdbff09e664b93c1f8509982dda629ac752faf7e78a19b939cda0c",
+      "level": 7,
+      "name": "Fagyos Aqua Fülbevaló +7",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8798,
+      "source_row_sha256": "3fc4edda9ec9d0441bc460c0c5fbab19d2c457942fdf092e7edcf929f49056a8",
+      "level": 8,
+      "name": "Fagyos Aqua Fülbevaló +8",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8801,
+      "source_row_sha256": "1647ae76eaba24a71346ae24ed3b6dab71eeb1b92d037552d9780fa9753e7b98",
+      "level": 1,
+      "name": "Fagyos Aqua Lemezvért +1",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8802,
+      "source_row_sha256": "e23f0c8f2b12b8db9cda4a6559eb2a013a90407e2ef5d466c27ee207894506dd",
+      "level": 2,
+      "name": "Fagyos Aqua Lemezvért +2",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8803,
+      "source_row_sha256": "a5ebf7dbd983244368dbb54ae6eff39c908b59e06322b23bb34d433e8b098b90",
+      "level": 3,
+      "name": "Fagyos Aqua Lemezvért +3",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8804,
+      "source_row_sha256": "7ef0e2b1bef2ea0df4c36796be88fc209c1f4ffb724d0dbbae4679910b1356e9",
+      "level": 4,
+      "name": "Fagyos Aqua Lemezvért +4",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8805,
+      "source_row_sha256": "5042d11709be18870048498ee3d7d287e44745b74f592c5a9231a904f83f7713",
+      "level": 5,
+      "name": "Fagyos Aqua Lemezvért +5",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8806,
+      "source_row_sha256": "5b2a29b9e9dd220ad3c2720cdffb9cea393934f3e8aa726c617fc708e0d88fd2",
+      "level": 6,
+      "name": "Fagyos Aqua Lemezvért +6",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8807,
+      "source_row_sha256": "3ec147eaeed161ec08819c29473b734f6808556e89278d840fce1604e092770c",
+      "level": 7,
+      "name": "Fagyos Aqua Lemezvért +7",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8808,
+      "source_row_sha256": "fdc2e65e43cd4cc2471e20fb22b2e7e4e51c6f6c463a3b09cde670ab7a56f5d6",
+      "level": 8,
+      "name": "Fagyos Aqua Lemezvért +8",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8809,
+      "source_row_sha256": "71ada8ce472365e25305835d84b1c02f5f5470e3e28fbcc07f55f0e830658ee8",
+      "level": 9,
+      "name": "Fagyos Aqua Lemezvért +9",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8811,
+      "source_row_sha256": "fe01d0830c816e476fd1e815b556f25ae48c59db6576d1b172f8e68c68271f86",
+      "level": 1,
+      "name": "Fagyos Aqua Öltöny +1",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8812,
+      "source_row_sha256": "0bf13a71de4be15cb4c6aeeb88ad443519d7bde369871e1925ba9b26726acf25",
+      "level": 2,
+      "name": "Fagyos Aqua Öltöny +2",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8813,
+      "source_row_sha256": "779466126df286511aee15f045d5e7365fbb0b5f86ba1f414ea536795c19ba2c",
+      "level": 3,
+      "name": "Fagyos Aqua Öltöny +3",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8814,
+      "source_row_sha256": "b169ed8d39a537c135bb57df6944ddce82c3842a9a993ee70132e65a15c519d7",
+      "level": 4,
+      "name": "Fagyos Aqua Öltöny +4",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8815,
+      "source_row_sha256": "95e5797763553a2fdb2dd40646afb8fbe401aa46fc18bcb9a3ff79276e9b10be",
+      "level": 5,
+      "name": "Fagyos Aqua Öltöny +5",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8816,
+      "source_row_sha256": "553841ca5c7d7a8700036dfc1761dc0af5f86c3e50b92926521faad29097688f",
+      "level": 6,
+      "name": "Fagyos Aqua Öltöny +6",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8817,
+      "source_row_sha256": "dd4db8902706b9d9b46d89d74e199da61c4b859ab38a7cc74b90df9d9af8972d",
+      "level": 7,
+      "name": "Fagyos Aqua Öltöny +7",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8818,
+      "source_row_sha256": "508ba693d395d866e041c86d2d33afc9b7662dc07a1619b0b32de041f9654373",
+      "level": 8,
+      "name": "Fagyos Aqua Öltöny +8",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8819,
+      "source_row_sha256": "555fa23eaa1d87a3dbe84871aca7541f1375fdecfc542f8a24fa4a1d1dfc2244",
+      "level": 9,
+      "name": "Fagyos Aqua Öltöny +9",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8821,
+      "source_row_sha256": "8d31af59bb127286c96996b637c9428f40066503383939389bb46877e5c7d9c7",
+      "level": 1,
+      "name": "Fagyos Aqua Páncél +1",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8822,
+      "source_row_sha256": "fbb0e74678bd520088853ddebe0a78f490bbbba9b3ab1cbadcaa3b547788d929",
+      "level": 2,
+      "name": "Fagyos Aqua Páncél +2",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8823,
+      "source_row_sha256": "dabe0c301c54f4569c4f1d33a908fcd7285fa49d3a170e00815dc295a36b7ff3",
+      "level": 3,
+      "name": "Fagyos Aqua Páncél +3",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8824,
+      "source_row_sha256": "5e118365de78683ba24b5a4b64412266d46242e272e8d6c59a9adc5c6521872a",
+      "level": 4,
+      "name": "Fagyos Aqua Páncél +4",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8825,
+      "source_row_sha256": "cda223758536f5c8953ed996f175ae184abc6bf19f0db291ecbc6975406be43c",
+      "level": 5,
+      "name": "Fagyos Aqua Páncél +5",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8826,
+      "source_row_sha256": "0e21621b01e8b86826447f5258e1462e547158d78b31d9fab278a41d98062761",
+      "level": 6,
+      "name": "Fagyos Aqua Páncél +6",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8827,
+      "source_row_sha256": "b96c36cdf5678e38ea0532410e6f81bd4241eadcccab8a997b2678a8b16afb9d",
+      "level": 7,
+      "name": "Fagyos Aqua Páncél +7",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8828,
+      "source_row_sha256": "9538ba751fa3eadad0306602b8ad851e1070de622126b2f874f49c690a8fd958",
+      "level": 8,
+      "name": "Fagyos Aqua Páncél +8",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8829,
+      "source_row_sha256": "093a86a2274daec742bcd2cef835cf8214b162f91a963528421073decf090791",
+      "level": 9,
+      "name": "Fagyos Aqua Páncél +9",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8831,
+      "source_row_sha256": "79457282d04fbf77ffc783249b00734d969d5e2e1eff5af28ee21154c107d4db",
+      "level": 1,
+      "name": "Fagyos Aqua Ruha +1",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8832,
+      "source_row_sha256": "f5a834ba9715e0c497826b321664ba0dec6d9e2908c88d13ff1c9edb263784da",
+      "level": 2,
+      "name": "Fagyos Aqua Ruha +2",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8833,
+      "source_row_sha256": "9b6343e80d31281ca9c0950da73f5cd63903fc51f4b7926e7746510eca90f0b2",
+      "level": 3,
+      "name": "Fagyos Aqua Ruha +3",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8834,
+      "source_row_sha256": "0433afad9983824732afa4757272a9f13e6c3ebe07aa7d36aa620e0b113b015c",
+      "level": 4,
+      "name": "Fagyos Aqua Ruha +4",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8835,
+      "source_row_sha256": "53941046d433369ea6b971ca8ad259e0c240a9aa7f15bfcc2c879a6927b12324",
+      "level": 5,
+      "name": "Fagyos Aqua Ruha +5",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8836,
+      "source_row_sha256": "7a29e00106678bfcd43fcd150fd1189531d7b01198e304ce0015d8c723241555",
+      "level": 6,
+      "name": "Fagyos Aqua Ruha +6",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8837,
+      "source_row_sha256": "d185f1632674ab155c84c9973f96c69417edb1b330ab0857449dc814f8231a3c",
+      "level": 7,
+      "name": "Fagyos Aqua Ruha +7",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8838,
+      "source_row_sha256": "2b3e6e7d823b41b15f2bb19bdf0470993a150dc684bbd699af17e490933964f3",
+      "level": 8,
+      "name": "Fagyos Aqua Ruha +8",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    },
+    {
+      "source_id": 8839,
+      "source_row_sha256": "ddbb99a8fbada9b4c54b8220993e8edb89c73dc97315e26abb50102666c7ee64",
+      "level": 9,
+      "name": "Fagyos Aqua Ruha +9",
+      "reason": "localized_consensus_and_source_refinement_audit"
+    }
+  ]
+}
