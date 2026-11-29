@@ -1,0 +1,107 @@
+{
+  "success": true,
+  "nativeChestRewards": 49,
+  "nativeBossRewards": 54,
+  "squareSlots": 64,
+  "singlePageScroll": true,
+  "statsPreserved": true,
+  "itemNavigation": true,
+  "verified_at": "2026-11-29T21:41:55.241247+00:00",
+  "unity_editor": "6000.3.27f1",
+  "unity_changeset": 251,
+  "unity_branch": "/main",
+  "server_branch": "main",
+  "wiki_offline": {
+    "Success": true,
+    "Error": ""
+  },
+  "wiki_live": {
+    "Success": true,
+    "Error": ""
+  },
+  "native_details_test": "WIKI_ITEM_DETAILS=SUCCESS",
+  "data_preservation": {
+    "catalog_sha256": "64ceb5703089a6ef6e004fe9fab97fd7ba9c00f10aecbf7bc5045829725ee02d",
+    "catalog_unchanged": true,
+    "stored_instances_unchanged": 247,
+    "stored_state_digest": "723272667142d62e0c44adde95fedeef381675545fad650d029d9347d9592dba"
+  },
+  "physical_mobile_test": false,
+  "standalone_build": false,
+  "gameplay_transaction": false,
+  "captures": {
+    "wiki-nexoria-bosses-desktop.png": {
+      "sha256": "2abcbda0434abe03b5980003c678d18aa0d35ba7cf1f6b4d96c020586e59c251",
+      "readability": "texts=34 small=0 legacy=0 overlap=0 min=15,0px",
+      "report_image": "2026-11-29_wiki_nexoria_bosses.png"
+    },
+    "wiki-nexoria-bosses-phone.png": {
+      "sha256": "46c93277555c32330b179884e414958a3d09a77ac63c65fa14579b27b9cf9558",
+      "readability": "texts=34 small=0 legacy=0 overlap=0 min=19,5px",
+      "report_image": null
+    },
+    "wiki-nexoria-chest-contents-desktop.png": {
+      "sha256": "39142791c5e892b0e78df1f88efab5c9ae6175772256039f6021558815aababa",
+      "readability": "texts=42 small=0 legacy=0 overlap=0 min=15,0px",
+      "report_image": "2026-11-29_wiki_nexoria_chest_contents.png"
+    },
+    "wiki-nexoria-chest-contents-phone.png": {
+      "sha256": "b70fcf875a58f0db27871d1469692561b82ec53880d1a422ea835623967dee12",
+      "readability": "texts=42 small=0 legacy=0 overlap=0 min=19,5px",
+      "report_image": null
+    },
+    "wiki-nexoria-chest-sources-desktop.png": {
+      "sha256": "0e75aa143c75f8ed27627780eb54f0c9febe06964ec895de93037a07e6695eab",
+      "readability": "texts=30 small=0 legacy=0 overlap=0 min=15,0px",
+      "report_image": null
+    },
+    "wiki-nexoria-chest-sources-phone.png": {
+      "sha256": "47c5bb17397773bf7004373a84e5326ee87765553f8f417df9aff3c9d30ce081",
+      "readability": "texts=30 small=0 legacy=0 overlap=0 min=19,5px",
+      "report_image": null
+    },
+    "wiki-nexoria-chests-desktop.png": {
+      "sha256": "97963398d194709394a8bfdff092fddbcd1d16c3adeab3fead3c53792af573ec",
+      "readability": "texts=33 small=0 legacy=0 overlap=0 min=15,0px",
+      "report_image": "2026-11-29_wiki_nexoria_chests.png"
+    },
+    "wiki-nexoria-chests-phone.png": {
+      "sha256": "2dfe0ad030a2ecff7dbe507afb618b56ad40b7738bbb03d8b2830bb10daa9ddd",
+      "readability": "texts=33 small=0 legacy=0 overlap=0 min=19,5px",
+      "report_image": null
+    },
+    "wiki-nexoria-monster-loot-desktop.png": {
+      "sha256": "32fd96be8af73cff2b1590f5f109dbafde02a3480b6b7d88c28def459a00fc87",
+      "readability": "texts=42 small=0 legacy=0 overlap=0 min=15,0px",
+      "report_image": "2026-11-29_wiki_nexoria_monster_loot.png"
+    },
+    "wiki-nexoria-monster-loot-phone.png": {
+      "sha256": "59f86999e7a744f32bbc2bb8ed6365c98855f54d42f5aa656f67cf61ff71a8eb",
+      "readability": "texts=42 small=0 legacy=0 overlap=0 min=19,5px",
+      "report_image": null
+    },
+    "wiki-nexoria-monster-overview-desktop.png": {
+      "sha256": "536ac7a9de56d667964873038caea08b1359e68ac3c7918673d49266e7f1ea19",
+      "readability": "texts=41 small=0 legacy=0 overlap=0 min=15,0px",
+      "report_image": "2026-11-29_wiki_nexoria_monster_overview.png"
+    },
+    "wiki-nexoria-monster-overview-phone.png": {
+      "sha256": "47c658ce36cc6a1bd1eec38e4b8d40c1b899807f4169730ccc59310f1fae0ab7",
+      "readability": "texts=41 small=0 legacy=0 overlap=0 min=19,5px",
+      "report_image": "2026-11-29_wiki_nexoria_monster_phone.png"
+    },
+    "wiki-nexoria-monster-traits-desktop.png": {
+      "sha256": "317de9af47d8efee7a98b204ce0e2b2e47ac85d7be9c288422e6b8155ff0cffc",
+      "readability": "texts=42 small=0 legacy=0 overlap=0 min=15,0px",
+      "report_image": "2026-11-29_wiki_nexoria_monster_traits.png"
+    }
+  },
+  "unity_source_sha256": {
+    "Runtime/Network/Metin2WikiPanel.cs": "91effd69fcd23895dd63f5ef3fb02320b3fb6a4e278407e3c4774ba3be3b966b",
+    "Runtime/Network/Metin2WikiWidgets.cs": "4bd3c155ca111a792c372bcfc363870174fa729134485d57e5d36baad30329df",
+    "Runtime/Network/Metin2WikiPanel.Entities.cs": "cf187f70b620300bf2a35ca8a1028883640f0d3a31677f9b74660ec23fd19e4e",
+    "Editor/Metin2SocialLiveValidator.cs": "5ca74b3d6d7c54152a149d1da878a82da7ee214f4518b5872bff4585dbd3951f",
+    "Editor/Metin2SocialLiveValidator.Wiki.cs": "7465996edf6c82f0de392bca792b09e979a7e71e0468232cf64bae387bf19c5b",
+    "Editor/Metin2SocialLiveValidator.WikiEntities.cs": "66a61f1872abc1a7a6a5162ba3a89f518a3860d394d1348b20c834e54d05853b"
+  }
+}
