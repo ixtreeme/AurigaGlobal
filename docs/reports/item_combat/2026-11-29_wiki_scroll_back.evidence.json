@@ -1,0 +1,49 @@
+{
+  "success": true,
+  "raycastWheel": true,
+  "emptyGrid": true,
+  "cardBackground": true,
+  "categoryGaps": true,
+  "touchDrag": true,
+  "detailBackArrow": true,
+  "listPositionRestored": true,
+  "homeHistory": true,
+  "verified_at": "2026-11-29T22:01:30.524965+00:00",
+  "unity_editor": "6000.3.27f1",
+  "unity_branch": "/main",
+  "unity_changeset": 252,
+  "server_branch": "main",
+  "offline": {
+    "Success": true,
+    "Error": ""
+  },
+  "live": {
+    "Success": true,
+    "Error": ""
+  },
+  "native_details_test": "WIKI_ITEM_DETAILS=SUCCESS",
+  "physical_mouse_or_phone": false,
+  "standalone_build": false,
+  "captures": {
+    "wiki-input-back-desktop": {
+      "sha256": "72d40ba38348c96a29bdff658dcd26f13c75563b708c6a5869071c7a7dada84d",
+      "readability": "texts=42 small=0 legacy=0 overlap=0 min=15,0px"
+    },
+    "wiki-input-back-phone": {
+      "sha256": "5e1b83042f38dd7dc35086785c1c6984a429461f230d69ba2d7bd738416d87be",
+      "readability": "texts=42 small=0 legacy=0 overlap=0 min=19,5px"
+    }
+  },
+  "unity_source_sha256": {
+    "Runtime/Network/Metin2WikiPanel.History.cs": "4f2d10a3fbe95dcdea8e5dbb86fab89cc9c4d6612016dd16050dc6be0c1944ac",
+    "Runtime/Network/Metin2WikiPanel.cs": "b37eea7620beb020a79c326350e3912af770e67c356c4e6ce062d6814f8e64ae",
+    "Runtime/Network/Metin2WikiPanel.Nexoria.cs": "2468f249f32adbdd29db346e1c7899f3c5fdf7d2ec769da4c7487adceebcef94",
+    "Runtime/Network/Metin2WikiPanel.Entities.cs": "5f51db00a18555d6682a404c36aadeb05d2880163c68782efcba3b41d0621f97",
+    "Runtime/Network/Metin2WikiWidgets.cs": "532c22ade9f04e44cce88cf0212f75a66ac67adf4981c3f1e082f04f9e523b7f",
+    "Runtime/Network/Metin2WikiTextPage.cs": "69cd00c97945e7b816add2bf067cf0292fcaf20a6acf25e624fa85a219ebef3d",
+    "Editor/Metin2WikiInteractionValidator.cs": "f6ac1d710d90aef2f48ca223251aed90a3e5483572c1daf688c2b5ea6fbe6a62",
+    "Editor/Metin2NexoriaWikiValidator.cs": "704668b97952e069abceb3009fed6d37136113215c187819826c555574dbab30",
+    "Editor/Metin2SocialLiveValidator.cs": "be40550c3bbea08504be2c60f663c9a97be43dd6fcaecca6efd92e6e3cf27b97",
+    "Editor/Metin2SocialLiveValidator.Wiki.cs": "04aee72e127588e97002b9060ccc9b90f4d17aeb5bbb785ca8a163acfe1ed443"
+  }
+}
