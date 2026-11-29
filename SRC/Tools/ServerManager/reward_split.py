@@ -160,7 +160,10 @@ class RewardDropTable(QTableWidget):
 class RewardSplitEditor(QSplitter):
     def __init__(self,items,right,table,on_add,on_remove,parent=None):
         super().__init__(Qt.Orientation.Horizontal,parent);self.setChildrenCollapsible(False)
-        left=QWidget();layout=QVBoxLayout(left);layout.setContentsMargins(0,0,10,0)
+        from nexoria_ui import panel
+        left,layout=panel()
+        self.setHandleWidth(12)
+        table.verticalHeader().setDefaultSectionSize(42)
         title=QLabel('Tárgyak');title.setObjectName('SectionTitle');layout.addWidget(title)
         self.search=QLineEdit();self.search.setPlaceholderText('Tárgy neve… pl. fulbevalo');self.search.setAccessibleName('Keresés a bal oldali tárgylistában');layout.addWidget(self.search)
         self.category=QComboBox();self.category.addItem('Minden tárgytípus',None)

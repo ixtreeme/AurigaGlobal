@@ -87,9 +87,11 @@ class GroupPanel(QWidget):
         self.store=groups.GroupStore(groups.owner_of(parent));self.bases=groups.bases_of(model);self.loaded=[]
         if distribute:
             layout = QHBoxLayout(self)
-            left, details = QVBoxLayout(), QVBoxLayout()
-            layout.addLayout(left, 1)
-            layout.addLayout(details, 2)
+            from nexoria_ui import panel
+            left_card, left = panel()
+            detail_card, details = panel()
+            layout.addWidget(left_card, 1)
+            layout.addWidget(detail_card, 2)
         else:
             layout = QVBoxLayout(self)
             left = details = layout

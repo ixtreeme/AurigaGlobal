@@ -13,9 +13,10 @@ ACCENTS = {
     'pink': ('#f0a8d7', '#35263a', '#77516f', '#5a3553'),
     'green': ('#83e0b3', '#1c332e', '#3b705b', '#28553f'),
     'red': ('#ffabae', '#38262e', '#814650', '#61313e'),
+    'nexoria': ('#7fe9ff', '#0e263b', '#366d87', '#1a435d'),
 }
 PAGE_ACCENTS = {0: 'blue', 1: 'blue', 2: 'teal', 3: 'pink', 4: 'blue',
-                5: 'violet', 6: 'red', 7: 'green', 8: 'gold', 9: 'violet', 10: 'teal',11:'gold'}
+                5: 'violet', 6: 'red', 7: 'green', 8: 'nexoria', 9: 'nexoria', 10: 'nexoria',11:'gold'}
 ACCENT_ROLE = int(Qt.ItemDataRole.UserRole) + 2
 
 
@@ -150,6 +151,10 @@ QWidget#Workspace[accent="{_name}"] QTabBar::tab:selected {{ background: {_surfa
 QWidget#Workspace[accent="{_name}"] QListWidget#Categories::item:selected,
 QWidget#Workspace[accent="{_name}"] QListWidget#ItemSections::item:selected {{ background: {_selected}; color: #ffffff; border-left: 3px solid {_color}; }}
 '''
+
+
+from nexoria_ui import STYLE as NEXORIA_STYLE
+STYLE += NEXORIA_STYLE
 
 
 def accent(widget, value):

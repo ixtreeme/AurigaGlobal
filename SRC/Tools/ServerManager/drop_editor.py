@@ -1,6 +1,7 @@
 """Monster drop table editing (IC-035). The dialog edits one group; the item
 page saves it through item_catalog and reopens the dialog on a rejection."""
 import copy
+from nexoria_ui import panel as nexoria_panel, action_row
 
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QStandardItem, QStandardItemModel
@@ -53,11 +54,14 @@ class DropGroupDialog(QDialog):
         self.result_document = None; self.deleted = False
         self.items = item_model(model)
         self.stacks = {(int(r['category_id']), int(r['local_id'])): int(r['max_stack']) for r in model.items()}
-        outer=QVBoxLayout(self);right=QWidget();layout=QVBoxLayout(right);layout.setContentsMargins(8,0,0,0)
+        outer=QVBoxLayout(self);right,layout=nexoria_panel()
         self.error = QLabel(); self.error.setObjectName('InlineError'); self.error.setWordWrap(True)
         self.error.setTextFormat(Qt.TextFormat.PlainText); layout.addWidget(self.error)
         self.show_error(error)
-        self.form = QFormLayout(); layout.addLayout(self.form)
+        settings,settings_layout=nexoria_panel()
+        settings_title=QLabel('Beállítások');settings_title.setObjectName('SectionTitle');settings_layout.addWidget(settings_title)
+        self.form = QFormLayout(); self.form.setHorizontalSpacing(18); self.form.setVerticalSpacing(8)
+        settings_layout.addLayout(self.form);layout.addWidget(settings)
         self.code = QLineEdit(group.get('code') or ''); self.code.setMaxLength(96)
         self.code.hide()  # Retained for round-tripping; names are the editing surface.
         # A saved table keeps its code; a new one follows the target until edited.
@@ -115,8 +119,9 @@ class DropGroupDialog(QDialog):
         layout.addWidget(self.table, 1)
         row = QHBoxLayout(); add, remove = QPushButton('Tárgy hozzáadása'), QPushButton('Kijelölt törlése')
         add.clicked.connect(lambda: self.append(None)); remove.clicked.connect(self.remove)
+        remove.setProperty('role','danger')
         self.total = QLabel(); self.total.setObjectName('Subtle'); self.total.setWordWrap(True)
-        row.addWidget(add); row.addWidget(remove); row.addWidget(self.total, 1); layout.addLayout(row)
+        row.addWidget(add); row.addWidget(remove); row.addWidget(self.total, 1); layout.addWidget(action_row(row))
         for entry in document.get('entries') or []: self.append(entry)
         self.note = QLabel(save_note or 'A módosítások ideiglenes mentésbe kerülnek; a feltöltés és az élő frissítés a közös jóváhagyás után indul.'); self.note.setObjectName('Subtle'); self.note.setWordWrap(True)
         layout.addWidget(self.note)

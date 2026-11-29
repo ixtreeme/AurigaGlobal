@@ -3,21 +3,25 @@ from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QHBoxLayout,QLabel,QPushButton,QTabWidget,QVBoxLayout,QWidget
 from manager_navigation import DROP_PAGE
 from manager_ui import line_icon
+from nexoria_ui import scope as nexoria_scope, panel as nexoria_panel, ToolbarTitle
 
 
 class DropsPage(QWidget):
     def __init__(self,owner,controller):
         super().__init__();self.owner=owner;self.controller=controller;self.seen_packet=None;self.message=''
+        nexoria_scope(self)
         layout=QVBoxLayout(self);layout.setContentsMargins(0,0,0,0);layout.setSpacing(12)
-        bar=QHBoxLayout()
-        hint=QLabel('A helyi tervezetet szerkeszted. A feltöltés és az élő frissítés a Függő módosítások oldalon, közös jóváhagyás után indul.');hint.setObjectName('Subtle');hint.setWordWrap(True);bar.addWidget(hint,1)
+        toolbar,toolbar_body=nexoria_panel(name='NxToolbar')
+        bar=QHBoxLayout();bar.setSpacing(10)
+        title=ToolbarTitle('NEXORIA · Dropműhely');bar.addWidget(title,1)
+        hint=QLabel('Helyi tervezet → ellenőrzés → jóváhagyás a Függő módosítások oldalon.');hint.setObjectName('Subtle');hint.setWordWrap(True)
         self.start_db_button=QPushButton('Helyi adatbázis indítása');self.start_db_button.setProperty('role','success');self.start_db_button.clicked.connect(self.start_database)
         self.refresh_button=QPushButton('Dropok újraolvasása');self.refresh_button.setIcon(line_icon('refresh'));self.refresh_button.setProperty('role','reload');self.refresh_button.clicked.connect(controller.reload_rewards)
         self.reload_button=QPushButton('Élő verzió újratöltése');self.reload_button.setProperty('role','reload');self.reload_button.clicked.connect(controller.reload_live_drops)
         for button in (self.start_db_button,self.refresh_button,self.reload_button):bar.addWidget(button)
-        layout.addLayout(bar)
-        self.status=QLabel('Válassz helyi szervercsomagot.');self.status.setTextFormat(Qt.TextFormat.PlainText);self.status.setObjectName('Subtle');self.status.setWordWrap(True);layout.addWidget(self.status)
-        self.tabs=QTabWidget();self.tabs.setAccessibleName('Dropok: mobdropok, ládatartalmak és tárgycsoportok');layout.addWidget(self.tabs,1)
+        toolbar_body.addLayout(bar);toolbar_body.addWidget(hint)
+        self.status=QLabel('Válassz helyi szervercsomagot.');self.status.setTextFormat(Qt.TextFormat.PlainText);self.status.setObjectName('Subtle');self.status.setWordWrap(True);toolbar_body.addWidget(self.status);layout.addWidget(toolbar)
+        self.tabs=QTabWidget();self.tabs.setObjectName('NxDropTabs');self.tabs.setAccessibleName('Dropok: mobdropok, ládatartalmak és tárgycsoportok');layout.addWidget(self.tabs,1)
         for page,title in ((controller.drops_page,'Mobdropok'),(controller.containers_page,'Ládák tartalma')):
             controller.workspace.removeWidget(page);self.tabs.addTab(page,title)
         self.groups_page = QWidget()

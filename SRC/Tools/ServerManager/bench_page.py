@@ -52,6 +52,8 @@ class RefineDialog(QDialog):
 class BenchPage(QWidget):
     def __init__(self, owner):
         super().__init__(); self.owner = owner
+        from nexoria_ui import scope
+        scope(self)
         self.task = self.packet = self.bench = self.status_info = self.cached = None; self.bases = {}
         self.target = None; self.attempted = None; self.state = None; self.page_index = 0
         self.character_id = bench.BENCH_OWNER; self.characters = []

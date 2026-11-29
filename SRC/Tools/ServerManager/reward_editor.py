@@ -1,5 +1,6 @@
 """Named chest contents and reviewed bulk reward distribution."""
 import copy
+from nexoria_ui import panel as nexoria_panel
 from PySide6.QtCore import Qt, QTimer
 from PySide6.QtWidgets import (QAbstractItemView,QCheckBox,QComboBox,QDialog,QDialogButtonBox,QGridLayout,QHBoxLayout,
     QHeaderView,QLabel,QLineEdit,QPushButton,QSpinBox,QSplitter,QTableWidget,QTableWidgetItem,QVBoxLayout,QWidget)
@@ -19,7 +20,7 @@ class ContainerLootDialog(QDialog):
         from item_page import LootTable
         self.rewards=Rewards(packet,model=model);self.key=tuple(key);self.result_document=None
         self.setWindowTitle(item_name(self.rewards.bases[self.key])+' · Láda tartalma');self.resize(1540,820);self.setMinimumSize(1180,680)
-        outer=QVBoxLayout(self);right=QWidget();layout=QVBoxLayout(right);layout.setContentsMargins(8,0,0,0)
+        outer=QVBoxLayout(self);right,layout=nexoria_panel()
         title=QLabel(item_name(self.rewards.bases[self.key]));title.setObjectName('SectionTitle');layout.addWidget(title)
         hint=QLabel('Húzd a tárgyakat a tartalomba, vagy a sorokat vissza balra a kivételhez. A módosítások ideiglenes mentésbe kerülnek; jóváhagyás után, újraindítás nélkül élesednek.')
         hint.setWordWrap(True);hint.setObjectName('Subtle');layout.addWidget(hint)

@@ -35,6 +35,7 @@ from content_names import item_sort_key, mob_record, search_text
 from reward_terms import BONUS_CHANCE_HEADER,BONUS_CHANCE_LABEL,BOX_BONUS_HELP
 from item_icons import ICON_ASSET_ROLE,ITEM_CATEGORY_ROLE,ITEM_RETIRED_ROLE,item_icon,icon_available,ItemIconDelegate
 from reward_split import RewardDropTable
+from nexoria_ui import scope as nexoria_scope, panel as nexoria_panel, action_row, ToolbarTitle
 
 KEY_ROLE = int(Qt.ItemDataRole.UserRole)
 BONUS_LABELS = {
@@ -1221,14 +1222,15 @@ class RefinementPanel(QWidget):
 class ItemPage(QWidget):
     def __init__(self, owner):
         super().__init__(); self.owner = owner
+        nexoria_scope(self)
         self.packet = self.document = self.original_key = self.task = None
         self.dirty = False; self.target = None; self.attempted = None; self.loading = False
         self.checked_document = None
         layout = QVBoxLayout(self); layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(12)
-        bar = QHBoxLayout()
-        purpose = QLabel('Tárgytípusok keresése, készítése és szerkesztése. Konkrét példányok kipróbálása: Tárgypróbapad.')
-        purpose.setWordWrap(True); purpose.setObjectName('Subtle'); bar.addWidget(purpose, 1)
+        toolbar, toolbar_body = nexoria_panel(name='NxToolbar')
+        bar = QHBoxLayout(); bar.setSpacing(10)
+        purpose = ToolbarTitle('NEXORIA · Tárgyműhely'); bar.addWidget(purpose, 1)
         self.start_db_button = QPushButton('Helyi adatbázis indítása'); self.start_db_button.clicked.connect(self.start_database)
         self.start_db_button.setProperty('role', 'success')
         self.reload_button = QPushButton('Katalógus újraolvasása'); self.reload_button.clicked.connect(self.reload)
@@ -1239,18 +1241,21 @@ class ItemPage(QWidget):
         self.gathering_button = QPushButton('Gyűjtőhelyek'); self.gathering_button.clicked.connect(self.show_gathering)
         self.gathering_button.setToolTip('Halászati és bányászati helyek, esélyek és jutalmak szerkesztése.')
         for widget in (self.start_db_button, self.reload_button, self.gathering_button, self.new_button): bar.addWidget(widget)
-        layout.addLayout(bar)
+        toolbar_body.addLayout(bar)
         self.status = QLabel('Válassz helyi szervercsomagot.'); self.status.setWordWrap(True); self.status.setObjectName('Subtle')
         self.status.setTextFormat(Qt.TextFormat.PlainText)
-        layout.addWidget(self.status)
+        toolbar_body.addWidget(self.status); layout.addWidget(toolbar)
         self.workspace = QStackedWidget(); layout.addWidget(self.workspace, 1)
-        self.catalog_page, side = card_layout()
+        self.catalog_page = QWidget(); catalog_layout = QVBoxLayout(self.catalog_page); catalog_layout.setContentsMargins(0, 0, 0, 0)
+        self.catalog_split = QSplitter(); self.catalog_split.setChildrenCollapsible(False); self.catalog_split.setHandleWidth(10)
+        catalog_layout.addWidget(self.catalog_split)
+        browser, side = card_layout(); self.catalog_split.addWidget(browser)
         browser_title = QHBoxLayout()
         title = QLabel('Katalógus böngészése'); title.setObjectName('SectionTitle'); browser_title.addWidget(title)
-        self.result_count = QLabel(''); self.result_count.setObjectName('Subtle'); browser_title.addWidget(self.result_count)
+        self.result_count = QLabel(''); self.result_count.setObjectName('NxCount'); browser_title.addWidget(self.result_count)
         browser_title.addStretch()
         self.resume_button = QPushButton('Szerkesztés folytatása'); self.resume_button.clicked.connect(self.resume_editing)
-        browser_title.addWidget(self.resume_button); side.addLayout(browser_title)
+        side.addLayout(browser_title)
         filters = QHBoxLayout()
         self.category_filter = QComboBox(); self.category_filter.addItem('Minden kategória', 0)
         for category, name in catalog.CATEGORIES.items(): self.category_filter.addItem(name, category)
@@ -1258,7 +1263,8 @@ class ItemPage(QWidget):
         self.search = QLineEdit(); self.search.setPlaceholderText('Tárgy keresése név szerint…')
         self.search.setAccessibleName('Keresés a tárgykatalógusban')
         self.clear_filter_button = QPushButton('Szűrők törlése'); self.clear_filter_button.clicked.connect(self.clear_filters)
-        filters.addWidget(self.search, 1); filters.addWidget(self.category_filter); filters.addWidget(self.clear_filter_button)
+        side.addWidget(self.search)
+        filters.addWidget(self.category_filter, 1); filters.addWidget(self.clear_filter_button)
         side.addLayout(filters)
         filter_note = QHBoxLayout()
         self.show_retired = QCheckBox('Kivezetett tárgytípusok megjelenítése'); filter_note.addWidget(self.show_retired)
@@ -1272,7 +1278,7 @@ class ItemPage(QWidget):
         self.list.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
         for column in (1, 2, 3): self.list.horizontalHeader().setSectionResizeMode(column, QHeaderView.ResizeMode.ResizeToContents)
         self.list.verticalHeader().hide(); self.list.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
-        self.list.verticalHeader().setDefaultSectionSize(40)
+        self.list.verticalHeader().setDefaultSectionSize(44)
         self.list.setAlternatingRowColors(True); self.list.setShowGrid(False)
         self.list.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self.list.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
@@ -1282,14 +1288,21 @@ class ItemPage(QWidget):
         self.empty_list = QLabel('A katalógus betöltése után itt jelennek meg a tárgytípusok.')
         self.empty_list.setObjectName('Subtle'); self.empty_list.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.empty_list.setWordWrap(True); side.addWidget(self.empty_list)
-        selection = QHBoxLayout()
+        selection_card, selection = nexoria_panel()
+        selection_card.setMinimumWidth(240); selection_card.setMaximumWidth(300)
+        self.catalog_split.addWidget(selection_card); self.catalog_split.setStretchFactor(0, 1); self.catalog_split.setSizes([900, 260])
+        caption = QLabel('KIJELÖLT TÁRGY'); caption.setObjectName('NxEyebrow'); selection.addWidget(caption)
+        self.selection_icon = QLabel('◇'); self.selection_icon.setObjectName('NxItemPortrait'); self.selection_icon.setFixedSize(104, 104)
+        self.selection_icon.setAlignment(Qt.AlignmentFlag.AlignCenter); selection.addWidget(self.selection_icon, 0, Qt.AlignmentFlag.AlignHCenter)
+        self.selection_name = QLabel('Nincs kijelölés'); self.selection_name.setObjectName('SectionTitle')
+        self.selection_name.setTextFormat(Qt.TextFormat.PlainText); self.selection_name.setWordWrap(True); selection.addWidget(self.selection_name)
         self.selection_description = QLabel('Jelölj ki egy tárgytípust a részletekhez. Dupla kattintás: szerkesztés.')
         self.selection_description.setWordWrap(True); self.selection_description.setObjectName('Subtle')
-        selection.addWidget(self.selection_description, 1)
+        selection.addWidget(self.selection_description); selection.addStretch(1)
         self.copy_button = QPushButton('Új tárgy ez alapján…'); self.copy_button.clicked.connect(self.duplicate_wizard)
         self.edit_button = QPushButton('Szerkesztés megnyitása'); self.edit_button.setObjectName('Primary')
         self.edit_button.clicked.connect(self.edit_selected)
-        selection.addWidget(self.copy_button); selection.addWidget(self.edit_button); side.addLayout(selection)
+        selection.addWidget(self.resume_button); selection.addWidget(self.edit_button); selection.addWidget(self.copy_button)
         for signal in (self.category_filter.currentIndexChanged, self.search.textChanged, self.show_retired.toggled):
             signal.connect(lambda *_: self.fill_list())
         self.workspace.addWidget(self.catalog_page)
@@ -1302,10 +1315,11 @@ class ItemPage(QWidget):
         self.heading.setWordWrap(True); self.heading.setTextFormat(Qt.TextFormat.PlainText)
         self.badge = QLabel(''); self.badge.setObjectName('SavedBadge')
         self.editor_copy_button = QPushButton('Új tárgy ez alapján…'); self.editor_copy_button.clicked.connect(self.duplicate_wizard)
-        head.addWidget(self.heading, 1); head.addWidget(self.badge); head.addWidget(self.editor_copy_button); body.addLayout(head)
+        head.addWidget(self.heading, 1); head.addWidget(self.badge); head.addWidget(self.editor_copy_button); body.addWidget(action_row(head))
         self.identity_line = QLabel(); self.identity_line.setTextFormat(Qt.TextFormat.PlainText)
         self.identity_line.setObjectName('Subtle'); self.identity_line.setWordWrap(True); body.addWidget(self.identity_line)
         self.split = QSplitter()
+        self.split.setHandleWidth(10); self.split.setChildrenCollapsible(False)
         self.section_nav = QListWidget(); self.section_nav.setObjectName('ItemSections'); self.section_nav.setMinimumWidth(185)
         self.section_nav.setMaximumWidth(230); self.section_nav.setAccessibleName('Tárgyszerkesztő szakaszai')
         self.split.addWidget(self.section_nav)
@@ -1413,7 +1427,7 @@ class ItemPage(QWidget):
         self.bulk_drop_button=QPushButton('Tömeges módosítás…');self.bulk_menu(self.bulk_drop_button)
         actions.addWidget(self.drop_note, 1)
         for widget in (self.bulk_drop_button,self.reload_drop_button,self.delete_drop_button, self.edit_drop_button, self.new_drop_button): actions.addWidget(widget)
-        side.addLayout(actions)
+        side.addWidget(action_row(actions))
         self.workspace.addWidget(self.drops_page)
 
     def build_containers_page(self):
@@ -1436,7 +1450,7 @@ class ItemPage(QWidget):
         actions=QHBoxLayout();self.container_note=QLabel();self.container_note.setWordWrap(True);self.container_note.setObjectName('Subtle');actions.addWidget(self.container_note,1)
         self.container_bulk_button=QPushButton('Tömeges módosítás…');self.bulk_menu(self.container_bulk_button)
         self.container_edit_button=QPushButton('Tartalom szerkesztése…');self.container_edit_button.setObjectName('Primary');self.container_edit_button.clicked.connect(self.edit_container)
-        actions.addWidget(self.container_bulk_button);actions.addWidget(self.container_edit_button);layout.addLayout(actions)
+        actions.addWidget(self.container_bulk_button);actions.addWidget(self.container_edit_button);layout.addWidget(action_row(actions))
         self.workspace.addWidget(self.containers_page)
 
     def show_containers(self):
@@ -2543,11 +2557,19 @@ class ItemPage(QWidget):
         if cache.get('list_filter')!=criteria:
             shown=[r for r in cache['list_rows'] if (not category or r[0][0]==category) and (criteria[2] or r[1]!='1') and (not needle or needle in r[2])]
             cache['list_filter']=criteria;cache['list_shown']=shown
-            self.list.setRowCount(len(shown))
-            for index,(key,_,_,cells) in enumerate(shown):
-                for column,value in enumerate(cells):
-                    item=QTableWidgetItem(value);item.setData(KEY_ROLE,key);item.setToolTip(cells[0]);self.list.setItem(index,column,item)
-                    if column==0:item.setData(ICON_ASSET_ROLE,cache['list_icons'][key])
+            # Size columns once after the batch, rather than rescanning the
+            # visible catalog for every inserted cell.
+            header=self.list.horizontalHeader()
+            modes=[header.sectionResizeMode(column) for column in range(self.list.columnCount())]
+            for column in range(self.list.columnCount()):header.setSectionResizeMode(column,QHeaderView.ResizeMode.Interactive)
+            try:
+                self.list.setRowCount(len(shown))
+                for index,(key,_,_,cells) in enumerate(shown):
+                    for column,value in enumerate(cells):
+                        item=QTableWidgetItem(value);item.setData(KEY_ROLE,key);item.setToolTip(cells[0]);self.list.setItem(index,column,item)
+                        if column==0:item.setData(ICON_ASSET_ROLE,cache['list_icons'][key])
+            finally:
+                for column,mode in enumerate(modes):header.setSectionResizeMode(column,mode)
         shown=cache['list_shown'];target=next((index for index,row in enumerate(shown) if row[0]==selected),-1)
         if self.chosen_key()!=selected or target<0:
             self.list.clearSelection()
@@ -2563,9 +2585,12 @@ class ItemPage(QWidget):
         key = self.chosen_key()
         if key and self.packet:
             document = self.catalog_model().item(key)
-            self.selection_description.setText(readable_name(document['base']) + '\n' + summary_lines(document)[1])
+            self.selection_name.setText(readable_name(document['base']))
+            self.selection_description.setText(summary_lines(document)[1])
+            self.selection_icon.setPixmap(item_icon(document['base'].get('icon_asset')).pixmap(88, 88))
         else:
             self.selection_description.setText('Jelölj ki egy tárgytípust a részletekhez. Dupla kattintás: szerkesztés.')
+            self.selection_name.setText('Nincs kijelölés'); self.selection_icon.setText('◇')
         self.controls()
 
     def open_item(self, key):
