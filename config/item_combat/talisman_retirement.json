@@ -1,0 +1,8352 @@
+{
+  "format_version": 1,
+  "reason": "Unreachable from the six +0 talisman definitions under the supplied SQL recipes",
+  "before_catalog_sha256": "9717f1de86af9f06b0deda84f23f1ea923070e3278e3cbbefa735367d4ad4a91",
+  "families": [
+    {
+      "source_root": 9600,
+      "native_root": [
+        2,
+        491
+      ],
+      "content_code": "catalog.2.fire_talisman_0_074798ce6081",
+      "maximum_available_level": 80
+    },
+    {
+      "source_root": 9830,
+      "native_root": [
+        2,
+        612
+      ],
+      "content_code": "catalog.2.ice_talisman_0_b2a852d941f4",
+      "maximum_available_level": 30
+    },
+    {
+      "source_root": 10060,
+      "native_root": [
+        2,
+        783
+      ],
+      "content_code": "catalog.2.earth_talisman_0_c18bafae89e0",
+      "maximum_available_level": 30
+    },
+    {
+      "source_root": 10290,
+      "native_root": [
+        2,
+        954
+      ],
+      "content_code": "catalog.2.dark_talisman_0_0f069e7f5915",
+      "maximum_available_level": 30
+    },
+    {
+      "source_root": 10520,
+      "native_root": [
+        2,
+        1125
+      ],
+      "content_code": "catalog.2.wind_talisman_0_e5f764491df9",
+      "maximum_available_level": 30
+    },
+    {
+      "source_root": 10750,
+      "native_root": [
+        2,
+        1296
+      ],
+      "content_code": "catalog.2.lightning_talisman_0_a4cb1b982fda",
+      "maximum_available_level": 79
+    }
+  ],
+  "states": [
+    {
+      "source_id": 9681,
+      "native_key": [
+        2,
+        492
+      ],
+      "level": 81,
+      "content_code": "catalog.2.fire_talisman_81_69a61f5196be"
+    },
+    {
+      "source_id": 9682,
+      "native_key": [
+        2,
+        493
+      ],
+      "level": 82,
+      "content_code": "catalog.2.fire_talisman_82_16c4a00b3dea"
+    },
+    {
+      "source_id": 9683,
+      "native_key": [
+        2,
+        494
+      ],
+      "level": 83,
+      "content_code": "catalog.2.fire_talisman_83_f0ddaa45d7dc"
+    },
+    {
+      "source_id": 9684,
+      "native_key": [
+        2,
+        495
+      ],
+      "level": 84,
+      "content_code": "catalog.2.fire_talisman_84_4db90b272f8d"
+    },
+    {
+      "source_id": 9685,
+      "native_key": [
+        2,
+        496
+      ],
+      "level": 85,
+      "content_code": "catalog.2.fire_talisman_85_17ac4d3df13c"
+    },
+    {
+      "source_id": 9686,
+      "native_key": [
+        2,
+        497
+      ],
+      "level": 86,
+      "content_code": "catalog.2.fire_talisman_86_f1f854ae4068"
+    },
+    {
+      "source_id": 9687,
+      "native_key": [
+        2,
+        498
+      ],
+      "level": 87,
+      "content_code": "catalog.2.fire_talisman_87_84703cfbbc88"
+    },
+    {
+      "source_id": 9688,
+      "native_key": [
+        2,
+        499
+      ],
+      "level": 88,
+      "content_code": "catalog.2.fire_talisman_88_e8c226e976b2"
+    },
+    {
+      "source_id": 9689,
+      "native_key": [
+        2,
+        500
+      ],
+      "level": 89,
+      "content_code": "catalog.2.fire_talisman_89_4e225787f120"
+    },
+    {
+      "source_id": 9690,
+      "native_key": [
+        2,
+        501
+      ],
+      "level": 90,
+      "content_code": "catalog.2.fire_talisman_90_fbbd89ee69e5"
+    },
+    {
+      "source_id": 9691,
+      "native_key": [
+        2,
+        502
+      ],
+      "level": 91,
+      "content_code": "catalog.2.fire_talisman_91_443a58ab013e"
+    },
+    {
+      "source_id": 9692,
+      "native_key": [
+        2,
+        503
+      ],
+      "level": 92,
+      "content_code": "catalog.2.fire_talisman_92_2203b491b021"
+    },
+    {
+      "source_id": 9693,
+      "native_key": [
+        2,
+        504
+      ],
+      "level": 93,
+      "content_code": "catalog.2.fire_talisman_93_40d28d735cc4"
+    },
+    {
+      "source_id": 9694,
+      "native_key": [
+        2,
+        505
+      ],
+      "level": 94,
+      "content_code": "catalog.2.fire_talisman_94_3db0b6b97eac"
+    },
+    {
+      "source_id": 9695,
+      "native_key": [
+        2,
+        506
+      ],
+      "level": 95,
+      "content_code": "catalog.2.fire_talisman_95_a782d4fbc0bf"
+    },
+    {
+      "source_id": 9696,
+      "native_key": [
+        2,
+        507
+      ],
+      "level": 96,
+      "content_code": "catalog.2.fire_talisman_96_368441d3e7a4"
+    },
+    {
+      "source_id": 9697,
+      "native_key": [
+        2,
+        508
+      ],
+      "level": 97,
+      "content_code": "catalog.2.fire_talisman_97_63b7006a2bc1"
+    },
+    {
+      "source_id": 9698,
+      "native_key": [
+        2,
+        509
+      ],
+      "level": 98,
+      "content_code": "catalog.2.fire_talisman_98_ae1b92a44755"
+    },
+    {
+      "source_id": 9699,
+      "native_key": [
+        2,
+        510
+      ],
+      "level": 99,
+      "content_code": "catalog.2.fire_talisman_99_5b14fc08c23b"
+    },
+    {
+      "source_id": 9700,
+      "native_key": [
+        2,
+        511
+      ],
+      "level": 100,
+      "content_code": "catalog.2.fire_talisman_100_de0039685df3"
+    },
+    {
+      "source_id": 9701,
+      "native_key": [
+        2,
+        512
+      ],
+      "level": 101,
+      "content_code": "catalog.2.fire_talisman_101_c40b5c0b47f5"
+    },
+    {
+      "source_id": 9702,
+      "native_key": [
+        2,
+        513
+      ],
+      "level": 102,
+      "content_code": "catalog.2.fire_talisman_102_abe335f3c6a8"
+    },
+    {
+      "source_id": 9703,
+      "native_key": [
+        2,
+        514
+      ],
+      "level": 103,
+      "content_code": "catalog.2.fire_talisman_103_224ec3098345"
+    },
+    {
+      "source_id": 9704,
+      "native_key": [
+        2,
+        515
+      ],
+      "level": 104,
+      "content_code": "catalog.2.fire_talisman_104_d595f49edadb"
+    },
+    {
+      "source_id": 9705,
+      "native_key": [
+        2,
+        516
+      ],
+      "level": 105,
+      "content_code": "catalog.2.fire_talisman_105_aad619243e0b"
+    },
+    {
+      "source_id": 9706,
+      "native_key": [
+        2,
+        517
+      ],
+      "level": 106,
+      "content_code": "catalog.2.fire_talisman_106_9bfd47dd504b"
+    },
+    {
+      "source_id": 9707,
+      "native_key": [
+        2,
+        518
+      ],
+      "level": 107,
+      "content_code": "catalog.2.fire_talisman_107_82a7b21534a4"
+    },
+    {
+      "source_id": 9708,
+      "native_key": [
+        2,
+        519
+      ],
+      "level": 108,
+      "content_code": "catalog.2.fire_talisman_108_a752b8512beb"
+    },
+    {
+      "source_id": 9709,
+      "native_key": [
+        2,
+        520
+      ],
+      "level": 109,
+      "content_code": "catalog.2.fire_talisman_109_7c9f24e6c5e2"
+    },
+    {
+      "source_id": 9710,
+      "native_key": [
+        2,
+        521
+      ],
+      "level": 110,
+      "content_code": "catalog.2.fire_talisman_110_56038698879b"
+    },
+    {
+      "source_id": 9711,
+      "native_key": [
+        2,
+        522
+      ],
+      "level": 111,
+      "content_code": "catalog.2.fire_talisman_111_9de7cac185cb"
+    },
+    {
+      "source_id": 9712,
+      "native_key": [
+        2,
+        523
+      ],
+      "level": 112,
+      "content_code": "catalog.2.fire_talisman_112_14e9367b66e4"
+    },
+    {
+      "source_id": 9713,
+      "native_key": [
+        2,
+        524
+      ],
+      "level": 113,
+      "content_code": "catalog.2.fire_talisman_113_0c232a16144f"
+    },
+    {
+      "source_id": 9714,
+      "native_key": [
+        2,
+        525
+      ],
+      "level": 114,
+      "content_code": "catalog.2.fire_talisman_114_ae3cf5968ecd"
+    },
+    {
+      "source_id": 9715,
+      "native_key": [
+        2,
+        526
+      ],
+      "level": 115,
+      "content_code": "catalog.2.fire_talisman_115_0426d9f63de5"
+    },
+    {
+      "source_id": 9716,
+      "native_key": [
+        2,
+        527
+      ],
+      "level": 116,
+      "content_code": "catalog.2.fire_talisman_116_f3547861442f"
+    },
+    {
+      "source_id": 9717,
+      "native_key": [
+        2,
+        528
+      ],
+      "level": 117,
+      "content_code": "catalog.2.fire_talisman_117_b80068b52a94"
+    },
+    {
+      "source_id": 9718,
+      "native_key": [
+        2,
+        529
+      ],
+      "level": 118,
+      "content_code": "catalog.2.fire_talisman_118_29ec6d6a3224"
+    },
+    {
+      "source_id": 9719,
+      "native_key": [
+        2,
+        530
+      ],
+      "level": 119,
+      "content_code": "catalog.2.fire_talisman_119_7df33a5e88a9"
+    },
+    {
+      "source_id": 9720,
+      "native_key": [
+        2,
+        531
+      ],
+      "level": 120,
+      "content_code": "catalog.2.fire_talisman_120_0e3825dc23d2"
+    },
+    {
+      "source_id": 9721,
+      "native_key": [
+        2,
+        532
+      ],
+      "level": 121,
+      "content_code": "catalog.2.fire_talisman_121_ec6ce4e8ef39"
+    },
+    {
+      "source_id": 9722,
+      "native_key": [
+        2,
+        533
+      ],
+      "level": 122,
+      "content_code": "catalog.2.fire_talisman_122_d73cf58d22e0"
+    },
+    {
+      "source_id": 9723,
+      "native_key": [
+        2,
+        534
+      ],
+      "level": 123,
+      "content_code": "catalog.2.fire_talisman_123_6955765ad26a"
+    },
+    {
+      "source_id": 9724,
+      "native_key": [
+        2,
+        535
+      ],
+      "level": 124,
+      "content_code": "catalog.2.fire_talisman_124_8e9dba9d06be"
+    },
+    {
+      "source_id": 9725,
+      "native_key": [
+        2,
+        536
+      ],
+      "level": 125,
+      "content_code": "catalog.2.fire_talisman_125_fad5c32ae3e3"
+    },
+    {
+      "source_id": 9726,
+      "native_key": [
+        2,
+        537
+      ],
+      "level": 126,
+      "content_code": "catalog.2.fire_talisman_126_3068bc4a3fec"
+    },
+    {
+      "source_id": 9727,
+      "native_key": [
+        2,
+        538
+      ],
+      "level": 127,
+      "content_code": "catalog.2.fire_talisman_127_9c1e61c6738a"
+    },
+    {
+      "source_id": 9728,
+      "native_key": [
+        2,
+        539
+      ],
+      "level": 128,
+      "content_code": "catalog.2.fire_talisman_128_b8a4fb21bf84"
+    },
+    {
+      "source_id": 9729,
+      "native_key": [
+        2,
+        540
+      ],
+      "level": 129,
+      "content_code": "catalog.2.fire_talisman_129_eab2ac8bce20"
+    },
+    {
+      "source_id": 9730,
+      "native_key": [
+        2,
+        541
+      ],
+      "level": 130,
+      "content_code": "catalog.2.fire_talisman_130_b1ba198977e1"
+    },
+    {
+      "source_id": 9731,
+      "native_key": [
+        2,
+        542
+      ],
+      "level": 131,
+      "content_code": "catalog.2.fire_talisman_131_4691cc503fcc"
+    },
+    {
+      "source_id": 9732,
+      "native_key": [
+        2,
+        543
+      ],
+      "level": 132,
+      "content_code": "catalog.2.fire_talisman_132_7c484f3c28e6"
+    },
+    {
+      "source_id": 9733,
+      "native_key": [
+        2,
+        544
+      ],
+      "level": 133,
+      "content_code": "catalog.2.fire_talisman_133_5c5f3b3d0880"
+    },
+    {
+      "source_id": 9734,
+      "native_key": [
+        2,
+        545
+      ],
+      "level": 134,
+      "content_code": "catalog.2.fire_talisman_134_95698ea8d82d"
+    },
+    {
+      "source_id": 9735,
+      "native_key": [
+        2,
+        546
+      ],
+      "level": 135,
+      "content_code": "catalog.2.fire_talisman_135_1f39f54f27f9"
+    },
+    {
+      "source_id": 9736,
+      "native_key": [
+        2,
+        547
+      ],
+      "level": 136,
+      "content_code": "catalog.2.fire_talisman_136_68f713265a82"
+    },
+    {
+      "source_id": 9737,
+      "native_key": [
+        2,
+        548
+      ],
+      "level": 137,
+      "content_code": "catalog.2.fire_talisman_137_3c5d00eaa651"
+    },
+    {
+      "source_id": 9738,
+      "native_key": [
+        2,
+        549
+      ],
+      "level": 138,
+      "content_code": "catalog.2.fire_talisman_138_7983de3a1f5d"
+    },
+    {
+      "source_id": 9739,
+      "native_key": [
+        2,
+        550
+      ],
+      "level": 139,
+      "content_code": "catalog.2.fire_talisman_139_6b4501339bd7"
+    },
+    {
+      "source_id": 9740,
+      "native_key": [
+        2,
+        551
+      ],
+      "level": 140,
+      "content_code": "catalog.2.fire_talisman_140_60f827527e04"
+    },
+    {
+      "source_id": 9741,
+      "native_key": [
+        2,
+        552
+      ],
+      "level": 141,
+      "content_code": "catalog.2.fire_talisman_141_c274e38323c9"
+    },
+    {
+      "source_id": 9742,
+      "native_key": [
+        2,
+        553
+      ],
+      "level": 142,
+      "content_code": "catalog.2.fire_talisman_142_d255f9305ae4"
+    },
+    {
+      "source_id": 9743,
+      "native_key": [
+        2,
+        554
+      ],
+      "level": 143,
+      "content_code": "catalog.2.fire_talisman_143_82f8fda270ee"
+    },
+    {
+      "source_id": 9744,
+      "native_key": [
+        2,
+        555
+      ],
+      "level": 144,
+      "content_code": "catalog.2.fire_talisman_144_b716b8fcf362"
+    },
+    {
+      "source_id": 9745,
+      "native_key": [
+        2,
+        556
+      ],
+      "level": 145,
+      "content_code": "catalog.2.fire_talisman_145_51b9522b36f0"
+    },
+    {
+      "source_id": 9746,
+      "native_key": [
+        2,
+        557
+      ],
+      "level": 146,
+      "content_code": "catalog.2.fire_talisman_146_c059be82589f"
+    },
+    {
+      "source_id": 9747,
+      "native_key": [
+        2,
+        558
+      ],
+      "level": 147,
+      "content_code": "catalog.2.fire_talisman_147_ec594bba846c"
+    },
+    {
+      "source_id": 9748,
+      "native_key": [
+        2,
+        559
+      ],
+      "level": 148,
+      "content_code": "catalog.2.fire_talisman_148_59d3df43b233"
+    },
+    {
+      "source_id": 9749,
+      "native_key": [
+        2,
+        560
+      ],
+      "level": 149,
+      "content_code": "catalog.2.fire_talisman_149_cd5b571b707e"
+    },
+    {
+      "source_id": 9750,
+      "native_key": [
+        2,
+        561
+      ],
+      "level": 150,
+      "content_code": "catalog.2.fire_talisman_150_0116f652d421"
+    },
+    {
+      "source_id": 9751,
+      "native_key": [
+        2,
+        562
+      ],
+      "level": 151,
+      "content_code": "catalog.2.fire_talisman_151_598efe624820"
+    },
+    {
+      "source_id": 9752,
+      "native_key": [
+        2,
+        563
+      ],
+      "level": 152,
+      "content_code": "catalog.2.fire_talisman_152_06c5049f7005"
+    },
+    {
+      "source_id": 9753,
+      "native_key": [
+        2,
+        564
+      ],
+      "level": 153,
+      "content_code": "catalog.2.fire_talisman_153_ed3089e86ea7"
+    },
+    {
+      "source_id": 9754,
+      "native_key": [
+        2,
+        565
+      ],
+      "level": 154,
+      "content_code": "catalog.2.fire_talisman_154_a75ff7ecfd3d"
+    },
+    {
+      "source_id": 9755,
+      "native_key": [
+        2,
+        566
+      ],
+      "level": 155,
+      "content_code": "catalog.2.fire_talisman_155_0da9aec65619"
+    },
+    {
+      "source_id": 9756,
+      "native_key": [
+        2,
+        567
+      ],
+      "level": 156,
+      "content_code": "catalog.2.fire_talisman_156_1aedb0a5cbca"
+    },
+    {
+      "source_id": 9757,
+      "native_key": [
+        2,
+        568
+      ],
+      "level": 157,
+      "content_code": "catalog.2.fire_talisman_157_1e0f2bb0c80a"
+    },
+    {
+      "source_id": 9758,
+      "native_key": [
+        2,
+        569
+      ],
+      "level": 158,
+      "content_code": "catalog.2.fire_talisman_158_45bee3adbe3b"
+    },
+    {
+      "source_id": 9759,
+      "native_key": [
+        2,
+        570
+      ],
+      "level": 159,
+      "content_code": "catalog.2.fire_talisman_159_abeab0bd53e3"
+    },
+    {
+      "source_id": 9760,
+      "native_key": [
+        2,
+        571
+      ],
+      "level": 160,
+      "content_code": "catalog.2.fire_talisman_160_09c7b5f49363"
+    },
+    {
+      "source_id": 9761,
+      "native_key": [
+        2,
+        572
+      ],
+      "level": 161,
+      "content_code": "catalog.2.fire_talisman_161_d57221674c81"
+    },
+    {
+      "source_id": 9762,
+      "native_key": [
+        2,
+        573
+      ],
+      "level": 162,
+      "content_code": "catalog.2.fire_talisman_162_5e22a966f03b"
+    },
+    {
+      "source_id": 9763,
+      "native_key": [
+        2,
+        574
+      ],
+      "level": 163,
+      "content_code": "catalog.2.fire_talisman_163_0481f4992495"
+    },
+    {
+      "source_id": 9764,
+      "native_key": [
+        2,
+        575
+      ],
+      "level": 164,
+      "content_code": "catalog.2.fire_talisman_164_416fd0d026b9"
+    },
+    {
+      "source_id": 9765,
+      "native_key": [
+        2,
+        576
+      ],
+      "level": 165,
+      "content_code": "catalog.2.fire_talisman_165_ddbcdb969c74"
+    },
+    {
+      "source_id": 9766,
+      "native_key": [
+        2,
+        577
+      ],
+      "level": 166,
+      "content_code": "catalog.2.fire_talisman_166_f7b2bf5bb0af"
+    },
+    {
+      "source_id": 9767,
+      "native_key": [
+        2,
+        578
+      ],
+      "level": 167,
+      "content_code": "catalog.2.fire_talisman_167_110db19b860b"
+    },
+    {
+      "source_id": 9768,
+      "native_key": [
+        2,
+        579
+      ],
+      "level": 168,
+      "content_code": "catalog.2.fire_talisman_168_0089cc9d3bd5"
+    },
+    {
+      "source_id": 9769,
+      "native_key": [
+        2,
+        580
+      ],
+      "level": 169,
+      "content_code": "catalog.2.fire_talisman_169_7b3e8d2836b7"
+    },
+    {
+      "source_id": 9770,
+      "native_key": [
+        2,
+        581
+      ],
+      "level": 170,
+      "content_code": "catalog.2.fire_talisman_170_36469d976112"
+    },
+    {
+      "source_id": 9771,
+      "native_key": [
+        2,
+        582
+      ],
+      "level": 171,
+      "content_code": "catalog.2.fire_talisman_171_ae63322d42db"
+    },
+    {
+      "source_id": 9772,
+      "native_key": [
+        2,
+        583
+      ],
+      "level": 172,
+      "content_code": "catalog.2.fire_talisman_172_011c8b2ba081"
+    },
+    {
+      "source_id": 9773,
+      "native_key": [
+        2,
+        584
+      ],
+      "level": 173,
+      "content_code": "catalog.2.fire_talisman_173_bddd4840f304"
+    },
+    {
+      "source_id": 9774,
+      "native_key": [
+        2,
+        585
+      ],
+      "level": 174,
+      "content_code": "catalog.2.fire_talisman_174_a2245963ca8e"
+    },
+    {
+      "source_id": 9775,
+      "native_key": [
+        2,
+        586
+      ],
+      "level": 175,
+      "content_code": "catalog.2.fire_talisman_175_fe9abce26eda"
+    },
+    {
+      "source_id": 9776,
+      "native_key": [
+        2,
+        587
+      ],
+      "level": 176,
+      "content_code": "catalog.2.fire_talisman_176_cfd0a3a61455"
+    },
+    {
+      "source_id": 9777,
+      "native_key": [
+        2,
+        588
+      ],
+      "level": 177,
+      "content_code": "catalog.2.fire_talisman_177_f2c003da8ec1"
+    },
+    {
+      "source_id": 9778,
+      "native_key": [
+        2,
+        589
+      ],
+      "level": 178,
+      "content_code": "catalog.2.fire_talisman_178_7d724d0e9422"
+    },
+    {
+      "source_id": 9779,
+      "native_key": [
+        2,
+        590
+      ],
+      "level": 179,
+      "content_code": "catalog.2.fire_talisman_179_617cd7411a7c"
+    },
+    {
+      "source_id": 9780,
+      "native_key": [
+        2,
+        591
+      ],
+      "level": 180,
+      "content_code": "catalog.2.fire_talisman_180_36bf0dc1c3f1"
+    },
+    {
+      "source_id": 9781,
+      "native_key": [
+        2,
+        592
+      ],
+      "level": 181,
+      "content_code": "catalog.2.fire_talisman_181_70ab1de7ddfa"
+    },
+    {
+      "source_id": 9782,
+      "native_key": [
+        2,
+        593
+      ],
+      "level": 182,
+      "content_code": "catalog.2.fire_talisman_182_efb5f5fbc9d0"
+    },
+    {
+      "source_id": 9783,
+      "native_key": [
+        2,
+        594
+      ],
+      "level": 183,
+      "content_code": "catalog.2.fire_talisman_183_9ebd6ea51bdc"
+    },
+    {
+      "source_id": 9784,
+      "native_key": [
+        2,
+        595
+      ],
+      "level": 184,
+      "content_code": "catalog.2.fire_talisman_184_821d3a7f6c56"
+    },
+    {
+      "source_id": 9785,
+      "native_key": [
+        2,
+        596
+      ],
+      "level": 185,
+      "content_code": "catalog.2.fire_talisman_185_39c8285c129b"
+    },
+    {
+      "source_id": 9786,
+      "native_key": [
+        2,
+        597
+      ],
+      "level": 186,
+      "content_code": "catalog.2.fire_talisman_186_ff118fec8dfb"
+    },
+    {
+      "source_id": 9787,
+      "native_key": [
+        2,
+        598
+      ],
+      "level": 187,
+      "content_code": "catalog.2.fire_talisman_187_fbc2062d86ea"
+    },
+    {
+      "source_id": 9788,
+      "native_key": [
+        2,
+        599
+      ],
+      "level": 188,
+      "content_code": "catalog.2.fire_talisman_188_fbd011a63d3f"
+    },
+    {
+      "source_id": 9789,
+      "native_key": [
+        2,
+        600
+      ],
+      "level": 189,
+      "content_code": "catalog.2.fire_talisman_189_70e61dafe6e5"
+    },
+    {
+      "source_id": 9790,
+      "native_key": [
+        2,
+        601
+      ],
+      "level": 190,
+      "content_code": "catalog.2.fire_talisman_190_d4e304e8f1b3"
+    },
+    {
+      "source_id": 9791,
+      "native_key": [
+        2,
+        602
+      ],
+      "level": 191,
+      "content_code": "catalog.2.fire_talisman_191_d8950285c6f2"
+    },
+    {
+      "source_id": 9792,
+      "native_key": [
+        2,
+        603
+      ],
+      "level": 192,
+      "content_code": "catalog.2.fire_talisman_192_47c94a726b15"
+    },
+    {
+      "source_id": 9793,
+      "native_key": [
+        2,
+        604
+      ],
+      "level": 193,
+      "content_code": "catalog.2.fire_talisman_193_99667733d0d5"
+    },
+    {
+      "source_id": 9794,
+      "native_key": [
+        2,
+        605
+      ],
+      "level": 194,
+      "content_code": "catalog.2.fire_talisman_194_fd8b98c3b227"
+    },
+    {
+      "source_id": 9795,
+      "native_key": [
+        2,
+        606
+      ],
+      "level": 195,
+      "content_code": "catalog.2.fire_talisman_195_11100174d8e8"
+    },
+    {
+      "source_id": 9796,
+      "native_key": [
+        2,
+        607
+      ],
+      "level": 196,
+      "content_code": "catalog.2.fire_talisman_196_3b2cfe77b6aa"
+    },
+    {
+      "source_id": 9797,
+      "native_key": [
+        2,
+        608
+      ],
+      "level": 197,
+      "content_code": "catalog.2.fire_talisman_197_e1031f5ecf4d"
+    },
+    {
+      "source_id": 9798,
+      "native_key": [
+        2,
+        609
+      ],
+      "level": 198,
+      "content_code": "catalog.2.fire_talisman_198_a186c155ca71"
+    },
+    {
+      "source_id": 9799,
+      "native_key": [
+        2,
+        610
+      ],
+      "level": 199,
+      "content_code": "catalog.2.fire_talisman_199_ee38893c8849"
+    },
+    {
+      "source_id": 9800,
+      "native_key": [
+        2,
+        611
+      ],
+      "level": 200,
+      "content_code": "catalog.2.fire_talisman_200_9c59b6e4d38f"
+    },
+    {
+      "source_id": 9861,
+      "native_key": [
+        2,
+        613
+      ],
+      "level": 31,
+      "content_code": "catalog.2.ice_talisman_31_051549501e83"
+    },
+    {
+      "source_id": 9862,
+      "native_key": [
+        2,
+        614
+      ],
+      "level": 32,
+      "content_code": "catalog.2.ice_talisman_32_f3ba0249f241"
+    },
+    {
+      "source_id": 9863,
+      "native_key": [
+        2,
+        615
+      ],
+      "level": 33,
+      "content_code": "catalog.2.ice_talisman_33_f5e05efac145"
+    },
+    {
+      "source_id": 9864,
+      "native_key": [
+        2,
+        616
+      ],
+      "level": 34,
+      "content_code": "catalog.2.ice_talisman_34_c513ac28301d"
+    },
+    {
+      "source_id": 9865,
+      "native_key": [
+        2,
+        617
+      ],
+      "level": 35,
+      "content_code": "catalog.2.ice_talisman_35_ba39a4a12fc1"
+    },
+    {
+      "source_id": 9866,
+      "native_key": [
+        2,
+        618
+      ],
+      "level": 36,
+      "content_code": "catalog.2.ice_talisman_36_ae2641140675"
+    },
+    {
+      "source_id": 9867,
+      "native_key": [
+        2,
+        619
+      ],
+      "level": 37,
+      "content_code": "catalog.2.ice_talisman_37_ea1a145891a8"
+    },
+    {
+      "source_id": 9868,
+      "native_key": [
+        2,
+        620
+      ],
+      "level": 38,
+      "content_code": "catalog.2.ice_talisman_38_ff1f8e7871bd"
+    },
+    {
+      "source_id": 9869,
+      "native_key": [
+        2,
+        621
+      ],
+      "level": 39,
+      "content_code": "catalog.2.ice_talisman_39_6a5d45432424"
+    },
+    {
+      "source_id": 9870,
+      "native_key": [
+        2,
+        622
+      ],
+      "level": 40,
+      "content_code": "catalog.2.ice_talisman_40_fc8177b19ad0"
+    },
+    {
+      "source_id": 9871,
+      "native_key": [
+        2,
+        623
+      ],
+      "level": 41,
+      "content_code": "catalog.2.ice_talisman_41_7794e694f5c9"
+    },
+    {
+      "source_id": 9872,
+      "native_key": [
+        2,
+        624
+      ],
+      "level": 42,
+      "content_code": "catalog.2.ice_talisman_42_45401f547148"
+    },
+    {
+      "source_id": 9873,
+      "native_key": [
+        2,
+        625
+      ],
+      "level": 43,
+      "content_code": "catalog.2.ice_talisman_43_646e25e0cdb6"
+    },
+    {
+      "source_id": 9874,
+      "native_key": [
+        2,
+        626
+      ],
+      "level": 44,
+      "content_code": "catalog.2.ice_talisman_44_2cd8799218db"
+    },
+    {
+      "source_id": 9875,
+      "native_key": [
+        2,
+        627
+      ],
+      "level": 45,
+      "content_code": "catalog.2.ice_talisman_45_36847d1d5885"
+    },
+    {
+      "source_id": 9876,
+      "native_key": [
+        2,
+        628
+      ],
+      "level": 46,
+      "content_code": "catalog.2.ice_talisman_46_de88a12507ae"
+    },
+    {
+      "source_id": 9877,
+      "native_key": [
+        2,
+        629
+      ],
+      "level": 47,
+      "content_code": "catalog.2.ice_talisman_47_5a6399eef825"
+    },
+    {
+      "source_id": 9878,
+      "native_key": [
+        2,
+        630
+      ],
+      "level": 48,
+      "content_code": "catalog.2.ice_talisman_48_80efa40b28d9"
+    },
+    {
+      "source_id": 9879,
+      "native_key": [
+        2,
+        631
+      ],
+      "level": 49,
+      "content_code": "catalog.2.ice_talisman_49_b82c7d21c374"
+    },
+    {
+      "source_id": 9880,
+      "native_key": [
+        2,
+        632
+      ],
+      "level": 50,
+      "content_code": "catalog.2.ice_talisman_50_7f455ef3220f"
+    },
+    {
+      "source_id": 9881,
+      "native_key": [
+        2,
+        633
+      ],
+      "level": 51,
+      "content_code": "catalog.2.ice_talisman_51_8e42d46e9c72"
+    },
+    {
+      "source_id": 9882,
+      "native_key": [
+        2,
+        634
+      ],
+      "level": 52,
+      "content_code": "catalog.2.ice_talisman_52_1f01e3a06f32"
+    },
+    {
+      "source_id": 9883,
+      "native_key": [
+        2,
+        635
+      ],
+      "level": 53,
+      "content_code": "catalog.2.ice_talisman_53_71e40833aaa0"
+    },
+    {
+      "source_id": 9884,
+      "native_key": [
+        2,
+        636
+      ],
+      "level": 54,
+      "content_code": "catalog.2.ice_talisman_54_05d8b6ce70b6"
+    },
+    {
+      "source_id": 9885,
+      "native_key": [
+        2,
+        637
+      ],
+      "level": 55,
+      "content_code": "catalog.2.ice_talisman_55_27f3cea955c1"
+    },
+    {
+      "source_id": 9886,
+      "native_key": [
+        2,
+        638
+      ],
+      "level": 56,
+      "content_code": "catalog.2.ice_talisman_56_da1f94fbac4f"
+    },
+    {
+      "source_id": 9887,
+      "native_key": [
+        2,
+        639
+      ],
+      "level": 57,
+      "content_code": "catalog.2.ice_talisman_57_d1a55d497292"
+    },
+    {
+      "source_id": 9888,
+      "native_key": [
+        2,
+        640
+      ],
+      "level": 58,
+      "content_code": "catalog.2.ice_talisman_58_9a37acd8664c"
+    },
+    {
+      "source_id": 9889,
+      "native_key": [
+        2,
+        641
+      ],
+      "level": 59,
+      "content_code": "catalog.2.ice_talisman_59_1f418d17a32c"
+    },
+    {
+      "source_id": 9890,
+      "native_key": [
+        2,
+        642
+      ],
+      "level": 60,
+      "content_code": "catalog.2.ice_talisman_60_26661606d40c"
+    },
+    {
+      "source_id": 9891,
+      "native_key": [
+        2,
+        643
+      ],
+      "level": 61,
+      "content_code": "catalog.2.ice_talisman_61_14e91350b898"
+    },
+    {
+      "source_id": 9892,
+      "native_key": [
+        2,
+        644
+      ],
+      "level": 62,
+      "content_code": "catalog.2.ice_talisman_62_026bb8942cf2"
+    },
+    {
+      "source_id": 9893,
+      "native_key": [
+        2,
+        645
+      ],
+      "level": 63,
+      "content_code": "catalog.2.ice_talisman_63_c99391c22ff2"
+    },
+    {
+      "source_id": 9894,
+      "native_key": [
+        2,
+        646
+      ],
+      "level": 64,
+      "content_code": "catalog.2.ice_talisman_64_37b9447fa589"
+    },
+    {
+      "source_id": 9895,
+      "native_key": [
+        2,
+        647
+      ],
+      "level": 65,
+      "content_code": "catalog.2.ice_talisman_65_63bcb1c44cfe"
+    },
+    {
+      "source_id": 9896,
+      "native_key": [
+        2,
+        648
+      ],
+      "level": 66,
+      "content_code": "catalog.2.ice_talisman_66_fd07357fa9db"
+    },
+    {
+      "source_id": 9897,
+      "native_key": [
+        2,
+        649
+      ],
+      "level": 67,
+      "content_code": "catalog.2.ice_talisman_67_c3db11f304fd"
+    },
+    {
+      "source_id": 9898,
+      "native_key": [
+        2,
+        650
+      ],
+      "level": 68,
+      "content_code": "catalog.2.ice_talisman_68_228f0d066102"
+    },
+    {
+      "source_id": 9899,
+      "native_key": [
+        2,
+        651
+      ],
+      "level": 69,
+      "content_code": "catalog.2.ice_talisman_69_dae50e10ea60"
+    },
+    {
+      "source_id": 9900,
+      "native_key": [
+        2,
+        652
+      ],
+      "level": 70,
+      "content_code": "catalog.2.ice_talisman_70_886e1a2b0631"
+    },
+    {
+      "source_id": 9901,
+      "native_key": [
+        2,
+        653
+      ],
+      "level": 71,
+      "content_code": "catalog.2.ice_talisman_71_ebbc7bc1ed8e"
+    },
+    {
+      "source_id": 9902,
+      "native_key": [
+        2,
+        654
+      ],
+      "level": 72,
+      "content_code": "catalog.2.ice_talisman_72_01ebfa950f86"
+    },
+    {
+      "source_id": 9903,
+      "native_key": [
+        2,
+        655
+      ],
+      "level": 73,
+      "content_code": "catalog.2.ice_talisman_73_f20acb57f9fa"
+    },
+    {
+      "source_id": 9904,
+      "native_key": [
+        2,
+        656
+      ],
+      "level": 74,
+      "content_code": "catalog.2.ice_talisman_74_7ef9fd899743"
+    },
+    {
+      "source_id": 9905,
+      "native_key": [
+        2,
+        657
+      ],
+      "level": 75,
+      "content_code": "catalog.2.ice_talisman_75_64a510f4aa3f"
+    },
+    {
+      "source_id": 9906,
+      "native_key": [
+        2,
+        658
+      ],
+      "level": 76,
+      "content_code": "catalog.2.ice_talisman_76_7736fd0f5b45"
+    },
+    {
+      "source_id": 9907,
+      "native_key": [
+        2,
+        659
+      ],
+      "level": 77,
+      "content_code": "catalog.2.ice_talisman_77_e967bad4308f"
+    },
+    {
+      "source_id": 9908,
+      "native_key": [
+        2,
+        660
+      ],
+      "level": 78,
+      "content_code": "catalog.2.ice_talisman_78_5a2fb1037c34"
+    },
+    {
+      "source_id": 9909,
+      "native_key": [
+        2,
+        661
+      ],
+      "level": 79,
+      "content_code": "catalog.2.ice_talisman_79_c1745697bd47"
+    },
+    {
+      "source_id": 9910,
+      "native_key": [
+        2,
+        662
+      ],
+      "level": 80,
+      "content_code": "catalog.2.ice_talisman_80_325e54ada748"
+    },
+    {
+      "source_id": 9911,
+      "native_key": [
+        2,
+        663
+      ],
+      "level": 81,
+      "content_code": "catalog.2.ice_talisman_81_f2166b86a101"
+    },
+    {
+      "source_id": 9912,
+      "native_key": [
+        2,
+        664
+      ],
+      "level": 82,
+      "content_code": "catalog.2.ice_talisman_82_b58e39f37c2d"
+    },
+    {
+      "source_id": 9913,
+      "native_key": [
+        2,
+        665
+      ],
+      "level": 83,
+      "content_code": "catalog.2.ice_talisman_83_de53beac37a3"
+    },
+    {
+      "source_id": 9914,
+      "native_key": [
+        2,
+        666
+      ],
+      "level": 84,
+      "content_code": "catalog.2.ice_talisman_84_c9e97467aab5"
+    },
+    {
+      "source_id": 9915,
+      "native_key": [
+        2,
+        667
+      ],
+      "level": 85,
+      "content_code": "catalog.2.ice_talisman_85_8af3ca5eba50"
+    },
+    {
+      "source_id": 9916,
+      "native_key": [
+        2,
+        668
+      ],
+      "level": 86,
+      "content_code": "catalog.2.ice_talisman_86_28053fcc9adc"
+    },
+    {
+      "source_id": 9917,
+      "native_key": [
+        2,
+        669
+      ],
+      "level": 87,
+      "content_code": "catalog.2.ice_talisman_87_ada1c64d462e"
+    },
+    {
+      "source_id": 9918,
+      "native_key": [
+        2,
+        670
+      ],
+      "level": 88,
+      "content_code": "catalog.2.ice_talisman_88_91f6a03abcf3"
+    },
+    {
+      "source_id": 9919,
+      "native_key": [
+        2,
+        671
+      ],
+      "level": 89,
+      "content_code": "catalog.2.ice_talisman_89_47f63e43ba43"
+    },
+    {
+      "source_id": 9920,
+      "native_key": [
+        2,
+        672
+      ],
+      "level": 90,
+      "content_code": "catalog.2.ice_talisman_90_13321aa2d46d"
+    },
+    {
+      "source_id": 9921,
+      "native_key": [
+        2,
+        673
+      ],
+      "level": 91,
+      "content_code": "catalog.2.ice_talisman_91_6b3da463052b"
+    },
+    {
+      "source_id": 9922,
+      "native_key": [
+        2,
+        674
+      ],
+      "level": 92,
+      "content_code": "catalog.2.ice_talisman_92_3d98f6a5e10a"
+    },
+    {
+      "source_id": 9923,
+      "native_key": [
+        2,
+        675
+      ],
+      "level": 93,
+      "content_code": "catalog.2.ice_talisman_93_cddcfd4dc541"
+    },
+    {
+      "source_id": 9924,
+      "native_key": [
+        2,
+        676
+      ],
+      "level": 94,
+      "content_code": "catalog.2.ice_talisman_94_2b7eaae25be0"
+    },
+    {
+      "source_id": 9925,
+      "native_key": [
+        2,
+        677
+      ],
+      "level": 95,
+      "content_code": "catalog.2.ice_talisman_95_922616c0b853"
+    },
+    {
+      "source_id": 9926,
+      "native_key": [
+        2,
+        678
+      ],
+      "level": 96,
+      "content_code": "catalog.2.ice_talisman_96_4743c061d4ac"
+    },
+    {
+      "source_id": 9927,
+      "native_key": [
+        2,
+        679
+      ],
+      "level": 97,
+      "content_code": "catalog.2.ice_talisman_97_bf172e103d09"
+    },
+    {
+      "source_id": 9928,
+      "native_key": [
+        2,
+        680
+      ],
+      "level": 98,
+      "content_code": "catalog.2.ice_talisman_98_3d63111cc676"
+    },
+    {
+      "source_id": 9929,
+      "native_key": [
+        2,
+        681
+      ],
+      "level": 99,
+      "content_code": "catalog.2.ice_talisman_99_15a7d11d4214"
+    },
+    {
+      "source_id": 9930,
+      "native_key": [
+        2,
+        682
+      ],
+      "level": 100,
+      "content_code": "catalog.2.ice_talisman_100_12f6fdad215f"
+    },
+    {
+      "source_id": 9931,
+      "native_key": [
+        2,
+        683
+      ],
+      "level": 101,
+      "content_code": "catalog.2.ice_talisman_101_d6200f7e7247"
+    },
+    {
+      "source_id": 9932,
+      "native_key": [
+        2,
+        684
+      ],
+      "level": 102,
+      "content_code": "catalog.2.ice_talisman_102_604b09c1014d"
+    },
+    {
+      "source_id": 9933,
+      "native_key": [
+        2,
+        685
+      ],
+      "level": 103,
+      "content_code": "catalog.2.ice_talisman_103_029ad6a2eac5"
+    },
+    {
+      "source_id": 9934,
+      "native_key": [
+        2,
+        686
+      ],
+      "level": 104,
+      "content_code": "catalog.2.ice_talisman_104_feb58b7c85dd"
+    },
+    {
+      "source_id": 9935,
+      "native_key": [
+        2,
+        687
+      ],
+      "level": 105,
+      "content_code": "catalog.2.ice_talisman_105_96c70c79589a"
+    },
+    {
+      "source_id": 9936,
+      "native_key": [
+        2,
+        688
+      ],
+      "level": 106,
+      "content_code": "catalog.2.ice_talisman_106_42dec9fdc66b"
+    },
+    {
+      "source_id": 9937,
+      "native_key": [
+        2,
+        689
+      ],
+      "level": 107,
+      "content_code": "catalog.2.ice_talisman_107_6cba47945093"
+    },
+    {
+      "source_id": 9938,
+      "native_key": [
+        2,
+        690
+      ],
+      "level": 108,
+      "content_code": "catalog.2.ice_talisman_108_98a73990601a"
+    },
+    {
+      "source_id": 9939,
+      "native_key": [
+        2,
+        691
+      ],
+      "level": 109,
+      "content_code": "catalog.2.ice_talisman_109_44b96e82e277"
+    },
+    {
+      "source_id": 9940,
+      "native_key": [
+        2,
+        692
+      ],
+      "level": 110,
+      "content_code": "catalog.2.ice_talisman_110_22e3385fd61d"
+    },
+    {
+      "source_id": 9941,
+      "native_key": [
+        2,
+        693
+      ],
+      "level": 111,
+      "content_code": "catalog.2.ice_talisman_111_dbff7f3b950f"
+    },
+    {
+      "source_id": 9942,
+      "native_key": [
+        2,
+        694
+      ],
+      "level": 112,
+      "content_code": "catalog.2.ice_talisman_112_c70799d1e149"
+    },
+    {
+      "source_id": 9943,
+      "native_key": [
+        2,
+        695
+      ],
+      "level": 113,
+      "content_code": "catalog.2.ice_talisman_113_26941e23e887"
+    },
+    {
+      "source_id": 9944,
+      "native_key": [
+        2,
+        696
+      ],
+      "level": 114,
+      "content_code": "catalog.2.ice_talisman_114_cb100525e16e"
+    },
+    {
+      "source_id": 9945,
+      "native_key": [
+        2,
+        697
+      ],
+      "level": 115,
+      "content_code": "catalog.2.ice_talisman_115_b12ae33d7d8b"
+    },
+    {
+      "source_id": 9946,
+      "native_key": [
+        2,
+        698
+      ],
+      "level": 116,
+      "content_code": "catalog.2.ice_talisman_116_a89f34a695ec"
+    },
+    {
+      "source_id": 9947,
+      "native_key": [
+        2,
+        699
+      ],
+      "level": 117,
+      "content_code": "catalog.2.ice_talisman_117_58da43ca9786"
+    },
+    {
+      "source_id": 9948,
+      "native_key": [
+        2,
+        700
+      ],
+      "level": 118,
+      "content_code": "catalog.2.ice_talisman_118_e5601205ba37"
+    },
+    {
+      "source_id": 9949,
+      "native_key": [
+        2,
+        701
+      ],
+      "level": 119,
+      "content_code": "catalog.2.ice_talisman_119_d1ac2909b3b8"
+    },
+    {
+      "source_id": 9950,
+      "native_key": [
+        2,
+        702
+      ],
+      "level": 120,
+      "content_code": "catalog.2.ice_talisman_120_57ac893d2ed9"
+    },
+    {
+      "source_id": 9951,
+      "native_key": [
+        2,
+        703
+      ],
+      "level": 121,
+      "content_code": "catalog.2.ice_talisman_121_0b0e5b4498d4"
+    },
+    {
+      "source_id": 9952,
+      "native_key": [
+        2,
+        704
+      ],
+      "level": 122,
+      "content_code": "catalog.2.ice_talisman_122_33a9b458cb78"
+    },
+    {
+      "source_id": 9953,
+      "native_key": [
+        2,
+        705
+      ],
+      "level": 123,
+      "content_code": "catalog.2.ice_talisman_123_0c671a65f355"
+    },
+    {
+      "source_id": 9954,
+      "native_key": [
+        2,
+        706
+      ],
+      "level": 124,
+      "content_code": "catalog.2.ice_talisman_124_79d397d35b1b"
+    },
+    {
+      "source_id": 9955,
+      "native_key": [
+        2,
+        707
+      ],
+      "level": 125,
+      "content_code": "catalog.2.ice_talisman_125_a17c269bef3b"
+    },
+    {
+      "source_id": 9956,
+      "native_key": [
+        2,
+        708
+      ],
+      "level": 126,
+      "content_code": "catalog.2.ice_talisman_126_c670ab70123f"
+    },
+    {
+      "source_id": 9957,
+      "native_key": [
+        2,
+        709
+      ],
+      "level": 127,
+      "content_code": "catalog.2.ice_talisman_127_8f2fdc8b1718"
+    },
+    {
+      "source_id": 9958,
+      "native_key": [
+        2,
+        710
+      ],
+      "level": 128,
+      "content_code": "catalog.2.ice_talisman_128_57c97df413f8"
+    },
+    {
+      "source_id": 9959,
+      "native_key": [
+        2,
+        711
+      ],
+      "level": 129,
+      "content_code": "catalog.2.ice_talisman_129_4b7ef4cfb0ac"
+    },
+    {
+      "source_id": 9960,
+      "native_key": [
+        2,
+        712
+      ],
+      "level": 130,
+      "content_code": "catalog.2.ice_talisman_130_5930a9dcf0c9"
+    },
+    {
+      "source_id": 9961,
+      "native_key": [
+        2,
+        713
+      ],
+      "level": 131,
+      "content_code": "catalog.2.ice_talisman_131_79fb3b43e4ae"
+    },
+    {
+      "source_id": 9962,
+      "native_key": [
+        2,
+        714
+      ],
+      "level": 132,
+      "content_code": "catalog.2.ice_talisman_132_30f58dbd3dac"
+    },
+    {
+      "source_id": 9963,
+      "native_key": [
+        2,
+        715
+      ],
+      "level": 133,
+      "content_code": "catalog.2.ice_talisman_133_3a71370cbad7"
+    },
+    {
+      "source_id": 9964,
+      "native_key": [
+        2,
+        716
+      ],
+      "level": 134,
+      "content_code": "catalog.2.ice_talisman_134_a2411346e735"
+    },
+    {
+      "source_id": 9965,
+      "native_key": [
+        2,
+        717
+      ],
+      "level": 135,
+      "content_code": "catalog.2.ice_talisman_135_3c45f50dcd1f"
+    },
+    {
+      "source_id": 9966,
+      "native_key": [
+        2,
+        718
+      ],
+      "level": 136,
+      "content_code": "catalog.2.ice_talisman_136_c990f4f5bd3c"
+    },
+    {
+      "source_id": 9967,
+      "native_key": [
+        2,
+        719
+      ],
+      "level": 137,
+      "content_code": "catalog.2.ice_talisman_137_5b8641ac89fb"
+    },
+    {
+      "source_id": 9968,
+      "native_key": [
+        2,
+        720
+      ],
+      "level": 138,
+      "content_code": "catalog.2.ice_talisman_138_8da955506ecc"
+    },
+    {
+      "source_id": 9969,
+      "native_key": [
+        2,
+        721
+      ],
+      "level": 139,
+      "content_code": "catalog.2.ice_talisman_139_9eae462735e7"
+    },
+    {
+      "source_id": 9970,
+      "native_key": [
+        2,
+        722
+      ],
+      "level": 140,
+      "content_code": "catalog.2.ice_talisman_140_17e0f5136a87"
+    },
+    {
+      "source_id": 9971,
+      "native_key": [
+        2,
+        723
+      ],
+      "level": 141,
+      "content_code": "catalog.2.ice_talisman_141_e352f9e59cdd"
+    },
+    {
+      "source_id": 9972,
+      "native_key": [
+        2,
+        724
+      ],
+      "level": 142,
+      "content_code": "catalog.2.ice_talisman_142_bd034becf455"
+    },
+    {
+      "source_id": 9973,
+      "native_key": [
+        2,
+        725
+      ],
+      "level": 143,
+      "content_code": "catalog.2.ice_talisman_143_b5fc70cde696"
+    },
+    {
+      "source_id": 9974,
+      "native_key": [
+        2,
+        726
+      ],
+      "level": 144,
+      "content_code": "catalog.2.ice_talisman_144_4c36e95d720a"
+    },
+    {
+      "source_id": 9975,
+      "native_key": [
+        2,
+        727
+      ],
+      "level": 145,
+      "content_code": "catalog.2.ice_talisman_145_18fb9921c433"
+    },
+    {
+      "source_id": 9976,
+      "native_key": [
+        2,
+        728
+      ],
+      "level": 146,
+      "content_code": "catalog.2.ice_talisman_146_a8ccafced821"
+    },
+    {
+      "source_id": 9977,
+      "native_key": [
+        2,
+        729
+      ],
+      "level": 147,
+      "content_code": "catalog.2.ice_talisman_147_31a1c712f24f"
+    },
+    {
+      "source_id": 9978,
+      "native_key": [
+        2,
+        730
+      ],
+      "level": 148,
+      "content_code": "catalog.2.ice_talisman_148_95d53afab0d1"
+    },
+    {
+      "source_id": 9979,
+      "native_key": [
+        2,
+        731
+      ],
+      "level": 149,
+      "content_code": "catalog.2.ice_talisman_149_951593054068"
+    },
+    {
+      "source_id": 9980,
+      "native_key": [
+        2,
+        732
+      ],
+      "level": 150,
+      "content_code": "catalog.2.ice_talisman_150_a176a416a855"
+    },
+    {
+      "source_id": 9981,
+      "native_key": [
+        2,
+        733
+      ],
+      "level": 151,
+      "content_code": "catalog.2.ice_talisman_151_71eb53c8361e"
+    },
+    {
+      "source_id": 9982,
+      "native_key": [
+        2,
+        734
+      ],
+      "level": 152,
+      "content_code": "catalog.2.ice_talisman_152_e8b8fdc35641"
+    },
+    {
+      "source_id": 9983,
+      "native_key": [
+        2,
+        735
+      ],
+      "level": 153,
+      "content_code": "catalog.2.ice_talisman_153_e663036ca5ce"
+    },
+    {
+      "source_id": 9984,
+      "native_key": [
+        2,
+        736
+      ],
+      "level": 154,
+      "content_code": "catalog.2.ice_talisman_154_75dc22e3afd8"
+    },
+    {
+      "source_id": 9985,
+      "native_key": [
+        2,
+        737
+      ],
+      "level": 155,
+      "content_code": "catalog.2.ice_talisman_155_2988b7bc7527"
+    },
+    {
+      "source_id": 9986,
+      "native_key": [
+        2,
+        738
+      ],
+      "level": 156,
+      "content_code": "catalog.2.ice_talisman_156_a7b8cfc7f0f1"
+    },
+    {
+      "source_id": 9987,
+      "native_key": [
+        2,
+        739
+      ],
+      "level": 157,
+      "content_code": "catalog.2.ice_talisman_157_102773ef13dd"
+    },
+    {
+      "source_id": 9988,
+      "native_key": [
+        2,
+        740
+      ],
+      "level": 158,
+      "content_code": "catalog.2.ice_talisman_158_76ceae8d5d24"
+    },
+    {
+      "source_id": 9989,
+      "native_key": [
+        2,
+        741
+      ],
+      "level": 159,
+      "content_code": "catalog.2.ice_talisman_159_1b8082b309eb"
+    },
+    {
+      "source_id": 9990,
+      "native_key": [
+        2,
+        742
+      ],
+      "level": 160,
+      "content_code": "catalog.2.ice_talisman_160_114f47561856"
+    },
+    {
+      "source_id": 9991,
+      "native_key": [
+        2,
+        743
+      ],
+      "level": 161,
+      "content_code": "catalog.2.ice_talisman_161_32504733a5b4"
+    },
+    {
+      "source_id": 9992,
+      "native_key": [
+        2,
+        744
+      ],
+      "level": 162,
+      "content_code": "catalog.2.ice_talisman_162_603523675f62"
+    },
+    {
+      "source_id": 9993,
+      "native_key": [
+        2,
+        745
+      ],
+      "level": 163,
+      "content_code": "catalog.2.ice_talisman_163_b89fd246e8a9"
+    },
+    {
+      "source_id": 9994,
+      "native_key": [
+        2,
+        746
+      ],
+      "level": 164,
+      "content_code": "catalog.2.ice_talisman_164_e4e08d879e9f"
+    },
+    {
+      "source_id": 9995,
+      "native_key": [
+        2,
+        747
+      ],
+      "level": 165,
+      "content_code": "catalog.2.ice_talisman_165_3e40d5b3df3a"
+    },
+    {
+      "source_id": 9996,
+      "native_key": [
+        2,
+        748
+      ],
+      "level": 166,
+      "content_code": "catalog.2.ice_talisman_166_c80f3362d563"
+    },
+    {
+      "source_id": 9997,
+      "native_key": [
+        2,
+        749
+      ],
+      "level": 167,
+      "content_code": "catalog.2.ice_talisman_167_9474b60df2a5"
+    },
+    {
+      "source_id": 9998,
+      "native_key": [
+        2,
+        750
+      ],
+      "level": 168,
+      "content_code": "catalog.2.ice_talisman_168_0e0b40772799"
+    },
+    {
+      "source_id": 9999,
+      "native_key": [
+        2,
+        751
+      ],
+      "level": 169,
+      "content_code": "catalog.2.ice_talisman_169_4928cc503c8a"
+    },
+    {
+      "source_id": 10000,
+      "native_key": [
+        2,
+        752
+      ],
+      "level": 170,
+      "content_code": "catalog.2.ice_talisman_170_64b8db40e25f"
+    },
+    {
+      "source_id": 10001,
+      "native_key": [
+        2,
+        753
+      ],
+      "level": 171,
+      "content_code": "catalog.2.ice_talisman_171_25a2542a3fb6"
+    },
+    {
+      "source_id": 10002,
+      "native_key": [
+        2,
+        754
+      ],
+      "level": 172,
+      "content_code": "catalog.2.ice_talisman_172_1eb0d770f3fa"
+    },
+    {
+      "source_id": 10003,
+      "native_key": [
+        2,
+        755
+      ],
+      "level": 173,
+      "content_code": "catalog.2.ice_talisman_173_2358c44ab55a"
+    },
+    {
+      "source_id": 10004,
+      "native_key": [
+        2,
+        756
+      ],
+      "level": 174,
+      "content_code": "catalog.2.ice_talisman_174_528be26ef7ec"
+    },
+    {
+      "source_id": 10005,
+      "native_key": [
+        2,
+        757
+      ],
+      "level": 175,
+      "content_code": "catalog.2.ice_talisman_175_9059718a1452"
+    },
+    {
+      "source_id": 10006,
+      "native_key": [
+        2,
+        758
+      ],
+      "level": 176,
+      "content_code": "catalog.2.ice_talisman_176_6428f4f9af50"
+    },
+    {
+      "source_id": 10007,
+      "native_key": [
+        2,
+        759
+      ],
+      "level": 177,
+      "content_code": "catalog.2.ice_talisman_177_939697f7fc38"
+    },
+    {
+      "source_id": 10008,
+      "native_key": [
+        2,
+        760
+      ],
+      "level": 178,
+      "content_code": "catalog.2.ice_talisman_178_1bee59b59665"
+    },
+    {
+      "source_id": 10009,
+      "native_key": [
+        2,
+        761
+      ],
+      "level": 179,
+      "content_code": "catalog.2.ice_talisman_179_862547ad8a1c"
+    },
+    {
+      "source_id": 10010,
+      "native_key": [
+        2,
+        762
+      ],
+      "level": 180,
+      "content_code": "catalog.2.ice_talisman_180_2a81ce469c51"
+    },
+    {
+      "source_id": 10011,
+      "native_key": [
+        2,
+        763
+      ],
+      "level": 181,
+      "content_code": "catalog.2.ice_talisman_181_5e3fb2e1dfcf"
+    },
+    {
+      "source_id": 10012,
+      "native_key": [
+        2,
+        764
+      ],
+      "level": 182,
+      "content_code": "catalog.2.ice_talisman_182_c435646597c4"
+    },
+    {
+      "source_id": 10013,
+      "native_key": [
+        2,
+        765
+      ],
+      "level": 183,
+      "content_code": "catalog.2.ice_talisman_183_d900e87ae1df"
+    },
+    {
+      "source_id": 10014,
+      "native_key": [
+        2,
+        766
+      ],
+      "level": 184,
+      "content_code": "catalog.2.ice_talisman_184_b2e1f4ed1e99"
+    },
+    {
+      "source_id": 10015,
+      "native_key": [
+        2,
+        767
+      ],
+      "level": 185,
+      "content_code": "catalog.2.ice_talisman_185_ebc993df6e90"
+    },
+    {
+      "source_id": 10016,
+      "native_key": [
+        2,
+        768
+      ],
+      "level": 186,
+      "content_code": "catalog.2.ice_talisman_186_99f9398a3de4"
+    },
+    {
+      "source_id": 10017,
+      "native_key": [
+        2,
+        769
+      ],
+      "level": 187,
+      "content_code": "catalog.2.ice_talisman_187_e434a456b3c4"
+    },
+    {
+      "source_id": 10018,
+      "native_key": [
+        2,
+        770
+      ],
+      "level": 188,
+      "content_code": "catalog.2.ice_talisman_188_210215902366"
+    },
+    {
+      "source_id": 10019,
+      "native_key": [
+        2,
+        771
+      ],
+      "level": 189,
+      "content_code": "catalog.2.ice_talisman_189_57966b157127"
+    },
+    {
+      "source_id": 10020,
+      "native_key": [
+        2,
+        772
+      ],
+      "level": 190,
+      "content_code": "catalog.2.ice_talisman_190_c32e20bcd683"
+    },
+    {
+      "source_id": 10021,
+      "native_key": [
+        2,
+        773
+      ],
+      "level": 191,
+      "content_code": "catalog.2.ice_talisman_191_28b0bdd7f16c"
+    },
+    {
+      "source_id": 10022,
+      "native_key": [
+        2,
+        774
+      ],
+      "level": 192,
+      "content_code": "catalog.2.ice_talisman_192_7198d20376dd"
+    },
+    {
+      "source_id": 10023,
+      "native_key": [
+        2,
+        775
+      ],
+      "level": 193,
+      "content_code": "catalog.2.ice_talisman_193_e8107ab85891"
+    },
+    {
+      "source_id": 10024,
+      "native_key": [
+        2,
+        776
+      ],
+      "level": 194,
+      "content_code": "catalog.2.ice_talisman_194_84c24797da7f"
+    },
+    {
+      "source_id": 10025,
+      "native_key": [
+        2,
+        777
+      ],
+      "level": 195,
+      "content_code": "catalog.2.ice_talisman_195_6c7387e920d3"
+    },
+    {
+      "source_id": 10026,
+      "native_key": [
+        2,
+        778
+      ],
+      "level": 196,
+      "content_code": "catalog.2.ice_talisman_196_fa54e89faa8f"
+    },
+    {
+      "source_id": 10027,
+      "native_key": [
+        2,
+        779
+      ],
+      "level": 197,
+      "content_code": "catalog.2.ice_talisman_197_bb8d812b119b"
+    },
+    {
+      "source_id": 10028,
+      "native_key": [
+        2,
+        780
+      ],
+      "level": 198,
+      "content_code": "catalog.2.ice_talisman_198_b23a5e54dd79"
+    },
+    {
+      "source_id": 10029,
+      "native_key": [
+        2,
+        781
+      ],
+      "level": 199,
+      "content_code": "catalog.2.ice_talisman_199_eee43a547ca3"
+    },
+    {
+      "source_id": 10030,
+      "native_key": [
+        2,
+        782
+      ],
+      "level": 200,
+      "content_code": "catalog.2.ice_talisman_200_85210835dc62"
+    },
+    {
+      "source_id": 10091,
+      "native_key": [
+        2,
+        784
+      ],
+      "level": 31,
+      "content_code": "catalog.2.earth_talisman_31_e3e43be88523"
+    },
+    {
+      "source_id": 10092,
+      "native_key": [
+        2,
+        785
+      ],
+      "level": 32,
+      "content_code": "catalog.2.earth_talisman_32_17a9fb320a29"
+    },
+    {
+      "source_id": 10093,
+      "native_key": [
+        2,
+        786
+      ],
+      "level": 33,
+      "content_code": "catalog.2.earth_talisman_33_c71f401061c2"
+    },
+    {
+      "source_id": 10094,
+      "native_key": [
+        2,
+        787
+      ],
+      "level": 34,
+      "content_code": "catalog.2.earth_talisman_34_2dca8abbf5b5"
+    },
+    {
+      "source_id": 10095,
+      "native_key": [
+        2,
+        788
+      ],
+      "level": 35,
+      "content_code": "catalog.2.earth_talisman_35_5ed15cd83583"
+    },
+    {
+      "source_id": 10096,
+      "native_key": [
+        2,
+        789
+      ],
+      "level": 36,
+      "content_code": "catalog.2.earth_talisman_36_4c2779a8fb4c"
+    },
+    {
+      "source_id": 10097,
+      "native_key": [
+        2,
+        790
+      ],
+      "level": 37,
+      "content_code": "catalog.2.earth_talisman_37_954f76dc3455"
+    },
+    {
+      "source_id": 10098,
+      "native_key": [
+        2,
+        791
+      ],
+      "level": 38,
+      "content_code": "catalog.2.earth_talisman_38_3e53878929f0"
+    },
+    {
+      "source_id": 10099,
+      "native_key": [
+        2,
+        792
+      ],
+      "level": 39,
+      "content_code": "catalog.2.earth_talisman_39_1055b47a9dbd"
+    },
+    {
+      "source_id": 10100,
+      "native_key": [
+        2,
+        793
+      ],
+      "level": 40,
+      "content_code": "catalog.2.earth_talisman_40_b3a7b8408194"
+    },
+    {
+      "source_id": 10101,
+      "native_key": [
+        2,
+        794
+      ],
+      "level": 41,
+      "content_code": "catalog.2.earth_talisman_41_c71a60508877"
+    },
+    {
+      "source_id": 10102,
+      "native_key": [
+        2,
+        795
+      ],
+      "level": 42,
+      "content_code": "catalog.2.earth_talisman_42_90abf6b9cc8f"
+    },
+    {
+      "source_id": 10103,
+      "native_key": [
+        2,
+        796
+      ],
+      "level": 43,
+      "content_code": "catalog.2.earth_talisman_43_f8bee7891967"
+    },
+    {
+      "source_id": 10104,
+      "native_key": [
+        2,
+        797
+      ],
+      "level": 44,
+      "content_code": "catalog.2.earth_talisman_44_74eca03c8f5c"
+    },
+    {
+      "source_id": 10105,
+      "native_key": [
+        2,
+        798
+      ],
+      "level": 45,
+      "content_code": "catalog.2.earth_talisman_45_b1d564a187ac"
+    },
+    {
+      "source_id": 10106,
+      "native_key": [
+        2,
+        799
+      ],
+      "level": 46,
+      "content_code": "catalog.2.earth_talisman_46_0ad39cc972e6"
+    },
+    {
+      "source_id": 10107,
+      "native_key": [
+        2,
+        800
+      ],
+      "level": 47,
+      "content_code": "catalog.2.earth_talisman_47_d79306458e1e"
+    },
+    {
+      "source_id": 10108,
+      "native_key": [
+        2,
+        801
+      ],
+      "level": 48,
+      "content_code": "catalog.2.earth_talisman_48_984bfc569256"
+    },
+    {
+      "source_id": 10109,
+      "native_key": [
+        2,
+        802
+      ],
+      "level": 49,
+      "content_code": "catalog.2.earth_talisman_49_a1aa4a4c0c4c"
+    },
+    {
+      "source_id": 10110,
+      "native_key": [
+        2,
+        803
+      ],
+      "level": 50,
+      "content_code": "catalog.2.earth_talisman_50_1a3e1a8ecc88"
+    },
+    {
+      "source_id": 10111,
+      "native_key": [
+        2,
+        804
+      ],
+      "level": 51,
+      "content_code": "catalog.2.earth_talisman_51_8a14005d18e2"
+    },
+    {
+      "source_id": 10112,
+      "native_key": [
+        2,
+        805
+      ],
+      "level": 52,
+      "content_code": "catalog.2.earth_talisman_52_09d974d48e0c"
+    },
+    {
+      "source_id": 10113,
+      "native_key": [
+        2,
+        806
+      ],
+      "level": 53,
+      "content_code": "catalog.2.earth_talisman_53_d68a8fd6290d"
+    },
+    {
+      "source_id": 10114,
+      "native_key": [
+        2,
+        807
+      ],
+      "level": 54,
+      "content_code": "catalog.2.earth_talisman_54_ed297a4f490b"
+    },
+    {
+      "source_id": 10115,
+      "native_key": [
+        2,
+        808
+      ],
+      "level": 55,
+      "content_code": "catalog.2.earth_talisman_55_babedc85c138"
+    },
+    {
+      "source_id": 10116,
+      "native_key": [
+        2,
+        809
+      ],
+      "level": 56,
+      "content_code": "catalog.2.earth_talisman_56_48ce27f197bc"
+    },
+    {
+      "source_id": 10117,
+      "native_key": [
+        2,
+        810
+      ],
+      "level": 57,
+      "content_code": "catalog.2.earth_talisman_57_4cddda4ac412"
+    },
+    {
+      "source_id": 10118,
+      "native_key": [
+        2,
+        811
+      ],
+      "level": 58,
+      "content_code": "catalog.2.earth_talisman_58_a9b8b8cc8f83"
+    },
+    {
+      "source_id": 10119,
+      "native_key": [
+        2,
+        812
+      ],
+      "level": 59,
+      "content_code": "catalog.2.earth_talisman_59_eb8c9e5649f6"
+    },
+    {
+      "source_id": 10120,
+      "native_key": [
+        2,
+        813
+      ],
+      "level": 60,
+      "content_code": "catalog.2.earth_talisman_60_8cb8d6cd17f2"
+    },
+    {
+      "source_id": 10121,
+      "native_key": [
+        2,
+        814
+      ],
+      "level": 61,
+      "content_code": "catalog.2.earth_talisman_61_be8a42b5f005"
+    },
+    {
+      "source_id": 10122,
+      "native_key": [
+        2,
+        815
+      ],
+      "level": 62,
+      "content_code": "catalog.2.earth_talisman_62_66e876440682"
+    },
+    {
+      "source_id": 10123,
+      "native_key": [
+        2,
+        816
+      ],
+      "level": 63,
+      "content_code": "catalog.2.earth_talisman_63_d63bbc3bb26c"
+    },
+    {
+      "source_id": 10124,
+      "native_key": [
+        2,
+        817
+      ],
+      "level": 64,
+      "content_code": "catalog.2.earth_talisman_64_8ccbda784015"
+    },
+    {
+      "source_id": 10125,
+      "native_key": [
+        2,
+        818
+      ],
+      "level": 65,
+      "content_code": "catalog.2.earth_talisman_65_a49b160d8013"
+    },
+    {
+      "source_id": 10126,
+      "native_key": [
+        2,
+        819
+      ],
+      "level": 66,
+      "content_code": "catalog.2.earth_talisman_66_3007b8d6ef15"
+    },
+    {
+      "source_id": 10127,
+      "native_key": [
+        2,
+        820
+      ],
+      "level": 67,
+      "content_code": "catalog.2.earth_talisman_67_3e4c8d1284df"
+    },
+    {
+      "source_id": 10128,
+      "native_key": [
+        2,
+        821
+      ],
+      "level": 68,
+      "content_code": "catalog.2.earth_talisman_68_1786796a2660"
+    },
+    {
+      "source_id": 10129,
+      "native_key": [
+        2,
+        822
+      ],
+      "level": 69,
+      "content_code": "catalog.2.earth_talisman_69_bb5fb8e06fb2"
+    },
+    {
+      "source_id": 10130,
+      "native_key": [
+        2,
+        823
+      ],
+      "level": 70,
+      "content_code": "catalog.2.earth_talisman_70_327d95d5c533"
+    },
+    {
+      "source_id": 10131,
+      "native_key": [
+        2,
+        824
+      ],
+      "level": 71,
+      "content_code": "catalog.2.earth_talisman_71_ff2d06d727a1"
+    },
+    {
+      "source_id": 10132,
+      "native_key": [
+        2,
+        825
+      ],
+      "level": 72,
+      "content_code": "catalog.2.earth_talisman_72_a0e71d068c72"
+    },
+    {
+      "source_id": 10133,
+      "native_key": [
+        2,
+        826
+      ],
+      "level": 73,
+      "content_code": "catalog.2.earth_talisman_73_311602d9a832"
+    },
+    {
+      "source_id": 10134,
+      "native_key": [
+        2,
+        827
+      ],
+      "level": 74,
+      "content_code": "catalog.2.earth_talisman_74_d6aee03264f3"
+    },
+    {
+      "source_id": 10135,
+      "native_key": [
+        2,
+        828
+      ],
+      "level": 75,
+      "content_code": "catalog.2.earth_talisman_75_f0834ec03a87"
+    },
+    {
+      "source_id": 10136,
+      "native_key": [
+        2,
+        829
+      ],
+      "level": 76,
+      "content_code": "catalog.2.earth_talisman_76_d6a970deedda"
+    },
+    {
+      "source_id": 10137,
+      "native_key": [
+        2,
+        830
+      ],
+      "level": 77,
+      "content_code": "catalog.2.earth_talisman_77_29d5df0b2655"
+    },
+    {
+      "source_id": 10138,
+      "native_key": [
+        2,
+        831
+      ],
+      "level": 78,
+      "content_code": "catalog.2.earth_talisman_78_d643ed185dfa"
+    },
+    {
+      "source_id": 10139,
+      "native_key": [
+        2,
+        832
+      ],
+      "level": 79,
+      "content_code": "catalog.2.earth_talisman_79_11ce9d0af134"
+    },
+    {
+      "source_id": 10140,
+      "native_key": [
+        2,
+        833
+      ],
+      "level": 80,
+      "content_code": "catalog.2.earth_talisman_80_7e5692e8baeb"
+    },
+    {
+      "source_id": 10141,
+      "native_key": [
+        2,
+        834
+      ],
+      "level": 81,
+      "content_code": "catalog.2.earth_talisman_81_68a2112e886d"
+    },
+    {
+      "source_id": 10142,
+      "native_key": [
+        2,
+        835
+      ],
+      "level": 82,
+      "content_code": "catalog.2.earth_talisman_82_15dc23ab1379"
+    },
+    {
+      "source_id": 10143,
+      "native_key": [
+        2,
+        836
+      ],
+      "level": 83,
+      "content_code": "catalog.2.earth_talisman_83_e2fcc04b8384"
+    },
+    {
+      "source_id": 10144,
+      "native_key": [
+        2,
+        837
+      ],
+      "level": 84,
+      "content_code": "catalog.2.earth_talisman_84_4d1592ed6305"
+    },
+    {
+      "source_id": 10145,
+      "native_key": [
+        2,
+        838
+      ],
+      "level": 85,
+      "content_code": "catalog.2.earth_talisman_85_30ba6c21c8be"
+    },
+    {
+      "source_id": 10146,
+      "native_key": [
+        2,
+        839
+      ],
+      "level": 86,
+      "content_code": "catalog.2.earth_talisman_86_8f7705673702"
+    },
+    {
+      "source_id": 10147,
+      "native_key": [
+        2,
+        840
+      ],
+      "level": 87,
+      "content_code": "catalog.2.earth_talisman_87_852eea98c7e1"
+    },
+    {
+      "source_id": 10148,
+      "native_key": [
+        2,
+        841
+      ],
+      "level": 88,
+      "content_code": "catalog.2.earth_talisman_88_c719951611c1"
+    },
+    {
+      "source_id": 10149,
+      "native_key": [
+        2,
+        842
+      ],
+      "level": 89,
+      "content_code": "catalog.2.earth_talisman_89_06aaeef40235"
+    },
+    {
+      "source_id": 10150,
+      "native_key": [
+        2,
+        843
+      ],
+      "level": 90,
+      "content_code": "catalog.2.earth_talisman_90_ef705521ac5b"
+    },
+    {
+      "source_id": 10151,
+      "native_key": [
+        2,
+        844
+      ],
+      "level": 91,
+      "content_code": "catalog.2.earth_talisman_91_decd9c7b05b1"
+    },
+    {
+      "source_id": 10152,
+      "native_key": [
+        2,
+        845
+      ],
+      "level": 92,
+      "content_code": "catalog.2.earth_talisman_92_fb8d89d96e43"
+    },
+    {
+      "source_id": 10153,
+      "native_key": [
+        2,
+        846
+      ],
+      "level": 93,
+      "content_code": "catalog.2.earth_talisman_93_9428d10e918d"
+    },
+    {
+      "source_id": 10154,
+      "native_key": [
+        2,
+        847
+      ],
+      "level": 94,
+      "content_code": "catalog.2.earth_talisman_94_8557d277d657"
+    },
+    {
+      "source_id": 10155,
+      "native_key": [
+        2,
+        848
+      ],
+      "level": 95,
+      "content_code": "catalog.2.earth_talisman_95_5784d905306b"
+    },
+    {
+      "source_id": 10156,
+      "native_key": [
+        2,
+        849
+      ],
+      "level": 96,
+      "content_code": "catalog.2.earth_talisman_96_601528a62bad"
+    },
+    {
+      "source_id": 10157,
+      "native_key": [
+        2,
+        850
+      ],
+      "level": 97,
+      "content_code": "catalog.2.earth_talisman_97_cf20842045c9"
+    },
+    {
+      "source_id": 10158,
+      "native_key": [
+        2,
+        851
+      ],
+      "level": 98,
+      "content_code": "catalog.2.earth_talisman_98_0667e21817c4"
+    },
+    {
+      "source_id": 10159,
+      "native_key": [
+        2,
+        852
+      ],
+      "level": 99,
+      "content_code": "catalog.2.earth_talisman_99_45ea18f5066a"
+    },
+    {
+      "source_id": 10160,
+      "native_key": [
+        2,
+        853
+      ],
+      "level": 100,
+      "content_code": "catalog.2.earth_talisman_100_9c4bc246b952"
+    },
+    {
+      "source_id": 10161,
+      "native_key": [
+        2,
+        854
+      ],
+      "level": 101,
+      "content_code": "catalog.2.earth_talisman_101_82574da498da"
+    },
+    {
+      "source_id": 10162,
+      "native_key": [
+        2,
+        855
+      ],
+      "level": 102,
+      "content_code": "catalog.2.earth_talisman_102_d7cb9689bf7b"
+    },
+    {
+      "source_id": 10163,
+      "native_key": [
+        2,
+        856
+      ],
+      "level": 103,
+      "content_code": "catalog.2.earth_talisman_103_68f9e88c48c8"
+    },
+    {
+      "source_id": 10164,
+      "native_key": [
+        2,
+        857
+      ],
+      "level": 104,
+      "content_code": "catalog.2.earth_talisman_104_3f2749083957"
+    },
+    {
+      "source_id": 10165,
+      "native_key": [
+        2,
+        858
+      ],
+      "level": 105,
+      "content_code": "catalog.2.earth_talisman_105_66c79c7dedc0"
+    },
+    {
+      "source_id": 10166,
+      "native_key": [
+        2,
+        859
+      ],
+      "level": 106,
+      "content_code": "catalog.2.earth_talisman_106_3cbfd5fdeeb6"
+    },
+    {
+      "source_id": 10167,
+      "native_key": [
+        2,
+        860
+      ],
+      "level": 107,
+      "content_code": "catalog.2.earth_talisman_107_a76f0a238125"
+    },
+    {
+      "source_id": 10168,
+      "native_key": [
+        2,
+        861
+      ],
+      "level": 108,
+      "content_code": "catalog.2.earth_talisman_108_3bace3145f63"
+    },
+    {
+      "source_id": 10169,
+      "native_key": [
+        2,
+        862
+      ],
+      "level": 109,
+      "content_code": "catalog.2.earth_talisman_109_3e33522cd604"
+    },
+    {
+      "source_id": 10170,
+      "native_key": [
+        2,
+        863
+      ],
+      "level": 110,
+      "content_code": "catalog.2.earth_talisman_110_79ef0c5b115c"
+    },
+    {
+      "source_id": 10171,
+      "native_key": [
+        2,
+        864
+      ],
+      "level": 111,
+      "content_code": "catalog.2.earth_talisman_111_043246cfecaa"
+    },
+    {
+      "source_id": 10172,
+      "native_key": [
+        2,
+        865
+      ],
+      "level": 112,
+      "content_code": "catalog.2.earth_talisman_112_638519b6bd62"
+    },
+    {
+      "source_id": 10173,
+      "native_key": [
+        2,
+        866
+      ],
+      "level": 113,
+      "content_code": "catalog.2.earth_talisman_113_ae1963607f9a"
+    },
+    {
+      "source_id": 10174,
+      "native_key": [
+        2,
+        867
+      ],
+      "level": 114,
+      "content_code": "catalog.2.earth_talisman_114_202418f401ee"
+    },
+    {
+      "source_id": 10175,
+      "native_key": [
+        2,
+        868
+      ],
+      "level": 115,
+      "content_code": "catalog.2.earth_talisman_115_d79220e859f0"
+    },
+    {
+      "source_id": 10176,
+      "native_key": [
+        2,
+        869
+      ],
+      "level": 116,
+      "content_code": "catalog.2.earth_talisman_116_69f33d7461b3"
+    },
+    {
+      "source_id": 10177,
+      "native_key": [
+        2,
+        870
+      ],
+      "level": 117,
+      "content_code": "catalog.2.earth_talisman_117_5633630eb75b"
+    },
+    {
+      "source_id": 10178,
+      "native_key": [
+        2,
+        871
+      ],
+      "level": 118,
+      "content_code": "catalog.2.earth_talisman_118_6f6c78aa3736"
+    },
+    {
+      "source_id": 10179,
+      "native_key": [
+        2,
+        872
+      ],
+      "level": 119,
+      "content_code": "catalog.2.earth_talisman_119_77dddba63b02"
+    },
+    {
+      "source_id": 10180,
+      "native_key": [
+        2,
+        873
+      ],
+      "level": 120,
+      "content_code": "catalog.2.earth_talisman_120_b6d9bb01e62b"
+    },
+    {
+      "source_id": 10181,
+      "native_key": [
+        2,
+        874
+      ],
+      "level": 121,
+      "content_code": "catalog.2.earth_talisman_121_c0e8b8e24d13"
+    },
+    {
+      "source_id": 10182,
+      "native_key": [
+        2,
+        875
+      ],
+      "level": 122,
+      "content_code": "catalog.2.earth_talisman_122_d01f8b877b76"
+    },
+    {
+      "source_id": 10183,
+      "native_key": [
+        2,
+        876
+      ],
+      "level": 123,
+      "content_code": "catalog.2.earth_talisman_123_87d05cb46236"
+    },
+    {
+      "source_id": 10184,
+      "native_key": [
+        2,
+        877
+      ],
+      "level": 124,
+      "content_code": "catalog.2.earth_talisman_124_71a6341f8eb5"
+    },
+    {
+      "source_id": 10185,
+      "native_key": [
+        2,
+        878
+      ],
+      "level": 125,
+      "content_code": "catalog.2.earth_talisman_125_4c039b71d00e"
+    },
+    {
+      "source_id": 10186,
+      "native_key": [
+        2,
+        879
+      ],
+      "level": 126,
+      "content_code": "catalog.2.earth_talisman_126_90523db1a597"
+    },
+    {
+      "source_id": 10187,
+      "native_key": [
+        2,
+        880
+      ],
+      "level": 127,
+      "content_code": "catalog.2.earth_talisman_127_eb3390a2993c"
+    },
+    {
+      "source_id": 10188,
+      "native_key": [
+        2,
+        881
+      ],
+      "level": 128,
+      "content_code": "catalog.2.earth_talisman_128_bd9216f6e747"
+    },
+    {
+      "source_id": 10189,
+      "native_key": [
+        2,
+        882
+      ],
+      "level": 129,
+      "content_code": "catalog.2.earth_talisman_129_e895b4061d3b"
+    },
+    {
+      "source_id": 10190,
+      "native_key": [
+        2,
+        883
+      ],
+      "level": 130,
+      "content_code": "catalog.2.earth_talisman_130_62a6b01e2d25"
+    },
+    {
+      "source_id": 10191,
+      "native_key": [
+        2,
+        884
+      ],
+      "level": 131,
+      "content_code": "catalog.2.earth_talisman_131_48d0fba36fc5"
+    },
+    {
+      "source_id": 10192,
+      "native_key": [
+        2,
+        885
+      ],
+      "level": 132,
+      "content_code": "catalog.2.earth_talisman_132_e992b89f3b4e"
+    },
+    {
+      "source_id": 10193,
+      "native_key": [
+        2,
+        886
+      ],
+      "level": 133,
+      "content_code": "catalog.2.earth_talisman_133_c9c94ec88048"
+    },
+    {
+      "source_id": 10194,
+      "native_key": [
+        2,
+        887
+      ],
+      "level": 134,
+      "content_code": "catalog.2.earth_talisman_134_751bb299f0e1"
+    },
+    {
+      "source_id": 10195,
+      "native_key": [
+        2,
+        888
+      ],
+      "level": 135,
+      "content_code": "catalog.2.earth_talisman_135_f8bb8524f6ba"
+    },
+    {
+      "source_id": 10196,
+      "native_key": [
+        2,
+        889
+      ],
+      "level": 136,
+      "content_code": "catalog.2.earth_talisman_136_88f6510d30eb"
+    },
+    {
+      "source_id": 10197,
+      "native_key": [
+        2,
+        890
+      ],
+      "level": 137,
+      "content_code": "catalog.2.earth_talisman_137_10ba05ebfa15"
+    },
+    {
+      "source_id": 10198,
+      "native_key": [
+        2,
+        891
+      ],
+      "level": 138,
+      "content_code": "catalog.2.earth_talisman_138_ee6f5fcc77ac"
+    },
+    {
+      "source_id": 10199,
+      "native_key": [
+        2,
+        892
+      ],
+      "level": 139,
+      "content_code": "catalog.2.earth_talisman_139_8183c0398d74"
+    },
+    {
+      "source_id": 10200,
+      "native_key": [
+        2,
+        893
+      ],
+      "level": 140,
+      "content_code": "catalog.2.earth_talisman_140_5bfad48de81e"
+    },
+    {
+      "source_id": 10201,
+      "native_key": [
+        2,
+        894
+      ],
+      "level": 141,
+      "content_code": "catalog.2.earth_talisman_141_c81973449552"
+    },
+    {
+      "source_id": 10202,
+      "native_key": [
+        2,
+        895
+      ],
+      "level": 142,
+      "content_code": "catalog.2.earth_talisman_142_1f030bff7755"
+    },
+    {
+      "source_id": 10203,
+      "native_key": [
+        2,
+        896
+      ],
+      "level": 143,
+      "content_code": "catalog.2.earth_talisman_143_a98221958442"
+    },
+    {
+      "source_id": 10204,
+      "native_key": [
+        2,
+        897
+      ],
+      "level": 144,
+      "content_code": "catalog.2.earth_talisman_144_0c8ebc6a7cc4"
+    },
+    {
+      "source_id": 10205,
+      "native_key": [
+        2,
+        898
+      ],
+      "level": 145,
+      "content_code": "catalog.2.earth_talisman_145_8110ca4a5124"
+    },
+    {
+      "source_id": 10206,
+      "native_key": [
+        2,
+        899
+      ],
+      "level": 146,
+      "content_code": "catalog.2.earth_talisman_146_30eb109d555e"
+    },
+    {
+      "source_id": 10207,
+      "native_key": [
+        2,
+        900
+      ],
+      "level": 147,
+      "content_code": "catalog.2.earth_talisman_147_1602cbff6237"
+    },
+    {
+      "source_id": 10208,
+      "native_key": [
+        2,
+        901
+      ],
+      "level": 148,
+      "content_code": "catalog.2.earth_talisman_148_e3e1a5947843"
+    },
+    {
+      "source_id": 10209,
+      "native_key": [
+        2,
+        902
+      ],
+      "level": 149,
+      "content_code": "catalog.2.earth_talisman_149_5758348e8cf8"
+    },
+    {
+      "source_id": 10210,
+      "native_key": [
+        2,
+        903
+      ],
+      "level": 150,
+      "content_code": "catalog.2.earth_talisman_150_c0ec0f824629"
+    },
+    {
+      "source_id": 10211,
+      "native_key": [
+        2,
+        904
+      ],
+      "level": 151,
+      "content_code": "catalog.2.earth_talisman_151_489e8304bcb3"
+    },
+    {
+      "source_id": 10212,
+      "native_key": [
+        2,
+        905
+      ],
+      "level": 152,
+      "content_code": "catalog.2.earth_talisman_152_f683d2579d13"
+    },
+    {
+      "source_id": 10213,
+      "native_key": [
+        2,
+        906
+      ],
+      "level": 153,
+      "content_code": "catalog.2.earth_talisman_153_499c2bf7c63c"
+    },
+    {
+      "source_id": 10214,
+      "native_key": [
+        2,
+        907
+      ],
+      "level": 154,
+      "content_code": "catalog.2.earth_talisman_154_a5e729102282"
+    },
+    {
+      "source_id": 10215,
+      "native_key": [
+        2,
+        908
+      ],
+      "level": 155,
+      "content_code": "catalog.2.earth_talisman_155_88b89f5e2e9a"
+    },
+    {
+      "source_id": 10216,
+      "native_key": [
+        2,
+        909
+      ],
+      "level": 156,
+      "content_code": "catalog.2.earth_talisman_156_b175a4be6bd6"
+    },
+    {
+      "source_id": 10217,
+      "native_key": [
+        2,
+        910
+      ],
+      "level": 157,
+      "content_code": "catalog.2.earth_talisman_157_8b27191aecc5"
+    },
+    {
+      "source_id": 10218,
+      "native_key": [
+        2,
+        911
+      ],
+      "level": 158,
+      "content_code": "catalog.2.earth_talisman_158_9103b1b52e74"
+    },
+    {
+      "source_id": 10219,
+      "native_key": [
+        2,
+        912
+      ],
+      "level": 159,
+      "content_code": "catalog.2.earth_talisman_159_02beee0bd22e"
+    },
+    {
+      "source_id": 10220,
+      "native_key": [
+        2,
+        913
+      ],
+      "level": 160,
+      "content_code": "catalog.2.earth_talisman_160_13336b494d00"
+    },
+    {
+      "source_id": 10221,
+      "native_key": [
+        2,
+        914
+      ],
+      "level": 161,
+      "content_code": "catalog.2.earth_talisman_161_f6e4cafdd329"
+    },
+    {
+      "source_id": 10222,
+      "native_key": [
+        2,
+        915
+      ],
+      "level": 162,
+      "content_code": "catalog.2.earth_talisman_162_9f617939ca74"
+    },
+    {
+      "source_id": 10223,
+      "native_key": [
+        2,
+        916
+      ],
+      "level": 163,
+      "content_code": "catalog.2.earth_talisman_163_69942cbbeaec"
+    },
+    {
+      "source_id": 10224,
+      "native_key": [
+        2,
+        917
+      ],
+      "level": 164,
+      "content_code": "catalog.2.earth_talisman_164_16ad62848548"
+    },
+    {
+      "source_id": 10225,
+      "native_key": [
+        2,
+        918
+      ],
+      "level": 165,
+      "content_code": "catalog.2.earth_talisman_165_f936fa52c548"
+    },
+    {
+      "source_id": 10226,
+      "native_key": [
+        2,
+        919
+      ],
+      "level": 166,
+      "content_code": "catalog.2.earth_talisman_166_da9b5f200435"
+    },
+    {
+      "source_id": 10227,
+      "native_key": [
+        2,
+        920
+      ],
+      "level": 167,
+      "content_code": "catalog.2.earth_talisman_167_538ca14e549d"
+    },
+    {
+      "source_id": 10228,
+      "native_key": [
+        2,
+        921
+      ],
+      "level": 168,
+      "content_code": "catalog.2.earth_talisman_168_1a83a3ea7ad2"
+    },
+    {
+      "source_id": 10229,
+      "native_key": [
+        2,
+        922
+      ],
+      "level": 169,
+      "content_code": "catalog.2.earth_talisman_169_95eac7a1efb7"
+    },
+    {
+      "source_id": 10230,
+      "native_key": [
+        2,
+        923
+      ],
+      "level": 170,
+      "content_code": "catalog.2.earth_talisman_170_88db99adf819"
+    },
+    {
+      "source_id": 10231,
+      "native_key": [
+        2,
+        924
+      ],
+      "level": 171,
+      "content_code": "catalog.2.earth_talisman_171_c7986e72b0c4"
+    },
+    {
+      "source_id": 10232,
+      "native_key": [
+        2,
+        925
+      ],
+      "level": 172,
+      "content_code": "catalog.2.earth_talisman_172_bc30cd084c05"
+    },
+    {
+      "source_id": 10233,
+      "native_key": [
+        2,
+        926
+      ],
+      "level": 173,
+      "content_code": "catalog.2.earth_talisman_173_ce1f8100d17f"
+    },
+    {
+      "source_id": 10234,
+      "native_key": [
+        2,
+        927
+      ],
+      "level": 174,
+      "content_code": "catalog.2.earth_talisman_174_33026a84c855"
+    },
+    {
+      "source_id": 10235,
+      "native_key": [
+        2,
+        928
+      ],
+      "level": 175,
+      "content_code": "catalog.2.earth_talisman_175_6249f87a2d24"
+    },
+    {
+      "source_id": 10236,
+      "native_key": [
+        2,
+        929
+      ],
+      "level": 176,
+      "content_code": "catalog.2.earth_talisman_176_130a82081a3a"
+    },
+    {
+      "source_id": 10237,
+      "native_key": [
+        2,
+        930
+      ],
+      "level": 177,
+      "content_code": "catalog.2.earth_talisman_177_862ba8d7a0e4"
+    },
+    {
+      "source_id": 10238,
+      "native_key": [
+        2,
+        931
+      ],
+      "level": 178,
+      "content_code": "catalog.2.earth_talisman_178_5d32a334c417"
+    },
+    {
+      "source_id": 10239,
+      "native_key": [
+        2,
+        932
+      ],
+      "level": 179,
+      "content_code": "catalog.2.earth_talisman_179_14b2d5654642"
+    },
+    {
+      "source_id": 10240,
+      "native_key": [
+        2,
+        933
+      ],
+      "level": 180,
+      "content_code": "catalog.2.earth_talisman_180_02afd9a027bf"
+    },
+    {
+      "source_id": 10241,
+      "native_key": [
+        2,
+        934
+      ],
+      "level": 181,
+      "content_code": "catalog.2.earth_talisman_181_6defac2bc0d0"
+    },
+    {
+      "source_id": 10242,
+      "native_key": [
+        2,
+        935
+      ],
+      "level": 182,
+      "content_code": "catalog.2.earth_talisman_182_d90c5e9e4888"
+    },
+    {
+      "source_id": 10243,
+      "native_key": [
+        2,
+        936
+      ],
+      "level": 183,
+      "content_code": "catalog.2.earth_talisman_183_0c7d6d71fc73"
+    },
+    {
+      "source_id": 10244,
+      "native_key": [
+        2,
+        937
+      ],
+      "level": 184,
+      "content_code": "catalog.2.earth_talisman_184_0817e9cc0ee2"
+    },
+    {
+      "source_id": 10245,
+      "native_key": [
+        2,
+        938
+      ],
+      "level": 185,
+      "content_code": "catalog.2.earth_talisman_185_46c8d7369839"
+    },
+    {
+      "source_id": 10246,
+      "native_key": [
+        2,
+        939
+      ],
+      "level": 186,
+      "content_code": "catalog.2.earth_talisman_186_7771f5818b2b"
+    },
+    {
+      "source_id": 10247,
+      "native_key": [
+        2,
+        940
+      ],
+      "level": 187,
+      "content_code": "catalog.2.earth_talisman_187_069b6d4c420c"
+    },
+    {
+      "source_id": 10248,
+      "native_key": [
+        2,
+        941
+      ],
+      "level": 188,
+      "content_code": "catalog.2.earth_talisman_188_5f35cd8f5214"
+    },
+    {
+      "source_id": 10249,
+      "native_key": [
+        2,
+        942
+      ],
+      "level": 189,
+      "content_code": "catalog.2.earth_talisman_189_0989f4e4d0b3"
+    },
+    {
+      "source_id": 10250,
+      "native_key": [
+        2,
+        943
+      ],
+      "level": 190,
+      "content_code": "catalog.2.earth_talisman_190_66d6d3b055af"
+    },
+    {
+      "source_id": 10251,
+      "native_key": [
+        2,
+        944
+      ],
+      "level": 191,
+      "content_code": "catalog.2.earth_talisman_191_ff7494799182"
+    },
+    {
+      "source_id": 10252,
+      "native_key": [
+        2,
+        945
+      ],
+      "level": 192,
+      "content_code": "catalog.2.earth_talisman_192_0d018dd8f680"
+    },
+    {
+      "source_id": 10253,
+      "native_key": [
+        2,
+        946
+      ],
+      "level": 193,
+      "content_code": "catalog.2.earth_talisman_193_81a948e3a3c1"
+    },
+    {
+      "source_id": 10254,
+      "native_key": [
+        2,
+        947
+      ],
+      "level": 194,
+      "content_code": "catalog.2.earth_talisman_194_eff3c6e3563a"
+    },
+    {
+      "source_id": 10255,
+      "native_key": [
+        2,
+        948
+      ],
+      "level": 195,
+      "content_code": "catalog.2.earth_talisman_195_e7805e52649c"
+    },
+    {
+      "source_id": 10256,
+      "native_key": [
+        2,
+        949
+      ],
+      "level": 196,
+      "content_code": "catalog.2.earth_talisman_196_788faba1deb9"
+    },
+    {
+      "source_id": 10257,
+      "native_key": [
+        2,
+        950
+      ],
+      "level": 197,
+      "content_code": "catalog.2.earth_talisman_197_a42f38b55875"
+    },
+    {
+      "source_id": 10258,
+      "native_key": [
+        2,
+        951
+      ],
+      "level": 198,
+      "content_code": "catalog.2.earth_talisman_198_d9c1e93fe057"
+    },
+    {
+      "source_id": 10259,
+      "native_key": [
+        2,
+        952
+      ],
+      "level": 199,
+      "content_code": "catalog.2.earth_talisman_199_b3cc592abae4"
+    },
+    {
+      "source_id": 10260,
+      "native_key": [
+        2,
+        953
+      ],
+      "level": 200,
+      "content_code": "catalog.2.earth_talisman_200_f158112ac9d8"
+    },
+    {
+      "source_id": 10321,
+      "native_key": [
+        2,
+        955
+      ],
+      "level": 31,
+      "content_code": "catalog.2.dark_talisman_31_6190a2b38b35"
+    },
+    {
+      "source_id": 10322,
+      "native_key": [
+        2,
+        956
+      ],
+      "level": 32,
+      "content_code": "catalog.2.dark_talisman_32_7d645650347d"
+    },
+    {
+      "source_id": 10323,
+      "native_key": [
+        2,
+        957
+      ],
+      "level": 33,
+      "content_code": "catalog.2.dark_talisman_33_d3f50339c445"
+    },
+    {
+      "source_id": 10324,
+      "native_key": [
+        2,
+        958
+      ],
+      "level": 34,
+      "content_code": "catalog.2.dark_talisman_34_5bcf9ce0738e"
+    },
+    {
+      "source_id": 10325,
+      "native_key": [
+        2,
+        959
+      ],
+      "level": 35,
+      "content_code": "catalog.2.dark_talisman_35_351e5f3b6696"
+    },
+    {
+      "source_id": 10326,
+      "native_key": [
+        2,
+        960
+      ],
+      "level": 36,
+      "content_code": "catalog.2.dark_talisman_36_b2bfcdaf79b4"
+    },
+    {
+      "source_id": 10327,
+      "native_key": [
+        2,
+        961
+      ],
+      "level": 37,
+      "content_code": "catalog.2.dark_talisman_37_855a8d6d0b31"
+    },
+    {
+      "source_id": 10328,
+      "native_key": [
+        2,
+        962
+      ],
+      "level": 38,
+      "content_code": "catalog.2.dark_talisman_38_7160d70e50e7"
+    },
+    {
+      "source_id": 10329,
+      "native_key": [
+        2,
+        963
+      ],
+      "level": 39,
+      "content_code": "catalog.2.dark_talisman_39_b0d1341f0554"
+    },
+    {
+      "source_id": 10330,
+      "native_key": [
+        2,
+        964
+      ],
+      "level": 40,
+      "content_code": "catalog.2.dark_talisman_40_f94a4252fc63"
+    },
+    {
+      "source_id": 10331,
+      "native_key": [
+        2,
+        965
+      ],
+      "level": 41,
+      "content_code": "catalog.2.dark_talisman_41_7816972244ff"
+    },
+    {
+      "source_id": 10332,
+      "native_key": [
+        2,
+        966
+      ],
+      "level": 42,
+      "content_code": "catalog.2.dark_talisman_42_a368ede0b823"
+    },
+    {
+      "source_id": 10333,
+      "native_key": [
+        2,
+        967
+      ],
+      "level": 43,
+      "content_code": "catalog.2.dark_talisman_43_610cf4baf189"
+    },
+    {
+      "source_id": 10334,
+      "native_key": [
+        2,
+        968
+      ],
+      "level": 44,
+      "content_code": "catalog.2.dark_talisman_44_e712bdcfce8f"
+    },
+    {
+      "source_id": 10335,
+      "native_key": [
+        2,
+        969
+      ],
+      "level": 45,
+      "content_code": "catalog.2.dark_talisman_45_180bc5bd9e6a"
+    },
+    {
+      "source_id": 10336,
+      "native_key": [
+        2,
+        970
+      ],
+      "level": 46,
+      "content_code": "catalog.2.dark_talisman_46_c7dd394aed2e"
+    },
+    {
+      "source_id": 10337,
+      "native_key": [
+        2,
+        971
+      ],
+      "level": 47,
+      "content_code": "catalog.2.dark_talisman_47_ac7ede904d68"
+    },
+    {
+      "source_id": 10338,
+      "native_key": [
+        2,
+        972
+      ],
+      "level": 48,
+      "content_code": "catalog.2.dark_talisman_48_9ba2f424c75b"
+    },
+    {
+      "source_id": 10339,
+      "native_key": [
+        2,
+        973
+      ],
+      "level": 49,
+      "content_code": "catalog.2.dark_talisman_49_ab6d517095bd"
+    },
+    {
+      "source_id": 10340,
+      "native_key": [
+        2,
+        974
+      ],
+      "level": 50,
+      "content_code": "catalog.2.dark_talisman_50_131199b4aa13"
+    },
+    {
+      "source_id": 10341,
+      "native_key": [
+        2,
+        975
+      ],
+      "level": 51,
+      "content_code": "catalog.2.dark_talisman_51_471ba9c625d1"
+    },
+    {
+      "source_id": 10342,
+      "native_key": [
+        2,
+        976
+      ],
+      "level": 52,
+      "content_code": "catalog.2.dark_talisman_52_d318bcf36e89"
+    },
+    {
+      "source_id": 10343,
+      "native_key": [
+        2,
+        977
+      ],
+      "level": 53,
+      "content_code": "catalog.2.dark_talisman_53_92513a7f887a"
+    },
+    {
+      "source_id": 10344,
+      "native_key": [
+        2,
+        978
+      ],
+      "level": 54,
+      "content_code": "catalog.2.dark_talisman_54_66cf7373ba6c"
+    },
+    {
+      "source_id": 10345,
+      "native_key": [
+        2,
+        979
+      ],
+      "level": 55,
+      "content_code": "catalog.2.dark_talisman_55_7b0b99f68b61"
+    },
+    {
+      "source_id": 10346,
+      "native_key": [
+        2,
+        980
+      ],
+      "level": 56,
+      "content_code": "catalog.2.dark_talisman_56_2b86935445f9"
+    },
+    {
+      "source_id": 10347,
+      "native_key": [
+        2,
+        981
+      ],
+      "level": 57,
+      "content_code": "catalog.2.dark_talisman_57_32bd0f2abc49"
+    },
+    {
+      "source_id": 10348,
+      "native_key": [
+        2,
+        982
+      ],
+      "level": 58,
+      "content_code": "catalog.2.dark_talisman_58_2f32d01b0e9b"
+    },
+    {
+      "source_id": 10349,
+      "native_key": [
+        2,
+        983
+      ],
+      "level": 59,
+      "content_code": "catalog.2.dark_talisman_59_9a1567aada77"
+    },
+    {
+      "source_id": 10350,
+      "native_key": [
+        2,
+        984
+      ],
+      "level": 60,
+      "content_code": "catalog.2.dark_talisman_60_686cf52806f2"
+    },
+    {
+      "source_id": 10351,
+      "native_key": [
+        2,
+        985
+      ],
+      "level": 61,
+      "content_code": "catalog.2.dark_talisman_61_3c6c5ac8ed5a"
+    },
+    {
+      "source_id": 10352,
+      "native_key": [
+        2,
+        986
+      ],
+      "level": 62,
+      "content_code": "catalog.2.dark_talisman_62_2a2fc6f0e58a"
+    },
+    {
+      "source_id": 10353,
+      "native_key": [
+        2,
+        987
+      ],
+      "level": 63,
+      "content_code": "catalog.2.dark_talisman_63_c8a65dd6bbed"
+    },
+    {
+      "source_id": 10354,
+      "native_key": [
+        2,
+        988
+      ],
+      "level": 64,
+      "content_code": "catalog.2.dark_talisman_64_9ace29ba1a45"
+    },
+    {
+      "source_id": 10355,
+      "native_key": [
+        2,
+        989
+      ],
+      "level": 65,
+      "content_code": "catalog.2.dark_talisman_65_95f3cc95ea4c"
+    },
+    {
+      "source_id": 10356,
+      "native_key": [
+        2,
+        990
+      ],
+      "level": 66,
+      "content_code": "catalog.2.dark_talisman_66_19a5d089acfe"
+    },
+    {
+      "source_id": 10357,
+      "native_key": [
+        2,
+        991
+      ],
+      "level": 67,
+      "content_code": "catalog.2.dark_talisman_67_3273b76f038b"
+    },
+    {
+      "source_id": 10358,
+      "native_key": [
+        2,
+        992
+      ],
+      "level": 68,
+      "content_code": "catalog.2.dark_talisman_68_984dadc0ae81"
+    },
+    {
+      "source_id": 10359,
+      "native_key": [
+        2,
+        993
+      ],
+      "level": 69,
+      "content_code": "catalog.2.dark_talisman_69_ef4bbe58526c"
+    },
+    {
+      "source_id": 10360,
+      "native_key": [
+        2,
+        994
+      ],
+      "level": 70,
+      "content_code": "catalog.2.dark_talisman_70_65763c71d72b"
+    },
+    {
+      "source_id": 10361,
+      "native_key": [
+        2,
+        995
+      ],
+      "level": 71,
+      "content_code": "catalog.2.dark_talisman_71_69cf3bd503f1"
+    },
+    {
+      "source_id": 10362,
+      "native_key": [
+        2,
+        996
+      ],
+      "level": 72,
+      "content_code": "catalog.2.dark_talisman_72_54e5ffe3b797"
+    },
+    {
+      "source_id": 10363,
+      "native_key": [
+        2,
+        997
+      ],
+      "level": 73,
+      "content_code": "catalog.2.dark_talisman_73_643702e8b90b"
+    },
+    {
+      "source_id": 10364,
+      "native_key": [
+        2,
+        998
+      ],
+      "level": 74,
+      "content_code": "catalog.2.dark_talisman_74_cf7cc96261f4"
+    },
+    {
+      "source_id": 10365,
+      "native_key": [
+        2,
+        999
+      ],
+      "level": 75,
+      "content_code": "catalog.2.dark_talisman_75_c47dbcf53a57"
+    },
+    {
+      "source_id": 10366,
+      "native_key": [
+        2,
+        1000
+      ],
+      "level": 76,
+      "content_code": "catalog.2.dark_talisman_76_995c9f840251"
+    },
+    {
+      "source_id": 10367,
+      "native_key": [
+        2,
+        1001
+      ],
+      "level": 77,
+      "content_code": "catalog.2.dark_talisman_77_324c18b16809"
+    },
+    {
+      "source_id": 10368,
+      "native_key": [
+        2,
+        1002
+      ],
+      "level": 78,
+      "content_code": "catalog.2.dark_talisman_78_29e45e89331b"
+    },
+    {
+      "source_id": 10369,
+      "native_key": [
+        2,
+        1003
+      ],
+      "level": 79,
+      "content_code": "catalog.2.dark_talisman_79_3257e459dc16"
+    },
+    {
+      "source_id": 10370,
+      "native_key": [
+        2,
+        1004
+      ],
+      "level": 80,
+      "content_code": "catalog.2.dark_talisman_80_9997c3808cec"
+    },
+    {
+      "source_id": 10371,
+      "native_key": [
+        2,
+        1005
+      ],
+      "level": 81,
+      "content_code": "catalog.2.dark_talisman_81_908617f8c278"
+    },
+    {
+      "source_id": 10372,
+      "native_key": [
+        2,
+        1006
+      ],
+      "level": 82,
+      "content_code": "catalog.2.dark_talisman_82_c19ebe678fec"
+    },
+    {
+      "source_id": 10373,
+      "native_key": [
+        2,
+        1007
+      ],
+      "level": 83,
+      "content_code": "catalog.2.dark_talisman_83_079fa9e55b41"
+    },
+    {
+      "source_id": 10374,
+      "native_key": [
+        2,
+        1008
+      ],
+      "level": 84,
+      "content_code": "catalog.2.dark_talisman_84_6a7abffbfbbe"
+    },
+    {
+      "source_id": 10375,
+      "native_key": [
+        2,
+        1009
+      ],
+      "level": 85,
+      "content_code": "catalog.2.dark_talisman_85_0741948bfb7d"
+    },
+    {
+      "source_id": 10376,
+      "native_key": [
+        2,
+        1010
+      ],
+      "level": 86,
+      "content_code": "catalog.2.dark_talisman_86_1d654407e962"
+    },
+    {
+      "source_id": 10377,
+      "native_key": [
+        2,
+        1011
+      ],
+      "level": 87,
+      "content_code": "catalog.2.dark_talisman_87_a135491bceb3"
+    },
+    {
+      "source_id": 10378,
+      "native_key": [
+        2,
+        1012
+      ],
+      "level": 88,
+      "content_code": "catalog.2.dark_talisman_88_b2235c66e1e1"
+    },
+    {
+      "source_id": 10379,
+      "native_key": [
+        2,
+        1013
+      ],
+      "level": 89,
+      "content_code": "catalog.2.dark_talisman_89_e02b45dc98f1"
+    },
+    {
+      "source_id": 10380,
+      "native_key": [
+        2,
+        1014
+      ],
+      "level": 90,
+      "content_code": "catalog.2.dark_talisman_90_be5044bab4fb"
+    },
+    {
+      "source_id": 10381,
+      "native_key": [
+        2,
+        1015
+      ],
+      "level": 91,
+      "content_code": "catalog.2.dark_talisman_91_7bd5329a17db"
+    },
+    {
+      "source_id": 10382,
+      "native_key": [
+        2,
+        1016
+      ],
+      "level": 92,
+      "content_code": "catalog.2.dark_talisman_92_e1dc6ed3f2e0"
+    },
+    {
+      "source_id": 10383,
+      "native_key": [
+        2,
+        1017
+      ],
+      "level": 93,
+      "content_code": "catalog.2.dark_talisman_93_096298dd4def"
+    },
+    {
+      "source_id": 10384,
+      "native_key": [
+        2,
+        1018
+      ],
+      "level": 94,
+      "content_code": "catalog.2.dark_talisman_94_aafbc2955eaa"
+    },
+    {
+      "source_id": 10385,
+      "native_key": [
+        2,
+        1019
+      ],
+      "level": 95,
+      "content_code": "catalog.2.dark_talisman_95_9e17a81cd14c"
+    },
+    {
+      "source_id": 10386,
+      "native_key": [
+        2,
+        1020
+      ],
+      "level": 96,
+      "content_code": "catalog.2.dark_talisman_96_a9677d7926b0"
+    },
+    {
+      "source_id": 10387,
+      "native_key": [
+        2,
+        1021
+      ],
+      "level": 97,
+      "content_code": "catalog.2.dark_talisman_97_e946d3c33858"
+    },
+    {
+      "source_id": 10388,
+      "native_key": [
+        2,
+        1022
+      ],
+      "level": 98,
+      "content_code": "catalog.2.dark_talisman_98_926780cc8fa7"
+    },
+    {
+      "source_id": 10389,
+      "native_key": [
+        2,
+        1023
+      ],
+      "level": 99,
+      "content_code": "catalog.2.dark_talisman_99_1abcc8892b33"
+    },
+    {
+      "source_id": 10390,
+      "native_key": [
+        2,
+        1024
+      ],
+      "level": 100,
+      "content_code": "catalog.2.dark_talisman_100_5f4610730250"
+    },
+    {
+      "source_id": 10391,
+      "native_key": [
+        2,
+        1025
+      ],
+      "level": 101,
+      "content_code": "catalog.2.dark_talisman_101_e0560dbc299f"
+    },
+    {
+      "source_id": 10392,
+      "native_key": [
+        2,
+        1026
+      ],
+      "level": 102,
+      "content_code": "catalog.2.dark_talisman_102_5bfd835636ec"
+    },
+    {
+      "source_id": 10393,
+      "native_key": [
+        2,
+        1027
+      ],
+      "level": 103,
+      "content_code": "catalog.2.dark_talisman_103_e57bf6fb2be2"
+    },
+    {
+      "source_id": 10394,
+      "native_key": [
+        2,
+        1028
+      ],
+      "level": 104,
+      "content_code": "catalog.2.dark_talisman_104_0f048d8ca371"
+    },
+    {
+      "source_id": 10395,
+      "native_key": [
+        2,
+        1029
+      ],
+      "level": 105,
+      "content_code": "catalog.2.dark_talisman_105_0eccadaa9a5e"
+    },
+    {
+      "source_id": 10396,
+      "native_key": [
+        2,
+        1030
+      ],
+      "level": 106,
+      "content_code": "catalog.2.dark_talisman_106_1a1f1a640023"
+    },
+    {
+      "source_id": 10397,
+      "native_key": [
+        2,
+        1031
+      ],
+      "level": 107,
+      "content_code": "catalog.2.dark_talisman_107_c69e601717a5"
+    },
+    {
+      "source_id": 10398,
+      "native_key": [
+        2,
+        1032
+      ],
+      "level": 108,
+      "content_code": "catalog.2.dark_talisman_108_fcb01f748e33"
+    },
+    {
+      "source_id": 10399,
+      "native_key": [
+        2,
+        1033
+      ],
+      "level": 109,
+      "content_code": "catalog.2.dark_talisman_109_6bed44ff3835"
+    },
+    {
+      "source_id": 10400,
+      "native_key": [
+        2,
+        1034
+      ],
+      "level": 110,
+      "content_code": "catalog.2.dark_talisman_110_68755db9c531"
+    },
+    {
+      "source_id": 10401,
+      "native_key": [
+        2,
+        1035
+      ],
+      "level": 111,
+      "content_code": "catalog.2.dark_talisman_111_c77f16c46610"
+    },
+    {
+      "source_id": 10402,
+      "native_key": [
+        2,
+        1036
+      ],
+      "level": 112,
+      "content_code": "catalog.2.dark_talisman_112_b29f2e388389"
+    },
+    {
+      "source_id": 10403,
+      "native_key": [
+        2,
+        1037
+      ],
+      "level": 113,
+      "content_code": "catalog.2.dark_talisman_113_438577f8b3ce"
+    },
+    {
+      "source_id": 10404,
+      "native_key": [
+        2,
+        1038
+      ],
+      "level": 114,
+      "content_code": "catalog.2.dark_talisman_114_a290e92c91c2"
+    },
+    {
+      "source_id": 10405,
+      "native_key": [
+        2,
+        1039
+      ],
+      "level": 115,
+      "content_code": "catalog.2.dark_talisman_115_615f0d43474c"
+    },
+    {
+      "source_id": 10406,
+      "native_key": [
+        2,
+        1040
+      ],
+      "level": 116,
+      "content_code": "catalog.2.dark_talisman_116_a19e206c409b"
+    },
+    {
+      "source_id": 10407,
+      "native_key": [
+        2,
+        1041
+      ],
+      "level": 117,
+      "content_code": "catalog.2.dark_talisman_117_cb3d01f1aa6c"
+    },
+    {
+      "source_id": 10408,
+      "native_key": [
+        2,
+        1042
+      ],
+      "level": 118,
+      "content_code": "catalog.2.dark_talisman_118_354c1f78a378"
+    },
+    {
+      "source_id": 10409,
+      "native_key": [
+        2,
+        1043
+      ],
+      "level": 119,
+      "content_code": "catalog.2.dark_talisman_119_adba484f195f"
+    },
+    {
+      "source_id": 10410,
+      "native_key": [
+        2,
+        1044
+      ],
+      "level": 120,
+      "content_code": "catalog.2.dark_talisman_120_cf2c6e4bc3c1"
+    },
+    {
+      "source_id": 10411,
+      "native_key": [
+        2,
+        1045
+      ],
+      "level": 121,
+      "content_code": "catalog.2.dark_talisman_121_2cf06a24efdc"
+    },
+    {
+      "source_id": 10412,
+      "native_key": [
+        2,
+        1046
+      ],
+      "level": 122,
+      "content_code": "catalog.2.dark_talisman_122_92181b567e93"
+    },
+    {
+      "source_id": 10413,
+      "native_key": [
+        2,
+        1047
+      ],
+      "level": 123,
+      "content_code": "catalog.2.dark_talisman_123_a7add9e7470e"
+    },
+    {
+      "source_id": 10414,
+      "native_key": [
+        2,
+        1048
+      ],
+      "level": 124,
+      "content_code": "catalog.2.dark_talisman_124_2426c84d58e6"
+    },
+    {
+      "source_id": 10415,
+      "native_key": [
+        2,
+        1049
+      ],
+      "level": 125,
+      "content_code": "catalog.2.dark_talisman_125_c0146ad26ace"
+    },
+    {
+      "source_id": 10416,
+      "native_key": [
+        2,
+        1050
+      ],
+      "level": 126,
+      "content_code": "catalog.2.dark_talisman_126_5609c6c9cafa"
+    },
+    {
+      "source_id": 10417,
+      "native_key": [
+        2,
+        1051
+      ],
+      "level": 127,
+      "content_code": "catalog.2.dark_talisman_127_7a7d53083a79"
+    },
+    {
+      "source_id": 10418,
+      "native_key": [
+        2,
+        1052
+      ],
+      "level": 128,
+      "content_code": "catalog.2.dark_talisman_128_c78fbcccd6b1"
+    },
+    {
+      "source_id": 10419,
+      "native_key": [
+        2,
+        1053
+      ],
+      "level": 129,
+      "content_code": "catalog.2.dark_talisman_129_cd4720eb0415"
+    },
+    {
+      "source_id": 10420,
+      "native_key": [
+        2,
+        1054
+      ],
+      "level": 130,
+      "content_code": "catalog.2.dark_talisman_130_9cf57725c424"
+    },
+    {
+      "source_id": 10421,
+      "native_key": [
+        2,
+        1055
+      ],
+      "level": 131,
+      "content_code": "catalog.2.dark_talisman_131_f8d17f94d6e7"
+    },
+    {
+      "source_id": 10422,
+      "native_key": [
+        2,
+        1056
+      ],
+      "level": 132,
+      "content_code": "catalog.2.dark_talisman_132_8d1a24270c60"
+    },
+    {
+      "source_id": 10423,
+      "native_key": [
+        2,
+        1057
+      ],
+      "level": 133,
+      "content_code": "catalog.2.dark_talisman_133_8a6133514a22"
+    },
+    {
+      "source_id": 10424,
+      "native_key": [
+        2,
+        1058
+      ],
+      "level": 134,
+      "content_code": "catalog.2.dark_talisman_134_33443f6865d2"
+    },
+    {
+      "source_id": 10425,
+      "native_key": [
+        2,
+        1059
+      ],
+      "level": 135,
+      "content_code": "catalog.2.dark_talisman_135_d03d7aafec95"
+    },
+    {
+      "source_id": 10426,
+      "native_key": [
+        2,
+        1060
+      ],
+      "level": 136,
+      "content_code": "catalog.2.dark_talisman_136_603a6febd608"
+    },
+    {
+      "source_id": 10427,
+      "native_key": [
+        2,
+        1061
+      ],
+      "level": 137,
+      "content_code": "catalog.2.dark_talisman_137_73b39b6acd54"
+    },
+    {
+      "source_id": 10428,
+      "native_key": [
+        2,
+        1062
+      ],
+      "level": 138,
+      "content_code": "catalog.2.dark_talisman_138_a6bb9b82db12"
+    },
+    {
+      "source_id": 10429,
+      "native_key": [
+        2,
+        1063
+      ],
+      "level": 139,
+      "content_code": "catalog.2.dark_talisman_139_809bd9792e27"
+    },
+    {
+      "source_id": 10430,
+      "native_key": [
+        2,
+        1064
+      ],
+      "level": 140,
+      "content_code": "catalog.2.dark_talisman_140_074af7caa6ad"
+    },
+    {
+      "source_id": 10431,
+      "native_key": [
+        2,
+        1065
+      ],
+      "level": 141,
+      "content_code": "catalog.2.dark_talisman_141_1861d8883a05"
+    },
+    {
+      "source_id": 10432,
+      "native_key": [
+        2,
+        1066
+      ],
+      "level": 142,
+      "content_code": "catalog.2.dark_talisman_142_031ace54c125"
+    },
+    {
+      "source_id": 10433,
+      "native_key": [
+        2,
+        1067
+      ],
+      "level": 143,
+      "content_code": "catalog.2.dark_talisman_143_21160b128181"
+    },
+    {
+      "source_id": 10434,
+      "native_key": [
+        2,
+        1068
+      ],
+      "level": 144,
+      "content_code": "catalog.2.dark_talisman_144_fd991f5a9ef5"
+    },
+    {
+      "source_id": 10435,
+      "native_key": [
+        2,
+        1069
+      ],
+      "level": 145,
+      "content_code": "catalog.2.dark_talisman_145_07320310579f"
+    },
+    {
+      "source_id": 10436,
+      "native_key": [
+        2,
+        1070
+      ],
+      "level": 146,
+      "content_code": "catalog.2.dark_talisman_146_b39ead199510"
+    },
+    {
+      "source_id": 10437,
+      "native_key": [
+        2,
+        1071
+      ],
+      "level": 147,
+      "content_code": "catalog.2.dark_talisman_147_e1fe632175c1"
+    },
+    {
+      "source_id": 10438,
+      "native_key": [
+        2,
+        1072
+      ],
+      "level": 148,
+      "content_code": "catalog.2.dark_talisman_148_d9241d893b99"
+    },
+    {
+      "source_id": 10439,
+      "native_key": [
+        2,
+        1073
+      ],
+      "level": 149,
+      "content_code": "catalog.2.dark_talisman_149_78285c403fdd"
+    },
+    {
+      "source_id": 10440,
+      "native_key": [
+        2,
+        1074
+      ],
+      "level": 150,
+      "content_code": "catalog.2.dark_talisman_150_737cbd067b74"
+    },
+    {
+      "source_id": 10441,
+      "native_key": [
+        2,
+        1075
+      ],
+      "level": 151,
+      "content_code": "catalog.2.dark_talisman_151_901b2a272912"
+    },
+    {
+      "source_id": 10442,
+      "native_key": [
+        2,
+        1076
+      ],
+      "level": 152,
+      "content_code": "catalog.2.dark_talisman_152_6707e76fca1f"
+    },
+    {
+      "source_id": 10443,
+      "native_key": [
+        2,
+        1077
+      ],
+      "level": 153,
+      "content_code": "catalog.2.dark_talisman_153_b838e040070b"
+    },
+    {
+      "source_id": 10444,
+      "native_key": [
+        2,
+        1078
+      ],
+      "level": 154,
+      "content_code": "catalog.2.dark_talisman_154_bc758577adce"
+    },
+    {
+      "source_id": 10445,
+      "native_key": [
+        2,
+        1079
+      ],
+      "level": 155,
+      "content_code": "catalog.2.dark_talisman_155_67f0c8a5470e"
+    },
+    {
+      "source_id": 10446,
+      "native_key": [
+        2,
+        1080
+      ],
+      "level": 156,
+      "content_code": "catalog.2.dark_talisman_156_94b01665f68a"
+    },
+    {
+      "source_id": 10447,
+      "native_key": [
+        2,
+        1081
+      ],
+      "level": 157,
+      "content_code": "catalog.2.dark_talisman_157_27a68b247be7"
+    },
+    {
+      "source_id": 10448,
+      "native_key": [
+        2,
+        1082
+      ],
+      "level": 158,
+      "content_code": "catalog.2.dark_talisman_158_c92ca05874d0"
+    },
+    {
+      "source_id": 10449,
+      "native_key": [
+        2,
+        1083
+      ],
+      "level": 159,
+      "content_code": "catalog.2.dark_talisman_159_ed12360e4291"
+    },
+    {
+      "source_id": 10450,
+      "native_key": [
+        2,
+        1084
+      ],
+      "level": 160,
+      "content_code": "catalog.2.dark_talisman_160_bb05152da6c9"
+    },
+    {
+      "source_id": 10451,
+      "native_key": [
+        2,
+        1085
+      ],
+      "level": 161,
+      "content_code": "catalog.2.dark_talisman_161_13f01d41c1fd"
+    },
+    {
+      "source_id": 10452,
+      "native_key": [
+        2,
+        1086
+      ],
+      "level": 162,
+      "content_code": "catalog.2.dark_talisman_162_30a86a9c262a"
+    },
+    {
+      "source_id": 10453,
+      "native_key": [
+        2,
+        1087
+      ],
+      "level": 163,
+      "content_code": "catalog.2.dark_talisman_163_93a565c91f02"
+    },
+    {
+      "source_id": 10454,
+      "native_key": [
+        2,
+        1088
+      ],
+      "level": 164,
+      "content_code": "catalog.2.dark_talisman_164_47413fbb3933"
+    },
+    {
+      "source_id": 10455,
+      "native_key": [
+        2,
+        1089
+      ],
+      "level": 165,
+      "content_code": "catalog.2.dark_talisman_165_118238714e6c"
+    },
+    {
+      "source_id": 10456,
+      "native_key": [
+        2,
+        1090
+      ],
+      "level": 166,
+      "content_code": "catalog.2.dark_talisman_166_f181d628fb83"
+    },
+    {
+      "source_id": 10457,
+      "native_key": [
+        2,
+        1091
+      ],
+      "level": 167,
+      "content_code": "catalog.2.dark_talisman_167_96cf718e2f29"
+    },
+    {
+      "source_id": 10458,
+      "native_key": [
+        2,
+        1092
+      ],
+      "level": 168,
+      "content_code": "catalog.2.dark_talisman_168_bb17b0bf9f54"
+    },
+    {
+      "source_id": 10459,
+      "native_key": [
+        2,
+        1093
+      ],
+      "level": 169,
+      "content_code": "catalog.2.dark_talisman_169_88eeb2a32a3c"
+    },
+    {
+      "source_id": 10460,
+      "native_key": [
+        2,
+        1094
+      ],
+      "level": 170,
+      "content_code": "catalog.2.dark_talisman_170_2164e4978f74"
+    },
+    {
+      "source_id": 10461,
+      "native_key": [
+        2,
+        1095
+      ],
+      "level": 171,
+      "content_code": "catalog.2.dark_talisman_171_6cacea7335c9"
+    },
+    {
+      "source_id": 10462,
+      "native_key": [
+        2,
+        1096
+      ],
+      "level": 172,
+      "content_code": "catalog.2.dark_talisman_172_598d398d50a7"
+    },
+    {
+      "source_id": 10463,
+      "native_key": [
+        2,
+        1097
+      ],
+      "level": 173,
+      "content_code": "catalog.2.dark_talisman_173_d12c78b8a616"
+    },
+    {
+      "source_id": 10464,
+      "native_key": [
+        2,
+        1098
+      ],
+      "level": 174,
+      "content_code": "catalog.2.dark_talisman_174_5f18a1a6833a"
+    },
+    {
+      "source_id": 10465,
+      "native_key": [
+        2,
+        1099
+      ],
+      "level": 175,
+      "content_code": "catalog.2.dark_talisman_175_d89775433724"
+    },
+    {
+      "source_id": 10466,
+      "native_key": [
+        2,
+        1100
+      ],
+      "level": 176,
+      "content_code": "catalog.2.dark_talisman_176_359d78ba5a0f"
+    },
+    {
+      "source_id": 10467,
+      "native_key": [
+        2,
+        1101
+      ],
+      "level": 177,
+      "content_code": "catalog.2.dark_talisman_177_0c3570e36ca9"
+    },
+    {
+      "source_id": 10468,
+      "native_key": [
+        2,
+        1102
+      ],
+      "level": 178,
+      "content_code": "catalog.2.dark_talisman_178_ae3c90676018"
+    },
+    {
+      "source_id": 10469,
+      "native_key": [
+        2,
+        1103
+      ],
+      "level": 179,
+      "content_code": "catalog.2.dark_talisman_179_cde4e33d77f7"
+    },
+    {
+      "source_id": 10470,
+      "native_key": [
+        2,
+        1104
+      ],
+      "level": 180,
+      "content_code": "catalog.2.dark_talisman_180_38d96844a5d9"
+    },
+    {
+      "source_id": 10471,
+      "native_key": [
+        2,
+        1105
+      ],
+      "level": 181,
+      "content_code": "catalog.2.dark_talisman_181_2b19fe6076cb"
+    },
+    {
+      "source_id": 10472,
+      "native_key": [
+        2,
+        1106
+      ],
+      "level": 182,
+      "content_code": "catalog.2.dark_talisman_182_a11e9be00410"
+    },
+    {
+      "source_id": 10473,
+      "native_key": [
+        2,
+        1107
+      ],
+      "level": 183,
+      "content_code": "catalog.2.dark_talisman_183_e242426a5108"
+    },
+    {
+      "source_id": 10474,
+      "native_key": [
+        2,
+        1108
+      ],
+      "level": 184,
+      "content_code": "catalog.2.dark_talisman_184_7ef35c455fc1"
+    },
+    {
+      "source_id": 10475,
+      "native_key": [
+        2,
+        1109
+      ],
+      "level": 185,
+      "content_code": "catalog.2.dark_talisman_185_b5af9a48dd9f"
+    },
+    {
+      "source_id": 10476,
+      "native_key": [
+        2,
+        1110
+      ],
+      "level": 186,
+      "content_code": "catalog.2.dark_talisman_186_18d7f9ff7889"
+    },
+    {
+      "source_id": 10477,
+      "native_key": [
+        2,
+        1111
+      ],
+      "level": 187,
+      "content_code": "catalog.2.dark_talisman_187_6ae4fa8fc2fd"
+    },
+    {
+      "source_id": 10478,
+      "native_key": [
+        2,
+        1112
+      ],
+      "level": 188,
+      "content_code": "catalog.2.dark_talisman_188_f5b743a4903d"
+    },
+    {
+      "source_id": 10479,
+      "native_key": [
+        2,
+        1113
+      ],
+      "level": 189,
+      "content_code": "catalog.2.dark_talisman_189_86fdfab4f7ba"
+    },
+    {
+      "source_id": 10480,
+      "native_key": [
+        2,
+        1114
+      ],
+      "level": 190,
+      "content_code": "catalog.2.dark_talisman_190_cf6a2c24e05a"
+    },
+    {
+      "source_id": 10481,
+      "native_key": [
+        2,
+        1115
+      ],
+      "level": 191,
+      "content_code": "catalog.2.dark_talisman_191_30ed0616af40"
+    },
+    {
+      "source_id": 10482,
+      "native_key": [
+        2,
+        1116
+      ],
+      "level": 192,
+      "content_code": "catalog.2.dark_talisman_192_2ea7f087f1b9"
+    },
+    {
+      "source_id": 10483,
+      "native_key": [
+        2,
+        1117
+      ],
+      "level": 193,
+      "content_code": "catalog.2.dark_talisman_193_8eae50a32d00"
+    },
+    {
+      "source_id": 10484,
+      "native_key": [
+        2,
+        1118
+      ],
+      "level": 194,
+      "content_code": "catalog.2.dark_talisman_194_2d0fa6b86e86"
+    },
+    {
+      "source_id": 10485,
+      "native_key": [
+        2,
+        1119
+      ],
+      "level": 195,
+      "content_code": "catalog.2.dark_talisman_195_89a3f6a54cb8"
+    },
+    {
+      "source_id": 10486,
+      "native_key": [
+        2,
+        1120
+      ],
+      "level": 196,
+      "content_code": "catalog.2.dark_talisman_196_706ff505e055"
+    },
+    {
+      "source_id": 10487,
+      "native_key": [
+        2,
+        1121
+      ],
+      "level": 197,
+      "content_code": "catalog.2.dark_talisman_197_0759a7bae585"
+    },
+    {
+      "source_id": 10488,
+      "native_key": [
+        2,
+        1122
+      ],
+      "level": 198,
+      "content_code": "catalog.2.dark_talisman_198_1b907654db73"
+    },
+    {
+      "source_id": 10489,
+      "native_key": [
+        2,
+        1123
+      ],
+      "level": 199,
+      "content_code": "catalog.2.dark_talisman_199_7b5c4959e45b"
+    },
+    {
+      "source_id": 10490,
+      "native_key": [
+        2,
+        1124
+      ],
+      "level": 200,
+      "content_code": "catalog.2.dark_talisman_200_0139ad532a04"
+    },
+    {
+      "source_id": 10551,
+      "native_key": [
+        2,
+        1126
+      ],
+      "level": 31,
+      "content_code": "catalog.2.wind_talisman_31_076b5524a1f7"
+    },
+    {
+      "source_id": 10552,
+      "native_key": [
+        2,
+        1127
+      ],
+      "level": 32,
+      "content_code": "catalog.2.wind_talisman_32_c1310867f33f"
+    },
+    {
+      "source_id": 10553,
+      "native_key": [
+        2,
+        1128
+      ],
+      "level": 33,
+      "content_code": "catalog.2.wind_talisman_33_ce0642c08a1c"
+    },
+    {
+      "source_id": 10554,
+      "native_key": [
+        2,
+        1129
+      ],
+      "level": 34,
+      "content_code": "catalog.2.wind_talisman_34_e87eba624296"
+    },
+    {
+      "source_id": 10555,
+      "native_key": [
+        2,
+        1130
+      ],
+      "level": 35,
+      "content_code": "catalog.2.wind_talisman_35_e503c06c8ab5"
+    },
+    {
+      "source_id": 10556,
+      "native_key": [
+        2,
+        1131
+      ],
+      "level": 36,
+      "content_code": "catalog.2.wind_talisman_36_b37454289c46"
+    },
+    {
+      "source_id": 10557,
+      "native_key": [
+        2,
+        1132
+      ],
+      "level": 37,
+      "content_code": "catalog.2.wind_talisman_37_d877cad3f18f"
+    },
+    {
+      "source_id": 10558,
+      "native_key": [
+        2,
+        1133
+      ],
+      "level": 38,
+      "content_code": "catalog.2.wind_talisman_38_40704c1b17af"
+    },
+    {
+      "source_id": 10559,
+      "native_key": [
+        2,
+        1134
+      ],
+      "level": 39,
+      "content_code": "catalog.2.wind_talisman_39_96fd97110c6f"
+    },
+    {
+      "source_id": 10560,
+      "native_key": [
+        2,
+        1135
+      ],
+      "level": 40,
+      "content_code": "catalog.2.wind_talisman_40_29f1e360421b"
+    },
+    {
+      "source_id": 10561,
+      "native_key": [
+        2,
+        1136
+      ],
+      "level": 41,
+      "content_code": "catalog.2.wind_talisman_41_43c6e465978b"
+    },
+    {
+      "source_id": 10562,
+      "native_key": [
+        2,
+        1137
+      ],
+      "level": 42,
+      "content_code": "catalog.2.wind_talisman_42_cece891c3144"
+    },
+    {
+      "source_id": 10563,
+      "native_key": [
+        2,
+        1138
+      ],
+      "level": 43,
+      "content_code": "catalog.2.wind_talisman_43_82dc0f278474"
+    },
+    {
+      "source_id": 10564,
+      "native_key": [
+        2,
+        1139
+      ],
+      "level": 44,
+      "content_code": "catalog.2.wind_talisman_44_305e70107b9e"
+    },
+    {
+      "source_id": 10565,
+      "native_key": [
+        2,
+        1140
+      ],
+      "level": 45,
+      "content_code": "catalog.2.wind_talisman_45_6aac6d08d31a"
+    },
+    {
+      "source_id": 10566,
+      "native_key": [
+        2,
+        1141
+      ],
+      "level": 46,
+      "content_code": "catalog.2.wind_talisman_46_4c9d416d2461"
+    },
+    {
+      "source_id": 10567,
+      "native_key": [
+        2,
+        1142
+      ],
+      "level": 47,
+      "content_code": "catalog.2.wind_talisman_47_3023d13de059"
+    },
+    {
+      "source_id": 10568,
+      "native_key": [
+        2,
+        1143
+      ],
+      "level": 48,
+      "content_code": "catalog.2.wind_talisman_48_a72d19b77438"
+    },
+    {
+      "source_id": 10569,
+      "native_key": [
+        2,
+        1144
+      ],
+      "level": 49,
+      "content_code": "catalog.2.wind_talisman_49_30ba8527caee"
+    },
+    {
+      "source_id": 10570,
+      "native_key": [
+        2,
+        1145
+      ],
+      "level": 50,
+      "content_code": "catalog.2.wind_talisman_50_57decb0e90b4"
+    },
+    {
+      "source_id": 10571,
+      "native_key": [
+        2,
+        1146
+      ],
+      "level": 51,
+      "content_code": "catalog.2.wind_talisman_51_646d891a3bbd"
+    },
+    {
+      "source_id": 10572,
+      "native_key": [
+        2,
+        1147
+      ],
+      "level": 52,
+      "content_code": "catalog.2.wind_talisman_52_e7b8d3bc60d4"
+    },
+    {
+      "source_id": 10573,
+      "native_key": [
+        2,
+        1148
+      ],
+      "level": 53,
+      "content_code": "catalog.2.wind_talisman_53_2b4ad0a64360"
+    },
+    {
+      "source_id": 10574,
+      "native_key": [
+        2,
+        1149
+      ],
+      "level": 54,
+      "content_code": "catalog.2.wind_talisman_54_5eb087cc4a67"
+    },
+    {
+      "source_id": 10575,
+      "native_key": [
+        2,
+        1150
+      ],
+      "level": 55,
+      "content_code": "catalog.2.wind_talisman_55_ea4b2b35112d"
+    },
+    {
+      "source_id": 10576,
+      "native_key": [
+        2,
+        1151
+      ],
+      "level": 56,
+      "content_code": "catalog.2.wind_talisman_56_dcd666a6a069"
+    },
+    {
+      "source_id": 10577,
+      "native_key": [
+        2,
+        1152
+      ],
+      "level": 57,
+      "content_code": "catalog.2.wind_talisman_57_01c293258b78"
+    },
+    {
+      "source_id": 10578,
+      "native_key": [
+        2,
+        1153
+      ],
+      "level": 58,
+      "content_code": "catalog.2.wind_talisman_58_c636f0a22f4d"
+    },
+    {
+      "source_id": 10579,
+      "native_key": [
+        2,
+        1154
+      ],
+      "level": 59,
+      "content_code": "catalog.2.wind_talisman_59_2f3b9274ba6b"
+    },
+    {
+      "source_id": 10580,
+      "native_key": [
+        2,
+        1155
+      ],
+      "level": 60,
+      "content_code": "catalog.2.wind_talisman_60_c3c44efc74d8"
+    },
+    {
+      "source_id": 10581,
+      "native_key": [
+        2,
+        1156
+      ],
+      "level": 61,
+      "content_code": "catalog.2.wind_talisman_61_6f0a3a51a902"
+    },
+    {
+      "source_id": 10582,
+      "native_key": [
+        2,
+        1157
+      ],
+      "level": 62,
+      "content_code": "catalog.2.wind_talisman_62_c3acf8682222"
+    },
+    {
+      "source_id": 10583,
+      "native_key": [
+        2,
+        1158
+      ],
+      "level": 63,
+      "content_code": "catalog.2.wind_talisman_63_bab8eb7fd3ee"
+    },
+    {
+      "source_id": 10584,
+      "native_key": [
+        2,
+        1159
+      ],
+      "level": 64,
+      "content_code": "catalog.2.wind_talisman_64_b0a2e2dea52e"
+    },
+    {
+      "source_id": 10585,
+      "native_key": [
+        2,
+        1160
+      ],
+      "level": 65,
+      "content_code": "catalog.2.wind_talisman_65_3b68421d7258"
+    },
+    {
+      "source_id": 10586,
+      "native_key": [
+        2,
+        1161
+      ],
+      "level": 66,
+      "content_code": "catalog.2.wind_talisman_66_cc39e0d50129"
+    },
+    {
+      "source_id": 10587,
+      "native_key": [
+        2,
+        1162
+      ],
+      "level": 67,
+      "content_code": "catalog.2.wind_talisman_67_091782772b88"
+    },
+    {
+      "source_id": 10588,
+      "native_key": [
+        2,
+        1163
+      ],
+      "level": 68,
+      "content_code": "catalog.2.wind_talisman_68_dcd21cdb2307"
+    },
+    {
+      "source_id": 10589,
+      "native_key": [
+        2,
+        1164
+      ],
+      "level": 69,
+      "content_code": "catalog.2.wind_talisman_69_d57b575fd9e5"
+    },
+    {
+      "source_id": 10590,
+      "native_key": [
+        2,
+        1165
+      ],
+      "level": 70,
+      "content_code": "catalog.2.wind_talisman_70_f78e0a56ce81"
+    },
+    {
+      "source_id": 10591,
+      "native_key": [
+        2,
+        1166
+      ],
+      "level": 71,
+      "content_code": "catalog.2.wind_talisman_71_afa4850c5130"
+    },
+    {
+      "source_id": 10592,
+      "native_key": [
+        2,
+        1167
+      ],
+      "level": 72,
+      "content_code": "catalog.2.wind_talisman_72_ec8c9b6ccbc4"
+    },
+    {
+      "source_id": 10593,
+      "native_key": [
+        2,
+        1168
+      ],
+      "level": 73,
+      "content_code": "catalog.2.wind_talisman_73_8736bdb370b5"
+    },
+    {
+      "source_id": 10594,
+      "native_key": [
+        2,
+        1169
+      ],
+      "level": 74,
+      "content_code": "catalog.2.wind_talisman_74_743723423b77"
+    },
+    {
+      "source_id": 10595,
+      "native_key": [
+        2,
+        1170
+      ],
+      "level": 75,
+      "content_code": "catalog.2.wind_talisman_75_dde45108eae6"
+    },
+    {
+      "source_id": 10596,
+      "native_key": [
+        2,
+        1171
+      ],
+      "level": 76,
+      "content_code": "catalog.2.wind_talisman_76_c0bbbf6ef49e"
+    },
+    {
+      "source_id": 10597,
+      "native_key": [
+        2,
+        1172
+      ],
+      "level": 77,
+      "content_code": "catalog.2.wind_talisman_77_e76cdbc17ba4"
+    },
+    {
+      "source_id": 10598,
+      "native_key": [
+        2,
+        1173
+      ],
+      "level": 78,
+      "content_code": "catalog.2.wind_talisman_78_6e7e7f37d8be"
+    },
+    {
+      "source_id": 10599,
+      "native_key": [
+        2,
+        1174
+      ],
+      "level": 79,
+      "content_code": "catalog.2.wind_talisman_79_4806eb622e72"
+    },
+    {
+      "source_id": 10600,
+      "native_key": [
+        2,
+        1175
+      ],
+      "level": 80,
+      "content_code": "catalog.2.wind_talisman_80_f025a9a688ff"
+    },
+    {
+      "source_id": 10601,
+      "native_key": [
+        2,
+        1176
+      ],
+      "level": 81,
+      "content_code": "catalog.2.wind_talisman_81_63d802c74070"
+    },
+    {
+      "source_id": 10602,
+      "native_key": [
+        2,
+        1177
+      ],
+      "level": 82,
+      "content_code": "catalog.2.wind_talisman_82_c35a1992b0fb"
+    },
+    {
+      "source_id": 10603,
+      "native_key": [
+        2,
+        1178
+      ],
+      "level": 83,
+      "content_code": "catalog.2.wind_talisman_83_1febf5408bd5"
+    },
+    {
+      "source_id": 10604,
+      "native_key": [
+        2,
+        1179
+      ],
+      "level": 84,
+      "content_code": "catalog.2.wind_talisman_84_3b18b81abf00"
+    },
+    {
+      "source_id": 10605,
+      "native_key": [
+        2,
+        1180
+      ],
+      "level": 85,
+      "content_code": "catalog.2.wind_talisman_85_e7cd0bd4e74b"
+    },
+    {
+      "source_id": 10606,
+      "native_key": [
+        2,
+        1181
+      ],
+      "level": 86,
+      "content_code": "catalog.2.wind_talisman_86_b792f8b81951"
+    },
+    {
+      "source_id": 10607,
+      "native_key": [
+        2,
+        1182
+      ],
+      "level": 87,
+      "content_code": "catalog.2.wind_talisman_87_506baba69d16"
+    },
+    {
+      "source_id": 10608,
+      "native_key": [
+        2,
+        1183
+      ],
+      "level": 88,
+      "content_code": "catalog.2.wind_talisman_88_a45f8a5c78e1"
+    },
+    {
+      "source_id": 10609,
+      "native_key": [
+        2,
+        1184
+      ],
+      "level": 89,
+      "content_code": "catalog.2.wind_talisman_89_fb14209624a9"
+    },
+    {
+      "source_id": 10610,
+      "native_key": [
+        2,
+        1185
+      ],
+      "level": 90,
+      "content_code": "catalog.2.wind_talisman_90_94e2c73872da"
+    },
+    {
+      "source_id": 10611,
+      "native_key": [
+        2,
+        1186
+      ],
+      "level": 91,
+      "content_code": "catalog.2.wind_talisman_91_8fc05b11c958"
+    },
+    {
+      "source_id": 10612,
+      "native_key": [
+        2,
+        1187
+      ],
+      "level": 92,
+      "content_code": "catalog.2.wind_talisman_92_7edc5597660e"
+    },
+    {
+      "source_id": 10613,
+      "native_key": [
+        2,
+        1188
+      ],
+      "level": 93,
+      "content_code": "catalog.2.wind_talisman_93_4ec74dcef6ed"
+    },
+    {
+      "source_id": 10614,
+      "native_key": [
+        2,
+        1189
+      ],
+      "level": 94,
+      "content_code": "catalog.2.wind_talisman_94_1d95fb0b941f"
+    },
+    {
+      "source_id": 10615,
+      "native_key": [
+        2,
+        1190
+      ],
+      "level": 95,
+      "content_code": "catalog.2.wind_talisman_95_edd0ce3c4a84"
+    },
+    {
+      "source_id": 10616,
+      "native_key": [
+        2,
+        1191
+      ],
+      "level": 96,
+      "content_code": "catalog.2.wind_talisman_96_1d85441f5009"
+    },
+    {
+      "source_id": 10617,
+      "native_key": [
+        2,
+        1192
+      ],
+      "level": 97,
+      "content_code": "catalog.2.wind_talisman_97_768a64039a97"
+    },
+    {
+      "source_id": 10618,
+      "native_key": [
+        2,
+        1193
+      ],
+      "level": 98,
+      "content_code": "catalog.2.wind_talisman_98_76b6a8d8d31c"
+    },
+    {
+      "source_id": 10619,
+      "native_key": [
+        2,
+        1194
+      ],
+      "level": 99,
+      "content_code": "catalog.2.wind_talisman_99_61bb8f02bd29"
+    },
+    {
+      "source_id": 10620,
+      "native_key": [
+        2,
+        1195
+      ],
+      "level": 100,
+      "content_code": "catalog.2.wind_talisman_100_2efbdb5b0cca"
+    },
+    {
+      "source_id": 10621,
+      "native_key": [
+        2,
+        1196
+      ],
+      "level": 101,
+      "content_code": "catalog.2.wind_talisman_101_81ddd4dd08fc"
+    },
+    {
+      "source_id": 10622,
+      "native_key": [
+        2,
+        1197
+      ],
+      "level": 102,
+      "content_code": "catalog.2.wind_talisman_102_f462cd8ca729"
+    },
+    {
+      "source_id": 10623,
+      "native_key": [
+        2,
+        1198
+      ],
+      "level": 103,
+      "content_code": "catalog.2.wind_talisman_103_828a94734c12"
+    },
+    {
+      "source_id": 10624,
+      "native_key": [
+        2,
+        1199
+      ],
+      "level": 104,
+      "content_code": "catalog.2.wind_talisman_104_079cf0f957b3"
+    },
+    {
+      "source_id": 10625,
+      "native_key": [
+        2,
+        1200
+      ],
+      "level": 105,
+      "content_code": "catalog.2.wind_talisman_105_5ff7fefd2e82"
+    },
+    {
+      "source_id": 10626,
+      "native_key": [
+        2,
+        1201
+      ],
+      "level": 106,
+      "content_code": "catalog.2.wind_talisman_106_a6847b94ae8e"
+    },
+    {
+      "source_id": 10627,
+      "native_key": [
+        2,
+        1202
+      ],
+      "level": 107,
+      "content_code": "catalog.2.wind_talisman_107_c84534e3147f"
+    },
+    {
+      "source_id": 10628,
+      "native_key": [
+        2,
+        1203
+      ],
+      "level": 108,
+      "content_code": "catalog.2.wind_talisman_108_874f116e526c"
+    },
+    {
+      "source_id": 10629,
+      "native_key": [
+        2,
+        1204
+      ],
+      "level": 109,
+      "content_code": "catalog.2.wind_talisman_109_f58d61d6fead"
+    },
+    {
+      "source_id": 10630,
+      "native_key": [
+        2,
+        1205
+      ],
+      "level": 110,
+      "content_code": "catalog.2.wind_talisman_110_2d885be2ad80"
+    },
+    {
+      "source_id": 10631,
+      "native_key": [
+        2,
+        1206
+      ],
+      "level": 111,
+      "content_code": "catalog.2.wind_talisman_111_9112dbee1056"
+    },
+    {
+      "source_id": 10632,
+      "native_key": [
+        2,
+        1207
+      ],
+      "level": 112,
+      "content_code": "catalog.2.wind_talisman_112_177a934b5dc9"
+    },
+    {
+      "source_id": 10633,
+      "native_key": [
+        2,
+        1208
+      ],
+      "level": 113,
+      "content_code": "catalog.2.wind_talisman_113_ca102b22ec83"
+    },
+    {
+      "source_id": 10634,
+      "native_key": [
+        2,
+        1209
+      ],
+      "level": 114,
+      "content_code": "catalog.2.wind_talisman_114_ff7548bdd2c7"
+    },
+    {
+      "source_id": 10635,
+      "native_key": [
+        2,
+        1210
+      ],
+      "level": 115,
+      "content_code": "catalog.2.wind_talisman_115_fb487819008f"
+    },
+    {
+      "source_id": 10636,
+      "native_key": [
+        2,
+        1211
+      ],
+      "level": 116,
+      "content_code": "catalog.2.wind_talisman_116_326123dc5890"
+    },
+    {
+      "source_id": 10637,
+      "native_key": [
+        2,
+        1212
+      ],
+      "level": 117,
+      "content_code": "catalog.2.wind_talisman_117_27fa5f97ee1e"
+    },
+    {
+      "source_id": 10638,
+      "native_key": [
+        2,
+        1213
+      ],
+      "level": 118,
+      "content_code": "catalog.2.wind_talisman_118_b0e2253d84a1"
+    },
+    {
+      "source_id": 10639,
+      "native_key": [
+        2,
+        1214
+      ],
+      "level": 119,
+      "content_code": "catalog.2.wind_talisman_119_8b95ef159831"
+    },
+    {
+      "source_id": 10640,
+      "native_key": [
+        2,
+        1215
+      ],
+      "level": 120,
+      "content_code": "catalog.2.wind_talisman_120_8deb5a4349ac"
+    },
+    {
+      "source_id": 10641,
+      "native_key": [
+        2,
+        1216
+      ],
+      "level": 121,
+      "content_code": "catalog.2.wind_talisman_121_ed6fffd35373"
+    },
+    {
+      "source_id": 10642,
+      "native_key": [
+        2,
+        1217
+      ],
+      "level": 122,
+      "content_code": "catalog.2.wind_talisman_122_1ebc8506094c"
+    },
+    {
+      "source_id": 10643,
+      "native_key": [
+        2,
+        1218
+      ],
+      "level": 123,
+      "content_code": "catalog.2.wind_talisman_123_8765ff231f6e"
+    },
+    {
+      "source_id": 10644,
+      "native_key": [
+        2,
+        1219
+      ],
+      "level": 124,
+      "content_code": "catalog.2.wind_talisman_124_f03f73e4c12d"
+    },
+    {
+      "source_id": 10645,
+      "native_key": [
+        2,
+        1220
+      ],
+      "level": 125,
+      "content_code": "catalog.2.wind_talisman_125_d1ce2c11b966"
+    },
+    {
+      "source_id": 10646,
+      "native_key": [
+        2,
+        1221
+      ],
+      "level": 126,
+      "content_code": "catalog.2.wind_talisman_126_2b4ca558c0d1"
+    },
+    {
+      "source_id": 10647,
+      "native_key": [
+        2,
+        1222
+      ],
+      "level": 127,
+      "content_code": "catalog.2.wind_talisman_127_7a856b2da0b3"
+    },
+    {
+      "source_id": 10648,
+      "native_key": [
+        2,
+        1223
+      ],
+      "level": 128,
+      "content_code": "catalog.2.wind_talisman_128_a27b42bfb5e0"
+    },
+    {
+      "source_id": 10649,
+      "native_key": [
+        2,
+        1224
+      ],
+      "level": 129,
+      "content_code": "catalog.2.wind_talisman_129_6a3d3daf21b8"
+    },
+    {
+      "source_id": 10650,
+      "native_key": [
+        2,
+        1225
+      ],
+      "level": 130,
+      "content_code": "catalog.2.wind_talisman_130_013c2bb1388b"
+    },
+    {
+      "source_id": 10651,
+      "native_key": [
+        2,
+        1226
+      ],
+      "level": 131,
+      "content_code": "catalog.2.wind_talisman_131_0c23a87d83b0"
+    },
+    {
+      "source_id": 10652,
+      "native_key": [
+        2,
+        1227
+      ],
+      "level": 132,
+      "content_code": "catalog.2.wind_talisman_132_5d80e3230e02"
+    },
+    {
+      "source_id": 10653,
+      "native_key": [
+        2,
+        1228
+      ],
+      "level": 133,
+      "content_code": "catalog.2.wind_talisman_133_b9cd0b8157bf"
+    },
+    {
+      "source_id": 10654,
+      "native_key": [
+        2,
+        1229
+      ],
+      "level": 134,
+      "content_code": "catalog.2.wind_talisman_134_ebb18ebdba5e"
+    },
+    {
+      "source_id": 10655,
+      "native_key": [
+        2,
+        1230
+      ],
+      "level": 135,
+      "content_code": "catalog.2.wind_talisman_135_2ee6ca10a073"
+    },
+    {
+      "source_id": 10656,
+      "native_key": [
+        2,
+        1231
+      ],
+      "level": 136,
+      "content_code": "catalog.2.wind_talisman_136_38b2b8c2ab2d"
+    },
+    {
+      "source_id": 10657,
+      "native_key": [
+        2,
+        1232
+      ],
+      "level": 137,
+      "content_code": "catalog.2.wind_talisman_137_6a41ae5ff1a5"
+    },
+    {
+      "source_id": 10658,
+      "native_key": [
+        2,
+        1233
+      ],
+      "level": 138,
+      "content_code": "catalog.2.wind_talisman_138_efe303d405dd"
+    },
+    {
+      "source_id": 10659,
+      "native_key": [
+        2,
+        1234
+      ],
+      "level": 139,
+      "content_code": "catalog.2.wind_talisman_139_212a872cbf0e"
+    },
+    {
+      "source_id": 10660,
+      "native_key": [
+        2,
+        1235
+      ],
+      "level": 140,
+      "content_code": "catalog.2.wind_talisman_140_3299a50ccfc0"
+    },
+    {
+      "source_id": 10661,
+      "native_key": [
+        2,
+        1236
+      ],
+      "level": 141,
+      "content_code": "catalog.2.wind_talisman_141_b4b4ab77bc6a"
+    },
+    {
+      "source_id": 10662,
+      "native_key": [
+        2,
+        1237
+      ],
+      "level": 142,
+      "content_code": "catalog.2.wind_talisman_142_61d6c097404a"
+    },
+    {
+      "source_id": 10663,
+      "native_key": [
+        2,
+        1238
+      ],
+      "level": 143,
+      "content_code": "catalog.2.wind_talisman_143_e74d47a4454e"
+    },
+    {
+      "source_id": 10664,
+      "native_key": [
+        2,
+        1239
+      ],
+      "level": 144,
+      "content_code": "catalog.2.wind_talisman_144_6ea8fb3eb4f7"
+    },
+    {
+      "source_id": 10665,
+      "native_key": [
+        2,
+        1240
+      ],
+      "level": 145,
+      "content_code": "catalog.2.wind_talisman_145_a45422d91014"
+    },
+    {
+      "source_id": 10666,
+      "native_key": [
+        2,
+        1241
+      ],
+      "level": 146,
+      "content_code": "catalog.2.wind_talisman_146_fbacfd990bcc"
+    },
+    {
+      "source_id": 10667,
+      "native_key": [
+        2,
+        1242
+      ],
+      "level": 147,
+      "content_code": "catalog.2.wind_talisman_147_f9629d85fd6c"
+    },
+    {
+      "source_id": 10668,
+      "native_key": [
+        2,
+        1243
+      ],
+      "level": 148,
+      "content_code": "catalog.2.wind_talisman_148_0e0b61a0b7d2"
+    },
+    {
+      "source_id": 10669,
+      "native_key": [
+        2,
+        1244
+      ],
+      "level": 149,
+      "content_code": "catalog.2.wind_talisman_149_982cf3f1ac48"
+    },
+    {
+      "source_id": 10670,
+      "native_key": [
+        2,
+        1245
+      ],
+      "level": 150,
+      "content_code": "catalog.2.wind_talisman_150_b9044d21b799"
+    },
+    {
+      "source_id": 10671,
+      "native_key": [
+        2,
+        1246
+      ],
+      "level": 151,
+      "content_code": "catalog.2.wind_talisman_151_2963b31ee538"
+    },
+    {
+      "source_id": 10672,
+      "native_key": [
+        2,
+        1247
+      ],
+      "level": 152,
+      "content_code": "catalog.2.wind_talisman_152_51de94352437"
+    },
+    {
+      "source_id": 10673,
+      "native_key": [
+        2,
+        1248
+      ],
+      "level": 153,
+      "content_code": "catalog.2.wind_talisman_153_a1f1577dad2c"
+    },
+    {
+      "source_id": 10674,
+      "native_key": [
+        2,
+        1249
+      ],
+      "level": 154,
+      "content_code": "catalog.2.wind_talisman_154_c5829d9ba379"
+    },
+    {
+      "source_id": 10675,
+      "native_key": [
+        2,
+        1250
+      ],
+      "level": 155,
+      "content_code": "catalog.2.wind_talisman_155_81fee0536eee"
+    },
+    {
+      "source_id": 10676,
+      "native_key": [
+        2,
+        1251
+      ],
+      "level": 156,
+      "content_code": "catalog.2.wind_talisman_156_fe5122322841"
+    },
+    {
+      "source_id": 10677,
+      "native_key": [
+        2,
+        1252
+      ],
+      "level": 157,
+      "content_code": "catalog.2.wind_talisman_157_b9ea8c0b611b"
+    },
+    {
+      "source_id": 10678,
+      "native_key": [
+        2,
+        1253
+      ],
+      "level": 158,
+      "content_code": "catalog.2.wind_talisman_158_58b64cca3705"
+    },
+    {
+      "source_id": 10679,
+      "native_key": [
+        2,
+        1254
+      ],
+      "level": 159,
+      "content_code": "catalog.2.wind_talisman_159_b94c08e7f669"
+    },
+    {
+      "source_id": 10680,
+      "native_key": [
+        2,
+        1255
+      ],
+      "level": 160,
+      "content_code": "catalog.2.wind_talisman_160_bd5781f2ca0f"
+    },
+    {
+      "source_id": 10681,
+      "native_key": [
+        2,
+        1256
+      ],
+      "level": 161,
+      "content_code": "catalog.2.wind_talisman_161_75e91cd0b45b"
+    },
+    {
+      "source_id": 10682,
+      "native_key": [
+        2,
+        1257
+      ],
+      "level": 162,
+      "content_code": "catalog.2.wind_talisman_162_7a162bbe41ff"
+    },
+    {
+      "source_id": 10683,
+      "native_key": [
+        2,
+        1258
+      ],
+      "level": 163,
+      "content_code": "catalog.2.wind_talisman_163_c6c676f918c2"
+    },
+    {
+      "source_id": 10684,
+      "native_key": [
+        2,
+        1259
+      ],
+      "level": 164,
+      "content_code": "catalog.2.wind_talisman_164_f157c21e7374"
+    },
+    {
+      "source_id": 10685,
+      "native_key": [
+        2,
+        1260
+      ],
+      "level": 165,
+      "content_code": "catalog.2.wind_talisman_165_272d1ae65521"
+    },
+    {
+      "source_id": 10686,
+      "native_key": [
+        2,
+        1261
+      ],
+      "level": 166,
+      "content_code": "catalog.2.wind_talisman_166_b06636efdd89"
+    },
+    {
+      "source_id": 10687,
+      "native_key": [
+        2,
+        1262
+      ],
+      "level": 167,
+      "content_code": "catalog.2.wind_talisman_167_7d306a843ecb"
+    },
+    {
+      "source_id": 10688,
+      "native_key": [
+        2,
+        1263
+      ],
+      "level": 168,
+      "content_code": "catalog.2.wind_talisman_168_9b19e0acb57d"
+    },
+    {
+      "source_id": 10689,
+      "native_key": [
+        2,
+        1264
+      ],
+      "level": 169,
+      "content_code": "catalog.2.wind_talisman_169_09335d90a2bf"
+    },
+    {
+      "source_id": 10690,
+      "native_key": [
+        2,
+        1265
+      ],
+      "level": 170,
+      "content_code": "catalog.2.wind_talisman_170_e7cb86f54474"
+    },
+    {
+      "source_id": 10691,
+      "native_key": [
+        2,
+        1266
+      ],
+      "level": 171,
+      "content_code": "catalog.2.wind_talisman_171_1a2980a72347"
+    },
+    {
+      "source_id": 10692,
+      "native_key": [
+        2,
+        1267
+      ],
+      "level": 172,
+      "content_code": "catalog.2.wind_talisman_172_1ea88981aa57"
+    },
+    {
+      "source_id": 10693,
+      "native_key": [
+        2,
+        1268
+      ],
+      "level": 173,
+      "content_code": "catalog.2.wind_talisman_173_a957106ad4c4"
+    },
+    {
+      "source_id": 10694,
+      "native_key": [
+        2,
+        1269
+      ],
+      "level": 174,
+      "content_code": "catalog.2.wind_talisman_174_f65c89327542"
+    },
+    {
+      "source_id": 10695,
+      "native_key": [
+        2,
+        1270
+      ],
+      "level": 175,
+      "content_code": "catalog.2.wind_talisman_175_99ecda9f9278"
+    },
+    {
+      "source_id": 10696,
+      "native_key": [
+        2,
+        1271
+      ],
+      "level": 176,
+      "content_code": "catalog.2.wind_talisman_176_84d806b6ad3a"
+    },
+    {
+      "source_id": 10697,
+      "native_key": [
+        2,
+        1272
+      ],
+      "level": 177,
+      "content_code": "catalog.2.wind_talisman_177_892a35a13235"
+    },
+    {
+      "source_id": 10698,
+      "native_key": [
+        2,
+        1273
+      ],
+      "level": 178,
+      "content_code": "catalog.2.wind_talisman_178_8ea8c75f4b02"
+    },
+    {
+      "source_id": 10699,
+      "native_key": [
+        2,
+        1274
+      ],
+      "level": 179,
+      "content_code": "catalog.2.wind_talisman_179_9504093cedaf"
+    },
+    {
+      "source_id": 10700,
+      "native_key": [
+        2,
+        1275
+      ],
+      "level": 180,
+      "content_code": "catalog.2.wind_talisman_180_48be8d3ae768"
+    },
+    {
+      "source_id": 10701,
+      "native_key": [
+        2,
+        1276
+      ],
+      "level": 181,
+      "content_code": "catalog.2.wind_talisman_181_51ffbe2b2e87"
+    },
+    {
+      "source_id": 10702,
+      "native_key": [
+        2,
+        1277
+      ],
+      "level": 182,
+      "content_code": "catalog.2.wind_talisman_182_a180c7bd6505"
+    },
+    {
+      "source_id": 10703,
+      "native_key": [
+        2,
+        1278
+      ],
+      "level": 183,
+      "content_code": "catalog.2.wind_talisman_183_b484d24ba9ec"
+    },
+    {
+      "source_id": 10704,
+      "native_key": [
+        2,
+        1279
+      ],
+      "level": 184,
+      "content_code": "catalog.2.wind_talisman_184_374b05c6ca04"
+    },
+    {
+      "source_id": 10705,
+      "native_key": [
+        2,
+        1280
+      ],
+      "level": 185,
+      "content_code": "catalog.2.wind_talisman_185_7ebdac722674"
+    },
+    {
+      "source_id": 10706,
+      "native_key": [
+        2,
+        1281
+      ],
+      "level": 186,
+      "content_code": "catalog.2.wind_talisman_186_39b4bef9a296"
+    },
+    {
+      "source_id": 10707,
+      "native_key": [
+        2,
+        1282
+      ],
+      "level": 187,
+      "content_code": "catalog.2.wind_talisman_187_90095e34b20d"
+    },
+    {
+      "source_id": 10708,
+      "native_key": [
+        2,
+        1283
+      ],
+      "level": 188,
+      "content_code": "catalog.2.wind_talisman_188_38caf1e68a92"
+    },
+    {
+      "source_id": 10709,
+      "native_key": [
+        2,
+        1284
+      ],
+      "level": 189,
+      "content_code": "catalog.2.wind_talisman_189_4c7a3bdaf9fa"
+    },
+    {
+      "source_id": 10710,
+      "native_key": [
+        2,
+        1285
+      ],
+      "level": 190,
+      "content_code": "catalog.2.wind_talisman_190_e239f4142ca9"
+    },
+    {
+      "source_id": 10711,
+      "native_key": [
+        2,
+        1286
+      ],
+      "level": 191,
+      "content_code": "catalog.2.wind_talisman_191_c62924b4e5b3"
+    },
+    {
+      "source_id": 10712,
+      "native_key": [
+        2,
+        1287
+      ],
+      "level": 192,
+      "content_code": "catalog.2.wind_talisman_192_8d1197d00c33"
+    },
+    {
+      "source_id": 10713,
+      "native_key": [
+        2,
+        1288
+      ],
+      "level": 193,
+      "content_code": "catalog.2.wind_talisman_193_c8cc6604a633"
+    },
+    {
+      "source_id": 10714,
+      "native_key": [
+        2,
+        1289
+      ],
+      "level": 194,
+      "content_code": "catalog.2.wind_talisman_194_9cb63c6e902c"
+    },
+    {
+      "source_id": 10715,
+      "native_key": [
+        2,
+        1290
+      ],
+      "level": 195,
+      "content_code": "catalog.2.wind_talisman_195_c1fc5ddd2725"
+    },
+    {
+      "source_id": 10716,
+      "native_key": [
+        2,
+        1291
+      ],
+      "level": 196,
+      "content_code": "catalog.2.wind_talisman_196_53ac4f6ab72b"
+    },
+    {
+      "source_id": 10717,
+      "native_key": [
+        2,
+        1292
+      ],
+      "level": 197,
+      "content_code": "catalog.2.wind_talisman_197_05c3bec76732"
+    },
+    {
+      "source_id": 10718,
+      "native_key": [
+        2,
+        1293
+      ],
+      "level": 198,
+      "content_code": "catalog.2.wind_talisman_198_f014cd140c25"
+    },
+    {
+      "source_id": 10719,
+      "native_key": [
+        2,
+        1294
+      ],
+      "level": 199,
+      "content_code": "catalog.2.wind_talisman_199_704aa20b748b"
+    },
+    {
+      "source_id": 10720,
+      "native_key": [
+        2,
+        1295
+      ],
+      "level": 200,
+      "content_code": "catalog.2.wind_talisman_200_5c2e3e47b1ca"
+    },
+    {
+      "source_id": 10830,
+      "native_key": [
+        2,
+        1296
+      ],
+      "level": 80,
+      "content_code": "catalog.2.lightning_talisman_0_a4cb1b982fda"
+    },
+    {
+      "source_id": 10831,
+      "native_key": [
+        2,
+        1297
+      ],
+      "level": 81,
+      "content_code": "catalog.2.lightning_talisman_81_52f5dd3cdf52"
+    },
+    {
+      "source_id": 10832,
+      "native_key": [
+        2,
+        1298
+      ],
+      "level": 82,
+      "content_code": "catalog.2.lightning_talisman_82_96d1fa940e10"
+    },
+    {
+      "source_id": 10833,
+      "native_key": [
+        2,
+        1299
+      ],
+      "level": 83,
+      "content_code": "catalog.2.lightning_talisman_83_cfaf24e1e01c"
+    },
+    {
+      "source_id": 10834,
+      "native_key": [
+        2,
+        1300
+      ],
+      "level": 84,
+      "content_code": "catalog.2.lightning_talisman_84_cfba49075902"
+    },
+    {
+      "source_id": 10835,
+      "native_key": [
+        2,
+        1301
+      ],
+      "level": 85,
+      "content_code": "catalog.2.lightning_talisman_85_e03b2a4e38c8"
+    },
+    {
+      "source_id": 10836,
+      "native_key": [
+        2,
+        1302
+      ],
+      "level": 86,
+      "content_code": "catalog.2.lightning_talisman_86_942f5cf3478c"
+    },
+    {
+      "source_id": 10837,
+      "native_key": [
+        2,
+        1303
+      ],
+      "level": 87,
+      "content_code": "catalog.2.lightning_talisman_87_c46a09263b27"
+    },
+    {
+      "source_id": 10838,
+      "native_key": [
+        2,
+        1304
+      ],
+      "level": 88,
+      "content_code": "catalog.2.lightning_talisman_88_1b16157db70a"
+    },
+    {
+      "source_id": 10839,
+      "native_key": [
+        2,
+        1305
+      ],
+      "level": 89,
+      "content_code": "catalog.2.lightning_talisman_89_020e02779325"
+    },
+    {
+      "source_id": 10840,
+      "native_key": [
+        2,
+        1306
+      ],
+      "level": 90,
+      "content_code": "catalog.2.lightning_talisman_90_2a851dabf8e7"
+    },
+    {
+      "source_id": 10841,
+      "native_key": [
+        2,
+        1307
+      ],
+      "level": 91,
+      "content_code": "catalog.2.lightning_talisman_91_0052381cdac9"
+    },
+    {
+      "source_id": 10842,
+      "native_key": [
+        2,
+        1308
+      ],
+      "level": 92,
+      "content_code": "catalog.2.lightning_talisman_92_5a88428e97e3"
+    },
+    {
+      "source_id": 10843,
+      "native_key": [
+        2,
+        1309
+      ],
+      "level": 93,
+      "content_code": "catalog.2.lightning_talisman_93_303912b618a3"
+    },
+    {
+      "source_id": 10844,
+      "native_key": [
+        2,
+        1310
+      ],
+      "level": 94,
+      "content_code": "catalog.2.lightning_talisman_94_541813885700"
+    },
+    {
+      "source_id": 10845,
+      "native_key": [
+        2,
+        1311
+      ],
+      "level": 95,
+      "content_code": "catalog.2.lightning_talisman_95_313ab3b8cece"
+    },
+    {
+      "source_id": 10846,
+      "native_key": [
+        2,
+        1312
+      ],
+      "level": 96,
+      "content_code": "catalog.2.lightning_talisman_96_c932f07302a0"
+    },
+    {
+      "source_id": 10847,
+      "native_key": [
+        2,
+        1313
+      ],
+      "level": 97,
+      "content_code": "catalog.2.lightning_talisman_97_962c6fc7409e"
+    },
+    {
+      "source_id": 10848,
+      "native_key": [
+        2,
+        1314
+      ],
+      "level": 98,
+      "content_code": "catalog.2.lightning_talisman_98_88ba687ebc19"
+    },
+    {
+      "source_id": 10849,
+      "native_key": [
+        2,
+        1315
+      ],
+      "level": 99,
+      "content_code": "catalog.2.lightning_talisman_99_5f57c9041882"
+    },
+    {
+      "source_id": 10850,
+      "native_key": [
+        2,
+        1316
+      ],
+      "level": 100,
+      "content_code": "catalog.2.lightning_talisman_100_346d3cf7067d"
+    },
+    {
+      "source_id": 10851,
+      "native_key": [
+        2,
+        1317
+      ],
+      "level": 101,
+      "content_code": "catalog.2.lightning_talisman_101_fe53f04c828b"
+    },
+    {
+      "source_id": 10852,
+      "native_key": [
+        2,
+        1318
+      ],
+      "level": 102,
+      "content_code": "catalog.2.lightning_talisman_102_cbb0255a7a8c"
+    },
+    {
+      "source_id": 10853,
+      "native_key": [
+        2,
+        1319
+      ],
+      "level": 103,
+      "content_code": "catalog.2.lightning_talisman_103_526392a9bd63"
+    },
+    {
+      "source_id": 10854,
+      "native_key": [
+        2,
+        1320
+      ],
+      "level": 104,
+      "content_code": "catalog.2.lightning_talisman_104_7b897e904ecc"
+    },
+    {
+      "source_id": 10855,
+      "native_key": [
+        2,
+        1321
+      ],
+      "level": 105,
+      "content_code": "catalog.2.lightning_talisman_105_4349fb72d51f"
+    },
+    {
+      "source_id": 10856,
+      "native_key": [
+        2,
+        1322
+      ],
+      "level": 106,
+      "content_code": "catalog.2.lightning_talisman_106_ba2edbbb8801"
+    },
+    {
+      "source_id": 10857,
+      "native_key": [
+        2,
+        1323
+      ],
+      "level": 107,
+      "content_code": "catalog.2.lightning_talisman_107_500b75c23cee"
+    },
+    {
+      "source_id": 10858,
+      "native_key": [
+        2,
+        1324
+      ],
+      "level": 108,
+      "content_code": "catalog.2.lightning_talisman_108_b2eee5dbd63d"
+    },
+    {
+      "source_id": 10859,
+      "native_key": [
+        2,
+        1325
+      ],
+      "level": 109,
+      "content_code": "catalog.2.lightning_talisman_109_d2bea41d63ce"
+    },
+    {
+      "source_id": 10860,
+      "native_key": [
+        2,
+        1326
+      ],
+      "level": 110,
+      "content_code": "catalog.2.lightning_talisman_110_872ee4b82831"
+    },
+    {
+      "source_id": 10861,
+      "native_key": [
+        2,
+        1327
+      ],
+      "level": 111,
+      "content_code": "catalog.2.lightning_talisman_111_3abd69f006b6"
+    },
+    {
+      "source_id": 10862,
+      "native_key": [
+        2,
+        1328
+      ],
+      "level": 112,
+      "content_code": "catalog.2.lightning_talisman_112_066768e53053"
+    },
+    {
+      "source_id": 10863,
+      "native_key": [
+        2,
+        1329
+      ],
+      "level": 113,
+      "content_code": "catalog.2.lightning_talisman_113_e4f855146f9a"
+    },
+    {
+      "source_id": 10864,
+      "native_key": [
+        2,
+        1330
+      ],
+      "level": 114,
+      "content_code": "catalog.2.lightning_talisman_114_f43a3aa258bf"
+    },
+    {
+      "source_id": 10865,
+      "native_key": [
+        2,
+        1331
+      ],
+      "level": 115,
+      "content_code": "catalog.2.lightning_talisman_115_a8eda86be9c1"
+    },
+    {
+      "source_id": 10866,
+      "native_key": [
+        2,
+        1332
+      ],
+      "level": 116,
+      "content_code": "catalog.2.lightning_talisman_116_7a7fc820c1c4"
+    },
+    {
+      "source_id": 10867,
+      "native_key": [
+        2,
+        1333
+      ],
+      "level": 117,
+      "content_code": "catalog.2.lightning_talisman_117_a6c4643548ea"
+    },
+    {
+      "source_id": 10868,
+      "native_key": [
+        2,
+        1334
+      ],
+      "level": 118,
+      "content_code": "catalog.2.lightning_talisman_118_342c4b43fa60"
+    },
+    {
+      "source_id": 10869,
+      "native_key": [
+        2,
+        1335
+      ],
+      "level": 119,
+      "content_code": "catalog.2.lightning_talisman_119_0287ab928e1d"
+    },
+    {
+      "source_id": 10870,
+      "native_key": [
+        2,
+        1336
+      ],
+      "level": 120,
+      "content_code": "catalog.2.lightning_talisman_120_4064e187d544"
+    },
+    {
+      "source_id": 10871,
+      "native_key": [
+        2,
+        1337
+      ],
+      "level": 121,
+      "content_code": "catalog.2.lightning_talisman_121_b532bb4c3c1c"
+    },
+    {
+      "source_id": 10872,
+      "native_key": [
+        2,
+        1338
+      ],
+      "level": 122,
+      "content_code": "catalog.2.lightning_talisman_122_2f0cf3dfa784"
+    },
+    {
+      "source_id": 10873,
+      "native_key": [
+        2,
+        1339
+      ],
+      "level": 123,
+      "content_code": "catalog.2.lightning_talisman_123_66d0046e77e2"
+    },
+    {
+      "source_id": 10874,
+      "native_key": [
+        2,
+        1340
+      ],
+      "level": 124,
+      "content_code": "catalog.2.lightning_talisman_124_c58627f12380"
+    },
+    {
+      "source_id": 10875,
+      "native_key": [
+        2,
+        1341
+      ],
+      "level": 125,
+      "content_code": "catalog.2.lightning_talisman_125_0b265dd1f684"
+    },
+    {
+      "source_id": 10876,
+      "native_key": [
+        2,
+        1342
+      ],
+      "level": 126,
+      "content_code": "catalog.2.lightning_talisman_126_20e4f0399595"
+    },
+    {
+      "source_id": 10877,
+      "native_key": [
+        2,
+        1343
+      ],
+      "level": 127,
+      "content_code": "catalog.2.lightning_talisman_127_badde994ac05"
+    },
+    {
+      "source_id": 10878,
+      "native_key": [
+        2,
+        1344
+      ],
+      "level": 128,
+      "content_code": "catalog.2.lightning_talisman_128_d5c636f99327"
+    },
+    {
+      "source_id": 10879,
+      "native_key": [
+        2,
+        1345
+      ],
+      "level": 129,
+      "content_code": "catalog.2.lightning_talisman_129_825f7a280203"
+    },
+    {
+      "source_id": 10880,
+      "native_key": [
+        2,
+        1346
+      ],
+      "level": 130,
+      "content_code": "catalog.2.lightning_talisman_130_358af206bb6c"
+    },
+    {
+      "source_id": 10881,
+      "native_key": [
+        2,
+        1347
+      ],
+      "level": 131,
+      "content_code": "catalog.2.lightning_talisman_131_bb3e593dddb1"
+    },
+    {
+      "source_id": 10882,
+      "native_key": [
+        2,
+        1348
+      ],
+      "level": 132,
+      "content_code": "catalog.2.lightning_talisman_132_bcbbb1dbc625"
+    },
+    {
+      "source_id": 10883,
+      "native_key": [
+        2,
+        1349
+      ],
+      "level": 133,
+      "content_code": "catalog.2.lightning_talisman_133_46bc0690da7e"
+    },
+    {
+      "source_id": 10884,
+      "native_key": [
+        2,
+        1350
+      ],
+      "level": 134,
+      "content_code": "catalog.2.lightning_talisman_134_bb8cd7d60910"
+    },
+    {
+      "source_id": 10885,
+      "native_key": [
+        2,
+        1351
+      ],
+      "level": 135,
+      "content_code": "catalog.2.lightning_talisman_135_c6135040e8d7"
+    },
+    {
+      "source_id": 10886,
+      "native_key": [
+        2,
+        1352
+      ],
+      "level": 136,
+      "content_code": "catalog.2.lightning_talisman_136_1fa340ee59e7"
+    },
+    {
+      "source_id": 10887,
+      "native_key": [
+        2,
+        1353
+      ],
+      "level": 137,
+      "content_code": "catalog.2.lightning_talisman_137_ef11d88d264c"
+    },
+    {
+      "source_id": 10888,
+      "native_key": [
+        2,
+        1354
+      ],
+      "level": 138,
+      "content_code": "catalog.2.lightning_talisman_138_7c24cfc8ef88"
+    },
+    {
+      "source_id": 10889,
+      "native_key": [
+        2,
+        1355
+      ],
+      "level": 139,
+      "content_code": "catalog.2.lightning_talisman_139_ceabc1effc95"
+    },
+    {
+      "source_id": 10890,
+      "native_key": [
+        2,
+        1356
+      ],
+      "level": 140,
+      "content_code": "catalog.2.lightning_talisman_140_55a95e22719d"
+    },
+    {
+      "source_id": 10891,
+      "native_key": [
+        2,
+        1357
+      ],
+      "level": 141,
+      "content_code": "catalog.2.lightning_talisman_141_c27457d77735"
+    },
+    {
+      "source_id": 10892,
+      "native_key": [
+        2,
+        1358
+      ],
+      "level": 142,
+      "content_code": "catalog.2.lightning_talisman_142_e081e5416187"
+    },
+    {
+      "source_id": 10893,
+      "native_key": [
+        2,
+        1359
+      ],
+      "level": 143,
+      "content_code": "catalog.2.lightning_talisman_143_2d9d8ca319dc"
+    },
+    {
+      "source_id": 10894,
+      "native_key": [
+        2,
+        1360
+      ],
+      "level": 144,
+      "content_code": "catalog.2.lightning_talisman_144_93026889abf5"
+    },
+    {
+      "source_id": 10895,
+      "native_key": [
+        2,
+        1361
+      ],
+      "level": 145,
+      "content_code": "catalog.2.lightning_talisman_145_807a0c1fa009"
+    },
+    {
+      "source_id": 10896,
+      "native_key": [
+        2,
+        1362
+      ],
+      "level": 146,
+      "content_code": "catalog.2.lightning_talisman_146_bb0dbfdb172e"
+    },
+    {
+      "source_id": 10897,
+      "native_key": [
+        2,
+        1363
+      ],
+      "level": 147,
+      "content_code": "catalog.2.lightning_talisman_147_a7803c27c43f"
+    },
+    {
+      "source_id": 10898,
+      "native_key": [
+        2,
+        1364
+      ],
+      "level": 148,
+      "content_code": "catalog.2.lightning_talisman_148_3f739f816170"
+    },
+    {
+      "source_id": 10899,
+      "native_key": [
+        2,
+        1365
+      ],
+      "level": 149,
+      "content_code": "catalog.2.lightning_talisman_149_5dc0a3588814"
+    },
+    {
+      "source_id": 10900,
+      "native_key": [
+        2,
+        1366
+      ],
+      "level": 150,
+      "content_code": "catalog.2.lightning_talisman_150_397d6d608456"
+    },
+    {
+      "source_id": 10901,
+      "native_key": [
+        2,
+        1367
+      ],
+      "level": 151,
+      "content_code": "catalog.2.lightning_talisman_151_5c12f913ec72"
+    },
+    {
+      "source_id": 10902,
+      "native_key": [
+        2,
+        1368
+      ],
+      "level": 152,
+      "content_code": "catalog.2.lightning_talisman_152_0648b33fbcaf"
+    },
+    {
+      "source_id": 10903,
+      "native_key": [
+        2,
+        1369
+      ],
+      "level": 153,
+      "content_code": "catalog.2.lightning_talisman_153_70a681cb3670"
+    },
+    {
+      "source_id": 10904,
+      "native_key": [
+        2,
+        1370
+      ],
+      "level": 154,
+      "content_code": "catalog.2.lightning_talisman_154_f01855ceeea0"
+    },
+    {
+      "source_id": 10905,
+      "native_key": [
+        2,
+        1371
+      ],
+      "level": 155,
+      "content_code": "catalog.2.lightning_talisman_155_99b3ac698b4c"
+    },
+    {
+      "source_id": 10906,
+      "native_key": [
+        2,
+        1372
+      ],
+      "level": 156,
+      "content_code": "catalog.2.lightning_talisman_156_8da9b881dcf0"
+    },
+    {
+      "source_id": 10907,
+      "native_key": [
+        2,
+        1373
+      ],
+      "level": 157,
+      "content_code": "catalog.2.lightning_talisman_157_b8ef662a4d4b"
+    },
+    {
+      "source_id": 10908,
+      "native_key": [
+        2,
+        1374
+      ],
+      "level": 158,
+      "content_code": "catalog.2.lightning_talisman_158_d31708f0128b"
+    },
+    {
+      "source_id": 10909,
+      "native_key": [
+        2,
+        1375
+      ],
+      "level": 159,
+      "content_code": "catalog.2.lightning_talisman_159_97caa3dfec60"
+    },
+    {
+      "source_id": 10910,
+      "native_key": [
+        2,
+        1376
+      ],
+      "level": 160,
+      "content_code": "catalog.2.lightning_talisman_160_5cb9248f0ac3"
+    },
+    {
+      "source_id": 10911,
+      "native_key": [
+        2,
+        1377
+      ],
+      "level": 161,
+      "content_code": "catalog.2.lightning_talisman_161_43a21ac59124"
+    },
+    {
+      "source_id": 10912,
+      "native_key": [
+        2,
+        1378
+      ],
+      "level": 162,
+      "content_code": "catalog.2.lightning_talisman_162_1f047a33b7a8"
+    },
+    {
+      "source_id": 10913,
+      "native_key": [
+        2,
+        1379
+      ],
+      "level": 163,
+      "content_code": "catalog.2.lightning_talisman_163_0afb07e3cca2"
+    },
+    {
+      "source_id": 10914,
+      "native_key": [
+        2,
+        1380
+      ],
+      "level": 164,
+      "content_code": "catalog.2.lightning_talisman_164_1ab259978736"
+    },
+    {
+      "source_id": 10915,
+      "native_key": [
+        2,
+        1381
+      ],
+      "level": 165,
+      "content_code": "catalog.2.lightning_talisman_165_5daa535d9b43"
+    },
+    {
+      "source_id": 10916,
+      "native_key": [
+        2,
+        1382
+      ],
+      "level": 166,
+      "content_code": "catalog.2.lightning_talisman_166_f3f7780ca4d9"
+    },
+    {
+      "source_id": 10917,
+      "native_key": [
+        2,
+        1383
+      ],
+      "level": 167,
+      "content_code": "catalog.2.lightning_talisman_167_8e261968bee4"
+    },
+    {
+      "source_id": 10918,
+      "native_key": [
+        2,
+        1384
+      ],
+      "level": 168,
+      "content_code": "catalog.2.lightning_talisman_168_2934f5ea93ce"
+    },
+    {
+      "source_id": 10919,
+      "native_key": [
+        2,
+        1385
+      ],
+      "level": 169,
+      "content_code": "catalog.2.lightning_talisman_169_a46fd58cbe3b"
+    },
+    {
+      "source_id": 10920,
+      "native_key": [
+        2,
+        1386
+      ],
+      "level": 170,
+      "content_code": "catalog.2.lightning_talisman_170_52a0233b6442"
+    },
+    {
+      "source_id": 10921,
+      "native_key": [
+        2,
+        1387
+      ],
+      "level": 171,
+      "content_code": "catalog.2.lightning_talisman_171_4b670de12114"
+    },
+    {
+      "source_id": 10922,
+      "native_key": [
+        2,
+        1388
+      ],
+      "level": 172,
+      "content_code": "catalog.2.lightning_talisman_172_51202cb396ff"
+    },
+    {
+      "source_id": 10923,
+      "native_key": [
+        2,
+        1389
+      ],
+      "level": 173,
+      "content_code": "catalog.2.lightning_talisman_173_282fe2ab5bc5"
+    },
+    {
+      "source_id": 10924,
+      "native_key": [
+        2,
+        1390
+      ],
+      "level": 174,
+      "content_code": "catalog.2.lightning_talisman_174_9c936ec3b40b"
+    },
+    {
+      "source_id": 10925,
+      "native_key": [
+        2,
+        1391
+      ],
+      "level": 175,
+      "content_code": "catalog.2.lightning_talisman_175_34c0a5177e5a"
+    },
+    {
+      "source_id": 10926,
+      "native_key": [
+        2,
+        1392
+      ],
+      "level": 176,
+      "content_code": "catalog.2.lightning_talisman_176_7e563037c099"
+    },
+    {
+      "source_id": 10927,
+      "native_key": [
+        2,
+        1393
+      ],
+      "level": 177,
+      "content_code": "catalog.2.lightning_talisman_177_ae20aa4e6d91"
+    },
+    {
+      "source_id": 10928,
+      "native_key": [
+        2,
+        1394
+      ],
+      "level": 178,
+      "content_code": "catalog.2.lightning_talisman_178_9032a560136b"
+    },
+    {
+      "source_id": 10929,
+      "native_key": [
+        2,
+        1395
+      ],
+      "level": 179,
+      "content_code": "catalog.2.lightning_talisman_179_51681ad64b29"
+    },
+    {
+      "source_id": 10930,
+      "native_key": [
+        2,
+        1396
+      ],
+      "level": 180,
+      "content_code": "catalog.2.lightning_talisman_180_222142fa8620"
+    },
+    {
+      "source_id": 10931,
+      "native_key": [
+        2,
+        1397
+      ],
+      "level": 181,
+      "content_code": "catalog.2.lightning_talisman_181_a86270f611d8"
+    },
+    {
+      "source_id": 10932,
+      "native_key": [
+        2,
+        1398
+      ],
+      "level": 182,
+      "content_code": "catalog.2.lightning_talisman_182_89698735260c"
+    },
+    {
+      "source_id": 10933,
+      "native_key": [
+        2,
+        1399
+      ],
+      "level": 183,
+      "content_code": "catalog.2.lightning_talisman_183_6b97e1f99f41"
+    },
+    {
+      "source_id": 10934,
+      "native_key": [
+        2,
+        1400
+      ],
+      "level": 184,
+      "content_code": "catalog.2.lightning_talisman_184_5d5fa94ce3da"
+    },
+    {
+      "source_id": 10935,
+      "native_key": [
+        2,
+        1401
+      ],
+      "level": 185,
+      "content_code": "catalog.2.lightning_talisman_185_78181d20d2d3"
+    },
+    {
+      "source_id": 10936,
+      "native_key": [
+        2,
+        1402
+      ],
+      "level": 186,
+      "content_code": "catalog.2.lightning_talisman_186_031f4921257a"
+    },
+    {
+      "source_id": 10937,
+      "native_key": [
+        2,
+        1403
+      ],
+      "level": 187,
+      "content_code": "catalog.2.lightning_talisman_187_7f4775a1a611"
+    },
+    {
+      "source_id": 10938,
+      "native_key": [
+        2,
+        1404
+      ],
+      "level": 188,
+      "content_code": "catalog.2.lightning_talisman_188_d0f33ca5ace5"
+    },
+    {
+      "source_id": 10939,
+      "native_key": [
+        2,
+        1405
+      ],
+      "level": 189,
+      "content_code": "catalog.2.lightning_talisman_189_8dda140b5473"
+    },
+    {
+      "source_id": 10940,
+      "native_key": [
+        2,
+        1406
+      ],
+      "level": 190,
+      "content_code": "catalog.2.lightning_talisman_190_4c43ac9534d3"
+    },
+    {
+      "source_id": 10941,
+      "native_key": [
+        2,
+        1407
+      ],
+      "level": 191,
+      "content_code": "catalog.2.lightning_talisman_191_19058786e98f"
+    },
+    {
+      "source_id": 10942,
+      "native_key": [
+        2,
+        1408
+      ],
+      "level": 192,
+      "content_code": "catalog.2.lightning_talisman_192_ae0330e1c5de"
+    },
+    {
+      "source_id": 10943,
+      "native_key": [
+        2,
+        1409
+      ],
+      "level": 193,
+      "content_code": "catalog.2.lightning_talisman_193_4961615727b7"
+    },
+    {
+      "source_id": 10944,
+      "native_key": [
+        2,
+        1410
+      ],
+      "level": 194,
+      "content_code": "catalog.2.lightning_talisman_194_0eddc978af16"
+    },
+    {
+      "source_id": 10945,
+      "native_key": [
+        2,
+        1411
+      ],
+      "level": 195,
+      "content_code": "catalog.2.lightning_talisman_195_36f94580e399"
+    },
+    {
+      "source_id": 10946,
+      "native_key": [
+        2,
+        1412
+      ],
+      "level": 196,
+      "content_code": "catalog.2.lightning_talisman_196_db4e5747db07"
+    },
+    {
+      "source_id": 10947,
+      "native_key": [
+        2,
+        1413
+      ],
+      "level": 197,
+      "content_code": "catalog.2.lightning_talisman_197_ad86b217acce"
+    },
+    {
+      "source_id": 10948,
+      "native_key": [
+        2,
+        1414
+      ],
+      "level": 198,
+      "content_code": "catalog.2.lightning_talisman_198_46eac5b80c4e"
+    },
+    {
+      "source_id": 10949,
+      "native_key": [
+        2,
+        1415
+      ],
+      "level": 199,
+      "content_code": "catalog.2.lightning_talisman_199_d9917d805607"
+    },
+    {
+      "source_id": 10950,
+      "native_key": [
+        2,
+        1416
+      ],
+      "level": 200,
+      "content_code": "catalog.2.lightning_talisman_200_5192829e8b45"
+    }
+  ]
+}

@@ -333,6 +333,8 @@ def main():
     source,_=read_dump(a.dump);old={r['vnum']:r for r in decode_table(json.loads((a.checkpoint/'player.item_proto.json').read_text(encoding='utf8')))}
     refs=json.loads(a.bindings.read_text(encoding='utf8'));refs=refs['accepted'] if isinstance(refs,dict) else refs
     result=finalize_additions(compile_revision(json.loads(a.catalog.read_text(encoding='utf8')),source,old,refs,a.project),source)
+    from retire_unreachable_talismans import apply_policy
+    result['packet'],result['talisman_retirement']=apply_policy(result['packet'],source=source)
     import item_catalog
     blank=item_catalog.blank(a.helper)
     result['packet']['tables']['bonus_definition']=blank['tables']['bonus_definition']
