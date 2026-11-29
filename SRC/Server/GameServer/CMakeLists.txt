@@ -1151,4 +1151,4 @@ add_test(NAME native_guild_building_materials COMMAND GuildBuildingMaterialsTest
 add_executable(WikiCatalogPolicyTests EXCLUDE_FROM_ALL
     ${CMAKE_SOURCE_DIR}/tests/server/WikiCatalogPolicyTests.cpp)
 add_test(NAME native_wiki_catalog_policy COMMAND WikiCatalogPolicyTests)
-add_dependencies(ServerTests WikiCatalogPolicyTests)
+add_dependencies(ServerTests WikiCatalogPolicyTests WikiItemDetailsTests)

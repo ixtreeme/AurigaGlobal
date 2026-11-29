@@ -7,6 +7,7 @@
 
 #include <Headers/Header_GC.h>
 #include <item/ItemCatalog.hpp>
+#include <item/WikiItemDetails.hpp>
 
 #include <algorithm>
 #include <array>
@@ -368,12 +369,21 @@ void HandleTypedWikiRefines(entt::entity player, const char* data)
     const auto id = read(2, 4);
     const auto category = static_cast<std::uint16_t>(read(6, 2));
     const auto local = read(8, 4);
-    if (request[1] != 1 || !id || !category || !local) return;
+    if ((request[1] != 1 && request[1] != 2) || !id || !category || !local) return;
+    const auto version = request[1];
 
     const auto key = items::ItemKey::Create(category, local);
     const auto catalog = items::runtime::CurrentCatalog();
     const auto* source = catalog && key ? catalog->Find(*key) : nullptr;
     Status status = !catalog ? Status::Unavailable : !source || source->base.retired ? Status::UnknownTarget : Status::Ready;
+
+    std::vector<std::byte> details(6); // empty v2 level list and metadata length on failure
+    if (version == 2 && status == Status::Ready)
+    {
+        auto encoded = items::EncodeWikiItemDetails(*catalog, *key);
+        if (encoded) details = std::move(*encoded);
+        else status = Status::Unavailable;
+    }
 
     std::vector<std::uint8_t> packet;
     const auto put = [&](std::uint64_t value, unsigned bytes) {
@@ -396,7 +406,7 @@ void HandleTypedWikiRefines(entt::entity player, const char* data)
 
     put(HEADER_GC_TYPED_WIKI_REFINES, 1);
     put(0, 4);
-    put(1, 1);
+    put(version, 1);
     put(id, 4);
     put(0, 1);
     put(category, 2);
@@ -407,16 +417,31 @@ void HandleTypedWikiRefines(entt::entity player, const char* data)
     if (status == Status::Ready)
     {
         const auto index = GetRefinementIndex(catalog);
-        if (const auto found = index->find(*key); found != index->end())
+        const auto families = items::WikiItemFamilies(*catalog);
+        for (const auto& [member, family] : families)
         {
+            if (version == 1 ? member != *key : family != families.at(*key)) continue;
+            const auto found = index->find(member);
+            if (found == index->end()) continue;
             for (const auto* recipe : found->second)
             {
+                if (version == 2)
+                {
+                    const auto* from = catalog->FindDefinitionRules(recipe->source, recipe->sourceLevel);
+                    const auto* target = catalog->Find(recipe->target);
+                    const auto* to = catalog->FindDefinitionRules(recipe->target, recipe->targetLevel);
+                    if (!target || target->base.retired || (from && !from->available) || (to && !to->available)) continue;
+                }
                 if (count == maxShort)
                 {
                     status = Status::Truncated;
                     break;
                 }
                 const auto start = packet.size();
+                if (version == 2)
+                {
+                    put(static_cast<std::uint16_t>(recipe->source.Category()), 2); put(recipe->source.LocalId(), 4);
+                }
                 put(recipe->sourceLevel, 2);
                 put(static_cast<std::uint16_t>(recipe->target.Category()), 2);
                 put(recipe->target.LocalId(), 4);
@@ -436,7 +461,7 @@ void HandleTypedWikiRefines(entt::entity player, const char* data)
                     put(ingredient.count, 4);
                     complete = putDefinition(ingredient.key);
                 }
-                if (packet.size() > (1 << 20))
+                if (packet.size() + (version == 2 ? details.size() : 0) > (1 << 20))
                 {
                     packet.resize(start);
                     status = Status::Truncated;
@@ -452,6 +477,8 @@ void HandleTypedWikiRefines(entt::entity player, const char* data)
             }
         }
     }
+    if (version == 2)
+        for (auto byte : details) packet.push_back(std::to_integer<std::uint8_t>(byte));
     for (unsigned i = 0; i < 4; ++i)
         packet[1 + i] = static_cast<std::uint8_t>(packet.size() >> (8 * i));
     packet[10] = static_cast<std::uint8_t>(status);

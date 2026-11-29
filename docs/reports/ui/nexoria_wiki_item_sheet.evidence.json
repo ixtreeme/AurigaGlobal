@@ -1,0 +1,128 @@
+{
+  "success": true,
+  "date": "2026-11-29",
+  "serverBranch": "main",
+  "unityBranch": "/main",
+  "unityChangeset": 243,
+  "unityEditor": "6000.3.27f1",
+  "nativeBuildSha256": "cd6c192a3fd47566893fc83493d334a35e77c091bbcc5ef232af7ca7cf30b276",
+  "nativeTests": [
+    "wiki_item_details",
+    "typed_inventory_wire",
+    "native_wiki_catalog_policy",
+    "item_foundation_boundary"
+  ],
+  "protocolHeaderTests": 2,
+  "unityChecks": [
+    "compilation",
+    "wiki protocol v1 and v2",
+    "typed tooltip 68 checks",
+    "Wiki parity",
+    "Nexoria Wiki",
+    "authenticated native Wiki flow"
+  ],
+  "nativeFlow": {
+    "success": true,
+    "catalogItems": 6644,
+    "chestLootRows": 49,
+    "bossLootRows": 95,
+    "catalogPackets": 26,
+    "previewPackets": 6,
+    "sourcePackets": 6,
+    "lootPackets": 2,
+    "refinePackets": 3
+  },
+  "familiesAndHover": {
+    "groupedLevelDefinitions": 1443,
+    "splitFamilyLevels": 10,
+    "splitFamilyNativeKeys": 10,
+    "stationaryHoverSeconds": 7.2,
+    "gridRestoredOnClose": true
+  },
+  "readability": [
+    {
+      "file": "readability-wiki-equipment-grid-1296.txt",
+      "result": "texts=25 small=0 legacy=0 overlap=0 min=14,2px"
+    },
+    {
+      "file": "readability-wiki-guide-1280.txt",
+      "result": "texts=41 small=0 legacy=0 overlap=0 min=14,4px"
+    },
+    {
+      "file": "readability-wiki-guide-1920.txt",
+      "result": "texts=42 small=0 legacy=0 overlap=0 min=14,2px"
+    },
+    {
+      "file": "readability-wiki-guide-phone.txt",
+      "result": "texts=39 small=0 legacy=0 overlap=0 min=19,5px"
+    },
+    {
+      "file": "readability-wiki-home-1920.txt",
+      "result": "texts=38 small=0 legacy=0 overlap=0 min=14,2px"
+    },
+    {
+      "file": "readability-wiki-item-1280.txt",
+      "result": "texts=23 small=0 legacy=0 overlap=0 min=14,9px"
+    },
+    {
+      "file": "readability-wiki-item-1920.txt",
+      "result": "texts=23 small=0 legacy=0 overlap=0 min=15,6px"
+    },
+    {
+      "file": "readability-wiki-item-phone.txt",
+      "result": "texts=23 small=0 legacy=0 overlap=0 min=20,3px"
+    },
+    {
+      "file": "readability-wiki-live-boss-1920.txt",
+      "result": "texts=36 small=0 legacy=0 overlap=0 min=14,2px"
+    },
+    {
+      "file": "readability-wiki-live-chest-1920.txt",
+      "result": "texts=44 small=0 legacy=0 overlap=0 min=14,2px"
+    },
+    {
+      "file": "readability-wiki-live-costumes-1296.txt",
+      "result": "texts=23 small=0 legacy=0 overlap=0 min=14,2px"
+    },
+    {
+      "file": "readability-wiki-live-costumes-1920.txt",
+      "result": "texts=23 small=0 legacy=0 overlap=0 min=14,2px"
+    },
+    {
+      "file": "readability-wiki-live-split-family-1296.txt",
+      "result": "texts=19 small=0 legacy=0 overlap=0 min=15,4px"
+    },
+    {
+      "file": "readability-wiki-live-weapon-details-1296.txt",
+      "result": "texts=22 small=0 legacy=0 overlap=0 min=15,4px"
+    },
+    {
+      "file": "readability-wiki-live-weapon-refine-phone.txt",
+      "result": "texts=19 small=0 legacy=0 overlap=0 min=20,3px"
+    },
+    {
+      "file": "readability-wiki-live-weapons-1296.txt",
+      "result": "texts=25 small=0 legacy=0 overlap=0 min=14,2px"
+    },
+    {
+      "file": "readability-wiki-monster-1920.txt",
+      "result": "texts=38 small=0 legacy=0 overlap=0 min=14,2px"
+    },
+    {
+      "file": "readability-wiki-search-1920.txt",
+      "result": "texts=45 small=0 legacy=0 overlap=0 min=14,2px"
+    }
+  ],
+  "evidenceRoot": "D:/AurigaGlobal/LiveWork/AurigaGlobal/build/nexoria-wiki-item-sheet-20261129",
+  "ownedWorldStopped": true,
+  "releasedPorts": [
+    57820,
+    57821,
+    57822,
+    57823,
+    57824
+  ],
+  "userServerRestarted": false,
+  "standaloneBuild": false,
+  "physicalMobileTest": false
+}

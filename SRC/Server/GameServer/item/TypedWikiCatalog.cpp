@@ -8,6 +8,7 @@
 #include <Headers/Header_GC.h>
 #include <item/ItemCatalog.hpp>
 #include <item/WikiCatalogPolicy.hpp>
+#include <item/WikiItemFamilies.hpp>
 
 #include <array>
 #include <limits>
@@ -188,7 +189,8 @@ void HandleTypedWikiCatalog(entt::entity player, const char* data)
     const auto local = static_cast<std::uint32_t>(read(16, 4));
     const auto after = items::ItemKey::Create(category, local);
     const bool hasCursor = category != 0 || local != 0;
-    if (request[1] != 1 || !id || (hasCursor && (!after || !prior))) return;
+    if ((request[1] != 1 && request[1] != 2) || !id || (hasCursor && (!after || !prior))) return;
+    const auto version = request[1];
 
     const auto catalog = items::runtime::CurrentCatalog();
     std::uint64_t fingerprint = 0;
@@ -197,7 +199,7 @@ void HandleTypedWikiCatalog(entt::entity player, const char* data)
         for (unsigned i = 0; i < 8; ++i)
             fingerprint |= std::uint64_t{catalog->ContentHash()[i]} << (8 * i);
         // Publication policy is part of the page identity, independently of item mechanics.
-        fingerprint ^= 0x57494b4900000002ULL;
+        fingerprint ^= 0x57494b4900000003ULL;
         if (!fingerprint) fingerprint = 1;
     }
 
@@ -212,7 +214,7 @@ void HandleTypedWikiCatalog(entt::entity player, const char* data)
     };
     put(HEADER_GC_TYPED_WIKI_CATALOG, 1);
     put(0, 4);
-    put(1, 1);
+    put(version, 1);
     put(id, 4);
     put(0, 1);
     put(fingerprint, 8);
@@ -225,6 +227,7 @@ void HandleTypedWikiCatalog(entt::entity player, const char* data)
     if (status == Status::Ready)
     {
         const auto& entries = catalog->Entries();
+        const auto families = items::WikiItemFamilies(*catalog);
         for (auto it = hasCursor ? entries.upper_bound(*after) : entries.begin(); it != entries.end(); ++it)
         {
             const auto& [key, entry] = *it;
@@ -234,7 +237,7 @@ void HandleTypedWikiCatalog(entt::entity player, const char* data)
 
             const auto& base = entry.base;
             const std::array<std::string_view, 4> fields{base.nameKey, base.contentCode, base.iconAsset, base.descriptionKey};
-            std::size_t rowSize = 23;
+            std::size_t rowSize = version == 2 ? 29 : 23;
             for (const auto field : fields)
             {
                 if (field.size() > std::numeric_limits<std::uint16_t>::max())
@@ -260,6 +263,11 @@ void HandleTypedWikiCatalog(entt::entity player, const char* data)
             put(policy ? policy->allowedClasses : 0, 1);
             put(*level, 2);
             put(appearance.race, 4);
+            if (version == 2)
+            {
+                const auto root = families.at(key);
+                put(static_cast<std::uint16_t>(root.Category()), 2); put(root.LocalId(), 4);
+            }
             for (const auto field : fields)
             {
                 put(field.size(), 2);
