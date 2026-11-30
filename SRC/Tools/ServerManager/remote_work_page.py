@@ -17,6 +17,7 @@ import remote_jobs as jobs
 import ssh_connection as ssh
 import change_review as review
 from remote_packages_page import RemotePackages
+from nexoria_ui import action_row, section
 
 
 class PrepareUpload(QThread):
@@ -76,7 +77,7 @@ class RemoteWork:
         self.settings['parallel'] = QSpinBox()
         self.settings['parallel'].setRange(1, 128)
         form.addRow('Párhuzamos feladatok', self.settings['parallel'])
-        build_layout.addLayout(form)
+        section(build_layout, 'Fordítási beállítások').addLayout(form)
         self.preview = QPlainTextEdit()
         self.preview.setReadOnly(True)
         self.preview.setMaximumHeight(105)
@@ -103,7 +104,7 @@ class RemoteWork:
         container_layout.setContentsMargins(0, 0, 0, 0)
         container_layout.addWidget(build_scroll, 1)
         container_layout.addWidget(self.destination)
-        container_layout.addLayout(buttons)
+        container_layout.addWidget(action_row(buttons))
         page.tabs.addTab(build_container, 'Távoli build')
 
         self.upload_page = QWidget()
@@ -117,7 +118,7 @@ class RemoteWork:
         for key, label in (('upload_dir', 'Távoli célmappa'), ('excludes', 'Kizárt nevek / minták (; elválasztással)')):
             self.settings[key] = QLineEdit()
             upload_form.addRow(label, self.settings[key])
-        layout.addLayout(upload_form)
+        section(layout, 'Feltöltési cél').addLayout(upload_form)
         select = QHBoxLayout()
         select.addWidget(self.button('Fájlok kiválasztása', self.choose_files))
         select.addWidget(self.button('Mappa kiválasztása', self.choose_folder))
@@ -125,7 +126,7 @@ class RemoteWork:
         self.controls_list.append(self.contents)
         select.addWidget(self.contents)
         select.addStretch()
-        layout.addLayout(select)
+        layout.addWidget(action_row(select))
         self.sources = []
         self.selection = QLabel('Nincs kiválasztott fájl vagy mappa.')
         self.selection.setWordWrap(True)
@@ -153,8 +154,10 @@ class RemoteWork:
         row.addWidget(self.plan_button)
         row.addWidget(self.upload_button)
         row.addStretch()
-        layout.addLayout(row)
-        page.tabs.addTab(self.upload_page, 'Feltöltés')
+        layout.addWidget(action_row(row))
+        self.table.setMinimumHeight(180)
+        upload_scroll = QScrollArea(); upload_scroll.setWidgetResizable(True); upload_scroll.setWidget(self.upload_page)
+        page.tabs.addTab(upload_scroll, 'Feltöltés')
         self.packages = RemotePackages(self)
 
         self.cancel_button = QPushButton('Művelet megszakítása')
@@ -162,8 +165,8 @@ class RemoteWork:
         self.cancel_button.setEnabled(False)
         self.log = QPlainTextEdit()
         self.log.setReadOnly(True)
-        self.log.setMinimumHeight(100)
-        self.log.setMaximumHeight(180)
+        self.log.setMinimumHeight(70)
+        self.log.setMaximumHeight(100)
         self.log.document().setMaximumBlockCount(1800)
         self.status = QLabel('Nincs folyamatban távoli művelet.')
         self.status.setWordWrap(True)

@@ -1,10 +1,19 @@
-"""Nexoria presentation for the item/reward workspaces; no persistence logic."""
+"""Shared Nexoria presentation for the server manager; no persistence logic."""
 from PySide6.QtCore import QEvent, QObject, QSize, Qt
 from PySide6.QtWidgets import QApplication, QDialog, QDialogButtonBox, QFrame, QLabel, QSizePolicy, QVBoxLayout
 
 
 STYLE = '''
 QWidget[nexoria="true"] { background: #081426; color: #ddeafa; }
+QWidget[nexoria="true"] QWidget { background: transparent; }
+QDialog[nexoria="true"], QWidget[nexoria="true"] QDialog[nexoria="true"] { background: #081426; }
+QWidget[nexoria="true"] QWidget#Sidebar { background: #0b1b30; border-right: 1px solid #355f7b; }
+QWidget[nexoria="true"] QLabel#Brand { color: #d5f7ff; letter-spacing: 2px; }
+QWidget[nexoria="true"] QLabel#BrandMark { color: #a5f1ff; background: #143b55; border: 1px solid #74c6df; }
+QWidget[nexoria="true"] QLabel#PageDescription { color: #b2c9de; }
+QWidget[nexoria="true"] QLabel#Eyebrow { color: #7fe9ff; }
+QWidget[nexoria="true"] QWidget#Card[accent] QLabel#Eyebrow { color: #7fe9ff; }
+QWidget[nexoria="true"] QStatusBar { background: #0b2035; border-top: 1px solid #355f7b; color: #abc9de; }
 QWidget[nexoria="true"] QLabel, QWidget[nexoria="true"] QCheckBox { background: transparent; }
 QWidget[nexoria="true"] QWidget#Card, QWidget[nexoria="true"] QWidget#FormCard,
 QWidget[nexoria="true"] QFrame#NxPanel {
@@ -15,7 +24,7 @@ QWidget[nexoria="true"] QFrame#NxToolbar, QWidget[nexoria="true"] QFrame#NxDialo
  background: qlineargradient(x1:0,y1:0,x2:1,y2:0,stop:0 #15344d,stop:1 #0b1a30);
  border: 1px solid #477f99; border-radius: 10px;
 }
-QWidget[nexoria="true"] QFrame#NxActions {
+QWidget[nexoria="true"] QWidget#NxActions {
  background: #0c1d32; border: 1px solid #2b526d; border-radius: 8px;
 }
 QWidget[nexoria="true"] QLabel#SectionTitle { color: #c8f5ff; font-size: 17px; font-weight: 650; }
@@ -41,16 +50,21 @@ QWidget[nexoria="true"] QPushButton:hover, QWidget[nexoria="true"] QToolButton:h
 }
 QWidget[nexoria="true"] QPushButton:pressed, QWidget[nexoria="true"] QToolButton:pressed { background: #0b1c32; }
 QWidget[nexoria="true"] QPushButton#Quiet { background: #0d233b; border-color: #365e79; color: #c7e5f5; }
+QWidget[nexoria="true"] QPushButton#QuickLink { text-align: left; color: #bdf2ff; border-color: #477b94; }
+QWidget[nexoria="true"] QToolButton#Disclosure { background: #0d233b; border: 1px solid #365e79; color: #bdf2ff; text-align: left; padding: 9px 12px; }
+QWidget[nexoria="true"] QToolButton:checked { background: #19445e; border-color: #7cdeef; }
+QWidget[nexoria="true"] QToolButton#UnsavedChanges { background: #453723; color: #ffe0a0; border-color: #a5874e; }
 QWidget[nexoria="true"] QPushButton#Primary, QWidget[nexoria="true"] QPushButton[nxPrimary="true"] {
  background: qlineargradient(x1:0,y1:0,x2:0,y2:1,stop:0 #22546d,stop:1 #10324f);
  border: 1px solid #7cdeef; color: #f1fcff; font-weight: 650;
 }
 QWidget[nexoria="true"] QPushButton[role="success"] { background: #153b3e; border-color: #64bbad; color: #c5fff1; }
 QWidget[nexoria="true"] QPushButton[role="reload"] { background: #13334b; border-color: #5496ad; color: #b5f2ff; }
-QWidget[nexoria="true"] QPushButton[role="danger"] { background: #3a2033; border-color: #a6677d; color: #ffd0d9; }
-QWidget[nexoria="true"] QPushButton[role="danger"]:hover { background: #54263b; border-color: #f296ae; }
+QWidget[nexoria="true"] QPushButton[role="warning"] { background: #453723; border-color: #a5874e; color: #ffe0a0; }
+QWidget[nexoria="true"] QPushButton[role="danger"], QWidget[nexoria="true"] QPushButton#Stop { background: #3a2033; border-color: #a6677d; color: #ffd0d9; }
+QWidget[nexoria="true"] QPushButton[role="danger"]:hover, QWidget[nexoria="true"] QPushButton#Stop:hover { background: #54263b; border-color: #f296ae; }
 QWidget[nexoria="true"] QPushButton:disabled, QWidget[nexoria="true"] QPushButton#Primary:disabled,
-QWidget[nexoria="true"] QPushButton[role]:disabled, QWidget[nexoria="true"] QToolButton:disabled {
+QWidget[nexoria="true"] QPushButton[role]:disabled, QWidget[nexoria="true"] QPushButton#Stop:disabled, QWidget[nexoria="true"] QToolButton:disabled {
  background: #122033; color: #7f96ad; border-color: #2c435b;
 }
 QWidget[nexoria="true"] QLineEdit, QWidget[nexoria="true"] QPlainTextEdit,
@@ -58,9 +72,15 @@ QWidget[nexoria="true"] QComboBox, QWidget[nexoria="true"] QSpinBox, QWidget[nex
  background: #071528; color: #e4f1fc; border: 1px solid #3c6380; border-radius: 6px; padding: 7px 9px;
  selection-background-color: #205473;
 }
+QWidget[nexoria="true"] QLineEdit { min-height: 18px; }
 QWidget[nexoria="true"] QLineEdit:focus, QWidget[nexoria="true"] QComboBox:focus,
 QWidget[nexoria="true"] QSpinBox:focus, QWidget[nexoria="true"] QPushButton:focus { border-color: #9aeeff; }
 QWidget[nexoria="true"] QLineEdit[invalid="true"] { border-color: #ef899e; }
+QWidget[nexoria="true"] QPlainTextEdit { font-family: "Consolas"; font-size: 12px; }
+QWidget[nexoria="true"] QComboBox QAbstractItemView, QWidget[nexoria="true"] QMenu {
+ background: #10263f; color: #e4f1fc; border: 1px solid #4d7d98; selection-background-color: #205473;
+}
+QWidget[nexoria="true"] QMenu::item:selected { background: #205473; color: #ffffff; }
 QWidget[nexoria="true"] QTableWidget, QWidget[nexoria="true"] QTableView, QWidget[nexoria="true"] QTreeView,
 QWidget[nexoria="true"] QListWidget {
  background: #08172b; alternate-background-color: #10243c; color: #e0edf9;
@@ -69,6 +89,9 @@ QWidget[nexoria="true"] QListWidget {
 }
 QWidget[nexoria="true"] QTableWidget::item:selected, QWidget[nexoria="true"] QTableView::item:selected,
 QWidget[nexoria="true"] QTreeView::item:selected { background: #1b4b68; color: #ffffff; }
+QWidget[nexoria="true"] QListWidget::item:selected { background: #1b4b68; color: #ffffff; }
+QWidget[nexoria="true"] QListWidget#Categories { padding: 7px; background: #0a1b30; }
+QWidget[nexoria="true"] QListWidget#Categories::item:selected { background: #1b405a; border-left: 3px solid #7fe9ff; }
 QWidget[nexoria="true"] QTableWidget QLineEdit, QWidget[nexoria="true"] QTableWidget QComboBox,
 QWidget[nexoria="true"] QTableWidget QSpinBox { margin: 2px; padding: 5px 7px; }
 QWidget[nexoria="true"] QHeaderView::section {
@@ -90,6 +113,17 @@ QWidget[nexoria="true"] QScrollBar::handle:vertical { background: #467b98; borde
 QWidget[nexoria="true"] QScrollBar:horizontal { background: #07172a; height: 12px; margin: 2px; }
 QWidget[nexoria="true"] QScrollBar::handle:horizontal { background: #467b98; border: 1px solid #76b2c8; min-width: 32px; border-radius: 4px; }
 QWidget[nexoria="true"] QDialogButtonBox { border-top: 1px solid #315670; padding-top: 12px; margin-top: 6px; }
+QWidget[nexoria="true"] QWidget#Guidance { background: #102a42; border: 1px solid #477f99; border-left: 4px solid #7fe9ff; }
+QWidget[nexoria="true"] QWidget#Guidance[tone="good"] { background: #102e32; border-color: #497e79; border-left-color: #78d4c4; }
+QWidget[nexoria="true"] QWidget#Guidance[tone="warning"] { background: #302a21; border-color: #8f784b; border-left-color: #e9c27d; }
+QWidget[nexoria="true"] QWidget#Guidance[tone="danger"] { background: #312333; border-color: #985f76; border-left-color: #eba2bb; }
+QWidget[nexoria="true"] QCheckBox#Channel { background: #10263f; border: 1px solid #3c6380; color: #c7e5f5; }
+QWidget[nexoria="true"] QCheckBox#Channel:checked { background: #16483f; border-color: #70bba9; color: #c5fff1; }
+QWidget[nexoria="true"] QCheckBox#Channel:disabled { background: #122033; border-color: #2c435b; color: #7f96ad; }
+QWidget[nexoria="true"] QCheckBox::indicator:unchecked { width: 15px; height: 15px; border: 1px solid #6a98ad; border-radius: 3px; background: #10263f; }
+QWidget[nexoria="true"] QCheckBox::indicator:unchecked:hover { border-color: #a5f1ff; }
+QWidget[nexoria="true"] QProgressBar { background: #0b2035; border: 1px solid #3c6380; color: #c7e5f5; }
+QWidget[nexoria="true"] QProgressBar::chunk { background: #39849e; }
 '''
 
 
@@ -120,6 +154,13 @@ def action_row(layout):
     return frame
 
 
+def section(layout, title):
+    frame, body = panel()
+    heading = QLabel(title); heading.setObjectName('SectionTitle'); body.addWidget(heading)
+    layout.addWidget(frame)
+    return body
+
+
 def scope(widget):
     widget.setProperty('nexoria', True)
     widget.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
@@ -140,8 +181,12 @@ class _DialogTheme(QObject):
         layout = widget.layout()
         if widget.width() >= 700 and widget.height() >= 480 and isinstance(layout, QVBoxLayout):
             header, body = panel(name='NxDialogHeader', margins=(16, 10, 16, 10))
-            brand = QLabel('NEXORIA  /  TÁRGYAK ÉS JUTALMAK'); brand.setObjectName('NxEyebrow'); body.addWidget(brand)
-            title = QLabel(widget.windowTitle()); title.setObjectName('NxDialogTitle'); title.setWordWrap(True); body.addWidget(title)
+            brand = QLabel('NEXORIA  /  SZERVERKEZELŐ'); brand.setObjectName('NxEyebrow'); body.addWidget(brand)
+            first = layout.itemAt(0).widget() if layout.count() else None
+            if isinstance(first, QLabel) and first.objectName() == 'Title' and first.text() == widget.windowTitle():
+                layout.removeWidget(first); title = first
+            else: title = QLabel(widget.windowTitle())
+            title.setObjectName('NxDialogTitle'); title.setWordWrap(True); body.addWidget(title)
             layout.insertWidget(0, header)
         for box in widget.findChildren(QDialogButtonBox):
             for button in box.buttons():

@@ -15,8 +15,7 @@ ACCENTS = {
     'red': ('#ffabae', '#38262e', '#814650', '#61313e'),
     'nexoria': ('#7fe9ff', '#0e263b', '#366d87', '#1a435d'),
 }
-PAGE_ACCENTS = {0: 'blue', 1: 'blue', 2: 'teal', 3: 'pink', 4: 'blue',
-                5: 'violet', 6: 'red', 7: 'green', 8: 'nexoria', 9: 'nexoria', 10: 'nexoria',11:'gold'}
+PAGE_ACCENTS = {page: 'nexoria' for page in range(12)}
 ACCENT_ROLE = int(Qt.ItemDataRole.UserRole) + 2
 
 

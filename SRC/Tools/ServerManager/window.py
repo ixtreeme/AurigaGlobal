@@ -8,6 +8,7 @@ from pathlib import Path
 import secrets
 import sys
 import time
+from nexoria_ui import scope as nexoria_scope, panel as nexoria_panel, action_row as nexoria_actions
 
 from PySide6.QtCore import QProcess, QSettings, Qt, QTimer, QUrl, Signal
 from PySide6.QtGui import QColor, QDesktopServices, QFont, QFontDatabase, QKeySequence, QShortcut
@@ -174,7 +175,7 @@ class JsonFields(QWidget):
         self.remove_button.setProperty('role', 'danger')
         for control in (self.add_button, self.copy_button, self.remove_button):
             tools.addWidget(control)
-        layout.addLayout(tools)
+        layout.addWidget(nexoria_actions(tools))
         navigation = QHBoxLayout()
         self.up_button = button('← Vissza', self.up)
         navigation.addWidget(self.up_button)
@@ -472,7 +473,7 @@ class Editor(QWidget):
         menu.addAction('Korábbi mentés visszaállítása', self.restore)
         more.setMenu(menu)
         bar.addWidget(more)
-        layout.addLayout(bar)
+        layout.addWidget(nexoria_actions(bar))
         self.tabs = QTabWidget()
         self.fields = JsonFields()
         self.config_form = ConfigForm(JsonFields)
@@ -753,11 +754,9 @@ class FilePage(QWidget):
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         splitter = QSplitter()
-        browser = QWidget()
+        browser, left = nexoria_panel()
         browser.setMinimumWidth(180)
         browser.setMaximumWidth(310)
-        left = QVBoxLayout(browser)
-        left.setContentsMargins(0, 0, 0, 0)
         self.search = QLineEdit()
         self.search.setPlaceholderText('Fájlnév keresése…')
         self.search.textChanged.connect(self.filter)
@@ -780,6 +779,7 @@ class FilePage(QWidget):
         splitter.addWidget(browser)
         self.editor = Editor(window)
         splitter.addWidget(self.editor)
+        splitter.setHandleWidth(10); splitter.setChildrenCollapsible(False)
         splitter.setSizes([235, 850])
         splitter.setStretchFactor(0, 0)
         splitter.setStretchFactor(1, 1)
@@ -842,6 +842,7 @@ class FilePage(QWidget):
 class MainWindow(QMainWindow):
     def __init__(self, root=None):
         super().__init__()
+        nexoria_scope(self)
         self.root, self.process, self.detached = None, None, None
         self.local_root = None
         self.remote_profile = self.remote_client = self.remote_state = None
@@ -853,7 +854,7 @@ class MainWindow(QMainWindow):
         self.target_epoch = 0
         self.action_log, self.log_text, self.on_finished = None, '', None
         self.settings = QSettings('Auriga', 'ServerManager')
-        self.setWindowTitle('Auriga • Szerverkezelő')
+        self.setWindowTitle('Nexoria • Szerverkezelő')
         self.setMinimumSize(1024, 720)
         self.resize(1320, 940)
         center = QWidget()
@@ -868,14 +869,14 @@ class MainWindow(QMainWindow):
         rail.setContentsMargins(12, 18, 12, 12)
         rail.setSpacing(10)
         brand = QHBoxLayout()
-        mark = QLabel('A')
+        mark = QLabel('N')
         mark.setObjectName('BrandMark')
         mark.setFixedSize(40, 40)
         mark.setAlignment(Qt.AlignmentFlag.AlignCenter)
         brand.addWidget(mark)
         brand_text = QVBoxLayout()
         brand_text.setSpacing(2)
-        wordmark = QLabel('AURIGA')
+        wordmark = QLabel('NEXORIA')
         wordmark.setObjectName('Brand')
         brand_text.addWidget(wordmark)
         brand_text.addWidget(note('Szerverkezelő'))
@@ -904,6 +905,9 @@ class MainWindow(QMainWindow):
         layout.setContentsMargins(20, 16, 20, 8)
         layout.setSpacing(10)
         shell.addWidget(workspace, 1)
+        header_panel, header_body = nexoria_panel(name='NxToolbar')
+        header_body.setSpacing(8)
+        layout.addWidget(header_panel)
         header = QHBoxLayout()
         self.page_title = QLabel('Szerverállapot')
         self.page_title.setObjectName('Title')
@@ -931,10 +935,10 @@ class MainWindow(QMainWindow):
         self.connect_button = button('Frissítés', self.reconnect_target)
         self.connect_button.setIcon(line_icon('refresh'))
         header.addWidget(self.connect_button)
-        layout.addLayout(header)
+        header_body.addLayout(header)
         self.page_description = note('')
         self.page_description.setObjectName('PageDescription')
-        layout.addWidget(self.page_description)
+        header_body.addWidget(self.page_description)
         target_bar = QHBoxLayout()
         self.location = ElidedLabel('Válassz szervercsomagot a kezdéshez.')
         self.location.setObjectName('Subtle')
@@ -945,7 +949,7 @@ class MainWindow(QMainWindow):
         self.open_root_button.setIcon(line_icon('folder'))
         target_bar.addWidget(self.choose_root_button)
         target_bar.addWidget(self.open_root_button)
-        layout.addLayout(target_bar)
+        header_body.addLayout(target_bar)
         self.crash_alert = QLabel()
         self.crash_alert.setWordWrap(True)
         self.crash_alert.setObjectName('CrashAlert')
@@ -1222,7 +1226,7 @@ class MainWindow(QMainWindow):
         self.stop_cores_button = button('Kijelöltek leállítása', lambda: self.control_selected_cores('stop'), 'Stop')
         core_tools.addWidget(self.start_cores_button)
         core_tools.addWidget(self.stop_cores_button)
-        process_layout.addLayout(core_tools)
+        process_layout.addWidget(nexoria_actions(core_tools))
         self.core_table.itemSelectionChanged.connect(self.update_core_buttons)
         layout.addWidget(processes, 1)
 
@@ -1409,12 +1413,14 @@ class MainWindow(QMainWindow):
         page = QWidget()
         layout = QVBoxLayout(page)
         layout.setContentsMargins(0, 0, 0, 0)
+        toolbar, toolbar_body = nexoria_panel(name='NxToolbar')
+        layout.addWidget(toolbar)
         bar = QHBoxLayout()
         self.log_choice = QComboBox()
         self.log_choice.currentIndexChanged.connect(self.refresh_log)
         bar.addWidget(self.log_choice, 1)
         bar.addWidget(button('Lista frissítése', self.update_logs))
-        layout.addLayout(bar)
+        toolbar_body.addLayout(bar)
         filters = QHBoxLayout()
         self.log_search = QLineEdit()
         self.log_search.setPlaceholderText('Keresés a napló szövegében…')
@@ -1426,10 +1432,10 @@ class MainWindow(QMainWindow):
         self.log_level.setAccessibleName('Napló szűrése súlyosság szerint')
         self.log_level.currentIndexChanged.connect(self.filter_log)
         filters.addWidget(self.log_level)
-        layout.addLayout(filters)
+        toolbar_body.addLayout(filters)
         self.log_full_text = ''
         self.log_count = note('Nincs megnyitott napló.')
-        layout.addWidget(self.log_count)
+        toolbar_body.addWidget(self.log_count)
         self.log_view = QPlainTextEdit()
         self.log_view.setReadOnly(True)
         self.log_view.setFont(QFont('Cascadia Mono', 10))
@@ -1438,7 +1444,7 @@ class MainWindow(QMainWindow):
         return page
 
     def error(self, text):
-        QMessageBox.warning(self, 'Auriga szerverkezelő', text)
+        QMessageBox.warning(self, 'Nexoria szerverkezelő', text)
 
     def busy(self,include_pending=True):
         return (include_pending and hasattr(self,'pending_changes') and self.pending_changes.active) or (self.process is not None and self.process.state() != QProcess.ProcessState.NotRunning) or \
@@ -1494,7 +1500,7 @@ class MainWindow(QMainWindow):
                     self.remote_profile = copy.deepcopy(profile)
                     if self.remote_client: self.remote_client.profile = copy.deepcopy(profile)
                     self.target_badge.setToolTip(profile['name'])
-                    self.setWindowTitle('Auriga • Távoli szerver: ' + profile['name'])
+                    self.setWindowTitle('Nexoria • Távoli szerver: ' + profile['name'])
             elif profile is None:
                 if not self.set_local():
                     # A profile file can also change outside this window. Keep
@@ -1569,7 +1575,7 @@ class MainWindow(QMainWindow):
         self.clear_target_pages()
         self.target_badge.setText('HELYI')
         self.target_badge.setToolTip('A saját gépen található szervercsomag.')
-        self.setWindowTitle('Auriga • Helyi szerver')
+        self.setWindowTitle('Nexoria • Helyi szerver')
         self.location.setText('Helyi szerver • válassz szervercsomagot.')
         self.restore_target_choice(); self.refresh()
         return True
@@ -1585,7 +1591,7 @@ class MainWindow(QMainWindow):
             self.location.setText('Helyi szerver • ' + str(root))
             self.target_badge.setText('HELYI')
             self.target_badge.setToolTip('A saját gépen található szervercsomag.')
-            self.setWindowTitle('Auriga • Helyi szerver')
+            self.setWindowTitle('Nexoria • Helyi szerver')
             self.settings.setValue('package', str(root))
             self.config_editor.load('server.json', force=True)
             for page in (self.data_page, self.quest_page): page.refresh()
@@ -1610,7 +1616,7 @@ class MainWindow(QMainWindow):
         self.remote_page.load(profile)
         endpoint = profile['target']
         self.target_badge.setText('TÁVOLI')
-        self.setWindowTitle('Auriga • Távoli szerver: ' + profile['name'])
+        self.setWindowTitle('Nexoria • Távoli szerver: ' + profile['name'])
         self.target_badge.setToolTip(profile['name'])
         self.location.setText('Távoli szerver • %s@%s:%s • %s' % (endpoint['user'], endpoint['host'], endpoint['port'], profile['remote_root']))
         self.restore_target_choice()

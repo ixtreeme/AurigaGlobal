@@ -2,11 +2,12 @@
 import datetime
 from PySide6.QtCore import QItemSelection,QItemSelectionModel,Qt,QTimer
 from PySide6.QtWidgets import (QAbstractItemView,QComboBox,QDialog,QDialogButtonBox,QHBoxLayout,QHeaderView,QLabel,QLineEdit,QMessageBox,
-    QPushButton,QSplitter,QTableWidget,QTableWidgetItem,QVBoxLayout,QWidget)
+    QPushButton,QSplitter,QTableWidget,QTableWidgetItem,QVBoxLayout,QWidget,QGridLayout)
 import backend as api
 import change_review as review
 from pending_changes import CATALOG_KINDS
 from pending_publish import PendingPublisher
+from nexoria_ui import panel, action_row
 
 STATES={'staged':'Feltöltésre vár','approved':'Jóváhagyva','publishing':'Feltöltés folyamatban','unconfirmed':'Eredmény ellenőrzése szükséges'}
 
@@ -15,11 +16,13 @@ class PendingPage(QWidget):
     def __init__(self,owner,queue):
         super().__init__();self.owner=owner;self.queue=queue;self.signature=None;self.visible_entries=[];self.conflicts={};self.checked=set()
         self.publisher=PendingPublisher(owner,queue,self)
-        layout=QVBoxLayout(self);hint=QLabel('A szerkesztők ide mentik az ideiglenes változatokat. Több szerkesztés után egy közös összesítőben hagyhatod jóvá a feltöltést. Az adatok addig a szerveren változatlanok.');hint.setWordWrap(True);hint.setObjectName('Subtle');layout.addWidget(hint)
+        layout=QVBoxLayout(self);layout.setContentsMargins(0,0,0,0)
+        toolbar,toolbar_body=panel(name='NxToolbar');layout.addWidget(toolbar)
+        hint=QLabel('Itt nézheted át és hagyhatod jóvá az ideiglenes szerkesztéseket. A szerver adatai a jóváhagyásig változatlanok.');hint.setWordWrap(True);hint.setObjectName('Subtle');toolbar_body.addWidget(hint)
         bar=QHBoxLayout();self.search=QLineEdit();self.search.setPlaceholderText('Keresés a függő módosítások neve és tartalma szerint…');self.search.textChanged.connect(self.fill)
         bar.addWidget(self.search,1);self.scope_filter=QComboBox();self.scope_filter.addItems(['Aktuális szerver','Minden szerver']);self.scope_filter.currentIndexChanged.connect(self.fill);bar.addWidget(self.scope_filter)
-        self.refresh_button=QPushButton('Lista frissítése');self.refresh_button.clicked.connect(self.reload);bar.addWidget(self.refresh_button);layout.addLayout(bar)
-        self.target=QLabel();self.target.setWordWrap(True);layout.addWidget(self.target)
+        self.refresh_button=QPushButton('Lista frissítése');self.refresh_button.clicked.connect(self.reload);bar.addWidget(self.refresh_button);toolbar_body.addLayout(bar)
+        self.target=QLabel();self.target.setWordWrap(True);self.target.setObjectName('Subtle');toolbar_body.addWidget(self.target)
         split=QSplitter(Qt.Orientation.Vertical);self.table=QTableWidget(0,5);self.table.setHorizontalHeaderLabels(['Érintett szerkesztés','Változások','Állapot','Ideiglenesen mentve','Célgép'])
         self.table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows);self.table.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection);self.table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self.table.setAlternatingRowColors(True);self.table.verticalHeader().hide();self.table.horizontalHeader().setSectionResizeMode(0,QHeaderView.ResizeMode.Stretch)
@@ -29,18 +32,18 @@ class PendingPage(QWidget):
         self.details=QTableWidget(0,4);self.details.setHorizontalHeaderLabels(review.ReviewModel.HEADERS);self.details.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers);self.details.setAlternatingRowColors(True);self.details.verticalHeader().hide()
         self.details.setWordWrap(True);self.details.verticalHeader().setDefaultSectionSize(74)
         self.details.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Stretch);split.addWidget(self.details);split.setSizes([360,240]);layout.addWidget(split,1)
-        bar=QHBoxLayout();self.open_button=QPushButton('Szerkesztés folytatása');self.open_button.clicked.connect(self.open_selected);bar.addWidget(self.open_button)
-        self.discard_button=QPushButton('Kijelöltek visszavonása');self.discard_button.setProperty('role','danger');self.discard_button.clicked.connect(self.discard);bar.addWidget(self.discard_button)
-        self.check_button=QPushButton('Feltöltési eredmény ellenőrzése');self.check_button.clicked.connect(self.reconcile);bar.addWidget(self.check_button);bar.addStretch();layout.addLayout(bar)
-        bar=QHBoxLayout();self.selected_button=QPushButton('Kijelöltek átnézése…');self.selected_button.clicked.connect(lambda:self.approve(True));bar.addWidget(self.selected_button)
-        self.approve_button=QPushButton('Összes átnézése és feltöltése…');self.approve_button.setProperty('role','success');self.approve_button.clicked.connect(lambda:self.approve(False));bar.addWidget(self.approve_button);bar.addStretch();layout.addLayout(bar)
+        bar=QGridLayout();self.open_button=QPushButton('Szerkesztés folytatása');self.open_button.clicked.connect(self.open_selected);bar.addWidget(self.open_button,0,0)
+        self.discard_button=QPushButton('Kijelöltek visszavonása');self.discard_button.setProperty('role','danger');self.discard_button.clicked.connect(self.discard);bar.addWidget(self.discard_button,0,1)
+        self.check_button=QPushButton('Feltöltési eredmény ellenőrzése');self.check_button.clicked.connect(self.reconcile);bar.addWidget(self.check_button,0,2)
+        self.selected_button=QPushButton('Kijelöltek átnézése…');self.selected_button.clicked.connect(lambda:self.approve(True));bar.addWidget(self.selected_button,1,1)
+        self.approve_button=QPushButton('Összes átnézése és feltöltése…');self.approve_button.setProperty('role','success');self.approve_button.clicked.connect(lambda:self.approve(False));bar.addWidget(self.approve_button,1,2);layout.addWidget(action_row(bar))
         self.conflicts_button=QPushButton('Ütközések ellenőrzése')
-        self.conflicts_button.clicked.connect(self.check_conflicts);bar.insertWidget(0,self.conflicts_button)
+        self.conflicts_button.clicked.connect(self.check_conflicts);bar.addWidget(self.conflicts_button,1,0)
         self.select_clear_button=QPushButton('Ütközésmentesek kijelölése')
-        self.select_clear_button.clicked.connect(self.select_clear);bar.insertWidget(1,self.select_clear_button)
+        self.select_clear_button.clicked.connect(self.select_clear);bar.addWidget(self.select_clear_button,2,0,1,3)
         self.select_clear_button.hide()
-        self.status=QLabel('Még nincs függő módosítás.');self.status.setWordWrap(True);layout.addWidget(self.status)
-        self.legacy_button=QPushButton('Korábbi ideiglenes mentések…');self.legacy_button.clicked.connect(self.legacy);layout.addWidget(self.legacy_button,alignment=Qt.AlignmentFlag.AlignLeft)
+        footer=QHBoxLayout();self.status=QLabel('Még nincs függő módosítás.');self.status.setWordWrap(True);footer.addWidget(self.status,1)
+        self.legacy_button=QPushButton('Korábbi ideiglenes mentések…');self.legacy_button.clicked.connect(self.legacy);footer.addWidget(self.legacy_button);layout.addLayout(footer)
         queue.changed.connect(self.changed)
 
     def changed(self):

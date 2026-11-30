@@ -9,6 +9,7 @@ from backend import EditorError
 import remote_packages as packages
 import ssh_connection as ssh
 import change_review as review
+from nexoria_ui import action_row
 
 
 class RemotePackages:
@@ -83,7 +84,7 @@ class RemotePackages:
         outer = QVBoxLayout(container)
         outer.setContentsMargins(0, 0, 0, 0)
         outer.addWidget(self.scroll, 1)
-        outer.addLayout(row)
+        outer.addWidget(action_row(row))
         work.controls_list.extend([self.search, self.names, self.table])
         self.names.textChanged.connect(self.invalidate)
         self.page.tabs.addTab(container, 'Csomagkezelő')

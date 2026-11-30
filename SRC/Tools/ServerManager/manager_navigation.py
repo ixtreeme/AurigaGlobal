@@ -56,8 +56,7 @@ class ManagerNavigation(QTreeWidget):
                 heading = QTreeWidgetItem(self, [group.upper()])
                 heading.setFlags(Qt.ItemFlag.ItemIsEnabled)
                 heading.setData(0, Qt.ItemDataRole.UserRole + 1, 'section')
-                group_accent = {'Szerver': 'blue', 'Játéktartalom': 'gold',
-                                'Üzemeltetés': 'green', 'Kapcsolatok': 'violet'}[group]
+                group_accent = 'nexoria'
                 heading.setData(0, ACCENT_ROLE, group_accent)
                 heading.setForeground(0, QColor(ACCENTS[group_accent][0]))
                 font = heading.font(0)

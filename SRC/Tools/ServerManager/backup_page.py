@@ -10,7 +10,7 @@ import time
 
 from PySide6.QtCore import QProcess,QThread,Signal,Qt
 from PySide6.QtWidgets import (QCheckBox,QFileDialog,QFormLayout,QHBoxLayout,QHeaderView,
-    QLabel,QLineEdit,QPlainTextEdit,QPushButton,QScrollArea,QSpinBox,QSplitter,QTableWidget,
+    QLabel,QLineEdit,QPlainTextEdit,QPushButton,QScrollArea,QSpinBox,QSplitter,QTableWidget,QGridLayout,
     QTableWidgetItem,QAbstractItemView,QVBoxLayout,QWidget)
 
 import backend as api
@@ -18,6 +18,7 @@ import backup_tools as backups
 import server_targets as targets
 import ssh_connection as ssh
 import change_review as review
+from nexoria_ui import panel, section
 
 
 class BackupTask(QThread):
@@ -33,10 +34,11 @@ class BackupPage(QWidget):
         super().__init__();self.owner=owner;self.task=self.transfer=self.session=None
         self.temporary=None;self.plan=None;self.data={};self.target=None;self.next_poll=0;self.loaded_policy=False
         layout=QVBoxLayout(self);layout.setContentsMargins(0,0,0,0)
+        toolbar,toolbar_body=panel(name='NxToolbar');layout.addWidget(toolbar)
         bar=QHBoxLayout();title=QLabel('Mentési központ');title.setObjectName('SectionTitle');bar.addWidget(title,1)
         self.reload=QPushButton('Lista frissítése');self.reload.clicked.connect(self.refresh_list);bar.addWidget(self.reload)
-        layout.addLayout(bar)
-        self.status=QLabel('Válassz helyi vagy távoli szervert.');self.status.setWordWrap(True);layout.addWidget(self.status)
+        toolbar_body.addLayout(bar)
+        self.status=QLabel('Válassz helyi vagy távoli szervert.');self.status.setWordWrap(True);self.status.setObjectName('Subtle');toolbar_body.addWidget(self.status)
         split=QSplitter(Qt.Orientation.Vertical)
         self.table=QTableWidget(0,5);self.table.setHorizontalHeaderLabels(['Időpont','Típus','Tartalom','Méret','Megjegyzés'])
         self.table.horizontalHeader().setStretchLastSection(True)
@@ -45,31 +47,36 @@ class BackupPage(QWidget):
         self.table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
         self.table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self.table.itemSelectionChanged.connect(self.selected);split.addWidget(self.table)
-        body=QWidget();inner=QVBoxLayout(body);self.checks={}
-        row=QHBoxLayout()
-        for key,label in (('config','Konfiguráció'),('data','Játékadatok és questek'),('tls','TLS-tanúsítványok és kulcsok'),('sql','Adatbázisok')):
-            check=QCheckBox(label);check.setChecked(True);check.toggled.connect(self.invalidate);self.checks[key]=check;row.addWidget(check)
-        row.addStretch();inner.addLayout(row)
-        self.comment=QLineEdit();self.comment.setPlaceholderText('Opcionális megjegyzés a mentéshez');inner.addWidget(self.comment)
+        body=QWidget();inner=QVBoxLayout(body);inner.setContentsMargins(0,0,0,0);inner.setSpacing(12);self.checks={}
+        creation=section(inner,'Új biztonsági mentés')
+        row=QGridLayout()
+        for index,(key,label) in enumerate((('config','Konfiguráció'),('data','Játékadatok és questek'),('tls','TLS-tanúsítványok és kulcsok'),('sql','Adatbázisok'))):
+            check=QCheckBox(label);check.setChecked(True);check.toggled.connect(self.invalidate);self.checks[key]=check;row.addWidget(check,index//2,index%2)
+        creation.addLayout(row)
+        self.comment=QLineEdit();self.comment.setPlaceholderText('Opcionális megjegyzés a mentéshez');creation.addWidget(self.comment)
         row=QHBoxLayout()
         self.create_button=QPushButton('Új mentés');self.create_button.setObjectName('Primary');self.create_button.clicked.connect(self.create)
         self.create_button.setProperty('role', 'success')
         self.download_button=QPushButton('Letöltés / másolat mentése…');self.download_button.clicked.connect(self.download)
         self.import_button=QPushButton('Mentési archívum betöltése…');self.import_button.clicked.connect(self.import_file)
         for button in (self.create_button,self.download_button,self.import_button):row.addWidget(button)
-        row.addStretch();inner.addLayout(row)
+        row.addStretch();creation.addLayout(row)
+        restoration=section(inner,'Mentés visszaállítása')
         row=QHBoxLayout()
         self.plan_button=QPushButton('Visszaállítási terv');self.plan_button.clicked.connect(self.prepare_restore)
         self.preserve=QCheckBox('Jelenlegi SQL-kapcsolatok megtartása');self.preserve.setChecked(True);self.preserve.toggled.connect(self.invalidate)
         self.confirm=QCheckBox('Felülírom a kiválasztott összetevőket');self.confirm.toggled.connect(self.controls)
-        row.addWidget(self.plan_button);row.addWidget(self.preserve);row.addWidget(self.confirm);row.addStretch();inner.addLayout(row)
+        row.addWidget(self.plan_button);row.addWidget(self.preserve);row.addStretch();restoration.addLayout(row)
+        restoration.addWidget(self.confirm)
         self.preview=QPlainTextEdit();self.preview.setReadOnly(True);self.preview.setMinimumHeight(100);self.preview.setMaximumHeight(150)
-        self.preview.setPlaceholderText('A terv megmutatja a fájlcseréket, törléseket és az érintett SQL-adatbázisokat.');inner.addWidget(self.preview)
+        self.preview.setPlaceholderText('A terv megmutatja a fájlcseréket, törléseket és az érintett SQL-adatbázisokat.');restoration.addWidget(self.preview)
         row=QHBoxLayout()
         self.restore_button=QPushButton('Terv szerinti visszaállítás');self.restore_button.setObjectName('Primary');self.restore_button.clicked.connect(self.restore)
         self.restore_button.setProperty('role', 'warning')
         row.addWidget(self.restore_button)
-        row.addWidget(QLabel('Előtte automatikus védőmentés készül. A játékszervert állítsd le.'),1);inner.addLayout(row)
+        restore_note=QLabel('Előtte automatikus védőmentés készül. A játékszervert állítsd le.');restore_note.setWordWrap(True)
+        row.addWidget(restore_note,1);restoration.addLayout(row)
+        schedule=section(inner,'Automatikus mentések és megőrzés')
         policy=QHBoxLayout()
         self.daily=QCheckBox('Napi automatikus mentés')
         self.hour=QSpinBox();self.hour.setRange(0,23);self.hour.setSuffix(' óra')
@@ -77,14 +84,14 @@ class BackupPage(QWidget):
         self.keep=QSpinBox();self.keep.setRange(0,365);self.keep.setSuffix(' ütemezett mentés');self.keep.setSpecialValueText('Mindet megtartja')
         self.auto_deploy=QCheckBox('Automatikus mentés buildtelepítés előtt')
         for control in (self.daily,self.hour,self.minute,QLabel('Megőrzés:'),self.keep):policy.addWidget(control)
-        policy.addStretch();inner.addLayout(policy)
+        policy.addStretch();schedule.addLayout(policy)
         row=QHBoxLayout();row.addWidget(self.auto_deploy)
-        self.policy_button=QPushButton('Mentési beállítások mentése');self.policy_button.clicked.connect(self.save_policy);row.addWidget(self.policy_button);row.addStretch();inner.addLayout(row)
+        self.policy_button=QPushButton('Mentési beállítások mentése');self.policy_button.clicked.connect(self.save_policy);row.addWidget(self.policy_button);row.addStretch();schedule.addLayout(row)
         self.policy_button.setProperty('role', 'success')
         hint=QLabel('Az SQL-mentés idején az írások átmenetileg várakozhatnak. A csomag jelszavakat és privát kulcsokat is tartalmazhat. '
             'Az ütemezés a célgép idejét követi, az app bezárása után is fut; Windowson bejelentkezett felhasználó szükséges.')
-        hint.setWordWrap(True);inner.addWidget(hint)
-        scroll=QScrollArea();scroll.setWidgetResizable(True);scroll.setWidget(body);split.addWidget(scroll);split.setSizes([200,450]);layout.addWidget(split,1)
+        hint.setWordWrap(True);hint.setObjectName('Subtle');schedule.addWidget(hint)
+        scroll=QScrollArea();scroll.setWidgetResizable(True);scroll.setWidget(body);split.addWidget(scroll);split.setHandleWidth(10);split.setChildrenCollapsible(False);split.setSizes([200,450]);layout.addWidget(split,1)
         self.note=QLabel();self.note.setWordWrap(True);layout.addWidget(self.note)
         self.cancel_transfer=QPushButton('Archívum átvitelének megszakítása')
         self.cancel_transfer.clicked.connect(lambda:self.transfer.kill() if self.transfer else None)

@@ -16,6 +16,7 @@ import change_review as review
 import ssh_connection as ssh
 import ssh_password
 from remote_work_page import RemoteWork
+from nexoria_ui import panel
 
 
 def store_path():
@@ -36,14 +37,17 @@ class RemotePage(QWidget):
         self.loading, self.dirty = True, False
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
+        toolbar, toolbar_body = panel(name='NxToolbar'); layout.addWidget(toolbar)
         title = QLabel('SSH-profilok és távoli eszközök')
         title.setObjectName('SectionTitle')
-        layout.addWidget(title)
+        toolbar_body.addWidget(title)
         hint = QLabel('A felső szerverválasztó kapcsolja az Áttekintést, a beállításokat és a fájlokat helyi vagy távoli célgépre. '
                       'Itt az SSH-profilokat és alagutakat állíthatod be; a build, feltöltés és csomagkezelés a fent kiválasztott távoli gépen fut.')
         hint.setWordWrap(True)
         hint.setObjectName('Subtle')
-        layout.addWidget(hint)
+        hint.setToolTip(hint.text())
+        hint.setText('SSH-profilok és távoli műveletek. A kezelt célgépet a felső szerverválasztóval adhatod meg.')
+        toolbar_body.addWidget(hint)
         bar = QHBoxLayout()
         self.choice = QComboBox()
         self.choice.setPlaceholderText('Új, még nem mentett profil')
@@ -55,10 +59,11 @@ class RemotePage(QWidget):
         self.delete_button = self.make_button('Törlés', self.remove)
         for widget in (self.new_button, self.save_button, self.reload_button, self.delete_button):
             bar.addWidget(widget)
-        layout.addLayout(bar)
+        toolbar_body.addLayout(bar)
         self.tabs = QTabWidget()
         layout.addWidget(self.tabs, 1)
         page = QWidget()
+        page.setObjectName('FormCard')
         form = QFormLayout(page)
         self.connection_form = form
         form.setContentsMargins(16, 12, 16, 12)
@@ -113,8 +118,9 @@ class RemotePage(QWidget):
         forwards.addLayout(forward_tools)
         self.tabs.addTab(forward_page, 'Porttovábbítások')
         self.connection_actions = QWidget()
+        self.connection_actions.setObjectName('NxActions')
         actions = QHBoxLayout(self.connection_actions)
-        actions.setContentsMargins(0, 0, 0, 0)
+        actions.setContentsMargins(12, 10, 12, 10)
         self.check_button = self.make_button('Kapcsolat ellenőrzése', self.check)
         self.check_button.setObjectName('Primary')
         self.quest_reload_button = self.make_button('Távoli questek', lambda: None)

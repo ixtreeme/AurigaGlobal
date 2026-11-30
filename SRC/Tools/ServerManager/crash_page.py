@@ -12,6 +12,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QApplication, QComboBox, QFile
 
 import backend as api
 import crash_tools
+from nexoria_ui import panel, action_row
 
 
 class CrashTask(QThread):
@@ -39,6 +40,7 @@ class CrashPage(QWidget):
         self.report_context = None
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0,0,0,0)
+        toolbar,toolbar_body=panel(name='NxToolbar');layout.addWidget(toolbar)
         row = QHBoxLayout()
         title = QLabel('Összeomlások és core fájlok');title.setObjectName('SectionTitle')
         row.addWidget(title,1)
@@ -48,9 +50,9 @@ class CrashPage(QWidget):
         self.ack_button = QPushButton('Jelzés nyugtázása')
         self.ack_button.clicked.connect(self.acknowledge)
         row.addWidget(self.ack_button)
-        layout.addLayout(row)
+        toolbar_body.addLayout(row)
         self.status = QLabel('Válassz helyi vagy távoli szervert.')
-        self.status.setWordWrap(True);layout.addWidget(self.status)
+        self.status.setWordWrap(True);self.status.setObjectName('Subtle');toolbar_body.addWidget(self.status)
         split = QSplitter(Qt.Orientation.Vertical)
         self.events = QTableWidget(0,5)
         self.events.setHorizontalHeaderLabels(['Időpont','Példány','PID','Kilépés / jel','Core fájl'])
@@ -61,7 +63,8 @@ class CrashPage(QWidget):
         self.events.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self.events.itemSelectionChanged.connect(self.select_event)
         split.addWidget(self.events)
-        lower = QWidget(); lower_layout = QVBoxLayout(lower);lower_layout.setContentsMargins(0,0,0,0)
+        lower, lower_layout = panel()
+        title=QLabel('Elemzés és jelentés');title.setObjectName('SectionTitle');lower_layout.addWidget(title)
         self.core_choice = QComboBox()
         self.core_choice.currentIndexChanged.connect(self.select_core)
         lower_layout.addWidget(self.core_choice)
@@ -79,11 +82,11 @@ class CrashPage(QWidget):
         self.copy_button=QPushButton('Jelentés másolása');self.copy_button.clicked.connect(lambda:QApplication.clipboard().setText(self.last_report))
         self.export_button=QPushButton('Jelentés mentése…');self.export_button.clicked.connect(self.export)
         for button in (self.analyze_button,self.copy_button,self.export_button):row.addWidget(button)
-        row.addStretch();lower_layout.addLayout(row)
+        row.addStretch();lower_layout.addWidget(action_row(row))
         self.report=QPlainTextEdit();self.report.setReadOnly(True);self.report.setFont(QFont('Consolas',10))
         self.report.setPlaceholderText('A kiválasztott esemény részletei és a debugger hibaverme itt jelenik meg.')
         lower_layout.addWidget(self.report,1)
-        split.addWidget(lower);split.setSizes([180,400]);layout.addWidget(split,1)
+        split.addWidget(lower);split.setHandleWidth(10);split.setChildrenCollapsible(False);split.setSizes([180,400]);layout.addWidget(split,1)
         hint=QLabel('A felügyelő az app bezárása után is rögzíti a váratlan kilépéseket. '
                     'A core elemzése a kiválasztott gépen fut. Debug vagy RelWithDebInfo build ad fájlneveket és sorszámokat. '
                     'A jelentés memóriából származó adatot is tartalmazhat; megosztás előtt nézd át.')
