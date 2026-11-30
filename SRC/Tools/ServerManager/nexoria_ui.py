@@ -1,6 +1,7 @@
 """Shared Nexoria presentation for the server manager; no persistence logic."""
 from PySide6.QtCore import QEvent, QObject, QSize, Qt
 from PySide6.QtWidgets import QApplication, QDialog, QDialogButtonBox, QFrame, QLabel, QSizePolicy, QVBoxLayout
+from nexoria_lists import STYLE as LIST_STYLE, ListTheme
 
 
 STYLE = '''
@@ -125,6 +126,7 @@ QWidget[nexoria="true"] QCheckBox::indicator:unchecked:hover { border-color: #a5
 QWidget[nexoria="true"] QProgressBar { background: #0b2035; border: 1px solid #3c6380; color: #c7e5f5; }
 QWidget[nexoria="true"] QProgressBar::chunk { background: #39849e; }
 '''
+STYLE += LIST_STYLE
 
 
 class ToolbarTitle(QLabel):
@@ -168,6 +170,8 @@ def scope(widget):
     if app is not None and not hasattr(app, '_nexoria_dialogs'):
         app._nexoria_dialogs = _DialogTheme(app)
         app.installEventFilter(app._nexoria_dialogs)
+        app._nexoria_lists = ListTheme(app)
+        app.installEventFilter(app._nexoria_lists)
 
 
 class _DialogTheme(QObject):

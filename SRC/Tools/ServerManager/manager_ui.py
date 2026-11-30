@@ -249,12 +249,12 @@ def line_icon(name, color='#aab8ce'):
 
 class NavigationDelegate(QStyledItemDelegate):
     def sizeHint(self, option, index):
-        return QSize(190, 34 if index.data(Qt.ItemDataRole.UserRole + 1) == 'section' else 40)
+        return QSize(190, 34 if index.data(Qt.ItemDataRole.UserRole + 1) == 'section' else 46)
 
     def paint(self, painter, option, index):
         painter.save()
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-        rect = QRectF(option.rect).adjusted(0, 2, -1, -2)
+        rect = QRectF(option.rect).adjusted(0, 4, -1, -4)
         color, surface, border, selected_surface = ACCENTS.get(index.data(ACCENT_ROLE), ACCENTS['blue'])
         if index.data(Qt.ItemDataRole.UserRole + 1) == 'section':
             painter.setPen(QColor(color))
@@ -267,10 +267,9 @@ class NavigationDelegate(QStyledItemDelegate):
             painter.restore()
             return
         selected = bool(option.state & QStyle.StateFlag.State_Selected)
-        if selected or option.state & QStyle.StateFlag.State_MouseOver:
-            painter.setPen(QPen(QColor(border), 1) if selected else Qt.PenStyle.NoPen)
-            painter.setBrush(QColor(selected_surface if selected else surface))
-            painter.drawRoundedRect(rect, 7, 7)
+        painter.setPen(QPen(QColor(color if selected else border), 1))
+        painter.setBrush(QColor(selected_surface if selected else surface))
+        painter.drawRoundedRect(rect, 7, 7)
         if selected:
             painter.setPen(Qt.PenStyle.NoPen)
             painter.setBrush(QColor(color))

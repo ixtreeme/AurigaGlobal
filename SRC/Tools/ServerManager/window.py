@@ -1208,7 +1208,7 @@ class MainWindow(QMainWindow):
         self.core_table.setShowGrid(False)
         self.core_table.setAlternatingRowColors(True)
         self.core_table.setWordWrap(False)
-        self.core_table.setMinimumHeight(184)
+        self.core_table.setMinimumHeight(264)
         self.core_table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self.core_table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self.core_table.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
