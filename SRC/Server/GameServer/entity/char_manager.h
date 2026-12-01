@@ -5,6 +5,7 @@
 
 #include "../ecs/PIDRegistry.hpp"
 #include "../ecs/CharacterAccessors.hpp"
+#include "../ecs/ai/AIDueQueue.hpp"
 
 
 #ifdef ENABLE_EVENT_MANAGER
@@ -146,6 +147,10 @@ public:
 		// Membership only: the update pump calls AISystem::UpdateStateMachine
 		// with the entity, nothing here dereferences a character.
 		std::unordered_set<entt::entity>	m_set_pkChrState;
+        void OnAIScheduleChanged(entt::registry&, entt::entity);
+        ecs::ai_runtime::DueQueue m_aiDue;
+        std::vector<entt::entity> m_aiReady;
+        entt::scoped_connection m_aiConstructConnection, m_aiUpdateConnection;
 		// Entity handles for pending character saves.
 		std::unordered_set<entt::entity>	m_set_pkChrForDelayedSave;
 		// Membership only: PacketMonsterLog reads position and descriptor off

@@ -90,6 +90,9 @@ struct GameConfig
 		bool		trafficProfile { false };
 		int		attrTransferLimit { 0 };
 		int		passesPerSec { 25 };
+        bool aiScheduler { true };
+        bool aiBatch { true };
+        int aiWorkers { 2 };
 		int		viewRange { 5000 };
 		std::string	mallUrl { "https://www.wonder2.org/index.php/shop/login?pid=$playerID&key=$codice" };
 		std::string	locale { "latin1" }; // DB charset, e.g. "latin1"

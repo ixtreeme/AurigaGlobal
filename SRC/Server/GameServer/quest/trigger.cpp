@@ -2,6 +2,7 @@
 #include "TypedShop.hpp"
 #include "TypedPrivateShops.hpp"
 #include "stdafx.h"
+#include "../ecs/ai/AIRuntimeHooks.hpp"
 #include "../mission/TypedMissionRuntime.hpp"
 #include "../item/TypedStoneExchange.hpp"
 #include "../ecs/systems/AffectSystem.hpp"
@@ -522,6 +523,8 @@ namespace CombatSystem {
 // helpers are already set up in this translation unit.
 entt::entity FindVictim(entt::entity self, int maxDistance)
 {
+    entt::entity cached=entt::null;
+    if(ecs::ai_runtime::tryVictim && ecs::ai_runtime::tryVictim(self,maxDistance,cached))return cached;
     if (self == entt::null || !g_registry.valid(self) || maxDistance < 0)
         return entt::null;
 

@@ -1,4 +1,6 @@
 #include "stdafx.h"
+#include "../benchmark/AISearchExperiment.hpp"
+#include "../ecs/ai/AIRuntime.hpp"
 #include "../social/TypedQuiz.hpp"
 #include "GameConfig.h"
 #include "../dungeon/DungeonUi.hpp"
@@ -373,6 +375,15 @@ int main(int argc, char **argv)
 	// event behind, because the async syslog queue dies with the process.
 	InstallCrashReporter();
 
+    if(argc==3 && (std::string(argv[1])=="--benchmark-ai-runtime" || std::string(argv[1])=="--test-ai-runtime"))
+        return nexoria::benchmark::RunAIRuntimeExperiment(argv[2],std::string(argv[1])=="--benchmark-ai-runtime");
+
+    if (argc == 3 && (std::string(argv[1]) == "--benchmark-ai-search" ||
+                      std::string(argv[1]) == "--benchmark-ai-search-mobs" ||
+                      std::string(argv[1]) == "--test-ai-search"))
+        return nexoria::benchmark::RunAISearchExperiment(argv[2], std::string(argv[1]) != "--test-ai-search",
+            std::string(argv[1]) == "--benchmark-ai-search-mobs");
+
     // Run the actual game Lua bindings in preparation mode, without opening
     // sockets, connecting to SQL or applying shared C++ registrations.
     if (argc == 3 && std::string(argv[1]) == "--check-quest-runtime") {
@@ -504,7 +515,14 @@ int main(int argc, char **argv)
 	// dispatcher. Skeleton in D.3; D.4 fills in the diff handler.
 	ecs::VisibilitySystem::Init(g_registry);
 
+    ecs::ai_runtime::Configure(gameConfig.server.aiWorkers,gameConfig.server.aiBatch,gameConfig.server.aiScheduler);
+    struct AIShutdownGuard { ~AIShutdownGuard() { ecs::ai_runtime::Shutdown(); } } aiShutdown;
+
+	LOG_INFO("AI runtime: scheduler={}, batch={}, workers={}",gameConfig.server.aiScheduler,gameConfig.server.aiBatch,gameConfig.server.aiWorkers);
+
 	while (!auriga::config::ShutdownRequested() && idle());
+
+    ecs::ai_runtime::Shutdown();
 
 	LOG_INFO("<shutdown> Starting...");
 	g_bShutdown = true;

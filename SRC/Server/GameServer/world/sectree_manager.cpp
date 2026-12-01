@@ -1,4 +1,5 @@
 #include "stdafx.h"
+#include "../ecs/ai/AIRuntimeHooks.hpp"
 #include "../mission_pass/MissionPassEvents.hpp"
 #include "../ecs/systems/PlayerRuntimeSystem.hpp"
 #include "../ecs/systems/MovementSystem.hpp"
@@ -102,6 +103,7 @@ LPSECTREE SECTREE_MAP::Find(uint32_t x, uint32_t y)
 
 void SECTREE_MAP::Build()
 {
+    ecs::ai_runtime::SpatialChanged();
 	struct neighbor_coord_s
 	{
 		int x;

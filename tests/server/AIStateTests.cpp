@@ -215,7 +215,7 @@ entt::entity GetPartyLeader(entt::entity) { return entt::null; }
 } // namespace ecs::SocialSystem
 
 namespace ecs::PointSystem {
-int GetLimitPoint(entt::entity, uint8_t) { return 100; }
+double GetLimitPoint(entt::entity, uint8_t) { return 100; }
 } // namespace ecs::PointSystem
 
 // --- globals and free functions the pump touches ----------------------------

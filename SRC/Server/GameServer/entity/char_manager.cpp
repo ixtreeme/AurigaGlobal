@@ -1,5 +1,7 @@
 #include "../item/TypedSoulClock.hpp"
 #include "stdafx.h"
+#include "../ecs/ai/AIRuntimeHooks.hpp"
+#include "../ecs/AIHelpers.hpp"
 #include "../ecs/systems/ViewSystem.hpp"
 #include "../ecs/systems/PointSystem.hpp"
 #include <Core/Logging.hpp>
@@ -355,6 +357,8 @@ m_iVIDCount(0), dummy1{},
 m_selectedStone(entt::null),
 m_bUsePendingDestroy(false)
 {
+    m_aiConstructConnection = g_registry.on_construct<ecs::AIState>().connect<&CHARACTER_MANAGER::OnAIScheduleChanged>(*this);
+    m_aiUpdateConnection = g_registry.on_update<ecs::AIState>().connect<&CHARACTER_MANAGER::OnAIScheduleChanged>(*this);
 	m_iMobItemRate = 100;
 	m_iMobDamageRate = 100;
 	m_iMobGoldAmountRate = 100;
@@ -1155,19 +1159,32 @@ void CHARACTER_MANAGER::Update(int iPulse)
 			AISystem::UpdateStateMachine(character);
 	}
 
-	{
-		if (!m_set_pkChrState.empty())
-		{
-			// Snapshot: the update can add to or remove from the set. An explicit
-			// loop rather than std::bind over a member - binding one whose
-			// parameter has been flipped produces errors inside <algorithm>
-			// with no line in our code, which cost a day in phase 18e.
-			const std::vector<entt::entity> v(m_set_pkChrState.begin(), m_set_pkChrState.end());
-			for (const entt::entity e : v)
-				if (g_registry.valid(e) && m_set_pkChrState.contains(e) && !m_set_pkChrPendingDestroy.contains(e))
-					AISystem::UpdateStateMachine(e);
-		}
-	}
+    const uint64_t framePulse=m_aiDue.Now()+uint32_t(uint32_t(iPulse)-uint32_t(m_aiDue.Now()));
+    if (ecs::ai_runtime::useDueQueue) {
+        m_aiDue.Collect(framePulse, m_aiReady);
+    } else {
+        // A/B reference path; keep queue entries until their owner finishes.
+        m_aiDue.SetNow(framePulse);
+        m_aiReady.assign(m_set_pkChrState.begin(), m_set_pkChrState.end());
+    }
+    {
+        ecs::ai_runtime::FrameScope frame(m_aiReady);
+        for (const auto e : m_aiReady)
+            if (g_registry.valid(e) && m_set_pkChrState.contains(e) && !m_set_pkChrPendingDestroy.contains(e))
+                AISystem::UpdateStateMachine(e);
+    }
+    for (const auto e : m_aiReady) {
+        if (!g_registry.valid(e) || !m_set_pkChrState.contains(e) || m_set_pkChrPendingDestroy.contains(e)) {
+            m_aiDue.Erase(e); continue;
+        }
+        // Early returns (dead/stunned/custom actors) must remain wakeable.
+        // One frame retry preserves the legacy behaviour without busy looping.
+        if (!m_aiDue.Contains(e)) {
+            const uint32_t deadline = AIHelpers::GetNextStatePulse(e);
+            const uint32_t now = static_cast<uint32_t>(m_aiDue.Now());
+            m_aiDue.Schedule(e, deadline > now ? deadline : now + 1);
+        }
+    }
 
 	if (0 == iPulse % PASSES_PER_SEC(3600))
 	{
@@ -1201,12 +1218,21 @@ bool CHARACTER_MANAGER::AddToStateList(entt::entity character)
 {
 	assert(character != entt::null);
 
-	return m_set_pkChrState.insert(character).second;
+    const bool inserted = m_set_pkChrState.insert(character).second;
+    if (inserted) m_aiDue.Schedule(character, AIHelpers::GetNextStatePulse(character));
+    return inserted;
 }
 
 void CHARACTER_MANAGER::RemoveFromStateList(entt::entity character)
 {
 	m_set_pkChrState.erase(character);
+    m_aiDue.Erase(character);
+}
+
+void CHARACTER_MANAGER::OnAIScheduleChanged(entt::registry&, entt::entity e)
+{
+    if (m_set_pkChrState.contains(e) && g_registry.valid(e))
+        m_aiDue.Schedule(e, AIHelpers::GetNextStatePulse(e));
 }
 
 void CHARACTER_MANAGER::DelayedSave(entt::entity character)

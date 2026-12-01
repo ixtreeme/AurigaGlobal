@@ -4,6 +4,7 @@
 #include "../../SRC/Server/GameServer/core/config.h"
 #include "../../SRC/Server/GameServer/core/shutdown_manager.h"
 #include "../../SRC/Server/GameServer/ecs/Registry.hpp"
+#include "../../SRC/Server/GameServer/ecs/AIHelpers.hpp"
 #include "../../SRC/Server/GameServer/ecs/EntityFactory.hpp"
 #include "../../SRC/Server/GameServer/ecs/VIDRegistry.hpp"
 #include "../../SRC/Server/GameServer/ecs/PIDRegistry.hpp"
@@ -201,6 +202,25 @@ void UpdateChecks(CHARACTER_MANAGER& manager) {
     onUpdate = [&](auto e) { manager.RemoveFromStateList(e == x ? y : x); };
     manager.Update(1);
     Check(updates == 1, "state snapshot ignored removed membership");
+    onUpdate = {};
+    Reset(manager);
+    const auto waiting = Actor(manager, 6, false);
+    manager.AddToStateList(waiting);
+    AIHelpers::SetNextStatePulse(waiting, 100);
+    manager.Update(99);
+    Check(updates==0,"deadline queue ran waiting NPC early");
+    onUpdate = [&](auto e) { AIHelpers::SetNextStatePulse(e,200); };
+    manager.Update(100);manager.Update(199);
+    Check(updates==1,"component deadline change did not reschedule NPC");
+    AIHelpers::SetNextStatePulse(waiting,1);
+    manager.Update(200);
+    Check(updates==2,"combat wake did not override future deadline");
+    manager.RemoveFromStateList(waiting);AIHelpers::SetNextStatePulse(waiting,1);
+    manager.Update(201);
+    Check(updates==2,"inactive NPC woke through component callback");
+    manager.AddToStateList(waiting);manager.Update(202);
+    Check(updates==3,"reactivated NPC lost its wake");
+    onUpdate = {};
 }
 
 }

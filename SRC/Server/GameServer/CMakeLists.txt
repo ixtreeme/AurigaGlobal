@@ -13,6 +13,8 @@ get_target_property(_game_sources GameServer SOURCES)
 list(FILTER _game_sources EXCLUDE REGEX "/mission/Mission(ItemAwards|ResourceEffects)\\.cpp$")
 set_property(TARGET GameServer PROPERTY SOURCES ${_game_sources})
 target_link_libraries(GameServer PRIVATE EnTT::EnTT)
+target_sources(GameServer PRIVATE ecs/ai/AISearchBatch.cpp ecs/ai/AISearchSnapshot.cpp ecs/ai/AIRuntime.cpp benchmark/AISearchExperiment.cpp)
+target_link_libraries(GameServer PRIVATE Threads::Threads)
 # Typed item catalog (item system F4): read and validated at boot when enabled.
 target_link_libraries(GameServer PRIVATE AurigaItemCatalogSql AurigaItemPersistenceSql)
 target_sources(GameServer PRIVATE world/AtlasActions.cpp item/TypedWorldUtilities.cpp item/TypedDungeonItems.cpp item/TypedCostumeTransfer.cpp)
@@ -29,6 +31,7 @@ add_test(NAME death_recap COMMAND DeathRecapTests)
 add_executable(DungeonUiRulesTests EXCLUDE_FROM_ALL ${CMAKE_SOURCE_DIR}/tests/server/DungeonUiRulesTests.cpp)
 add_test(NAME dungeon_ui_rules COMMAND DungeonUiRulesTests)
 add_executable(SocialHistoryCryptoTests EXCLUDE_FROM_ALL ${CMAKE_SOURCE_DIR}/tests/server/SocialHistoryCryptoTests.cpp social/SocialHistoryCrypto.cpp)
+find_package(OpenSSL REQUIRED COMPONENTS Crypto)
 target_link_libraries(SocialHistoryCryptoTests PRIVATE OpenSSL::Crypto)
 add_test(NAME social_history_crypto COMMAND SocialHistoryCryptoTests)
 add_executable(SocialRulesTests EXCLUDE_FROM_ALL ${CMAKE_SOURCE_DIR}/tests/server/SocialRulesTests.cpp)
@@ -63,6 +66,15 @@ add_test(NAME server_config COMMAND ServerConfigTests)
 # Independent Mission Engine domain kernel; no live ECS, SQL, Lua or client hooks.
 find_path(AURIGA_MISSION_JSON_INCLUDE NAMES nlohmann/json.hpp REQUIRED)
 find_package(Threads REQUIRED)
+add_executable(AISearchBatchTests EXCLUDE_FROM_ALL ${CMAKE_SOURCE_DIR}/tests/server/AISearchBatchTests.cpp ecs/ai/AISearchBatch.cpp)
+target_link_libraries(AISearchBatchTests PRIVATE EnTT::EnTT Threads::Threads)
+add_test(NAME ai_search_batch COMMAND AISearchBatchTests)
+add_executable(AIDueQueueTests EXCLUDE_FROM_ALL ${CMAKE_SOURCE_DIR}/tests/server/AIDueQueueTests.cpp)
+target_link_libraries(AIDueQueueTests PRIVATE EnTT::EnTT)
+add_test(NAME ai_due_queue COMMAND AIDueQueueTests)
+add_test(NAME ai_search_native COMMAND GameServer --test-ai-search ${CMAKE_BINARY_DIR}/ai-search-native-fixture)
+add_test(NAME ai_runtime_native COMMAND GameServer --test-ai-runtime ${CMAKE_BINARY_DIR}/ai-runtime-native-fixture)
+set_tests_properties(ai_search_batch ai_search_native PROPERTIES LABELS "server;experimental" TIMEOUT 120)
 target_include_directories(GameServer PRIVATE ${AURIGA_MISSION_JSON_INCLUDE})
 add_executable(MissionCoreTests EXCLUDE_FROM_ALL
     ${CMAKE_SOURCE_DIR}/tests/server/MissionCoreTests.cpp
@@ -325,7 +337,7 @@ add_executable(LuaSourceTests EXCLUDE_FROM_ALL
     quest/quest_runtime.cpp
     quest/quest_snapshot.cpp
 )
-target_link_libraries(LuaSourceTests PRIVATE LUA SERVER EnTT::EnTT S_Core)
+target_link_libraries(LuaSourceTests PRIVATE LUA SERVER EnTT::EnTT S_Core AurigaItemCatalog)
 if(MSVC)
     target_compile_options(LuaSourceTests PRIVATE /Gy)
     target_link_options(LuaSourceTests PRIVATE /OPT:REF /OPT:NOICF)
@@ -579,6 +591,16 @@ if(WIN32)
 endif()
 add_test(NAME tls_session COMMAND TlsSessionTests)
 
+# Queued TCP/TLS writes must progress while the game completion pump is idle.
+add_executable(PeerSessionWriteTests EXCLUDE_FROM_ALL
+    ${CMAKE_SOURCE_DIR}/tests/server/PeerSessionWriteTests.cpp
+)
+target_link_libraries(PeerSessionWriteTests PRIVATE SERVER S_Core)
+if(WIN32)
+    target_link_libraries(PeerSessionWriteTests PRIVATE ws2_32 bcrypt secur32 crypt32 shlwapi)
+endif()
+add_test(NAME peer_session_writes COMMAND PeerSessionWriteTests)
+
 # The server-to-server MAC, pinned to the value the previous implementation
 # produced, plus nonces and timestamps.
 add_executable(PeerAuthTests EXCLUDE_FROM_ALL
@@ -828,7 +850,7 @@ add_executable(AIStateTests EXCLUDE_FROM_ALL
     ecs/systems/AISystem.cpp
     ecs/Registry.cpp
 )
-target_link_libraries(AIStateTests PRIVATE SERVER EnTT::EnTT LUA)
+target_link_libraries(AIStateTests PRIVATE SERVER EnTT::EnTT LUA AurigaItemCatalog)
 if(WIN32)
     target_link_libraries(AIStateTests PRIVATE ws2_32 bcrypt secur32 crypt32 shlwapi)
 endif()

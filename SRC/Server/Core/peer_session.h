@@ -8,6 +8,7 @@
 #include <atomic>
 #include <chrono>
 #include <cstdint>
+#include <deque>
 #include <functional>
 #include <memory>
 #include <vector>
@@ -30,8 +31,9 @@ namespace auriga::net
 // Threading: the socket is only touched by the dedicated io thread. Game
 // logic only ever runs on the game thread: io completions copy their result
 // and enqueue a callback through QueueGameCompletion(), which the game loop
-// processes in DrainCompletions(). Socket mutations requested by the game
-// thread (initial read arm, write starts, close) are posted to the io thread.
+// processes in DrainCompletions(). Writes own a copy of their submitted
+// bytes, so queued writes continue on the io thread without a game tick.
+// Byte accounting and subclass callbacks still run on the game thread.
 //
 // Deferred deletion is handled here: an object may only be destroyed when
 // HasPendingIoWork() is false, i.e. no asynchronous operation and no queued
@@ -115,9 +117,6 @@ protected:
 	void		OnWrite(const boost::system::error_code & ec, std::size_t bytes);
 
 	std::array<char, 65536>	m_readChunk;
-	std::vector<char>	m_writeChunk;
-
-	bool		m_writePending { false };
 	std::atomic<int>	m_pendingAsyncOps { 0 };
 	std::atomic<int>	m_queuedCompletions { 0 };
 	bool		m_deletePending { false };
@@ -134,12 +133,30 @@ protected:
 private:
 	// io thread entry points.
 	void		ArmRead(uint64_t generation);
-	void		ArmWrite(uint64_t generation);
+	void		EnqueueWrite(uint64_t generation, std::vector<char> bytes);
+	void		ArmWrite();
+	void		DiscardQueuedWrites();
 	void		ArmTlsHandshake(uint64_t generation);
 	void		IoClose(uint64_t generation);
 
 	void		OnTlsHandshake(const boost::system::error_code & ec);
 	void		CloseTransport();
+
+	// Game-thread output prefix already submitted to the I/O queue. Keep
+	// it in m_lpOutputBuffer until the completion is accounted, preserving
+	// existing capacity checks, GetSendLength and FlushOutput semantics.
+	std::size_t m_stagedOutputBytes { 0 };
+
+	struct WriteBatch
+	{
+		uint64_t generation;
+		std::vector<char> bytes;
+	};
+	// Only the I/O thread accesses these while work is pending. ResetSession
+	// may reset them only after all old operations/completions have retired.
+	std::deque<WriteBatch> m_writeQueue;
+	bool m_ioWritePending { false };
+	bool m_ioWriteStopped { false };
 
 	// The TLS stream owns the socket of a TLS session; m_socket stays unused
 	// then. Assigned on the game thread before any io work is posted.

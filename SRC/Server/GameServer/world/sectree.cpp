@@ -1,4 +1,5 @@
 #include "stdafx.h"
+#include "../ecs/ai/AIRuntimeHooks.hpp"
 #include <Core/Logging.hpp>
 #include <algorithm>
 #include <array>
@@ -192,6 +193,7 @@ bool SECTREE::InsertEntityImpl(entt::entity e) {
     const auto position = g_registry.get<ecs::Position>(e);
     const auto map = g_registry.get<ecs::MapIndex>(e).value;
     AssertNotWalking();
+    ecs::ai_runtime::SpatialChanged();
     const bool inserted = m_entities.emplace(e, pc).second;
     if (!inserted) return false;
     // Reserve membership storage before the companion's first resource write.
@@ -224,6 +226,7 @@ void SECTREE::RemoveEntity(entt::entity e) {
     if (it == m_entities.end()) return;
     AssertNotWalking();
     const bool pc = it->second;
+    ecs::ai_runtime::SpatialChanged();
     m_entities.erase(it);
     if (g_registry.valid(e) && ecs::SectorOf(g_registry, e) == this) {
         if (auto* revision = g_registry.try_get<ecs::SpatialRevision>(e)) ++revision->value;
