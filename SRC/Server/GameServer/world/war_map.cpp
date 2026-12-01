@@ -9,7 +9,7 @@
 #include "../ecs/AIHelpers.hpp"
 #include "../ecs/systems/QuestSystem.hpp"
 #include "war_map.h"
-#include "sectree_manager.h"
+#include "../ecs/services/MapWorld.hpp"
 #include "char_interface.hpp"
 #include "char_manager.h"
 #include "affect.h"
@@ -1073,7 +1073,7 @@ int32_t CWarMapManager::CreateWarMap(const TGuildWarInfo& guildWarInfo, uint32_t
 		return 0;
 	}
 
-	const auto instance = ecs::MapInstances().Create(SECTREE_MANAGER::instance().MapRuntime().Find(guildWarInfo.lMapIndex));
+	const auto instance = ecs::MapInstances().Create(ecs::MapWorld::instance().MapRuntime().Find(guildWarInfo.lMapIndex));
 	const auto lMapIndex = instance.index;
 
 	if (lMapIndex)

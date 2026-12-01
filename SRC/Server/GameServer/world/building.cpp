@@ -6,7 +6,7 @@
 #include "../ecs/AIHelpers.hpp"
 #include <Core/Logging.hpp>
 #include "constants.h"
-#include "sectree_manager.h"
+#include "../ecs/services/MapWorld.hpp"
 #include "buffer_manager.h"
 #include "config.h"
 #include "packet.h"
@@ -92,7 +92,7 @@ void RemoveAttributes(entt::entity object)
     const int32_t mapIndex = map->value;
     g_registry.get<ecs::BuildingState>(object).attributesApplied = false;
     if (prototype)
-        SECTREE_MANAGER::instance().ForAttrRegion(mapIndex,
+        ecs::MapWorld::instance().ForAttrRegion(mapIndex,
             location.x + prototype->lRegion[0], location.y + prototype->lRegion[1],
             location.x + prototype->lRegion[2], location.y + prototype->lRegion[3],
             static_cast<int32_t>(snapshot.rotationZ), ATTR_OBJECT, ATTR_REGION_MODE_REMOVE);
@@ -232,7 +232,7 @@ bool Show(entt::entity object, int32_t mapIndex, int32_t x, int32_t y)
     if (!IsValid(object))
         return false;
     const auto* proto = CManager::instance().GetObjectProto(GetVnum(object));
-    if (!proto || !SECTREE_MANAGER::instance().Get(mapIndex, x, y)) {
+    if (!proto || !ecs::MapWorld::instance().SectorAt(mapIndex, x, y)) {
         LOG_ERROR("cannot find building prototype/sectree by {}x{} mapindex {}", x, y, mapIndex);
         return false;
     }
@@ -252,7 +252,7 @@ bool Show(entt::entity object, int32_t mapIndex, int32_t x, int32_t y)
     if (!position || !map || position->x != x || position->y != y || map->value != mapIndex)
         return false;
     const float rotation = g_registry.get<ecs::BuildingState>(object).rotationZ;
-    SECTREE_MANAGER::instance().ForAttrRegion(mapIndex,
+    ecs::MapWorld::instance().ForAttrRegion(mapIndex,
         x + prototype.lRegion[0], y + prototype.lRegion[1],
         x + prototype.lRegion[2], y + prototype.lRegion[3],
         static_cast<int32_t>(rotation), ATTR_OBJECT, ATTR_REGION_MODE_SET);
@@ -272,7 +272,7 @@ void Reconstruct(entt::entity object, uint32_t vnum)
         return;
     const auto location = *position;
     const int32_t mapIndex = map->value;
-    const auto* region = SECTREE_MANAGER::instance().MapRuntime().Metadata().Region(mapIndex);
+    const auto* region = ecs::MapWorld::instance().MapRuntime().Metadata().Region(mapIndex);
     auto* land = CManager::instance().FindLand(state.landId);
     if (!region || !land)
         return;
@@ -370,7 +370,7 @@ bool building::RequestAltarUpgrade(entt::entity character, entt::entity npc, uin
 	if (!ObjectSystem::IsValid(object) || !state || !position || !map || ecs::PlayerRuntime::GetMapIndex(character) != map->value)
 		return false;
 	const auto* upgrade = items::FindGuildAltarUpgrade(state->vnum, prototype);
-	const auto* region = SECTREE_MANAGER::instance().MapRuntime().Metadata().Region(map->value);
+	const auto* region = ecs::MapWorld::instance().MapRuntime().Metadata().Region(map->value);
 	if (!upgrade || !region || !land->PrepareCreateObject(prototype, map->value, position->x - region->MinX(),
 		position->y - region->MinY(), state->rotationX, state->rotationY, state->rotationZ, false))
 		return false;
@@ -429,7 +429,7 @@ void CLand::PutData(const TLand * data)
 
 	if (m_data.dwGuildID)
 	{
-		const ecs::map::Definition * r = SECTREE_MANAGER::instance().MapRuntime().Metadata().Region(m_data.lMapIndex);
+		const ecs::map::Definition * r = ecs::MapWorld::instance().MapRuntime().Metadata().Region(m_data.lMapIndex);
 
 		if (r)
 		{
@@ -585,7 +585,7 @@ std::pair<uint32_t, uint32_t> CLand::ObjectRevision() const
 std::optional<TPacketGDCreateObject> CLand::PrepareCreateObject(uint32_t dwVnum, int32_t lMapIndex, int32_t x, int32_t y,
 	float xRot, float yRot, float zRot, bool checkAnother)
 {
-	SECTREE_MANAGER& rkSecTreeMgr = SECTREE_MANAGER::instance();
+	ecs::MapWorld& rkSecTreeMgr = ecs::MapWorld::instance();
 	TObjectProto * pkProto = CManager::instance().GetObjectProto(dwVnum);
 
 	if (!pkProto)
@@ -840,7 +840,7 @@ CLand * CManager::FindLand(int32_t lMapIndex, int32_t x, int32_t y)
 {
 	LOG_INFO("BUILDING: FindLand {} {} {}", lMapIndex, x, y);
 
-	const ecs::map::Definition * r = SECTREE_MANAGER::instance().MapRuntime().Metadata().Region(lMapIndex);
+	const ecs::map::Definition * r = ecs::MapWorld::instance().MapRuntime().Metadata().Region(lMapIndex);
 
 	if (!r)
 		return nullptr;
@@ -975,7 +975,7 @@ void CManager::FinalizeBoot()
 		if (!map_allow_find(r.lMapIndex))
 			continue;
 
-		const ecs::map::Definition * region = SECTREE_MANAGER::instance().MapRuntime().Metadata().Region(r.lMapIndex);
+		const ecs::map::Definition * region = ecs::MapWorld::instance().MapRuntime().Metadata().Region(r.lMapIndex);
 		if (!region)
 			continue;
 
@@ -1108,7 +1108,7 @@ void CLand::ClearLand()
 	SetOwner(0);
 
 	const TLand & r = GetData();
-	const ecs::map::Definition * region = SECTREE_MANAGER::instance().MapRuntime().Metadata().Region(r.lMapIndex);
+	const ecs::map::Definition * region = ecs::MapWorld::instance().MapRuntime().Metadata().Region(r.lMapIndex);
 
 	CHARACTER_MANAGER::instance().SpawnMobEntity(20040, r.lMapIndex, region->MinX() + r.x + (r.width / 2), region->MinY() + r.y + (r.height / 2), 0);
 }

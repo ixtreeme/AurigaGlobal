@@ -17,7 +17,7 @@
 #include "../ecs/systems/VisibilitySystem.hpp"
 #include "../entity/char_manager.h"
 #include "../entity/mob_manager.h"
-#include "../world/sectree_manager.h"
+#include "../ecs/services/MapWorld.hpp"
 #include "../core/locale_service.h"
 #include "../core/JsonFile.h"
 #include "../core/utils.h"
@@ -47,14 +47,14 @@ void Load(){loaded=true;nlohmann::json d;
  LOG_INFO("SPY_QUEST_CONFIG enabled={}",enabled);
 }
 Cell Position(entt::entity e){return {P::GetX(e)/100,P::GetY(e)/100};}
-Cell Local(int map,Cell c){const auto* r=SECTREE_MANAGER::instance().MapRuntime().Metadata().Region(map);return r?Cell{c.x-r->MinX()/100,c.y-r->MinY()/100}:Cell{-1,-1};}
+Cell Local(int map,Cell c){const auto* r=ecs::MapWorld::instance().MapRuntime().Metadata().Region(map);return r?Cell{c.x-r->MinX()/100,c.y-r->MinY()/100}:Cell{-1,-1};}
 bool Step(int map,Cell a,Cell b){return navigation.Step(Local(map,a),Local(map,b));}
 bool Walk(int map,Cell c,bool fight=false){
  if(!navigation.Walk(Local(map,c)))return false;
- int x=c.x*100+50,y=c.y*100+50;auto* s=SECTREE_MANAGER::instance().Get(map,x,y);
- if(!s||(s->GetAttribute(x,y)&(ATTR_BLOCK|ATTR_OBJECT|(fight?ATTR_BANPK:0))))return false;
+ int x=c.x*100+50,y=c.y*100+50;const auto s=ecs::MapWorld::instance().SectorAt(map,x,y);
+ if(!s||(ecs::MapWorld::instance().TerrainOps().Get(s,x,y)&(ATTR_BLOCK|ATTR_OBJECT|(fight?ATTR_BANPK:0))))return false;
  // Sample the player's footprint too, not merely the NPC's centre point.
- for(auto d:{Cell{-25,0},Cell{25,0},Cell{0,-25},Cell{0,25}})if(s->GetAttribute(x+d.x,y+d.y)&(ATTR_BLOCK|ATTR_OBJECT))return false;
+ for(auto d:{Cell{-25,0},Cell{25,0},Cell{0,-25},Cell{0,25}})if(ecs::MapWorld::instance().TerrainOps().Get(s,x+d.x,y+d.y)&(ATTR_BLOCK|ATTR_OBJECT))return false;
  return true;
 }
 bool Line(int map,Cell a,Cell b){int steps=std::max(std::abs(a.x-b.x),std::abs(a.y-b.y));
@@ -79,7 +79,7 @@ entt::entity Spawn(Run& r,uint32_t race,Cell c,uint8_t role){
  if(!M::Show(e,r.map,c.x*100+50,c.y*100+50,0,false)){Destroy(e);return entt::null;}return e;
 }
 bool Plan(Run& r,entt::entity p){
- const auto* region=SECTREE_MANAGER::instance().MapRuntime().Metadata().Region(r.map);if(!region||region->name!="metin2_map_main_razor93")return false;
+ const auto* region=ecs::MapWorld::instance().MapRuntime().Metadata().Region(r.map);if(!region||region->name!="metin2_map_main_razor93")return false;
  Cell start=Position(p);Cell low{region->MinX()/100+12,region->MinY()/100+12},high{region->MaxX()/100-12,region->MaxY()/100-12};
  std::vector<Cell> goals;
  // Prefer the closest map edge, with several reachable meeting spots along it.
@@ -112,7 +112,7 @@ void Fight(Run& r){auto p=Player(r);g_registry.remove<CinematicLock>(p);r.phase=
 bool Click(entt::entity p,entt::entity npc){
  if(!loaded)Load();if(!enabled||!g_registry.valid(npc)||P::GetRaceNum(npc)!=9006)return false;
  if(!P::IsPC(p)||CombatSystem::IsDead(p)||P::GetMapIndex(p)!=P::GetMapIndex(npc)||Distance(Position(p),Position(npc))>5)return true;
- auto* region=SECTREE_MANAGER::instance().MapRuntime().Metadata().Region(P::GetMapIndex(p));if(!region||region->name!="metin2_map_main_razor93"){Notice(p,"SPY_WRONG_MAP");return true;}
+ auto* region=ecs::MapWorld::instance().MapRuntime().Metadata().Region(P::GetMapIndex(p));if(!region||region->name!="metin2_map_main_razor93"){Notice(p,"SPY_WRONG_MAP");return true;}
  if(P::GetQuestFlag(p,"spy_exposure.status")==3){Notice(p,"SPY_ALREADY_DONE");return true;}
  auto pid=P::GetPlayerID(p);auto found=runs.find(pid);if(found!=runs.end()&&found->second.phase!=Phase::Offer&&found->second.phase!=Phase::Return){State(found->second);return true;}
  if(runs.size()>=16&&found==runs.end()){Notice(p,"SPY_BUSY");return true;}

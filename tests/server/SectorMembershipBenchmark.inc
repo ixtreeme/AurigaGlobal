@@ -43,7 +43,7 @@ void BenchmarkSectorMembership(bool measure) {
                 mix(awake.contains(e));
             }
             for (int y=0;y<2;++y) for (int x=0;x<4;++x) {
-                const auto state = SECTREE_MANAGER::instance().MapRuntime().CaptureSector(map.At(x*SECTREE_SIZE+100,y*SECTREE_SIZE+100)->RuntimeHandle());
+                const auto state = ecs::MapWorld::instance().MapRuntime().CaptureSector(map.At(x*SECTREE_SIZE+100,y*SECTREE_SIZE+100)->RuntimeHandle());
                 mix(state.members.size()); mix(state.nearbyPlayers);
             }
             if (sample >= 0) std::cout << "MEMBERSHIP," << scenario << ',' << sample << ',' << steps << ',' << elapsed << ',' << checksum << ',' << awake.size() << '\n';

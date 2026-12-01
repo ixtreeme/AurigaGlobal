@@ -43,7 +43,7 @@
 #include "../ecs/systems/NetworkSyncSystem.hpp"
 #include "../ecs/systems/ChatSystem.hpp"
 #include "../social/party.h"
-#include "../world/sectree_manager.h"
+#include "../ecs/services/MapWorld.hpp"
 #include <map>
 #include <set>
 #include <sstream>
@@ -89,12 +89,12 @@ void StatePacket(Run& r,bool force=false){auto now=get_dword_time();if(!force&&n
   ecs::ChatSystem::Send(p,CHAT_TYPE_COMMAND,"er_aura %d %u %d",int(m.aura),m.auraEnd&& !Due(now,m.auraEnd)?(m.auraEnd-now)/1000:0,m.stacks);
  }
 }
-void Return(entt::entity p){if(!Valid(p)||!P::GetDesc(p))return;ecs::ChatSystem::Send(p,CHAT_TYPE_COMMAND,"er_release 0");int map=P::GetQuestFlag(p,"eclipse.return_map"),x=P::GetQuestFlag(p,"eclipse.return_x"),y=P::GetQuestFlag(p,"eclipse.return_y");auto* region=SECTREE_MANAGER::instance().MapRuntime().Metadata().Region(map);
+void Return(entt::entity p){if(!Valid(p)||!P::GetDesc(p))return;ecs::ChatSystem::Send(p,CHAT_TYPE_COMMAND,"er_release 0");int map=P::GetQuestFlag(p,"eclipse.return_map"),x=P::GetQuestFlag(p,"eclipse.return_x"),y=P::GetQuestFlag(p,"eclipse.return_y");auto* region=ecs::MapWorld::instance().MapRuntime().Metadata().Region(map);
  if(map>0&&map<10000&&!IsMap(map)&&region&&x>=region->MinX()&&x<region->MaxX()&&y>=region->MinY()&&y<region->MaxY()){if(M::WarpSet(p,x,y,map))return;}M::GoHome(p);
 }
 void DestroyActors(Run& r){r.countdownAt=0;r.countdownEncounter=0;r.source.reset();r.rooted.clear();Broadcast(r,"er_root 0");for(auto e:r.actors)Destroy(e);r.actors.clear();r.bosses.clear();r.dead.clear();r.scheduler.Reset();r.hazards.clear();r.completionPending=false;Broadcast(r,"er_clear "+std::to_string(r.id));for(auto& m:r.members){m.aura=Mechanic::Strike;m.auraEnd=m.object=0;m.stacks=0;}}
 void Retire(Run& r){DestroyActors(r);r.state=State::Retiring;for(auto& m:r.members){auto p=Player(m);if(Present(r,p))Return(p);}r.changed=get_dword_time();}
-bool Walk(const Run& r,Vec p){auto* tree=SECTREE_MANAGER::instance().Get(r.map,BaseX+int(p.x*100),BaseY+int(p.y*100));return tree&&!(tree->GetAttribute(BaseX+int(p.x*100),BaseY+int(p.y*100))&(ATTR_BLOCK|ATTR_OBJECT));}
+bool Walk(const Run& r,Vec p){const auto tree=ecs::MapWorld::instance().SectorAt(r.map,BaseX+int(p.x*100),BaseY+int(p.y*100));return tree&&!(ecs::MapWorld::instance().TerrainOps().Get(tree,BaseX+int(p.x*100),BaseY+int(p.y*100))&(ATTR_BLOCK|ATTR_OBJECT));}
 void WarpCheckpoint(Run& r,entt::entity p){int next=r.encounter>0?r.encounter:1;for(int n=1;n<=12;n++)if(Cleared(availableEncounters,n)&&Unlocked(r.cleared,n)&&!Cleared(r.cleared,n)){next=n;break;}Vec checkpoint=Arenas[next-1].center;checkpoint.y-=25;
  if(Present(r,p)&&Walk(r,checkpoint)){M::Sync(p,BaseX+int(checkpoint.x*100),BaseY+int(checkpoint.y*100));NetworkSyncSystem::BroadcastSyncPacket(g_registry,p);}
 }
@@ -223,8 +223,8 @@ void Command(entt::entity p,const char* arguments){if(!loaded)Load();if(!Valid(p
   if(r){if(r->state!=State::Retiring&&P::GetMapIndex(p)!=r->map)M::WarpSet(p,BaseX+51200,BaseY+21000,r->map);else StatePacket(*r,true);return;}if(!enabled||runs.size()>=size_t(maximumRuns)||P::GetMapIndex(p)>=10000){Notice(p,"ER_UNAVAILABLE");return;}Run run;run.mode=*mode;run.id=sequence++;while(runs.count(run.id)||run.id==0)run.id=sequence++;run.leader=P::GetPlayerID(p);run.started=run.changed=now;
   auto party=PartySystem::GetCharacterParty(p);auto* state=PartySystem::Find(party);if(state){if(state->leaderPID!=run.leader){Notice(p,"ER_LEADER_ONLY");return;}if(state->members.size()>ICC::PlayerLimit(run.mode)){Notice(p,"ER_GROUP_SIZE");return;}for(auto& [pid,row]:state->members){auto member=P::FindByPlayerID(pid);if(!Valid(member)||!P::GetDesc(member)||P::GetMapIndex(member)!=P::GetMapIndex(p)||CombatSystem::IsDead(member)||Distance({P::GetX(member)*.01f,P::GetY(member)*.01f},{P::GetX(p)*.01f,P::GetY(p)*.01f})>30||For(member)){Notice(p,"ER_GROUP_PRESENT");return;}run.members.push_back(Member{pid});}}
   else run.members.push_back(Member{run.leader});if(int(run.members.size())<minimumMembers&&P::GetGMLevel(p)<GM_LOW_WIZARD){Notice(p,"ER_GROUP_SIZE");return;}
-  if(!SECTREE_MANAGER::instance().GetMap(MapIndex)){for(auto& member:run.members){auto player=Player(member);if(!IsMap(P::GetMapIndex(player))){P::SetQuestFlag(player,"eclipse.return_map",P::GetMapIndex(player));P::SetQuestFlag(player,"eclipse.return_x",P::GetX(player));P::SetQuestFlag(player,"eclipse.return_y",P::GetY(player));}Notice(player,"ER_TRANSFER_ENTRY");if(!M::WarpSet(player,BaseX+51200,BaseY+21000,MapIndex))Notice(player,"ER_UNAVAILABLE");}return;}
-  const auto instance=ecs::MapInstances().Create(SECTREE_MANAGER::instance().MapRuntime().Find(MapIndex));run.map=instance.index;run.mapHandle=instance.map;if(!Private(run.map)){Notice(p,"ER_UNAVAILABLE");return;}auto id=run.id;runs.emplace(id,std::move(run));r=&runs.at(id);
+  if(!ecs::MapWorld::instance().MapRuntime().GeometryOf(MapIndex)){for(auto& member:run.members){auto player=Player(member);if(!IsMap(P::GetMapIndex(player))){P::SetQuestFlag(player,"eclipse.return_map",P::GetMapIndex(player));P::SetQuestFlag(player,"eclipse.return_x",P::GetX(player));P::SetQuestFlag(player,"eclipse.return_y",P::GetY(player));}Notice(player,"ER_TRANSFER_ENTRY");if(!M::WarpSet(player,BaseX+51200,BaseY+21000,MapIndex))Notice(player,"ER_UNAVAILABLE");}return;}
+  const auto instance=ecs::MapInstances().Create(ecs::MapWorld::instance().MapRuntime().Find(MapIndex));run.map=instance.index;run.mapHandle=instance.map;if(!Private(run.map)){Notice(p,"ER_UNAVAILABLE");return;}auto id=run.id;runs.emplace(id,std::move(run));r=&runs.at(id);
   for(size_t i=0;i<r->members.size();i++){auto member=Player(r->members[i]);if(!IsMap(P::GetMapIndex(member))){P::SetQuestFlag(member,"eclipse.return_map",P::GetMapIndex(member));P::SetQuestFlag(member,"eclipse.return_x",P::GetX(member));P::SetQuestFlag(member,"eclipse.return_y",P::GetY(member));}M::SaveExitLocation(member);if(!M::WarpSet(member,BaseX+51200+int(i%5)*150,BaseY+21000+int(i/5)*150,r->map)){Retire(*r);Notice(p,"ER_UNAVAILABLE");break;}}return;
  }
  if(!r){Notice(p,"ER_NO_INSTANCE");return;}auto* m=Participant(*r,P::GetPlayerID(p));if(action=="rejoin"){if(r->state!=State::Retiring&&P::GetMapIndex(p)!=r->map)M::WarpSet(p,BaseX+51200,BaseY+22000,r->map);return;}

@@ -8,7 +8,7 @@
 #include "SpatialService.hpp"
 #include "../../story/SpyQuestSystem.hpp"
 #include "../../core/config.h"
-#include "../../world/sectree.h"
+#include "../map/MapTypes.hpp"
 #include "../../core/utils.h"
 #include "../SpatialHelpers.hpp"
 #include "../components/session_components.hpp"
@@ -55,7 +55,7 @@ inline std::vector<entt::entity> GetEntitiesInRange(entt::registry& reg, entt::e
     const bool storyActor = reg.all_of<SpyQuest::Actor>(source);
     bool sourceListed = false;
     // ECS membership lists each member once; the guarded walk cannot repeat it.
-    map::queries::VisitAround(SECTREE_MANAGER::instance().MapRuntime(), reg, sector, [&](entt::entity e) {
+    map::queries::VisitAround(ecs::MapWorld::instance().MapRuntime(), reg, sector, [&](entt::entity e) {
         if (!kinds.contains(e) || kinds.get(e).kind != ecs::SpatialKind::Character) return;
         if (!positions.contains(e) || !maps.contains(e) || maps.get(e).value != mapIndex) return;
         const auto& pos = positions.get(e);

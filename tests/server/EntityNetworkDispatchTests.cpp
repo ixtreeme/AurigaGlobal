@@ -1,8 +1,9 @@
+#include "MapDiagnostics/MapFacade.hpp"
 #include "../../SRC/Server/GameServer/core/stdafx.h"
 #include "../../SRC/Server/GameServer/network/desc.h"
 #include "../../SRC/Server/GameServer/core/packet.h"
 #include "../../SRC/Server/GameServer/entity/char_manager.h"
-#include "../../SRC/Server/GameServer/world/sectree_manager.h"
+#include "../../SRC/Server/GameServer/ecs/services/MapWorld.hpp"
 #include "../../SRC/Server/GameServer/social/party.h"
 #include "../../SRC/Server/GameServer/core/buffer_manager.h"
 #include "../../SRC/Server/GameServer/ecs/Registry.hpp"
@@ -68,21 +69,21 @@ struct UpdateWorld {
     ecs::map::SectorHandle sector;
     explicit UpdateWorld(SECTREE& tree) {
         updateSector=&tree;
-        auto& world=SECTREE_MANAGER::instance().MapRuntime();
+        auto& world=ecs::MapWorld::instance().MapRuntime();
         ecs::map::SectorBinding binding{0,&tree};
         map=world.Publish(3,3,{},reinterpret_cast<SECTREE_MAP*>(16),std::span(&binding,1));
         sector=world.Sector(map,0);
         Check(bool(sector),"packet fixture failed ECS publication");
     }
     void Link() {
-        auto& members=SECTREE_MANAGER::instance().MapRuntime().Access(sector).members->values;
+        auto& members=ecs::MapWorld::instance().MapRuntime().Access(sector).members->values;
         for(auto e:updateMembers) {
             g_registry.get<ecs::SectorPlacement>(e).owner=sector;
             members.emplace(e,false);
         }
     }
     ~UpdateWorld() {
-        auto& world=SECTREE_MANAGER::instance().MapRuntime();
+        auto& world=ecs::MapWorld::instance().MapRuntime();
         world.BeginDrain(map);
         world.Retire(map);
     }
@@ -576,7 +577,7 @@ void CommittedStatePublication() {
 }
 }
 
-ecs::map::SectorHandle ecs::SpatialService::Owner(const entt::registry& reg,entt::entity e) { return ecs::map::queries::Owner(SECTREE_MANAGER::instance().MapRuntime(),reg,e); }
+ecs::map::SectorHandle ecs::SpatialService::Owner(const entt::registry& reg,entt::entity e) { return ecs::map::queries::Owner(ecs::MapWorld::instance().MapRuntime(),reg,e); }
 uint32_t get_dword_time() { return now; }
 std::shared_ptr<spdlog::logger> logging::GetLogger() {
     static auto logger = std::make_shared<spdlog::logger>("entity-wire-test"); return logger;
@@ -688,9 +689,8 @@ SECTREE::SECTREE() = default;
 SECTREE::~SECTREE() = default;
 // ECS fixtures must fail if packet dispatch returns to the native fallback.
 bool SECTREE::Contains(entt::entity) const { Unexpected(); }
-SECTREE_MANAGER::SECTREE_MANAGER() = default;
-SECTREE_MANAGER::~SECTREE_MANAGER() = default;
-SECTREE* SECTREE_MANAGER::Get(int32_t, int32_t, int32_t) { Unexpected(); }
+ecs::MapWorld::MapWorld() = default;
+ecs::MapWorld::~MapWorld() = default;
 int MINMAX(int, int, int) { Unexpected(); }
 float get_float_time() { Unexpected(); }
 namespace ecs::PlayerRuntime {
@@ -744,7 +744,7 @@ void MountFlightInsertIsolation() {
 
 int main() {
     try {
-        CHARACTER_MANAGER characters; SECTREE_MANAGER maps;
+        CHARACTER_MANAGER characters; ecs::MapWorld maps;
         MountFlightInsertIsolation();
         NativeBuildingPackets();
         TypedLootPackets();

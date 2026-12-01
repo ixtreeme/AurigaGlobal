@@ -2691,8 +2691,8 @@ bool Attack(entt::entity attacker, entt::entity victim, uint8_t attackType)
 #ifdef ENABLE_ANTICHEAT
     if (const auto own = ecs::SpatialService::Owner(g_registry, attacker),
         theirs = ecs::SpatialService::Owner(g_registry, victim); own && theirs) {
-        if ((SECTREE_MANAGER::instance().TerrainOps().Get(own, ecs::PlayerRuntime::GetX(attacker), ecs::PlayerRuntime::GetY(attacker)) & ATTR_BANPK) ||
-            (SECTREE_MANAGER::instance().TerrainOps().Get(theirs, ecs::PlayerRuntime::GetX(victim), ecs::PlayerRuntime::GetY(victim)) & ATTR_BANPK)) {
+        if ((ecs::MapWorld::instance().TerrainOps().Get(own, ecs::PlayerRuntime::GetX(attacker), ecs::PlayerRuntime::GetY(attacker)) & ATTR_BANPK) ||
+            (ecs::MapWorld::instance().TerrainOps().Get(theirs, ecs::PlayerRuntime::GetX(victim), ecs::PlayerRuntime::GetY(victim)) & ATTR_BANPK)) {
             if (LPDESC desc = ecs::PlayerRuntime::GetDesc(attacker)) {
                 LogManager::instance().HackLog("ANTISAFEZONE", attacker);
                 desc->DelayedDisconnect(3);
@@ -4249,7 +4249,7 @@ bool Damage(entt::entity victim, entt::entity attacker, int64_t dam, uint8_t dam
 	//puAttr.Pop();
 
 	const auto victimSector = ecs::SpatialService::Owner(g_registry, victim);
-	if (!victimSector || (SECTREE_MANAGER::instance().TerrainOps().Get(victimSector, ecs::PlayerRuntime::GetX(victim), ecs::PlayerRuntime::GetY(victim)) & ATTR_BANPK))
+	if (!victimSector || (ecs::MapWorld::instance().TerrainOps().Get(victimSector, ecs::PlayerRuntime::GetX(victim), ecs::PlayerRuntime::GetY(victim)) & ATTR_BANPK))
 		return false;
 
 	if (!ecs::PlayerRuntime::IsPC(victim))
@@ -6384,7 +6384,7 @@ bool Follow(entt::entity self, entt::entity target, float minDistance)
             if (!sector)
                 break;
 
-            if (0 == (SECTREE_MANAGER::instance().TerrainOps().Get(sector, dx, dy) & (ATTR_BLOCK | ATTR_OBJECT)))
+            if (0 == (ecs::MapWorld::instance().TerrainOps().Get(sector, dx, dy) & (ATTR_BLOCK | ATTR_OBJECT)))
                 break;
         }
 

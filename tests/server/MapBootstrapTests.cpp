@@ -45,15 +45,15 @@ struct Allocator {
     }
     MapAdapters Hooks() {
         return {this,
-            [](void* p) { return reinterpret_cast<SECTREE_MAP*>(static_cast<Allocator*>(p)->New(true)); },
-            [](void* p) { return reinterpret_cast<SECTREE*>(static_cast<Allocator*>(p)->New(false)); },
-            [](void* p, SECTREE_MAP* value) noexcept { static_cast<Allocator*>(p)->Free(reinterpret_cast<Dummy*>(value), true); },
-            [](void* p, SECTREE* value) noexcept { static_cast<Allocator*>(p)->Free(reinterpret_cast<Dummy*>(value), false); },
-            [](SECTREE_MAP* p, Runtime&, MapHandle handle, const Geometry* geometry) noexcept {
+            [](void* p) { return reinterpret_cast<void*>(static_cast<Allocator*>(p)->New(true)); },
+            [](void* p) { return reinterpret_cast<void*>(static_cast<Allocator*>(p)->New(false)); },
+            [](void* p, void* value) noexcept { static_cast<Allocator*>(p)->Free(reinterpret_cast<Dummy*>(value), true); },
+            [](void* p, void* value) noexcept { static_cast<Allocator*>(p)->Free(reinterpret_cast<Dummy*>(value), false); },
+            [](void* p, Runtime&, MapHandle handle, const Geometry* geometry) noexcept {
                 auto* d = reinterpret_cast<Dummy*>(p); d->map = handle; ++d->allocator->bindings;
                 if (!handle || !geometry) d->allocator->badBinding = true;
             },
-            [](SECTREE* p, uint32_t package, SectorHandle handle, SectorAccess state) noexcept {
+            [](void* p, uint32_t package, SectorHandle handle, SectorAccess state) noexcept {
                 auto* d = reinterpret_cast<Dummy*>(p); d->sector = handle; d->package = package; ++d->allocator->bindings;
                 if (!handle || !state || !state.neighborhood || !state.terrain || !state.lifecycle) d->allocator->badBinding = true;
             }};
@@ -82,11 +82,11 @@ void LayoutAndOwnership() {
         }
         Check(neighbors == std::vector<uint32_t>{65537,65536,65538,1,131073,131072,2,0,131074}, "one-ring order changed");
         const auto* hood = world.ReadSector(center).neighborhood;
-        std::unordered_set<SECTREE*> legacy;
-        for (const auto& neighbor : hood->values) legacy.insert(neighbor.facade);
-        std::vector<SECTREE*> actual;
-        for (auto index : hood->activationOrder) actual.push_back(hood->values[index].facade);
-        Check(actual == std::vector<SECTREE*>(legacy.begin(), legacy.end()), "activation effect order changed");
+        std::unordered_set<void*> legacy;
+        for (const auto& neighbor : hood->values) legacy.insert(world.Resolve(neighbor.sector));
+        std::vector<void*> actual;
+        for (auto index : hood->activationOrder) actual.push_back(world.Resolve(hood->values[index].sector));
+        Check(actual == std::vector<void*>(legacy.begin(), legacy.end()), "activation effect order changed");
         const int attempts = allocation.attempts;
         Check(!bootstrap.Create(1, 1, Grid()) && !bootstrap.Create(0, 1, Grid()) && allocation.attempts == attempts, "invalid/duplicate map allocated");
         Check(!bootstrap.Retire(created.map) && allocation.live.size() == 10, "active map released its lease");
@@ -126,8 +126,7 @@ void CloneAndIndices() {
         const auto sourceSector = world.Sector(source.map, 0);
         const std::vector<uint32_t> cells(TerrainPage::Cells, 2);
         Check(terrain.Bind(sourceSector, cells), "source terrain bind failed");
-        // The native neighborhood cache must not be used by clone preparation.
-        for (auto& neighbor : world.Access(sourceSector).neighborhood->values) neighbor.facade = reinterpret_cast<SECTREE*>(0xdead);
+        // Clone preparation rebuilds topology from source package identities.
         auto first = bootstrap.Clone(source.map, 5), second = bootstrap.Clone(source.map, 5), third = bootstrap.Clone(source.map, 5);
         Check(first.index == 10000 && second.index == 10001 && third.index == 10002, "private index sequence changed");
         const auto cloneSector = world.Sector(first.map, 0);
@@ -211,21 +210,49 @@ void GuardsAndChurn() {
     Check(allocation.live.empty(), "churn shutdown leaked allocations");
 }
 void OwnedDrainGuard() {
+    for (bool native : {false, true}) {
     Allocator allocation;
-    Runtime world; Bootstrap bootstrap(world, allocation.Hooks());
+    Runtime world; Bootstrap bootstrap(world, native ? allocation.Hooks() : MapAdapters{});
     entt::registry actors; Membership membership(world, actors);
     const auto map = bootstrap.Create(1, 1, Grid(1, 1));
     const auto actor = actors.create();
     actors.emplace<ecs::Position>(actor, 100, 100, 0); actors.emplace<ecs::MapIndex>(actor, 1);
     Check(membership.Insert(world.Sector(map.map, 0), actor), "owned drain fixture insert failed");
-    Check(world.BeginDrain(map.map) && !bootstrap.Retire(map.map) && allocation.live.size() == 2, "owned map freed before member drain");
+    Check(world.BeginDrain(map.map) && !bootstrap.Retire(map.map) && allocation.live.size() == (native ? 2 : 0), "owned map freed before member drain");
     membership.Drain(world.Sector(map.map, 0));
     Check(!actors.valid(actor) && bootstrap.Retire(map.map) && allocation.live.empty(), "owned drained map did not release allocations");
+    }
+}
+void EntityOnlyWorld() {
+    Runtime world; Bootstrap bootstrap(world);
+    const auto source = bootstrap.Create(1, 1, Grid(2, 2));
+    Check(source && !world.Resolve(source.map), "entity-only world allocated an external map");
+    for (auto sector : world.Capture(source.map).sectors) {
+        Check(world.Valid(sector) && !world.Resolve(sector), "entity-only sector depends on an external object");
+        const auto* hood = world.ReadSector(sector).neighborhood;
+        for (size_t i = 0; i < hood->values.size(); ++i)
+            Check(hood->activationOrder[i] == i && !world.Resolve(hood->values[i].sector) && world.Valid(hood->values[i].sector),
+                "entity-only topology/order contains a native dependency");
+    }
+    Terrain terrain(world); const auto origin = world.Sector(source.map, 0);
+    terrain.Bind(origin, std::vector<uint32_t>(TerrainPage::Cells, 2));
+    const auto clone = bootstrap.Clone(source.map);
+    const auto target = world.Sector(clone.map, 0);
+    Check(clone && !world.Resolve(clone.map) && world.Capture(clone.map).templateMap == source.map,
+        "entity-only clone lost template generation");
+    terrain.Set(target, 2, 3, 128);
+    Check(terrain.Get(target, 100, 150) == 130 && terrain.Get(origin, 100, 150) == 2,
+        "entity-only clone corrupted source terrain");
+    Retire(world, bootstrap, clone.map, true);
+    const auto fresh = bootstrap.Clone(source.map);
+    Check(fresh.index == clone.index && fresh.map != clone.map, "entity-only generation recycling failed");
+    Retire(world, bootstrap, fresh.map); Retire(world, bootstrap, source.map);
+    Check(world.MapCount() == 0 && world.SectorCount() == 0, "entity-only lifecycle leaked ECS state");
 }
 }
 int main() {
     try {
-        LayoutAndOwnership(); FailureCleanup(); CloneAndIndices(); ReentrantAllocation(); GuardsAndChurn(); OwnedDrainGuard();
+        EntityOnlyWorld(); LayoutAndOwnership(); FailureCleanup(); CloneAndIndices(); ReentrantAllocation(); GuardsAndChurn(); OwnedDrainGuard();
         std::cout << "MAP_BOOTSTRAP_PASSED checks=" << checks << '\n'; return 0;
     } catch (const std::exception& error) { std::cerr << error.what() << '\n'; return 1; }
 }

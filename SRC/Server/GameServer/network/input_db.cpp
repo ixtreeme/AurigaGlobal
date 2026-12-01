@@ -24,7 +24,7 @@
 #include "packet.h"
 #include "protocol.h"
 #include "mob_manager.h"
-#include "sectree_manager.h"
+#include "../ecs/services/MapWorld.hpp"
 #include "skill.h"
 #include "questmanager.h"
 #include "p2p.h"
@@ -364,7 +364,7 @@ void CInputDB::PlayerLoad(LPDESC d, const char * data)
 
 	if (lMapIndex == 0)
 	{
-		lMapIndex = SECTREE_MANAGER::instance().MapRuntime().Metadata().IndexAt(pTab->x, pTab->y);
+		lMapIndex = ecs::MapWorld::instance().MapRuntime().Metadata().IndexAt(pTab->x, pTab->y);
 
 		if (lMapIndex == 0)
 		{
@@ -382,7 +382,7 @@ void CInputDB::PlayerLoad(LPDESC d, const char * data)
 
 	// ----
 	// by rtsummit
-	if (!SECTREE_MANAGER::instance().GetValidLocation(pTab->lMapIndex, pTab->x, pTab->y, lMapIndex, pos, d->GetEmpire()))
+	if (!ecs::MapWorld::instance().GetValidLocation(pTab->lMapIndex, pTab->x, pTab->y, lMapIndex, pos, d->GetEmpire()))
 	{
 		LOG_ERROR("InputDB::PlayerLoad : cannot find valid location {} x {} (name: {})", pTab->x, pTab->y, pTab->name);
 #ifdef ENABLE_GOHOME_IF_MAP_NOT_EXIST
@@ -433,7 +433,7 @@ void CInputDB::PlayerLoad(LPDESC d, const char * data)
 		strlcpy(p.szName, ecs::PlayerRuntime::GetName(chEntity).data(), sizeof(p.szName));
 		p.dwPID = (ecs::PlayerRuntime::GetPlayerID(chEntity));
 		p.bEmpire = ecs::PlayerRuntime::GetEmpire(chEntity);
-		p.lMapIndex = SECTREE_MANAGER::instance().MapRuntime().Metadata().IndexAt(ecs::PlayerRuntime::GetX(chEntity), ecs::PlayerRuntime::GetY(chEntity));
+		p.lMapIndex = ecs::MapWorld::instance().MapRuntime().Metadata().IndexAt(ecs::PlayerRuntime::GetX(chEntity), ecs::PlayerRuntime::GetY(chEntity));
 		p.bChannel = g_bChannel;
 
 		P2P_MANAGER::instance().Send(&p, sizeof(TPacketGGLogin));
@@ -686,7 +686,7 @@ void CInputDB::Boot(const char* data)
 
     const std::string szMapIndexFileName = LocaleService_GetMapPath() + "/index.json";
 	LOG_INFO("LoadLocaleFile: MapIndex: {}", szMapIndexFileName);
-	if (!SECTREE_MANAGER::instance().Build(szMapIndexFileName.c_str(), LocaleService_GetMapPath().c_str()))
+	if (!ecs::MapWorld::instance().Build(szMapIndexFileName.c_str(), LocaleService_GetMapPath().c_str()))
 	{
 		LOG_ERROR("cannot load MapIndex: {}", szMapIndexFileName);
 		thecore_shutdown();

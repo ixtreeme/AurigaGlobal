@@ -27,7 +27,7 @@
 #include "affect.h"
 #include "lua_incl.h"
 #include "arena.h"
-#include "sectree.h"
+#include "../ecs/map/MapTypes.hpp"
 //#include "LostCastleDungeon.h"
 #include "ani.h"
 #include "locale_service.h"
@@ -118,13 +118,13 @@ bool battle_is_attackable(entt::entity character, entt::entity victim)
 
 	{
 		const auto own = ecs::SpatialService::Owner(g_registry, character);
-		if (own && (SECTREE_MANAGER::instance().TerrainOps().Get(own, ecs::PlayerRuntime::GetX(character), ecs::PlayerRuntime::GetY(character)) & ATTR_BANPK))
+		if (own && (ecs::MapWorld::instance().TerrainOps().Get(own, ecs::PlayerRuntime::GetX(character), ecs::PlayerRuntime::GetY(character)) & ATTR_BANPK))
 		{
 			return false;
 		}
 
 		const auto theirs = ecs::SpatialService::Owner(g_registry, victim);
-		if (theirs && (SECTREE_MANAGER::instance().TerrainOps().Get(theirs, ecs::PlayerRuntime::GetX(victim), ecs::PlayerRuntime::GetY(victim)) & ATTR_BANPK))
+		if (theirs && (ecs::MapWorld::instance().TerrainOps().Get(theirs, ecs::PlayerRuntime::GetX(victim), ecs::PlayerRuntime::GetY(victim)) & ATTR_BANPK))
 		{
 			return false;
 		}

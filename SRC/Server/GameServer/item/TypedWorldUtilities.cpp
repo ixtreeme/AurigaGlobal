@@ -21,7 +21,7 @@
 #include "../ecs/systems/SocialSystem.hpp"
 #include "../entity/char_manager.h"
 #include "../network/desc.h"
-#include "../world/sectree_manager.h"
+#include "../ecs/services/MapWorld.hpp"
 #include "../world/map_location.h"
 #include "../world/arena.h"
 #include "../world/fishing.h"
@@ -81,7 +81,7 @@ item::WorldUtilityFacts Facts(entt::entity e,const item::PersistentItem& source)
     f.position={P::GetMapIndex(e),P::GetX(e),P::GetY(e)};f.empire=P::GetEmpire(e);f.hp=std::max<std::int64_t>(0,P::GetHP(e));f.maximumHp=std::max<std::int64_t>(0,ecs::PointSystem::GetMaxHP(e));
     const auto* q=g_registry.try_get<ecs::QuestPCState>(e);auto* d=P::GetDesc(e);
     f.admitted=d && d->IsPhase(PHASE_GAME) && TypedGatheringAdmitted(e) && !TypedGatheringActive(e) && !g_registry.all_of<ecs::TypedItemBusy>(e) && q && q->pc && !q->pc->IsRunning();
-    f.alive=!CombatSystem::IsDead(e) && f.hp>0;f.mapLoaded=ecs::GetMap(f.position.map)!=nullptr;f.arena=CArenaManager::instance().IsArenaMap(f.position.map);
+    f.alive=!CombatSystem::IsDead(e) && f.hp>0;f.mapLoaded=bool(ecs::MapHandleForIndex(f.position.map));f.arena=CArenaManager::instance().IsArenaMap(f.position.map);
     f.inDungeon=ecs::SocialSystem::GetDungeon(e)!=entt::null;f.warping=P::IsWarping(e);f.warpReady=P::CanWarp(e);f.summonZoneAllowed=IS_SUMMONABLE_ZONE(f.position.map);
 #ifdef ENABLE_NEWSTUFF
     f.pvpPotionsBlocked=g_NoPotionsOnPVP && admission.inPvp;
@@ -102,7 +102,7 @@ bool TryUseTypedWorldUtility(entt::entity e,const item::PersistentItem& source,c
     const auto* entry=catalog.Find(source.key);const auto* quest=entry ? std::get_if<item::ItemQuestRow>(&entry->category) : nullptr;
     if(quest && quest->groupCode=="utility.campfire"){
         float dx=0,dy=0;GetDeltaByDegree(P::GetRotation(e),100.0f,&dx,&dy);const auto x=static_cast<std::int32_t>(facts.position.x+dx),y=static_cast<std::int32_t>(facts.position.y+dy);const auto sector=ecs::SectorHandleAt(facts.position.map,x,y);
-        facts.campfireSpotAllowed=sector && !(SECTREE_MANAGER::instance().TerrainOps().Get(sector,x,y)&ATTR_WATER);
+        facts.campfireSpotAllowed=sector && !(ecs::MapWorld::instance().TerrainOps().Get(sector,x,y)&ATTR_WATER);
         const auto quote=item::QuoteWorldUtility(catalog,state.fence.owner,source,state.recovery,facts,now);if(!quote){Tell(e,"Itt még nem állítható tábortűz (hely vagy újrahasználati idő).");return true;}
         fire=std::make_shared<PreparedCampfire>();fire->map=facts.position.map;fire->x=x;fire->y=y;
         fire->entity=CHARACTER_MANAGER::instance().SpawnMobEntity(fishing::CAMPFIRE_MOB,fire->map,x,y,0,false,number(0,359),false);facts.campfirePrepared=g_registry.valid(fire->entity);

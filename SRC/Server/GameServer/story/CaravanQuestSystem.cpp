@@ -25,7 +25,7 @@
 #include "../ecs/systems/ChatSystem.hpp"
 #include "../ecs/systems/MountSystem.hpp"
 #include "../social/party.h"
-#include "../world/sectree_manager.h"
+#include "../ecs/services/MapWorld.hpp"
 #include <sstream>
 #include <random>
 #include <set>
@@ -39,7 +39,7 @@ std::map<uint32_t,Run> runs;std::vector<SpyQuest::Cell> route;SpyQuest::Navigati
 int templateIndex=ForestTemplate,maxRuns=32;std::string entryMap="metin2_map_main_razor93";SpyQuest::Cell entryPosition{23,28};
 // Private sectors retain their template's world coordinates, but catalog.Region only
 // indexes public templates. Always normalize before resolving the coordinate base.
-const ecs::map::Definition* Region(int map){return SECTREE_MANAGER::instance().MapRuntime().Metadata().Region(TemplateOf(map));}
+const ecs::map::Definition* Region(int map){return ecs::MapWorld::instance().MapRuntime().Metadata().Region(TemplateOf(map));}
 bool InForest(int map){return ForestMap(map);}
 std::map<int,ecs::map::MapHandle> draining;std::map<uint32_t,int64_t> returnRetry;
 int64_t Now(){return get_global_time();}
@@ -62,8 +62,8 @@ void Load(){loaded=true;nlohmann::json j;
 std::pair<int,int> Global(int map,SpyQuest::Cell c){auto* region=Region(map);return region?std::pair{region->MinX()+c.x*100+50,region->MinY()+c.y*100+50}:std::pair{0,0};}
 bool Walk(int map,int x,int y){auto* region=Region(map);if(!region)return false;SpyQuest::Cell c{(x-region->MinX())/100,(y-region->MinY())/100};
  for(int dx=-2;dx<=2;dx++)for(int dy=-2;dy<=2;dy++)if(!nav.Walk({c.x+dx,c.y+dy}))return false;
- auto* sector=SECTREE_MANAGER::instance().Get(map,x,y);return sector&&!(sector->GetAttribute(x,y)&(ATTR_BLOCK|ATTR_OBJECT|ATTR_BANPK));}
-bool Landing(int map,int x,int y){auto* region=Region(map);if(!region||!nav.Walk({(x-region->MinX())/100,(y-region->MinY())/100}))return false;auto* sector=SECTREE_MANAGER::instance().Get(map,x,y);return sector&&!(sector->GetAttribute(x,y)&(ATTR_BLOCK|ATTR_OBJECT));}
+ const auto sector=ecs::MapWorld::instance().SectorAt(map,x,y);return sector&&!(ecs::MapWorld::instance().TerrainOps().Get(sector,x,y)&(ATTR_BLOCK|ATTR_OBJECT|ATTR_BANPK));}
+bool Landing(int map,int x,int y){auto* region=Region(map);if(!region||!nav.Walk({(x-region->MinX())/100,(y-region->MinY())/100}))return false;const auto sector=ecs::MapWorld::instance().SectorAt(map,x,y);return sector&&!(ecs::MapWorld::instance().TerrainOps().Get(sector,x,y)&(ATTR_BLOCK|ATTR_OBJECT));}
 entt::entity Spawn(uint32_t race,int map,int x,int y,uint32_t id,uint8_t role){auto e=CHARACTER_MANAGER::instance().SpawnMobEntity(race,map,x,y,0,false,0,false);if(!Valid(e))return entt::null;
  auto original=CMobManager::instance().Get(race);if(!original){Destroy(e);return entt::null;}auto proto=std::make_shared<CMob>(*original);auto& t=proto->m_table;
  t.dwExp=t.dwGoldMin=t.dwGoldMax=t.dwDropItemVnum=t.dwResurrectionVnum=t.dwSummonVnum=0;t.dwAIFlag=0;t.bRegenPercent=0;
@@ -71,11 +71,11 @@ entt::entity Spawn(uint32_t race,int map,int x,int y,uint32_t id,uint8_t role){a
  if(!M::Show(e,map,x,y,0,false)){Destroy(e);return entt::null;}return e;}
 void EnsureFixtures(int map){if(map>=10000||fixtures.count(map))return;auto start=Global(map,entryPosition);auto a=Spawn(20042,map,start.first+300,start.second,0,3);
  if(Valid(a))fixtures[map]={a,entt::null};}
-void ValidateInstances(){static bool done=false;if(done||!SECTREE_MANAGER::instance().GetMap(templateIndex))return;done=true;
- auto& manager=SECTREE_MANAGER::instance();const auto firstMap=ecs::MapInstances().Create(manager.MapRuntime().Find(templateIndex));const auto secondMap=ecs::MapInstances().Create(manager.MapRuntime().Find(templateIndex));int a=firstMap.index,b=secondMap.index;bool pass=a>=10000&&b>=10000&&a!=b;
+void ValidateInstances(){static bool done=false;if(done||!ecs::MapWorld::instance().MapRuntime().GeometryOf(templateIndex))return;done=true;
+ auto& manager=ecs::MapWorld::instance();const auto firstMap=ecs::MapInstances().Create(manager.MapRuntime().Find(templateIndex));const auto secondMap=ecs::MapInstances().Create(manager.MapRuntime().Find(templateIndex));int a=firstMap.index,b=secondMap.index;bool pass=a>=10000&&b>=10000&&a!=b;
  entt::entity first=entt::null,second=entt::null;auto start=Global(templateIndex,route.front());
  if(pass){first=Spawn(20042,a,start.first,start.second,0,3);second=Spawn(20042,b,start.first,start.second,0,3);
-  pass=Valid(first)&&Valid(second)&&P::GetMapIndex(first)==a&&P::GetMapIndex(second)==b&&manager.Get(a,start.first,start.second)!=manager.Get(b,start.first,start.second);
+  pass=Valid(first)&&Valid(second)&&P::GetMapIndex(first)==a&&P::GetMapIndex(second)==b&&manager.SectorAt(a,start.first,start.second)!=manager.SectorAt(b,start.first,start.second);
   for(auto c:route){auto point=Global(templateIndex,c);if(!Walk(a,point.first,point.second)||!Walk(b,point.first,point.second)){pass=false;break;}}
  }
  Destroy(first);Destroy(second);if(a)ecs::MapInstances().Retire(firstMap.map);if(b)ecs::MapInstances().Retire(secondMap.map);
@@ -128,9 +128,9 @@ void Retire(Run& r){for(auto& m:r.members)CleanupMember(r,m);for(auto pid:r.view
 bool EnterForest(Run& r){
  // Allocation and all state remain on the host which owns the entry NPC. The
  // template must be assigned to that same host; cross-core in-memory runs are unsafe.
- if(!SECTREE_MANAGER::instance().GetMap(templateIndex))return false;
+ if(!ecs::MapWorld::instance().MapRuntime().GeometryOf(templateIndex))return false;
  for(auto& m:r.members){auto p=Player(m);if(!Present(r,m))return false;}
- const auto instanceMap=ecs::MapInstances().Create(SECTREE_MANAGER::instance().MapRuntime().Find(templateIndex));int instance=instanceMap.index;if(!instance)return false;
+ const auto instanceMap=ecs::MapInstances().Create(ecs::MapWorld::instance().MapRuntime().Find(templateIndex));int instance=instanceMap.index;if(!instance)return false;
  auto start=Global(instance,route.front()),end=Global(instance,route.back());
  auto cart=Spawn(20042,instance,start.first,start.second,r.id,1),giver=Spawn(20042,instance,start.first+300,start.second,r.id,3),receiver=Spawn(20015,instance,end.first+300,end.second,r.id,3);
  if(!Valid(cart)||!Valid(giver)||!Valid(receiver)){Destroy(cart);Destroy(giver);Destroy(receiver);ecs::MapInstances().Retire(instanceMap.map);return false;}
@@ -207,7 +207,7 @@ bool Click(entt::entity p,entt::entity npc){if(!loaded)Load();if(!enabled||!Vali
  if(!P::IsPC(p)||CombatSystem::IsDead(p)||Distance(p,npc)>5)return true;
  auto pid=P::GetPlayerID(p);if(auto* existing=For(pid)){Send(*existing,true);return true;}
  if(P::GetQuestFlag(p,"caravan_food.completed")){Notice(p,"CV_ALREADY_DONE");return true;}
- if(runs.size()>=size_t(maxRuns)||!SECTREE_MANAGER::instance().GetMap(templateIndex)){Notice(p,"CV_UNAVAILABLE");return true;}
+ if(runs.size()>=size_t(maxRuns)||!ecs::MapWorld::instance().MapRuntime().GeometryOf(templateIndex)){Notice(p,"CV_UNAVAILABLE");return true;}
  Run r;r.leader=pid;r.map=P::GetMapIndex(p);r.giver=npc;r.started=r.changed=Now();r.changedTick=get_dword_time();r.id=std::random_device{}();while(!r.id||runs.count(r.id))r.id=std::random_device{}();
  auto party=PartySystem::GetCharacterParty(p);auto* state=PartySystem::Find(party);
  if(state){if(state->leaderPID!=pid){Notice(p,"CV_LEADER_ONLY");return true;}if(state->members.size()>3){Notice(p,"CV_GROUP_LIMIT");return true;}
@@ -218,7 +218,7 @@ bool Click(entt::entity p,entt::entity npc){if(!loaded)Load();if(!enabled||!Vali
 }
 void Command(entt::entity p,const char* args){if(!loaded)Load();if(!enabled||!Valid(p)||!P::IsPC(p))return;std::istringstream in(args?args:"");std::string action;uint32_t id=0;in>>action;
  if(action=="reset"&&P::GetGMLevel(p)>=GM_LOW_WIZARD){auto* r=For(P::GetPlayerID(p));if(r){auto key=r->id;Retire(*r);runs.erase(key);}P::SetQuestFlag(p,"caravan_food.completed",0);Notice(p,"CV_RESET");return;}
- if(action=="setup"&&P::GetGMLevel(p)>=GM_LOW_WIZARD){auto* region=SECTREE_MANAGER::instance().MapRuntime().Metadata().Region(P::GetMapIndex(p));if(region&&region->name=="metin2_map_main_razor93")EnsureFixtures(P::GetMapIndex(p));return;}
+ if(action=="setup"&&P::GetGMLevel(p)>=GM_LOW_WIZARD){auto* region=ecs::MapWorld::instance().MapRuntime().Metadata().Region(P::GetMapIndex(p));if(region&&region->name=="metin2_map_main_razor93")EnsureFixtures(P::GetMapIndex(p));return;}
  if(action=="start"&&P::GetGMLevel(p)>=GM_LOW_WIZARD){auto* region=Region(P::GetMapIndex(p));if(region&&region->name==entryMap&&P::GetMapIndex(p)<10000&&!For(P::GetPlayerID(p))){EnsureFixtures(P::GetMapIndex(p));auto pos=Global(P::GetMapIndex(p),entryPosition);M::WarpSet(p,pos.first+500,pos.second,0);}return;}
  in>>id;auto it=runs.find(id);if(it==runs.end())return;auto& r=it->second;auto* m=Participant(r,P::GetPlayerID(p));if(!m||m->released||m->mode<0)return;
  if(action=="cancel"){Fail(r,"CV_CANCELLED");return;}

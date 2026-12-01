@@ -39,7 +39,7 @@
 #include "config.h"
 #include "desc.h"
 #include "party.h"
-#include "sectree_manager.h"
+#include "../ecs/services/MapWorld.hpp"
 #include "dungeon.h"
 #include "packet.h"
 #include "log.h"
@@ -151,12 +151,12 @@ namespace
 
     bool CastleLayoutAvailable(int32_t mapIndex)
     {
-        auto& maps = SECTREE_MANAGER::instance();
-        const auto* map = maps.GetMap(mapIndex);
+        auto& maps = ecs::MapWorld::instance();
+        const auto* map = maps.MapRuntime().GeometryOf(mapIndex);
         if (!map)
             return false;
 
-        const auto& bounds = map->Geometry();
+        const auto& bounds = *map;
         const int width = bounds.width / 100;
         const int height = bounds.height / 100;
         if (width != LostCastleLayout::MapWidth || height != LostCastleLayout::MapHeight
@@ -188,10 +188,10 @@ namespace
 
     void JumpToRoom(entt::entity dungeon, int32_t mapIndex, LostCastleLayout::Point local)
     {
-        const auto* map = SECTREE_MANAGER::instance().GetMap(mapIndex);
+        const auto* map = ecs::MapWorld::instance().MapRuntime().GeometryOf(mapIndex);
         if (!map)
             return;
-        const auto world = LostCastleLayout::WorldCell(local, map->Geometry().baseX, map->Geometry().baseY);
+        const auto world = LostCastleLayout::WorldCell(local, map->baseX, map->baseY);
         DungeonSystem::JumpAll(dungeon, mapIndex, world.x, world.y);
     }
 
@@ -260,16 +260,16 @@ namespace
 
     bool ApplyBlockRect(int32_t mapIndex, const LostCastleLayout::Tile& tile, bool block)
     {
-        LPSECTREE_MAP map = SECTREE_MANAGER::instance().GetMap(mapIndex);
+        const ecs::map::Geometry* map = ecs::MapWorld::instance().MapRuntime().GeometryOf(mapIndex);
         if (!map)
             return false;
 
-        const int32_t sx = map->Geometry().baseX + tile.start.x * 100;
-        const int32_t sy = map->Geometry().baseY + tile.start.y * 100;
-        const int32_t ex = map->Geometry().baseX + tile.end.x * 100;
-        const int32_t ey = map->Geometry().baseY + tile.end.y * 100;
+        const int32_t sx = map->baseX + tile.start.x * 100;
+        const int32_t sy = map->baseY + tile.start.y * 100;
+        const int32_t ex = map->baseX + tile.end.x * 100;
+        const int32_t ey = map->baseY + tile.end.y * 100;
 
-        return SECTREE_MANAGER::instance().ForAttrRegion(
+        return ecs::MapWorld::instance().ForAttrRegion(
             mapIndex,
             sx, sy, ex, ey,
             0,
@@ -665,12 +665,12 @@ void ClearClonesOnMap(int32_t mapIndex)
 
         JumpToRoom(d, mapIndex, {kFloor3CenterX, kFloor3CenterY});
 
-        LPSECTREE_MAP map = SECTREE_MANAGER::instance().GetMap(mapIndex);
+        const ecs::map::Geometry* map = ecs::MapWorld::instance().MapRuntime().GeometryOf(mapIndex);
         if (!map)
             return;
 
-        const int32_t baseCellX = map->Geometry().baseX / 100;
-        const int32_t baseCellY = map->Geometry().baseY / 100;
+        const int32_t baseCellX = map->baseX / 100;
+        const int32_t baseCellY = map->baseY / 100;
 
         std::vector<entt::entity> members;
         members.reserve(8);
@@ -724,14 +724,14 @@ void ClearClonesOnMap(int32_t mapIndex)
                 sx = ox + dx * step;
                 sy = oy + dy * step;
 
-                const int32_t gxTry = map->Geometry().baseX + sx * 100;
-                const int32_t gyTry = map->Geometry().baseY + sy * 100;
-                if (SECTREE_MANAGER::instance().Get(mapIndex, gxTry, gyTry))
+                const int32_t gxTry = map->baseX + sx * 100;
+                const int32_t gyTry = map->baseY + sy * 100;
+                if (ecs::MapWorld::instance().SectorAt(mapIndex, gxTry, gyTry))
                     break;
             }
 
-            const int32_t gx = map->Geometry().baseX + sx * 100;
-            const int32_t gy = map->Geometry().baseY + sy * 100;
+            const int32_t gx = map->baseX + sx * 100;
+            const int32_t gy = map->baseY + sy * 100;
 
             char evilName[CHARACTER_NAME_MAX_LEN + 1];
             snprintf(evilName, sizeof(evilName), "Gonosz%s", ecs::PlayerRuntime::GetName(sourceEntity).data());
@@ -1132,7 +1132,7 @@ void ClearClonesOnMap(int32_t mapIndex)
                 int32_t tx = ecs::PlayerRuntime::GetX(targetEntity) + (int32_t)((dx / len) * desired) + ox;
                 int32_t ty = ecs::PlayerRuntime::GetY(targetEntity) + (int32_t)((dy / len) * desired) + oy;
 
-                if (SECTREE_MANAGER::instance().IsMovablePosition(mapIndex, tx, ty))
+                if (ecs::MapWorld::instance().IsMovablePosition(mapIndex, tx, ty))
                     LostCastleCloneStartMove(cloneEntity, tx, ty, now);
 
                 continue;
@@ -1160,7 +1160,7 @@ void ClearClonesOnMap(int32_t mapIndex)
                 tx = tx - (int32_t)((dx / len) * desired) + ox;
                 ty = ty - (int32_t)((dy / len) * desired) + oy;
 
-                if (!SECTREE_MANAGER::instance().IsMovablePosition(mapIndex, tx, ty))
+                if (!ecs::MapWorld::instance().IsMovablePosition(mapIndex, tx, ty))
                 {
                     tx = ecs::PlayerRuntime::GetX(targetEntity);
                     ty = ecs::PlayerRuntime::GetY(targetEntity);
@@ -1275,7 +1275,7 @@ bool CLostCastleDungeon::SpawnTestClones(entt::entity source, entt::entity targe
             const int dy = number(-400, 400);
             const int32_t tx = ecs::PlayerRuntime::GetX(target) + dx;
             const int32_t ty = ecs::PlayerRuntime::GetY(target) + dy;
-            if (SECTREE_MANAGER::instance().Get(mapIndex, tx, ty))
+            if (ecs::MapWorld::instance().SectorAt(mapIndex, tx, ty))
             {
                 gx = tx;
                 gy = ty;
@@ -1526,7 +1526,7 @@ bool CLostCastleDungeon::OnClickNpc(entt::entity character)
         }
 
         const auto dungeon = CDungeonManager::instance().FindByMapIndex(savedMap);
-        const auto* map = SECTREE_MANAGER::instance().GetMap(savedMap);
+        const auto* map = ecs::MapWorld::instance().MapRuntime().GeometryOf(savedMap);
         if (g_registry.valid(dungeon) && map && !DungeonSystem::GetFlag(dungeon, kFlagWasCompleted))
         {
             const auto floor = DungeonSystem::GetFlag(dungeon, kFlagFloor);
@@ -1535,7 +1535,7 @@ bool CLostCastleDungeon::OnClickNpc(entt::entity character)
                 point = LostCastleLayout::KeyRoomEntrance;
             else if (floor == 4)
                 point = LostCastleLayout::TileRoomEntrance;
-            const auto world = LostCastleLayout::WorldCell(point, map->Geometry().baseX, map->Geometry().baseY);
+            const auto world = LostCastleLayout::WorldCell(point, map->baseX, map->baseY);
             DungeonSystem::Join_Coords(dungeon, character, world.x, world.y, lobbyMap);
             return true;
         }
@@ -1614,7 +1614,7 @@ bool CLostCastleDungeon::OnClickNpc(entt::entity character)
         CancelTypedDungeonPreflight(d);
         return std::nullopt;
     }
-    const auto& bounds = SECTREE_MANAGER::instance().GetMap(mapIndex)->Geometry();
+    const auto& bounds = *ecs::MapWorld::instance().MapRuntime().GeometryOf(mapIndex);
     const auto entry = LostCastleLayout::WorldCell(LostCastleLayout::Entrance, bounds.baseX, bounds.baseY);
 
     DungeonSystem::SetFlag(d, kFlagFloor, 1);

@@ -1,8 +1,9 @@
+#include "MapDiagnostics/MapFacade.hpp"
 #include "../../SRC/Server/GameServer/core/stdafx.h"
 #include "../../SRC/Server/GameServer/social/wedding.h"
 #include "../../SRC/Server/GameServer/network/desc_manager.h"
 #include "../../SRC/Server/GameServer/network/desc_client.h"
-#include "../../SRC/Server/GameServer/world/sectree_manager.h"
+#include "../../SRC/Server/GameServer/ecs/services/MapWorld.hpp"
 #include "../../SRC/Server/GameServer/world/regen.h"
 #include "../../SRC/Server/GameServer/core/locale_service.h"
 #include "../../SRC/Server/GameServer/core/config.h"
@@ -79,7 +80,7 @@ LPDESC DescToken(entt::entity e) { return reinterpret_cast<LPDESC>(static_cast<u
 // Production WeddingManager instance (main.cpp constructs one as well).
 marriage::WeddingManager wedding_manager;
 DESC_MANAGER desc_manager;
-SECTREE_MANAGER sectree_manager;
+ecs::MapWorld sectree_manager;
 PrivateMapFixture privateFixture{sectree_manager.MapRuntime(), sectree_manager.MembershipOps()};
 
 std::shared_ptr<spdlog::logger> logging::GetErrorLogger() {
@@ -109,11 +110,10 @@ void event_cancel(LPEVENT* event) {
 }
 void CLIENT_DESC::DBPacket(uint8_t, uint32_t, const void*, uint32_t) { ++dbPackets; }
 
-SECTREE_MANAGER::SECTREE_MANAGER() = default;
-SECTREE_MANAGER::~SECTREE_MANAGER() = default;
+ecs::MapWorld::MapWorld() = default;
+ecs::MapWorld::~MapWorld() = default;
 DESC_MANAGER::DESC_MANAGER() = default;
 DESC_MANAGER::~DESC_MANAGER() = default;
-LPSECTREE_MAP SECTREE_MANAGER::GetMap(int32_t) { throw std::runtime_error("unexpected wedding native map lookup"); }
 
 bool map_allow_find(int32_t) { return allowFind; }
 bool regen_do(const char*, int32_t, int, int, entt::entity, bool) { return true; }

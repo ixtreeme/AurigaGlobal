@@ -75,7 +75,7 @@ bool WorldTargetsReady(const items::ItemCatalog& c,items::ItemKey key)
     return true;
 }
 items::ContainerActor Actor(entt::entity e,const items::ItemCatalog& c,items::ItemKey box)
-{return {static_cast<std::uint16_t>(ecs::PointSystem::GetLevel(e)),static_cast<std::uint8_t>(ecs::PlayerRuntime::GetJob(e)),static_cast<std::uint8_t>(ecs::PlayerRuntime::GetSex(e)),ecs::PlayerRuntime::GetPosition(e)==POS_FIGHTING,ecs::GetMap(ecs::PlayerRuntime::GetMapIndex(e)) && WorldTargetsReady(c,box)};}
+{return {static_cast<std::uint16_t>(ecs::PointSystem::GetLevel(e)),static_cast<std::uint8_t>(ecs::PlayerRuntime::GetJob(e)),static_cast<std::uint8_t>(ecs::PlayerRuntime::GetSex(e)),ecs::PlayerRuntime::GetPosition(e)==POS_FIGHTING,ecs::MapHandleForIndex(ecs::PlayerRuntime::GetMapIndex(e)) && WorldTargetsReady(c,box)};}
 void ApplyWorldRewards(std::span<const items::ContainerWorldReward> rewards,int32_t map,int32_t x,int32_t y)
 {
     for(const auto& reward:rewards) {

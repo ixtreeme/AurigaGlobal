@@ -4,19 +4,17 @@
 #include <unordered_map>
 #include <vector>
 
-class SECTREE;
 
 namespace ecs::map {
 class TerrainPage;
-// Facades borrow component addresses on the owner thread. EnTT must not move
-// another live sector's component when an unrelated sector is retired.
+// Owner-thread services borrow component addresses. EnTT must not move another
+// live sector's component when an unrelated sector is retired.
 struct SectorMembers {
     static constexpr bool in_place_delete = true;
     std::unordered_map<entt::entity, bool> values; // full entity generation; counted PC
     uint64_t revision{1};
 };
 struct SectorNeighbor {
-    SECTREE* facade{}; // owner-only read cache; kept alive by whole-map draining
     SectorHandle sector;
 };
 struct SectorNeighborhood {

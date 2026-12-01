@@ -676,7 +676,7 @@ namespace DungeonSystem
 			return;
 
 		const auto mapIndex = state->mapIndex;
-		const auto* geometry = SECTREE_MANAGER::instance().MapRuntime().GeometryOf(state->mapHandle);
+		const auto* geometry = ecs::MapWorld::instance().MapRuntime().GeometryOf(state->mapHandle);
 		if (!geometry) {
 			LOG_ERROR("CDungeon: SECTREE_MAP not found for #{}", state->mapIndex);
 			return;
@@ -844,7 +844,7 @@ namespace DungeonSystem
 		if (!state)
 			return entt::null;
 
-		const auto* geometry = SECTREE_MANAGER::instance().MapRuntime().GeometryOf(state->mapHandle);
+		const auto* geometry = ecs::MapWorld::instance().MapRuntime().GeometryOf(state->mapHandle);
 		if (!geometry) {
 			LOG_ERROR("cannot find map by index {}", state->mapIndex);
 			return entt::null;
@@ -876,7 +876,7 @@ namespace DungeonSystem
 			return;
 		}
 
-		const auto* geometry = SECTREE_MANAGER::instance().MapRuntime().GeometryOf(state->mapHandle);
+		const auto* geometry = ecs::MapWorld::instance().MapRuntime().GeometryOf(state->mapHandle);
 		if (!geometry)
 		{
 			LOG_ERROR("CDungeon::SpawnRegen(filename={}, once={}) - m_lMapIndex[{}]", filename, once, state->mapIndex);

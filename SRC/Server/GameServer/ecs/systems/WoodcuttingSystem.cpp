@@ -92,7 +92,7 @@ void LoadSettings() {
 }
 
 bool AllowedMap(int32_t index) {
-    const auto* region = SECTREE_MANAGER::instance().MapRuntime().Metadata().Region(index);
+    const auto* region = ecs::MapWorld::instance().MapRuntime().Metadata().Region(index);
     return index < 10000 && map_allow_find(index) && region &&
         region->name == "metin2_map_main_razor93";
 }
@@ -133,7 +133,7 @@ void HitMotion(entt::entity tree, entt::entity worker) {
 
 bool GoodLocation(int32_t map, int32_t x, int32_t y) {
     const auto sector = ecs::SectorHandleAt(map, x, y);
-    if (!sector || (SECTREE_MANAGER::instance().TerrainOps().Get(sector, x, y) & (ATTR_BLOCK | ATTR_OBJECT | ATTR_BANPK))) return false;
+    if (!sector || (ecs::MapWorld::instance().TerrainOps().Get(sector, x, y) & (ATTR_BLOCK | ATTR_OBJECT | ATTR_BANPK))) return false;
     bool clear = true;
     auto inspect = [&](entt::entity entity) {
         const auto* position = g_registry.try_get<ecs::Position>(entity);
@@ -143,7 +143,7 @@ bool GoodLocation(int32_t map, int32_t x, int32_t y) {
         const auto dy = static_cast<int64_t>(position->y) - y;
         if (dx * dx + dy * dy < 600LL * 600) clear = false;
     };
-    ecs::map::queries::ForEachAround(SECTREE_MANAGER::instance().MapRuntime(), g_registry, sector, inspect);
+    ecs::map::queries::ForEachAround(ecs::MapWorld::instance().MapRuntime(), g_registry, sector, inspect);
     return clear;
 }
 
@@ -284,7 +284,7 @@ void Tick(uint32_t now) {
     for (auto tree : expired) CHARACTER_MANAGER::instance().DestroyCharacter(tree);
     if (!WoodcuttingRules::Due(now, nextSpawn)) return;
     nextSpawn = now + settings.respawnSeconds * 1000;
-    const auto* region = SECTREE_MANAGER::instance().MapRuntime().Metadata().FindExact("metin2_map_main_razor93");
+    const auto* region = ecs::MapWorld::instance().MapRuntime().Metadata().FindExact("metin2_map_main_razor93");
     if (!region || !AllowedMap(region->index) || !CMobManager::instance().Get(WoodcuttingRules::TreeRace)) return;
     const int missing = settings.population - standing;
     for (int i = 0; i < missing; ++i) {

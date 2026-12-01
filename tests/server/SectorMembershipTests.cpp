@@ -42,12 +42,12 @@ struct World {
     }
     World() : service(runtime, actors, Hooks(this)) { Publish(); }
     void Publish() {
-        SectorBinding bindings[]{{0, Opaque<SECTREE>(16)}, {1, Opaque<SECTREE>(32)}, {2, Opaque<SECTREE>(48)}};
-        map = runtime.Publish(1, 1, {}, Opaque<SECTREE_MAP>(64), bindings);
+        SectorBinding bindings[]{{0, Opaque<void>(16)}, {1, Opaque<void>(32)}, {2, Opaque<void>(48)}};
+        map = runtime.Publish(1, 1, {}, Opaque<void>(64), bindings);
         a = runtime.Sector(map, 0); b = runtime.Sector(map, 1); c = runtime.Sector(map, 2);
         for (auto handle : {a, b, c}) {
             auto n = runtime.Access(handle).neighborhood;
-            n->values = {{Opaque<SECTREE>(0xdead), a}, {Opaque<SECTREE>(0xdead), b}, {nullptr, c}};
+            n->values = {{a}, {b}, {c}};
             n->activationOrder = {2, 0, 1};
         }
     }

@@ -9,7 +9,7 @@
 #include "../ecs/systems/CombatSystem.hpp"
 #include "../ecs/systems/ChatSystem.hpp"
 #include "../network/desc.h"
-#include "../world/sectree_manager.h"
+#include "../ecs/services/MapWorld.hpp"
 #include <chrono>
 #include <map>
 #include <sstream>
@@ -44,7 +44,7 @@ void Death(entt::entity e,entt::entity killer){
     auto& tracking=g_registry.get_or_emplace<Tracking>(e);if(tracking.frozen)return;tracking.frozen=true;
     Snapshot s;if(RAND_bytes(reinterpret_cast<unsigned char*>(&s.serial),sizeof(s.serial))!=1||!s.serial)return;
     s.at=Now();s.expires=s.at+600000;s.maxHp=std::max<std::int64_t>(1,ecs::PointSystem::GetMaxHP(e));s.map=P::GetMapIndex(e);s.x=P::GetX(e)/100;s.y=P::GetY(e)/100;s.killer=Describe(killer);s.hits=tracking.history.Capture(s.at);s.omitted=tracking.history.omitted;
-    if(auto* map=SECTREE_MANAGER::instance().GetMap(s.map)){s.x=(P::GetX(e)-map->Geometry().baseX)/100;s.y=(P::GetY(e)-map->Geometry().baseY)/100;}
+    if(auto* map=ecs::MapWorld::instance().MapRuntime().GeometryOf(s.map)){s.x=(P::GetX(e)-map->baseX)/100;s.y=(P::GetY(e)-map->baseY)/100;}
     if(s.killer.name.empty()&&!s.hits.empty())s.killer=s.hits.back().source;
     if(recent.size()>=1024&&!recent.contains(P::GetPlayerID(e))){auto oldest=std::min_element(recent.begin(),recent.end(),[](const auto& a,const auto& b){return a.second.expires<b.second.expires;});recent.erase(oldest);}
     recent[P::GetPlayerID(e)]=s;Publish(e,s);

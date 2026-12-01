@@ -10,7 +10,7 @@
 #else
 #define sys_err(fmt, ...) quest::CQuestManager::instance().QuestErrorFmt(__FUNCTION__, __LINE__, FMT_STRING(fmt), __VA_ARGS__)
 #endif
-#include "sectree_manager.h"
+#include "../ecs/services/MapWorld.hpp"
 #include "guild.h"
 #include "db.h"
 #include "building.h"

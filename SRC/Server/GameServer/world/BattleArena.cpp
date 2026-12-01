@@ -10,7 +10,7 @@
 #include "char_manager.h"
 #include "char_interface.hpp"
 #include "../ecs/CharacterAccessors.hpp"
-#include "sectree_manager.h"
+#include "../ecs/services/MapWorld.hpp"
 #include "regen.h"
 #include "questmanager.h"
 
@@ -125,7 +125,7 @@ EVENTFUNC(battle_arena_event)
 #ifdef TEXTS_IMPROVEMENT
 					BroadcastNoticeNew(CHAT_TYPE_NOTICE, 0, 0, 550, "");
 #endif
-					LPSECTREE_MAP sectree = SECTREE_MANAGER::instance().GetMap(pInfo->nMapIndex);
+					const ecs::map::Geometry* sectree = ecs::MapWorld::instance().MapRuntime().GeometryOf(pInfo->nMapIndex);
 
 					if (sectree)
 					{
@@ -134,7 +134,7 @@ EVENTFUNC(battle_arena_event)
 						{
 							strMap += strRegen[pInfo->nEmpire];
 
-							regen_do(strMap.c_str(), pInfo->nMapIndex, sectree->Geometry().baseX, sectree->Geometry().baseY, entt::null, false);
+							regen_do(strMap.c_str(), pInfo->nMapIndex, sectree->baseX, sectree->baseY, entt::null, false);
 						}
 					}
 				}
@@ -142,7 +142,7 @@ EVENTFUNC(battle_arena_event)
 
 			case 3 :
 				{
-					if ( SECTREE_MANAGER::instance().GetMonsterCountInMap(pInfo->nMapIndex) <= 0 )
+					if ( ecs::MapWorld::instance().GetMonsterCountInMap(pInfo->nMapIndex) <= 0 )
 					{
 						pInfo->state = 6;
 #ifdef TEXTS_IMPROVEMENT
@@ -174,7 +174,7 @@ EVENTFUNC(battle_arena_event)
 #ifdef TEXTS_IMPROVEMENT
 					SendNoticeNew(CHAT_TYPE_NOTICE, 0, pInfo->nMapIndex, 593, "");
 #endif
-					SECTREE_MANAGER::instance().PurgeMonstersInMap(pInfo->nMapIndex);
+					ecs::MapWorld::instance().PurgeMonstersInMap(pInfo->nMapIndex);
 				}
 				return PASSES_PER_SEC(30);
 
@@ -205,7 +205,7 @@ EVENTFUNC(battle_arena_event)
 
 			case 7 :
 				{
-					if ( SECTREE_MANAGER::instance().GetMonsterCountInMap(pInfo->nMapIndex) <= 0 )
+					if ( ecs::MapWorld::instance().GetMonsterCountInMap(pInfo->nMapIndex) <= 0 )
 					{
 #ifdef TEXTS_IMPROVEMENT
 						SendNoticeNew(CHAT_TYPE_NOTICE, 0, pInfo->nMapIndex, 595, "");
@@ -221,8 +221,8 @@ EVENTFUNC(battle_arena_event)
 #ifdef TEXTS_IMPROVEMENT
 						SendNoticeNew(CHAT_TYPE_NOTICE, 0, pInfo->nMapIndex, 596, "");
 #endif
-						SECTREE_MANAGER::instance().PurgeMonstersInMap(pInfo->nMapIndex);
-						SECTREE_MANAGER::instance().PurgeStonesInMap(pInfo->nMapIndex);
+						ecs::MapWorld::instance().PurgeMonstersInMap(pInfo->nMapIndex);
+						ecs::MapWorld::instance().PurgeStonesInMap(pInfo->nMapIndex);
 						pInfo->state = 5;
 						return PASSES_PER_SEC(60);
 					}

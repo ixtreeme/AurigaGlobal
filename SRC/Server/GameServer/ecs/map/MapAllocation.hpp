@@ -1,19 +1,17 @@
 #pragma once
 #include <utility>
 #include <vector>
-class SECTREE;
-class SECTREE_MAP;
 
 namespace ecs::map {
-// ECS owns the allocation lease. Deleters release passive native facades only:
-// no gameplay, registry access or callbacks, including during process shutdown.
+// Optional diagnostic attachment lease. Normal map publication has no external
+// allocations. Diagnostic deleters are passive, including during shutdown.
 struct MapAllocation {
     static constexpr bool in_place_delete = true;
     void* context{};
-    SECTREE_MAP* map{};
-    void (*freeMap)(void*, SECTREE_MAP*) noexcept{};
-    void (*freeSector)(void*, SECTREE*) noexcept{};
-    std::vector<SECTREE*> sectors;
+    void* map{};
+    void (*freeMap)(void*, void*) noexcept{};
+    void (*freeSector)(void*, void*) noexcept{};
+    std::vector<void*> sectors;
     MapAllocation() = default;
     MapAllocation(const MapAllocation&) = delete;
     MapAllocation& operator=(const MapAllocation&) = delete;

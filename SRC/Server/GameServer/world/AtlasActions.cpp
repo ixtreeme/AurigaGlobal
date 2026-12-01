@@ -1,7 +1,7 @@
 #include "stdafx.h"
 #include "../ecs/services/SpatialService.hpp"
 #include "AtlasActions.hpp"
-#include "sectree_manager.h"
+#include "../ecs/services/MapWorld.hpp"
 #include "../core/AtlasTeleportRules.hpp"
 #include "../core/utils.h"
 #include "../core/config.h"
@@ -88,9 +88,9 @@ void QueueRefund(std::shared_ptr<Refund> refund)
 void SendAtlasInfo(entt::entity e)
 {
     if(!g_registry.valid(e) || !P::GetDesc(e))return;
-    const int map=P::GetMapIndex(e);const auto* region=SECTREE_MANAGER::instance().MapRuntime().Metadata().Region(map>=10000?map/10000:map);
+    const int map=P::GetMapIndex(e);const auto* region=ecs::MapWorld::instance().MapRuntime().Metadata().Region(map>=10000?map/10000:map);
     if(!region)return;
-    const auto sector=ecs::SpatialService::Owner(g_registry, e);const bool safe=sector && (SECTREE_MANAGER::instance().TerrainOps().Get(sector,P::GetX(e),P::GetY(e))&ATTR_BANPK);
+    const auto sector=ecs::SpatialService::Owner(g_registry, e);const bool safe=sector && (ecs::MapWorld::instance().TerrainOps().Get(sector,P::GetX(e),P::GetY(e))&ATTR_BANPK);
     ecs::ChatSystem::Send(e,CHAT_TYPE_COMMAND,"atlas_info %d %d %d %d %d %llu %d %d",map,region->MinX(),region->MinY(),
         region->MaxX()-region->MinX(),region->MaxY()-region->MinY(),static_cast<unsigned long long>(auriga::atlas::Fee),Remaining(e),safe?1:0);
 }
@@ -106,9 +106,9 @@ void RequestAtlasTeleport(entt::entity e,const char* arguments)
     if(!Admitted(e,map)){Reply(e,"blocked");return;}
     if(Remaining(e)){Reply(e,"cooldown");return;}
     if(g_registry.all_of<ecs::TypedItemBusy>(e)){Reply(e,"busy");return;}
-    const auto* region=SECTREE_MANAGER::instance().MapRuntime().Metadata().Region(map);int gx=0,gy=0;
+    const auto* region=ecs::MapWorld::instance().MapRuntime().Metadata().Region(map);int gx=0,gy=0;
     if(!region || !auriga::atlas::Destination(x,y,region->MinX(),region->MinY(),region->MaxX(),region->MaxY(),gx,gy) ||
-       !SECTREE_MANAGER::instance().IsMovablePosition(map,gx,gy)){Reply(e,"invalid");return;}
+       !ecs::MapWorld::instance().IsMovablePosition(map,gx,gy)){Reply(e,"invalid");return;}
     auto* typed=g_registry.try_get<ecs::TypedItems>(e);
     const auto* login=g_registry.try_get<ecs::TypedItemLogin>(e);
     if(!typed){Reply(e,login && login->mode==ecs::TypedItemLogin::Mode::Pending?"busy":"failed");return;}

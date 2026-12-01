@@ -12,7 +12,7 @@
 #include "../ecs/CharacterAccessors.hpp"
 #include "../ecs/Registry.hpp"
 #include "../ecs/components/social_components.hpp"
-#include "sectree_manager.h"
+#include "../ecs/services/MapWorld.hpp"
 #include "desc_client.h"
 #include "p2p.h"
 #include "wedding.h"
@@ -236,7 +236,7 @@ namespace marriage
 			if (ecs::IsCharacter(ch))
 			{
 				PIXEL_POSITION pos;
-				if (!SECTREE_MANAGER::instance().MapRuntime().Metadata().Recall(mapIndex/10000, 0, pos))
+				if (!ecs::MapWorld::instance().MapRuntime().Metadata().Recall(mapIndex/10000, 0, pos))
 				{
 					LOG_ERROR("cannot get warp position");
 					return;

@@ -5,7 +5,7 @@
 #include "utils.h"
 #include "config.h"
 #include "questmanager.h"
-#include "sectree_manager.h"
+#include "../ecs/services/MapWorld.hpp"
 #include "char_interface.hpp"
 #include "char_manager.h"
 #include "../ecs/CharacterAccessors.hpp"

@@ -20,7 +20,7 @@
 #include "char_interface.hpp"
 #include "char_manager.h"
 #include "config.h"
-#include "sectree_manager.h"
+#include "../ecs/services/MapWorld.hpp"
 #include "buffer_manager.h"
 #include "locale_service.h"
 #include "../ecs/CharacterAccessors.hpp"
@@ -871,7 +871,7 @@ bool CPVPManager::CanAttack(entt::entity character, entt::entity victim, bool bI
 		return false;
 
 	{
-		uint8_t bMapEmpire = SECTREE_MANAGER::instance().MapRuntime().Metadata().Empire(ecs::PlayerRuntime::GetMapIndex(character));
+		uint8_t bMapEmpire = ecs::MapWorld::instance().MapRuntime().Metadata().Empire(ecs::PlayerRuntime::GetMapIndex(character));
 
 		if ( ((CombatSystem::GetPKMode(character) == PK_MODE_PROTECT) && ((ecs::PlayerRuntime::GetEmpire(character)) == bMapEmpire)) ||
 				((CombatSystem::GetPKMode(victim) == PK_MODE_PROTECT) && ((ecs::PlayerRuntime::GetEmpire(victim)) == bMapEmpire)) )

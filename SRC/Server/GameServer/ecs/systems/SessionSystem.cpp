@@ -54,8 +54,8 @@
 #include "../components/status_components.hpp"
 #include "../components/vital_components.hpp"
 #include "../../quest/questmanager.h"
-#include "../../world/sectree.h"
-#include "../../world/sectree_manager.h"
+#include "../map/MapTypes.hpp"
+#include "../services/MapWorld.hpp"
 #include "../../social/shop.h"
 #include "../../world/start_position.h"
 #include "../../entity/target.h"
@@ -311,7 +311,7 @@ void CreatePlayerProto(entt::entity e, TPlayerTable& tab)
     if (dwPlayedTime > 60000)
     {
         if (const auto sector = ecs::SpatialService::Owner(g_registry, e); sector &&
-            !(SECTREE_MANAGER::instance().TerrainOps().Get(sector, ecs::PlayerRuntime::GetX(e), ecs::PlayerRuntime::GetY(e)) & ATTR_BANPK))
+            !(ecs::MapWorld::instance().TerrainOps().Get(sector, ecs::PlayerRuntime::GetX(e), ecs::PlayerRuntime::GetY(e)) & ATTR_BANPK))
         {
             CombatSystem::UpdateAlignment(e, 5 * (dwPlayedTime / 60000));
         }

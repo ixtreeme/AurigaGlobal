@@ -12,7 +12,7 @@
 #include "../../entity/char_manager.h"
 #include "../../core/packet.h"
 #include "../../social/party.h"
-#include "../../world/sectree_manager.h"
+#include "../services/MapWorld.hpp"
 #include "../../entity/motion.h"
 #include "../../core/vector.h"
 #include "../VIDRegistry.hpp"

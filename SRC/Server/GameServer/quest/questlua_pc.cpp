@@ -29,7 +29,7 @@
 
 #include "config.h"
 #include "questmanager.h"
-#include "sectree_manager.h"
+#include "../ecs/services/MapWorld.hpp"
 #include "char_interface.hpp"
 #include "char_manager.h"
 #include "../ecs/CharacterAccessors.hpp"
@@ -205,7 +205,7 @@ namespace quest
             return 0;
         }
         int32_t lMapIndex = static_cast<int32_t>(lua_tonumber(L, 1));
-        const ecs::map::Definition * region = SECTREE_MANAGER::instance().MapRuntime().Metadata().Region(lMapIndex);
+        const ecs::map::Definition * region = ecs::MapWorld::instance().MapRuntime().Metadata().Region(lMapIndex);
         if (!region)
         {
             sys_err("invalid map index {}", lMapIndex);
@@ -301,7 +301,7 @@ namespace quest
             return 0;
         }
         int32_t lMapIndex = static_cast<int32_t>(lua_tonumber(L, 1));
-        const ecs::map::Definition * region = SECTREE_MANAGER::instance().MapRuntime().Metadata().Region(lMapIndex);
+        const ecs::map::Definition * region = ecs::MapWorld::instance().MapRuntime().Metadata().Region(lMapIndex);
         if (!region)
         {
             sys_err("invalid map index {}", lMapIndex);
@@ -549,14 +549,14 @@ namespace quest
 		if (const auto* pos = ECS_TryGet<ecs::Position>(e))
 		{
 			const auto* mapIndex = ECS_TryGet<ecs::MapIndex>(e);
-			LPSECTREE_MAP pMap = mapIndex ? SECTREE_MANAGER::instance().GetMap(mapIndex->value) : nullptr;
-			lua_pushnumber(L, pMap ? ((pos->x - pMap->Geometry().baseX) / 100) : (pos->x / 100));
+			const ecs::map::Geometry* pMap = mapIndex ? ecs::MapWorld::instance().MapRuntime().GeometryOf(mapIndex->value) : nullptr;
+			lua_pushnumber(L, pMap ? ((pos->x - pMap->baseX) / 100) : (pos->x / 100));
 			return 1;
 		}
 		const entt::entity character = CQuestManager::instance().GetCurrentPCEntity();
-		LPSECTREE_MAP pMap = SECTREE_MANAGER::instance().GetMap(ecs::PlayerRuntime::GetMapIndex(character));
+		const ecs::map::Geometry* pMap = ecs::MapWorld::instance().MapRuntime().GeometryOf(ecs::PlayerRuntime::GetMapIndex(character));
 		const int32_t x = ecs::PlayerRuntime::GetX(character);
-		lua_pushnumber(L, pMap ? ((x - pMap->Geometry().baseX) / 100) : (x / 100));
+		lua_pushnumber(L, pMap ? ((x - pMap->baseX) / 100) : (x / 100));
 		return 1;
 	}
 
@@ -567,14 +567,14 @@ namespace quest
 		if (const auto* pos = ECS_TryGet<ecs::Position>(e))
 		{
 			const auto* mapIndex = ECS_TryGet<ecs::MapIndex>(e);
-			LPSECTREE_MAP pMap = mapIndex ? SECTREE_MANAGER::instance().GetMap(mapIndex->value) : nullptr;
-			lua_pushnumber(L, pMap ? ((pos->y - pMap->Geometry().baseY) / 100) : (pos->y / 100));
+			const ecs::map::Geometry* pMap = mapIndex ? ecs::MapWorld::instance().MapRuntime().GeometryOf(mapIndex->value) : nullptr;
+			lua_pushnumber(L, pMap ? ((pos->y - pMap->baseY) / 100) : (pos->y / 100));
 			return 1;
 		}
 		const entt::entity character = CQuestManager::instance().GetCurrentPCEntity();
-		LPSECTREE_MAP pMap = SECTREE_MANAGER::instance().GetMap(ecs::PlayerRuntime::GetMapIndex(character));
+		const ecs::map::Geometry* pMap = ecs::MapWorld::instance().MapRuntime().GeometryOf(ecs::PlayerRuntime::GetMapIndex(character));
 		const int32_t y = ecs::PlayerRuntime::GetY(character);
-		lua_pushnumber(L, pMap ? ((y - pMap->Geometry().baseY) / 100) : (y / 100));
+		lua_pushnumber(L, pMap ? ((y - pMap->baseY) / 100) : (y / 100));
 		return 1;
 	}
 
@@ -1719,7 +1719,7 @@ namespace quest
 
 						PIXEL_POSITION pos;
 
-						if (SECTREE_MANAGER::instance().MapRuntime().Metadata().Center(pkCCI->lMapIndex, pos)) {
+						if (ecs::MapWorld::instance().MapRuntime().Metadata().Center(pkCCI->lMapIndex, pos)) {
 #ifdef TEXTS_IMPROVEMENT
 						ecs::ChatSystem::SendNew(e, CHAT_TYPE_INFO, 737, "%d#%d", pos.x, pos.y);
 #endif

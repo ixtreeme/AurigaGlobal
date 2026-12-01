@@ -1358,7 +1358,7 @@ namespace quest
 					{
 						PIXEL_POSITION pos;
 
-						if (!SECTREE_MANAGER::instance().MapRuntime().Metadata().Base(pPosition->lMapIndex, pos))
+						if (!ecs::MapWorld::instance().MapRuntime().Metadata().Base(pPosition->lMapIndex, pos))
 						{
 							LOG_ERROR("cannot get map base position {}", pPosition->lMapIndex);
 							++pPosition;

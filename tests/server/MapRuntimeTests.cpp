@@ -17,51 +17,51 @@ using namespace ecs::map;
 void CheckLifecycle() {
     Runtime world, other;
     Geometry geometry{100, 200, 6400, 12800, 50, 150, 250, 0};
-    SectorBinding bindings[]{{7, Adapter<SECTREE>(16)}, {9, Adapter<SECTREE>(32)}};
+    SectorBinding bindings[]{{7, Adapter<void>(16)}, {9, Adapter<void>(32)}};
     const auto epoch = ecs::ai_runtime::spatialEpoch;
-    auto map = world.Publish(1, 1, geometry, Adapter<SECTREE_MAP>(48), bindings);
+    auto map = world.Publish(1, 1, geometry, Adapter<void>(48), bindings);
     Check(bool(map), "publication failed");
     Check(world.MapCount() == 1 && world.SectorCount() == 2, "wrong ECS counts");
     Check(ecs::ai_runtime::spatialEpoch == epoch + 1, "AI snapshot not invalidated");
-    Check(world.Find(1) == map && world.Resolve(map) == Adapter<SECTREE_MAP>(48), "map lookup failed");
+    Check(world.Find(1) == map && world.Resolve(map) == Adapter<void>(48), "map lookup failed");
     auto sector = world.Sector(map, 7);
     Check(world.Valid(sector) && world.Resolve(sector) == bindings[0].facade, "sector lookup failed");
-    Check(world.Lookup(1, 7) == bindings[0].facade && !world.Lookup(1, 99) && !world.Lookup(99, 7), "direct lookup differs");
-    Check(world.Lookup(1, 7) == bindings[0].facade && world.Lookup(1, 7) == bindings[0].facade, "repeated lookup differs");
-    Check(!other.Lookup(1, 7) && world.Lookup(1, 7) == bindings[0].facade, "lookup cache crossed world boundary");
+    Check(world.Locate(1, 7) == sector && !world.Locate(1, 99) && !world.Locate(99, 7), "direct lookup differs");
+    Check(world.Locate(1, 7) == sector && world.Locate(1, 7) == sector, "repeated lookup differs");
+    Check(!other.Locate(1, 7) && world.Locate(1, 7) == sector, "lookup cache crossed world boundary");
     Check(!world.Sector(map, 99) && !world.Find(99), "unknown identity resolved");
     Check(!other.Valid(map) && !other.Valid(sector), "cross-world handle accepted");
     auto snapshot = world.Capture(map);
     Check(snapshot.geometry == geometry && snapshot.identity.index == 1 && snapshot.sectors.size() == 2, "snapshot differs");
     Check(world.Current(snapshot), "fresh snapshot rejected");
     Check(!world.Retire(map), "active map retired without draining");
-    Check(!world.Publish(1, 1, geometry, Adapter<SECTREE_MAP>(64), {}), "duplicate map accepted");
-    SectorBinding duplicates[]{{7, Adapter<SECTREE>(16)}, {7, Adapter<SECTREE>(32)}};
-    Check(!world.Publish(2, 1, geometry, Adapter<SECTREE_MAP>(64), duplicates), "duplicate package accepted");
+    Check(!world.Publish(1, 1, geometry, Adapter<void>(64), {}), "duplicate map accepted");
+    SectorBinding duplicates[]{{7, Adapter<void>(16)}, {7, Adapter<void>(32)}};
+    Check(!world.Publish(2, 1, geometry, Adapter<void>(64), duplicates), "duplicate package accepted");
     duplicates[1] = {9, duplicates[0].facade};
-    Check(!world.Publish(2, 1, geometry, Adapter<SECTREE_MAP>(64), duplicates), "duplicate sector adapter accepted");
+    Check(!world.Publish(2, 1, geometry, Adapter<void>(64), duplicates), "duplicate sector adapter accepted");
     duplicates[1] = {9, nullptr};
-    Check(!world.Publish(2, 1, geometry, Adapter<SECTREE_MAP>(64), duplicates), "null sector accepted");
+    Check(!world.Publish(2, 1, geometry, Adapter<void>(64), duplicates), "null sector accepted");
     Check(world.MapCount() == 1 && world.SectorCount() == 2, "failed publication leaked state");
-    Check(!world.Publish(0, 1, geometry, Adapter<SECTREE_MAP>(64), {}), "invalid map index accepted");
+    Check(!world.Publish(0, 1, geometry, Adapter<void>(64), {}), "invalid map index accepted");
     Check(world.BeginDrain(map) && !world.BeginDrain(map), "draining is not idempotent");
     Check(!world.Current(snapshot) && !world.Current(world.Capture(map)), "draining snapshot accepted");
     Check(world.Resolve(map) && world.Resolve(sector), "callback lookups lost during drain");
-    Check(world.Lookup(1, 7) == bindings[0].facade, "direct callback lookup lost during drain");
-    Check(!world.Publish(1, 1, geometry, Adapter<SECTREE_MAP>(64), {}), "draining map index reused");
+    Check(world.Locate(1, 7) == sector, "direct callback lookup lost during drain");
+    Check(!world.Publish(1, 1, geometry, Adapter<void>(64), {}), "draining map index reused");
     Check(world.Retire(map) && !world.Retire(map), "retirement is not idempotent");
     Check(!world.Valid(map) && !world.Valid(sector) && !world.Find(1), "retired handle resolved");
     Check(!world.Resolve(map) && !world.Resolve(sector) && !world.Sector(map, 7), "retired lookup resolved");
-    Check(!world.Lookup(1, 7), "direct lookup survived retirement");
+    Check(!world.Locate(1, 7), "direct lookup survived retirement");
     Check(world.MapCount() == 0 && world.SectorCount() == 0, "retirement leaked state");
-    auto replacement = world.Publish(1, 1, geometry, Adapter<SECTREE_MAP>(48), bindings);
+    auto replacement = world.Publish(1, 1, geometry, Adapter<void>(48), bindings);
     Check(bool(replacement) && replacement != map && !world.Current(snapshot), "recycled map accepted stale snapshot");
     Check(world.Sector(replacement, 7) != sector, "sector generation reused");
     Check(!world.Resolve(map) && !world.Resolve(sector) && !world.Sector(map, 7), "recycled lookup accepted old generation");
     const auto safeCopy = world.Capture(replacement);
     auto worker = std::async(std::launch::async, [&world, safeCopy] {
         Check(safeCopy.sectors.size() == 2, "worker copy corrupt");
-        try { world.Lookup(1, 7); } catch (const std::logic_error&) { return true; }
+        try { world.Locate(1, 7); } catch (const std::logic_error&) { return true; }
         return false;
     });
     Check(worker.get(), "worker accessed live registry");
@@ -81,13 +81,13 @@ void Stress() {
             Check(world.Retire(it->second), "random retire failed");
             stale.push_back(std::move(snapshot)); expected.erase(it);
         } else {
-            SectorBinding binding{42, Adapter<SECTREE>(uintptr_t(index) * 16)};
-            auto map = world.Publish(index, index, {}, Adapter<SECTREE_MAP>(uintptr_t(index) * 32), std::span(&binding, 1));
+            SectorBinding binding{42, Adapter<void>(uintptr_t(index) * 16)};
+            auto map = world.Publish(index, index, {}, Adapter<void>(uintptr_t(index) * 32), std::span(&binding, 1));
             Check(bool(map), "random publication failed"); expected.emplace(index, map);
         }
         Check(world.MapCount() == expected.size() && world.SectorCount() == expected.size(), "random index diverged");
-        Check(world.Lookup(index, 42) == (expected.contains(index) ? Adapter<SECTREE>(uintptr_t(index) * 16) : nullptr), "random direct lookup diverged");
-        Check(world.Lookup(index, 42) == (expected.contains(index) ? Adapter<SECTREE>(uintptr_t(index) * 16) : nullptr), "random repeated lookup diverged");
+        Check(world.Locate(index, 42) == (expected.contains(index) ? world.Sector(expected.at(index),42) : SectorHandle{}), "random direct lookup diverged");
+        Check(world.Locate(index, 42) == (expected.contains(index) ? world.Sector(expected.at(index),42) : SectorHandle{}), "random repeated lookup diverged");
         if (!stale.empty()) Check(!world.Current(stale[random() % stale.size()]), "stale map revived");
     }
     for (auto [index, map] : expected) Check(world.BeginDrain(map) && world.Retire(map), "stress cleanup failed");
@@ -95,16 +95,16 @@ void Stress() {
 }
 void SectorStorage() {
     Runtime world;
-    SectorBinding first{7, Adapter<SECTREE>(16)}, second{9, Adapter<SECTREE>(32)};
-    auto a = world.Publish(201, 201, {}, Adapter<SECTREE_MAP>(48), std::span(&first, 1));
-    auto b = world.Publish(202, 202, {}, Adapter<SECTREE_MAP>(64), std::span(&second, 1));
+    SectorBinding first{7, Adapter<void>(16)}, second{9, Adapter<void>(32)};
+    auto a = world.Publish(201, 201, {}, Adapter<void>(48), std::span(&first, 1));
+    auto b = world.Publish(202, 202, {}, Adapter<void>(64), std::span(&second, 1));
     const auto* pinnedGeometry = world.GeometryOf(b);
     auto handle = world.Sector(b, 9);
     const auto pinned = world.Access(handle);
     Check(bool(pinned), "sector components missing");
     auto actor = static_cast<entt::entity>(123);
     pinned.members->values.emplace(actor, true); ++pinned.members->revision;
-    pinned.neighborhood->values.push_back({second.facade, handle}); ++pinned.neighborhood->revision;
+    pinned.neighborhood->values.push_back({handle}); ++pinned.neighborhood->revision;
     pinned.activation->nearbyPlayers = 3; ++pinned.activation->revision;
     pinned.terrain->clone = true;
     auto snapshot = world.CaptureSector(handle);
@@ -113,7 +113,7 @@ void SectorStorage() {
     Check(world.BeginDrain(a) && world.Retire(a), "unrelated map retirement failed");
     Check(world.GeometryOf(b) == pinnedGeometry, "retirement moved another map's geometry");
     for (int n = 0; n < 512; ++n) {
-        auto temporary = world.Publish(203, 203, {}, Adapter<SECTREE_MAP>(80), std::span(&first, 1));
+        auto temporary = world.Publish(203, 203, {}, Adapter<void>(80), std::span(&first, 1));
         Check(bool(temporary) && world.BeginDrain(temporary) && world.Retire(temporary), "component churn failed");
         auto current = world.Access(handle);
         Check(world.GeometryOf(b) == pinnedGeometry, "map churn moved borrowed geometry");

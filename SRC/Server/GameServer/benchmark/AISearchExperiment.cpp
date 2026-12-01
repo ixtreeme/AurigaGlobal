@@ -1,6 +1,8 @@
+#include "../../../../tests/server/NativeMapViews.hpp"
+#include "../../../../tests/server/MapDiagnostics/MapFacade.hpp"
 #include "../core/stdafx.h"
 #include "../ecs/services/MapInstanceService.hpp"
-#include "../world/MapNativeAdapter.hpp"
+#include "../../../../tests/server/MapDiagnostics/AllocationAdapter.hpp"
 #include "AISearchExperiment.hpp"
 #include "../ecs/ai/AISearchSnapshot.hpp"
 #include "../ecs/ai/AIRuntime.hpp"
@@ -29,7 +31,7 @@
 #include "../ecs/systems/PointSystem.hpp"
 #include "../ecs/systems/PlayerRuntimeSystem.hpp"
 #include "../combat/affect.h"
-#include "../world/sectree_manager.h"
+#include "../ecs/services/MapWorld.hpp"
 #include "lzo_manager.h"
 #include "../core/config.h"
 #include <chrono>
@@ -101,12 +103,12 @@ struct World {
         if(flags&4)affect.flags.Set(AFF_TERROR);
         auto& ai=g_registry.emplace<ecs::AIFlags>(e,ecs::AIFlags{});ai.isAggressive=true;
         g_registry.emplace<ecs::CombatTarget>(e);
-        auto* tree=SECTREE_MANAGER::instance().Get(map,x,y);Require(tree && tree->InsertEntity(e),"fixture sector insertion failed");
+        const auto tree=ecs::MapWorld::instance().SectorAt(map,x,y);Require(tree && ecs::MapWorld::instance().MembershipOps().Insert(tree,e),"fixture sector insertion failed");
         if(!monster)g_registry.emplace<ecs::TagPC>(e);
         return e;
     }
 };
-void PrepareMaps(const std::filesystem::path& root,SECTREE_MANAGER& maps)
+void PrepareMaps(const std::filesystem::path& root,ecs::MapWorld& maps)
 {
     const auto marker=root/".ai-search-fixture";
     Require(!std::filesystem::exists(root) || std::filesystem::is_empty(root) || std::filesystem::exists(marker),
@@ -125,7 +127,7 @@ void PrepareMaps(const std::filesystem::path& root,SECTREE_MANAGER& maps)
         std::ofstream(dir/"dungeon.json")<<R"({"positions":[]})";
     }
     Require(maps.Build((root/"index.json").string().c_str(),root.string().c_str())==1,"fixture map construction failed");
-    Require(maps.GetMap(9001) && maps.GetMap(9002),"fixture maps not registered");
+    Require(maps.MapRuntime().Find(9001) && maps.MapRuntime().Find(9002),"fixture maps not registered");
 }
 uint64_t Apply(World& world,std::span<const entt::entity> results)
 {
@@ -437,12 +439,12 @@ int RunNativeBootstrapChecks(const std::string& fixtureRoot) {
         }
         // Character services die first. The remaining public map lease must
         // then be released without invoking any gameplay from native destructors.
-        SECTREE_MANAGER maps;
+        ecs::MapWorld maps(MapNativeAdapter::Hooks());
         {
             CHARACTER_MANAGER characters;
             const auto result = maps.Build((root / "index.json").string().c_str(), root.string().c_str());
             if (!valid) {
-                Require(result == 0 && maps.MapRuntime().MapCount() == 0 && maps.MapRuntime().SectorCount() == 0 && !maps.GetMap(9001),
+                Require(result == 0 && maps.MapRuntime().MapCount() == 0 && maps.MapRuntime().SectorCount() == 0 && !NativeMap(maps, 9001),
                     "failed terrain boot leaked a published map/lease");
             } else {
                 Require(result == 1 && maps.MapRuntime().MapCount() == 1 && maps.MapRuntime().SectorCount() == 16, "valid owned boot failed");
@@ -456,13 +458,16 @@ int RunNativeBootstrapChecks(const std::string& fixtureRoot) {
     std::cout << "MAP_BOOTSTRAP_NATIVE_PASSED cycles=8 failed_boot_rollback=1 passive_shutdown=1 private_cursor=1\n";
     return 0;
 }
+#include "../../../../tests/server/PureMapWorldChecks.inc"
 int RunMapRuntimeExperiment(const std::string& fixtureRoot)
 {
     try {
         Require(g_registry.storage<entt::entity>().size() == 0, "map test requires an unstarted world");
+        if (std::getenv("AURIGA_PURE_MAP_WORLD_VERIFY")) return RunPureMapWorldChecks(fixtureRoot);
         if (std::getenv("AURIGA_MAP_BOOTSTRAP_VERIFY")) return RunNativeBootstrapChecks(fixtureRoot);
         test_server = false;
-        LZOManager compression; SECTREE_MANAGER maps; CHARACTER_MANAGER characters;
+        LZOManager compression; const bool pure = std::getenv("AURIGA_MAP_LIFECYCLE_BENCHMARK") || std::getenv("AURIGA_PUBLISHED_TERRAIN_BENCHMARK");
+        ecs::MapWorld maps(pure ? ecs::map::MapAdapters{} : MapNativeAdapter::Hooks()); CHARACTER_MANAGER characters;
         PrepareMaps(std::filesystem::absolute(fixtureRoot), maps);
         if (const auto* mode = std::getenv("AURIGA_PUBLISHED_TERRAIN_BENCHMARK")) return BenchmarkPublishedTerrain(maps, std::string_view(mode) != "verify");
         if (std::getenv("AURIGA_MAP_LIFECYCLE_BENCHMARK")) return BenchmarkMapLifecycle(maps);
@@ -478,7 +483,7 @@ int RunMapRuntimeExperiment(const std::string& fixtureRoot)
             maps.LoadMapRegion((root / "remote-town.json").string().c_str(), remote, "remote"), "remote catalog bootstrap failed");
         maps.LoadDungeon(9003, (root / "remote-areas.json").string().c_str());
         const auto* remoteDefinition = catalog.Region(9003);
-        Require(remoteDefinition && remoteDefinition->geometry == remote.geometry && !maps.GetMap(9003) &&
+        Require(remoteDefinition && remoteDefinition->geometry == remote.geometry && !NativeMap(maps, 9003) &&
             catalog.DefinitionCount() == 3 && runtime.MapCount() == 2, "remote metadata incorrectly depends on local simulation");
         PIXEL_POSITION spawn{};
         Require(catalog.Spawn(90030000, spawn) && spawn.x == 1000300 && spawn.y == 2000400 &&
@@ -491,7 +496,7 @@ int RunMapRuntimeExperiment(const std::string& fixtureRoot)
         ecs::map::MapSettings invalid;
         Require(!maps.LoadSettingFile(9004, (root / "invalid-setting.json").string().c_str(), invalid),
             "overflowing map size accepted");
-        auto* base = maps.GetMap(9001);
+        auto* base = NativeMap(maps, 9001);
         const auto baseHandle = base->RuntimeHandle();
         const auto baseSnapshot = runtime.Capture(baseHandle);
         Require(baseSnapshot.identity.index == 9001 && runtime.Current(baseSnapshot), "base map not in ECS");
@@ -504,8 +509,8 @@ int RunMapRuntimeExperiment(const std::string& fixtureRoot)
         for (auto handle : baseSnapshot.sectors) {
             const auto state = runtime.ReadSector(handle);
             std::unordered_set<SECTREE*> historical;
-            for (const auto& neighbor : state.neighborhood->values) historical.insert(neighbor.facade);
-            historical.insert(runtime.Resolve(handle));
+            for (const auto& neighbor : state.neighborhood->values) historical.insert(static_cast<SECTREE*>(runtime.Resolve(neighbor.sector)));
+            historical.insert(static_cast<SECTREE*>(runtime.Resolve(handle)));
             std::vector<ecs::map::SectorHandle> expected, actual;
             for (auto* tree : historical) expected.push_back(tree->RuntimeHandle());
             for (auto index : state.neighborhood->activationOrder) actual.push_back(state.neighborhood->values.at(index).sector);
@@ -531,7 +536,7 @@ int RunMapRuntimeExperiment(const std::string& fixtureRoot)
             }
         }
         ecs::map::MapSettings terrainSettings{9001, base->Geometry()};
-        Require(maps.LoadAttribute(base, terrainFile.string().c_str(), terrainSettings), "compressed terrain loading failed");
+        Require(maps.LoadAttribute(baseHandle, terrainFile.string().c_str(), terrainSettings), "compressed terrain loading failed");
         for (int page = 0; page < 4; ++page) {
             auto* loaded = base->Find((page % 2) * SECTREE_SIZE + 50, (page / 2) * SECTREE_SIZE);
             const size_t bytes = page == 0 ? 4 : ecs::map::TerrainPage::Cells * (page == 1 ? 1 : page == 2 ? 2 : 4);
@@ -546,14 +551,14 @@ int RunMapRuntimeExperiment(const std::string& fixtureRoot)
             const uint32_t words[]{1, 1, UINT32_MAX};
             file.write(reinterpret_cast<const char*>(words), sizeof(words));
         }
-        Require(!maps.LoadAttribute(base, malformedTerrain.string().c_str(), terrainSettings) && maps.TerrainOps().Current(validTerrain),
+        Require(!maps.LoadAttribute(baseHandle, malformedTerrain.string().c_str(), terrainSettings) && maps.TerrainOps().Current(validTerrain),
             "malformed compressed length accepted or changed terrain");
         auto* source = base->Find(100, 100);
         source->BindTerrain(std::vector<uint32_t>(ecs::map::TerrainPage::Cells));
         source->SetAttribute(100 / CELL_SIZE, 100 / CELL_SIZE, ATTR_WATER);
         const int index = ecs::MapInstances().Create(maps.MapRuntime().Find(9001)).index;
         Require(index >= 10000, "private-map clone failed");
-        auto* clone = maps.GetMap(index);
+        auto* clone = NativeMap(maps, index);
         const auto cloneHandle = clone->RuntimeHandle();
         const auto cloneSnapshot = runtime.Capture(cloneHandle);
         Require(&clone->Geometry() == runtime.GeometryOf(cloneHandle) && clone->Geometry() == *geometry,
@@ -573,7 +578,7 @@ int RunMapRuntimeExperiment(const std::string& fixtureRoot)
         Require(cloneSnapshot.identity.index == index && cloneSnapshot.identity.sourceIndex == 9001,
             "private map identity not rebound");
         Require(runtime.MapCount() == 3 && runtime.SectorCount() == initialSectors + sectorCount, "clone ECS count differs");
-        Require(runtime.Resolve(targetHandle) == target && maps.Get(index, 100, 100) == target, "sector lookup differs");
+        Require(runtime.Resolve(targetHandle) == target && NativeSector(maps, index, 100, 100) == target, "sector lookup differs");
         Require(target->GetAttributePtr() == source->GetAttributePtr(), "clone no longer shares terrain");
         target->SetAttribute(100 / CELL_SIZE, 100 / CELL_SIZE, ATTR_BLOCK);
         Require(target->GetAttributePtr() != source->GetAttributePtr() && !source->IsAttr(100, 100, ATTR_BLOCK),
@@ -592,11 +597,11 @@ int RunMapRuntimeExperiment(const std::string& fixtureRoot)
 
         World actors;
         const auto interruptedMap = ecs::MapInstances().Create(maps.MapRuntime().Find(9001)).index;
-        const auto interruptedSector = maps.Get(interruptedMap, 100, 100)->RuntimeHandle();
+        const auto interruptedSector = NativeSector(maps, interruptedMap, 100, 100)->RuntimeHandle();
         const auto preparingActor = g_registry.create(); actors.actors.push_back(preparingActor);
         g_registry.emplace<ecs::SpatialKindTag>(preparingActor, ecs::SpatialKind::Building);
         struct RetireDuringPreparation {
-            SECTREE_MANAGER& maps; int index; entt::entity actor;
+            ecs::MapWorld& maps; int index; entt::entity actor;
             void Constructed(entt::registry&, entt::entity entity) { if (entity == actor) ecs::MapInstances().Retire(maps.MapRuntime().Find(index)); }
         } interrupt{maps, interruptedMap, preparingActor};
         {
@@ -641,7 +646,7 @@ int RunMapRuntimeExperiment(const std::string& fixtureRoot)
         Require(target->InsertEntity(player) && runtime.CaptureSector(targetHandle).nearbyPlayers == 1 &&
             !runtime.Current(beforePlayer), "player activation not stored in ECS");
         g_registry.get<ecs::Position>(player) = {12900, 100, 0};
-        auto* destination = maps.Get(index, 12900, 100);
+        auto* destination = NativeSector(maps, index, 12900, 100);
         Require(destination && destination->InsertEntity(player), "cross-sector membership transfer failed");
         auto destinationState = runtime.CaptureSector(destination->RuntimeHandle());
         Require(destinationState.members == std::vector{player} && destinationState.nearbyPlayers == 1 &&
@@ -659,7 +664,7 @@ int RunMapRuntimeExperiment(const std::string& fixtureRoot)
         const auto aiSnapshot = ecs::ai_search::live::Capture(std::span(&request, 1));
         Require(ecs::ai_search::live::CurrentQuery(aiSnapshot, 0), "fresh AI snapshot not usable on ECS map");
         struct DrainProbe {
-            SECTREE_MANAGER& maps; int index; SECTREE* target;
+            ecs::MapWorld& maps; int index; SECTREE* target;
             entt::entity member, outsider; ecs::map::Snapshot snapshot;
             const ecs::ai_search::live::Captured& aiSnapshot; int callbacks{};
             void Detached(entt::registry&, entt::entity entity) {
@@ -668,7 +673,7 @@ int RunMapRuntimeExperiment(const std::string& fixtureRoot)
                 Require(!maps.MapRuntime().Current(snapshot), "map snapshot stayed current in teardown");
                 Require(ecs::ai_runtime::spatialEpoch != aiSnapshot.spatialEpoch, "map teardown did not invalidate AI epoch");
                 Require(!ecs::ai_search::live::CurrentQuery(aiSnapshot, 0), "AI snapshot stayed current in map teardown");
-                Require(maps.Get(index, 100, 100) == target, "lookup retired before callback finished");
+                Require(NativeSector(maps, index, 100, 100) == target, "lookup retired before callback finished");
                 for (auto sector : snapshot.sectors)
                     Require(maps.MapRuntime().Access(sector).lifecycle->closed, "callback saw a partly open map");
                 const auto before = target->GetAttribute(100, 100);
@@ -681,7 +686,7 @@ int RunMapRuntimeExperiment(const std::string& fixtureRoot)
         entt::scoped_connection connection{g_registry.on_destroy<ecs::SectorPlacement>().connect<&DrainProbe::Detached>(probe)};
         ecs::MapInstances().Retire(maps.MapRuntime().Find(index));
         Require(probe.callbacks == 1, "native detach callback did not run exactly once");
-        Require(!maps.GetMap(index) && !runtime.Valid(cloneHandle) && !runtime.Valid(targetHandle), "private map survived teardown");
+        Require(!NativeMap(maps, index) && !runtime.Valid(cloneHandle) && !runtime.Valid(targetHandle), "private map survived teardown");
         Require(!runtime.Current(cloneSnapshot) && runtime.Current(baseSnapshot), "wrong map snapshot invalidated");
         int retiredVisits = 0;
         auto countRetired = [&](entt::entity) { ++retiredVisits; };
@@ -705,7 +710,7 @@ int RunMapRuntimeExperiment(const std::string& fixtureRoot)
         for (int n = 0; n < 128; ++n) {
             const int next = ecs::MapInstances().Create(maps.MapRuntime().Find(9001)).index;
             Require(next >= 10000, "repeated clone failed");
-            auto handle = maps.GetMap(next)->RuntimeHandle();
+            auto handle = NativeMap(maps, next)->RuntimeHandle();
             Require(handle != cloneHandle, "stale map generation reused");
             ecs::MapInstances().Retire(maps.MapRuntime().Find(next));
             Require(&base->Geometry() == geometry && runtime.GeometryOf(baseHandle) == geometry &&
@@ -716,19 +721,19 @@ int RunMapRuntimeExperiment(const std::string& fixtureRoot)
         Require(source->IsAttr(100, 100, ATTR_WATER) && source->Contains(member), "private retirement corrupted base ECS state");
         const int leavingMap = ecs::MapInstances().Create(maps.MapRuntime().Find(9001)).index;
         Require(leavingMap >= 10000, "detach callback map creation failed");
-        auto* leavingSector = maps.Get(leavingMap, 100, 100);
+        auto* leavingSector = NativeSector(maps, leavingMap, 100, 100);
         auto leavingPlayer = actors.Add(leavingMap, 100, 100, false);
         leavingSector->RemoveEntity(leavingPlayer);
         Require(leavingSector->InsertEntity(leavingPlayer), "counted player reinsert failed");
         struct RetireOnDetach {
-            SECTREE_MANAGER& maps; int map; entt::entity player;
+            ecs::MapWorld& maps; int map; entt::entity player;
             void Detached(entt::registry&, entt::entity entity) {
                 if (entity == player) ecs::MapInstances().Retire(maps.MapRuntime().Find(map));
             }
         } retire{maps, leavingMap, leavingPlayer};
         entt::scoped_connection retirement{g_registry.on_destroy<ecs::SectorPlacement>().connect<&RetireOnDetach::Detached>(retire)};
         leavingSector->RemoveEntity(leavingPlayer);
-        Require(!maps.GetMap(leavingMap) && !g_registry.all_of<ecs::SectorPlacement>(leavingPlayer),
+        Require(!NativeMap(maps, leavingMap) && !g_registry.all_of<ecs::SectorPlacement>(leavingPlayer),
             "player detach callback did not safely retire the map");
         std::cout << "MAP_RUNTIME_NATIVE_PASSED clones=131 reentrant_teardown=1 terrain_cow=1 sector_ecs=1 generations=1 retire_on_player_detach=1 catalog=1 remote_definition=1 instance_metadata_cleanup=1 geometry_borrow=1 ecs_queries=1 readonly_mutation_guard=1 membership_ecs=1 activation_order=1 retire_during_prepare=1 terrain_ecs=1 terrain_flags=1 map_drain_ecs=1\n";
         return 0;
@@ -742,7 +747,7 @@ int RunAIRuntimeExperiment(const std::string& fixtureRoot,bool measure)
     try {
         Require(g_registry.storage<entt::entity>().size()==0,"AI runtime experiment requires an unstarted world");
         test_server=false;passes_per_sec=25;
-        LZOManager compression;SECTREE_MANAGER maps;CHARACTER_MANAGER characters;
+        LZOManager compression;ecs::MapWorld maps;CHARACTER_MANAGER characters;
         quest::CQuestManager quests;CMobManager mobs;
         const auto root=std::filesystem::absolute(fixtureRoot);
         PrepareMaps(root,maps);
@@ -760,7 +765,7 @@ int RunAISearchExperiment(const std::string& fixtureRoot,bool measure,bool mobHe
 {
     try {
         Require(g_registry.storage<entt::entity>().size()==0,"AI experiment requires an empty, unstarted world");
-        test_server=false;LZOManager compression;SECTREE_MANAGER maps;PrepareMaps(std::filesystem::absolute(fixtureRoot),maps);
+        test_server=false;LZOManager compression;ecs::MapWorld maps;PrepareMaps(std::filesystem::absolute(fixtureRoot),maps);
         NativeChecks();NativeRandomChecks();if(measure)RunMatrix(mobHeavyOnly);
         std::cout<<"AI_SEARCH_EXPERIMENT_PASSED\n";return 0;
     }catch(const std::exception& error){std::cerr<<"AI_SEARCH_EXPERIMENT_FAILED "<<error.what()<<"\n";return 1;}

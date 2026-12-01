@@ -5,7 +5,7 @@
 #include "../ecs/AIHelpers.hpp"
 #include "../ecs/systems/MovementSystem.hpp"
 #include "questmanager.h"
-#include "sectree_manager.h"
+#include "../ecs/services/MapWorld.hpp"
 #include "char_interface.hpp"
 #include "../ecs/CharacterAccessors.hpp"
 

@@ -6,7 +6,7 @@
 #include "TypedTools.hpp"
 #include "TypedFishProcessing.hpp"
 #include "../ecs/SpatialHelpers.hpp"
-#include "../world/sectree_manager.h"
+#include "../ecs/services/MapWorld.hpp"
 #include <cmath>
 #include "../dungeon/VikingDungeon.h"
 #include "../dungeon/Halloween2022Dungeon.h"

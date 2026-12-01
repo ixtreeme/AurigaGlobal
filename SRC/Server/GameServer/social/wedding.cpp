@@ -9,7 +9,7 @@
 #include "desc_client.h"
 #include "desc_manager.h"
 #include "char_manager.h"
-#include "sectree_manager.h"
+#include "../ecs/services/MapWorld.hpp"
 #include "config.h"
 #include "char_interface.hpp"
 #include "wedding.h"
@@ -398,7 +398,7 @@ namespace marriage
 
 	uint32_t WeddingManager::__CreateWeddingMap(uint32_t dwPID1, uint32_t dwPID2)
 	{
-		SECTREE_MANAGER& rkSecTreeMgr = SECTREE_MANAGER::instance();
+		ecs::MapWorld& rkSecTreeMgr = ecs::MapWorld::instance();
 
 		const auto instance = ecs::MapInstances().Create(rkSecTreeMgr.MapRuntime().Find(WEDDING_MAP_INDEX));
 		const auto dwMapIndex = instance.index;

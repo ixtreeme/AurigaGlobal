@@ -26,7 +26,7 @@
 #include "affect.h"
 #include "guild.h"
 #include "guild_manager.h"
-#include "sectree_manager.h"
+#include "../ecs/services/MapWorld.hpp"
 #include "../ecs/systems/CombatSystem.hpp"
 
 #undef sys_err
@@ -259,7 +259,7 @@ namespace quest
 
 		const entt::entity ch = CQuestManager::instance().GetCurrentCharacter();
 
-		LPSECTREE_MAP pMap = SECTREE_MANAGER::instance().GetMap(ecs::PlayerRuntime::GetMapIndex(ch));
+		const ecs::map::Geometry* pMap = ecs::MapWorld::instance().MapRuntime().GeometryOf(ecs::PlayerRuntime::GetMapIndex(ch));
 		if (pMap == nullptr) {
 			return 0;
 		}
@@ -275,8 +275,8 @@ namespace quest
 				float angle = number(0, 999) * M_PI * 2 / 1000;
 				float r = number(0, 999) * radius / 1000;
 
-				int32_t x = local_x + pMap->Geometry().baseX + (int32_t)(r * cos(angle));
-				int32_t y = local_y + pMap->Geometry().baseY + (int32_t)(r * sin(angle));
+				int32_t x = local_x + pMap->baseX + (int32_t)(r * cos(angle));
+				int32_t y = local_y + pMap->baseY + (int32_t)(r * sin(angle));
 
 				mob = CHARACTER_MANAGER::instance().SpawnMobEntity(mob_vnum, ecs::PlayerRuntime::GetMapIndex(ch), x, y, 0);
 
@@ -331,7 +331,7 @@ namespace quest
 
 		const entt::entity ch = CQuestManager::instance().GetCurrentCharacter();
 
-		LPSECTREE_MAP pMap = SECTREE_MANAGER::instance().GetMap(ecs::PlayerRuntime::GetMapIndex(ch));
+		const ecs::map::Geometry* pMap = ecs::MapWorld::instance().MapRuntime().GeometryOf(ecs::PlayerRuntime::GetMapIndex(ch));
 		if (pMap == nullptr) {
 			lua_pushnumber(L, 0);
 			return 1;
@@ -348,8 +348,8 @@ namespace quest
 				float angle = number(0, 999) * M_PI * 2 / 1000;
 				float r = number(0, 999)*radius/1000;
 
-				int32_t x = local_x + pMap->Geometry().baseX + static_cast<int32_t>(r * cos(angle));
-				int32_t y = local_y + pMap->Geometry().baseY + static_cast<int32_t>(r * sin(angle));
+				int32_t x = local_x + pMap->baseX + static_cast<int32_t>(r * cos(angle));
+				int32_t y = local_y + pMap->baseY + static_cast<int32_t>(r * sin(angle));
 
 				mob = CHARACTER_MANAGER::instance().SpawnGroup(group_vnum, ecs::PlayerRuntime::GetMapIndex(ch), x, y, x, y, nullptr, bAggressive);
 

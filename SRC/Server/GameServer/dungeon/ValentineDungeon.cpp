@@ -21,7 +21,7 @@
 #include "config.h"
 #include "desc.h"
 #include "party.h"
-#include "sectree_manager.h"
+#include "../ecs/services/MapWorld.hpp"
 #include "dungeon.h"
 #include "cmd.h"
 #include "log.h"
@@ -136,7 +136,7 @@ namespace
 
     inline bool GetMapBaseTiles(int32_t mapIndex, int32_t& baseX, int32_t& baseY)
     {
-        const auto* geometry = SECTREE_MANAGER::instance().MapRuntime().GeometryOf(mapIndex);
+        const auto* geometry = ecs::MapWorld::instance().MapRuntime().GeometryOf(mapIndex);
         if (!geometry)
             return false;
         baseX = geometry->baseX / 100;

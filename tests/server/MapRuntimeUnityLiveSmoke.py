@@ -201,20 +201,38 @@ def run(args):
         record['clean_shutdown'] = all(not v['forced'] and v['exit_code'] in (0, 1) for v in record['cleanup'])
         if record.get('private_template_index'):
             indices = []
+            server_round_trips = set()
+            actor_name = re.escape(fixture['Accounts'][0]['Name'])
             for name, _, directory, _ in children:
                 for relative in ('console.log', 'log/syslog.txt'):
                     path = directory / relative
                     recent = path.read_bytes()[log_offsets[(name, relative)]:].decode(errors='replace') if path.exists() else ''
                     indices.extend(int(v) for v in re.findall(r'PRIVATE_MAP: (\d+) created', recent))
+                    entered = [int(v) for v in re.findall(r'ENTERGAME: ' + actor_name + r'\s+[^\r\n]*\bmap_index (\d+)', recent)]
+                    for i, index in enumerate(entered):
+                        if index >= 10000 and index // 10000 == record['private_template_index'] and record['private_template_index'] in entered[i + 1:]:
+                            server_round_trips.add(index)
             record['private_instance_indices'] = sorted(set(v for v in indices if v // 10000 == record['private_template_index']))
-            record['private_instance_proof'] = len(record['private_instance_indices']) == 1
+            record['private_server_round_trips'] = sorted(server_round_trips)
+            record['private_instance_proof'] = len(record['private_instance_indices']) == 1 and record['private_instance_indices'][0] in server_round_trips
+        if fixture.get('PureMapWorldRequired'):
+            record['ecs_only_worlds'] = {}
+            for name, _, directory, _ in children:
+                if name not in config['game_servers']:
+                    continue
+                path = directory / 'log/syslog.txt'
+                recent = path.read_bytes()[log_offsets[(name, 'log/syslog.txt')]:].decode(errors='replace') if path.exists() else ''
+                record['ecs_only_worlds'][name] = bool(re.search(r'MAP_WORLD_ECS_ONLY=true maps=\d+ sectors=\d+', recent))
+            record['ecs_only_world_proof'] = len(record['ecs_only_worlds']) == len(config['game_servers']) and all(record['ecs_only_worlds'].values())
         completed_flow = record['success']
-        record['success'] = completed_flow and record['clean_shutdown'] and record.get('private_instance_proof', True)
+        record['success'] = completed_flow and record['clean_shutdown'] and record.get('private_instance_proof', True) and record.get('ecs_only_world_proof', True)
         (output / 'stack.json').write_text(json.dumps(record, indent=2) + '\n')
         if completed_flow and not record['clean_shutdown']:
             raise RuntimeError('Owned stack needed forced/crash cleanup; inspect stack.json')
         if completed_flow and not record.get('private_instance_proof', True):
-            raise RuntimeError('Private instance creation proof missing from fresh server logs; inspect stack.json')
+            raise RuntimeError('Private creation/entry/return proof missing from fresh server logs; inspect stack.json')
+        if completed_flow and not record.get('ecs_only_world_proof', True):
+            raise RuntimeError('ECS-only map boot proof missing from fresh game-server logs; inspect stack.json')
         if record['success']:
             print('MAP_RUNTIME_NATIVE_BOOT=SUCCESS' if args.native_only else
                   'MAP_RUNTIME_UNITY_LIVE=SUCCESS checks=' + str(record['unity_checks']), flush=True)

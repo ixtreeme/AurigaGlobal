@@ -1280,7 +1280,7 @@ namespace PartySystem
 		int n = 0;
 		int x[12], y[12];
 
-		SECTREE_MANAGER & s = SECTREE_MANAGER::instance();
+		ecs::MapWorld & s = ecs::MapWorld::instance();
 		const entt::entity lEntity = GetLeader(party);
 
 

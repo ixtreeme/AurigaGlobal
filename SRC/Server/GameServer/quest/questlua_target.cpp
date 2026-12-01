@@ -10,7 +10,7 @@
 #define sys_err(fmt, ...) quest::CQuestManager::instance().QuestErrorFmt(__FUNCTION__, __LINE__, FMT_STRING(fmt), __VA_ARGS__)
 #endif
 #include "char_interface.hpp"
-#include "sectree_manager.h"
+#include "../ecs/services/MapWorld.hpp"
 #include "target.h"
 
 namespace quest
@@ -33,7 +33,7 @@ namespace quest
 
 		PIXEL_POSITION pos;
 
-		if (!SECTREE_MANAGER::instance().MapRuntime().Metadata().Base(ecs::PlayerRuntime::GetMapIndex(chEntity), pos))
+		if (!ecs::MapWorld::instance().MapRuntime().Metadata().Base(ecs::PlayerRuntime::GetMapIndex(chEntity), pos))
 		{
 			sys_err("cannot find base position in this map {}", ecs::PlayerRuntime::GetMapIndex(chEntity));
 			return 0;

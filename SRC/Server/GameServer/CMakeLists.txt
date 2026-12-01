@@ -11,10 +11,16 @@ auriga_add_server_executable(GameServer LIBS LUA)
 # Historical item-award adapters remain available to migration tests only.
 get_target_property(_game_sources GameServer SOURCES)
 list(FILTER _game_sources EXCLUDE REGEX "/mission/Mission(ItemAwards|ResourceEffects)\\.cpp$")
-list(FILTER _game_sources EXCLUDE REGEX "/ecs/map/(MapRuntime|MapCatalog|SectorQueries|SectorMembership|SectorTerrain|MapLifecycle|MapBootstrap)\\.cpp$")
+list(FILTER _game_sources EXCLUDE REGEX "/ecs/map/(MapRuntime|MapCatalog|SectorQueries|SectorMembership|SectorTerrain|MapLifecycle|MapBootstrap|PrivateMaps)\\.cpp$")
 set_property(TARGET GameServer PROPERTY SOURCES ${_game_sources})
 target_link_libraries(GameServer PRIVATE EnTT::EnTT)
 target_sources(GameServer PRIVATE ecs/ai/AISearchBatch.cpp ecs/ai/AISearchSnapshot.cpp ecs/ai/AIRuntime.cpp benchmark/AISearchExperiment.cpp)
+# Offline diagnostic facade regressions only; normal worlds publish ECS entities.
+target_sources(GameServer PRIVATE
+    ${CMAKE_SOURCE_DIR}/tests/server/MapDiagnostics/SectorFacade.cpp
+    ${CMAKE_SOURCE_DIR}/tests/server/MapDiagnostics/MapFacade.cpp
+    ${CMAKE_SOURCE_DIR}/tests/server/MapDiagnostics/AllocationAdapter.cpp
+)
 target_link_libraries(GameServer PRIVATE Threads::Threads)
 if(WIN32)
     target_link_libraries(GameServer PRIVATE psapi)
@@ -95,6 +101,11 @@ add_executable(PrivateMapTests EXCLUDE_FROM_ALL ${CMAKE_SOURCE_DIR}/tests/server
 target_link_libraries(PrivateMapTests PRIVATE AurigaMapRuntime)
 add_test(NAME private_maps COMMAND PrivateMapTests)
 set_tests_properties(private_maps PROPERTIES LABELS "server;map" TIMEOUT 60)
+find_package(Python3 REQUIRED COMPONENTS Interpreter)
+add_test(NAME map_ecs_boundary COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/server/MapEcsBoundary.py --root ${CMAKE_SOURCE_DIR})
+set_tests_properties(map_ecs_boundary PROPERTIES LABELS "server;map" TIMEOUT 30)
+add_test(NAME pure_map_world COMMAND GameServer --test-map-runtime ${CMAKE_BINARY_DIR}/pure-map-world-fixture)
+set_tests_properties(pure_map_world PROPERTIES ENVIRONMENT "AURIGA_PURE_MAP_WORLD_VERIFY=1" LABELS "server;map" TIMEOUT 60)
 add_test(NAME map_bootstrap_native COMMAND GameServer --test-map-runtime ${CMAKE_BINARY_DIR}/map-bootstrap-native-fixture)
 set_tests_properties(map_bootstrap_native PROPERTIES ENVIRONMENT "AURIGA_MAP_BOOTSTRAP_VERIFY=1")
 add_test(NAME published_terrain_native COMMAND GameServer --test-map-runtime ${CMAKE_BINARY_DIR}/published-terrain-native-fixture)
@@ -818,9 +829,10 @@ add_test(NAME quickslots COMMAND QuickslotTests)
 add_executable(SpatialLifecycleTests EXCLUDE_FROM_ALL
     ${CMAKE_SOURCE_DIR}/tests/server/SpatialLifecycleTests.cpp
     entity/movement_input.cpp
-    world/sectree.cpp
-    world/sectree_map.cpp
-    world/MapNativeAdapter.cpp
+    ${CMAKE_SOURCE_DIR}/tests/server/MapDiagnostics/SectorFacade.cpp
+    ${CMAKE_SOURCE_DIR}/tests/server/MapDiagnostics/MapFacade.cpp
+    ${CMAKE_SOURCE_DIR}/tests/server/MapDiagnostics/AllocationAdapter.cpp
+    ecs/services/MapWorldHooks.cpp
     ecs/CBuildingRegistry.cpp
     ecs/services/SpatialService.cpp
     ecs/systems/VisibilitySystem.cpp

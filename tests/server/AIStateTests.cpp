@@ -237,9 +237,9 @@ void GetDeltaByDegree(float, float distance, float* x, float* y)
     if (y) *y = 0.0f;
 }
 
-SECTREE_MANAGER::SECTREE_MANAGER() = default;
-SECTREE_MANAGER::~SECTREE_MANAGER() = default;
-bool SECTREE_MANAGER::IsMovablePosition(int, int, int) { return true; }
+ecs::MapWorld::MapWorld() = default;
+ecs::MapWorld::~MapWorld() = default;
+bool ecs::MapWorld::IsMovablePosition(int, int, int) { return true; }
 
 
 // Motion, party and attack-speed services are controlled at the AI boundary.
@@ -677,7 +677,7 @@ int main()
 {
     CHARACTER_MANAGER characters;
     CMotionManager motions;
-    SECTREE_MANAGER sectrees;
+    ecs::MapWorld sectrees;
     try {
         AWaitingStateIsNotRunEarly();
         ADeadCharacterDoesNotRunItsState();

@@ -2,13 +2,29 @@
 // Measures candidate scans and recipient discovery, not damage, sockets or a tick.
 #include <chrono>
 namespace {
+struct DenseWorldMapFixture {
+    ecs::map::MapHandle handle;
+    DenseWorldMapFixture() {
+        auto& world=ecs::MapWorld::instance().MapRuntime();
+        const auto created=ecs::map::Bootstrap(world).Create(1,1,{0,0,4*SECTREE_SIZE,2*SECTREE_SIZE,CELL_SIZE});
+        Check(bool(created), "pure dense map bootstrap failed");handle=created.map;
+        Check(!world.Resolve(handle), "pure dense map retained a native facade");
+    }
+    ~DenseWorldMapFixture() {
+        auto& maps=ecs::MapWorld::instance();auto& world=maps.MapRuntime();
+        auto remove=[&](entt::entity e){ecs::SpatialService::RemoveEntity(g_registry,e);};
+        ecs::map::queries::ForEachInMap(world,g_registry,handle,remove);
+        ecs::map::lifecycle::Drain(world,maps.MembershipOps(),handle);
+        ecs::map::Bootstrap(world).Retire(handle);
+    }
+};
 void BenchmarkDenseMap(bool measure) {
     std::cout << "DENSE_MAP,layout,actors,sample,rounds,candidate_ms,viewers_ms,candidates,hits,recipients,checksum\n";
     for (const std::string layout : {"one_cell", "eight_sectors"}) {
         for (const int count : {100, 200, 400}) {
             Reset();
             {
-                MapFixture map;
+                DenseWorldMapFixture map;
                 std::vector<entt::entity> actors;
                 for (int i = 0; i < count; ++i) {
                     auto e = Entity(ecs::SpatialKind::Character);
@@ -61,7 +77,7 @@ void BenchmarkDenseMap(bool measure) {
                 // Both the production drain and all captured query lifetimes
                 // must finish cleanly after a densely populated map retires.
             }
-            Check(SECTREE_MANAGER::instance().MapRuntime().MapCount() == 0, "dense map leaked a published map");
+            Check(ecs::MapWorld::instance().MapRuntime().MapCount() == 0, "dense map leaked a published map");
         }
     }
     Reset(); std::cout << "DENSE_MAP_PASSED\n";

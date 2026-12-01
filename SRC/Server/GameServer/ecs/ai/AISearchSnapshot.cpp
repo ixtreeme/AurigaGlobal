@@ -18,7 +18,7 @@
 #include "../systems/PointSystem.hpp"
 #include "../systems/PlayerRuntimeSystem.hpp"
 #include "../../combat/affect.h"
-#include "../../world/sectree_manager.h"
+#include "../services/MapWorld.hpp"
 #include "lzo_manager.h"
 #include "../../core/config.h"
 #include <chrono>
@@ -154,7 +154,7 @@ Captured Capture(std::span<const Request> requests)
     Captured out;
     out.values.actors.reserve(g_registry.storage<ecs::Position>().size());out.values.queries.reserve(requests.size());
     std::unordered_map<entt::entity,uint32_t> actors, groups;
-    auto& runtime = SECTREE_MANAGER::instance().MapRuntime();
+    auto& runtime = ecs::MapWorld::instance().MapRuntime();
     for(const auto& request:requests) {
         const auto self=request.self;const int radius=request.radius;
         uint32_t group=UINT32_MAX;
@@ -197,7 +197,7 @@ bool Current(const Captured& snapshot)
             if (index >= expected.size() || entity != snapshot.values.actors[expected[index]].entity) same = false;
             ++index;
         };
-        auto& runtime = SECTREE_MANAGER::instance().MapRuntime();
+        auto& runtime = ecs::MapWorld::instance().MapRuntime();
         {
             SECTREEID coordinate{};
             coordinate.coord.x = id.x / SECTREE_SIZE; coordinate.coord.y = id.y / SECTREE_SIZE;

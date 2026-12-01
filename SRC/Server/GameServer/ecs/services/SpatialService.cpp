@@ -4,8 +4,8 @@
 
 #include "../../entity/char.h"
 #include "../../core/config.h"
-#include "../../world/sectree.h"
-#include "../../world/sectree_manager.h"
+#include "../map/MapTypes.hpp"
+#include "MapWorld.hpp"
 #include "../../core/utils.h"
 #include "../EntityInvariants.hpp"
 #include "../EventDispatcher.hpp"
@@ -29,7 +29,7 @@ bool InsertEntityImpl(entt::registry& reg, entt::entity e, uint32_t mapIndex, in
 {
     if (!reg.valid(e) || reg.all_of<ecs::SpatialRetiring>(e) || mapIndex == 0 || mapIndex > INT32_MAX ||
         ecs::VisibilitySystem::IsRemoving(reg, e)) return false;
-    auto& runtime = SECTREE_MANAGER::instance().MapRuntime();
+    auto& runtime = ecs::MapWorld::instance().MapRuntime();
     const auto target = ecs::SectorHandleAt(int32_t(mapIndex), x, y);
     const auto* lifecycle = runtime.ReadLifecycle(target);
     if (!lifecycle || lifecycle->closed || lifecycle->destroying || Owner(reg, e)) return false;
@@ -90,7 +90,7 @@ bool InsertEntityImpl(entt::registry& reg, entt::entity e, uint32_t mapIndex, in
     reg.get<ecs::MapIndex>(e).value = int32_t(mapIndex);
     // Preparation can retire the destination. Published insertion uses
     // the generation captured before any construct observers ran.
-    if (!SECTREE_MANAGER::instance().MembershipOps().Insert(target, e)) return false;
+    if (!ecs::MapWorld::instance().MembershipOps().Insert(target, e)) return false;
     committed = true;
     // Membership is committed. The caller publishes with UpdateSectree after
     // installing its timers/state; insertion itself sends no network packets.
@@ -142,12 +142,12 @@ void ForEachAround(entt::registry& reg, entt::entity source, int32_t range, cons
         if (range > 0 && std::max(dx, dy) + std::min(dx, dy) / 2 > range) return;
         callback(e);
     };
-    map::queries::ForEachAround(SECTREE_MANAGER::instance().MapRuntime(), reg, sector, visit);
+    map::queries::ForEachAround(ecs::MapWorld::instance().MapRuntime(), reg, sector, visit);
 }
 
 map::SectorHandle Owner(const entt::registry& reg, entt::entity e)
 {
-    return map::queries::Owner(SECTREE_MANAGER::instance().MapRuntime(), reg, e);
+    return map::queries::Owner(ecs::MapWorld::instance().MapRuntime(), reg, e);
 }
 
 void ForEachInMap(entt::registry& reg, uint32_t mapIndex, const std::function<void(entt::entity)>& callback)
@@ -155,7 +155,7 @@ void ForEachInMap(entt::registry& reg, uint32_t mapIndex, const std::function<vo
     if (!callback)
         return;
 
-    SECTREE_MANAGER::instance().MapRuntime().RequireOwner();
+    ecs::MapWorld::instance().MapRuntime().RequireOwner();
     // Keep this service's actor-registry order and allow callbacks to relocate
     // a later actor within the same map. Validate current ECS membership afresh.
     std::vector<entt::entity> entities;

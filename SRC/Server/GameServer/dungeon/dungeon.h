@@ -1,7 +1,7 @@
 #ifndef __INC_METIN_II_GAME_DUNGEON_H
 #define __INC_METIN_II_GAME_DUNGEON_H
 
-#include "sectree_manager.h"
+#include "../ecs/services/MapWorld.hpp"
 #include "../ecs/Registry.hpp"
 
 #include <entt/entt.hpp>

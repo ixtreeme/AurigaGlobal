@@ -1260,7 +1260,7 @@ ACMD(do_restart)
 				if (!wasDungeon)
 				{
 					PIXEL_POSITION pos;
-					if (SECTREE_MANAGER::instance().MapRuntime().Metadata().Recall(mapidx, (ecs::PlayerRuntime::GetEmpire(character)), pos))
+					if (ecs::MapWorld::instance().MapRuntime().Metadata().Recall(mapidx, (ecs::PlayerRuntime::GetEmpire(character)), pos))
 					{
 						ecs::MovementSystem::WarpSet(character, pos.x, pos.y);
 					}

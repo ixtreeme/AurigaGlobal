@@ -37,7 +37,7 @@
 #include "char_manager.h"
 #include "mob_manager.h"
 #include "motion.h"
-#include "sectree_manager.h"
+#include "../ecs/services/MapWorld.hpp"
 #include "regen.h"
 #include "skill.h"
 #include "pvp.h"
@@ -446,7 +446,7 @@ int main(int argc, char **argv)
 #ifdef __NEW_EVENT_HANDLER__
 	CEventFunctionHandler EventFunctionHandler;
 #endif
-	SECTREE_MANAGER	sectree_manager;
+	ecs::MapWorld	sectree_manager;
 	CHARACTER_MANAGER	char_manager;
 	CMobManager		mob_manager;
 	CMotionManager	motion_manager;

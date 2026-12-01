@@ -43,7 +43,7 @@ struct PositionZ {
     int32_t z;
 };
 
-// Authoritative sector membership, maintained only by SECTREE insert/remove.
+// Authoritative sector membership, maintained by the ECS Membership service.
 // sectorX/Y contain world coordinates used to resolve the owning sector.
 struct SectorPlacement {
     int32_t mapIndex;

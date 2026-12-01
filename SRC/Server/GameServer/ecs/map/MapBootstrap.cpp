@@ -54,19 +54,21 @@ PublishedMap Bootstrap::Clone(MapHandle source, int capacity) {
 }
 PublishedMap Bootstrap::Publish(int32_t index, int32_t sourceIndex, const Geometry& geometry,
     std::vector<Seed>& seeds, const Snapshot* source) {
-    if (!adapters_.newMap || !adapters_.newSector || !adapters_.freeMap || !adapters_.freeSector ||
-        !adapters_.bindMap || !adapters_.bindSector) return {};
+    const bool native = adapters_.newMap || adapters_.newSector || adapters_.freeMap || adapters_.freeSector || adapters_.bindMap || adapters_.bindSector;
+    if (native && (!adapters_.newMap || !adapters_.newSector || !adapters_.freeMap || !adapters_.freeSector ||
+        !adapters_.bindMap || !adapters_.bindSector)) return {};
     MapAllocation allocation;
     allocation.context = adapters_.context; allocation.freeMap = adapters_.freeMap; allocation.freeSector = adapters_.freeSector;
-    allocation.sectors.reserve(seeds.size());
+    if (native) allocation.sectors.reserve(seeds.size());
     std::vector<SectorBinding> bindings; bindings.reserve(seeds.size());
-    std::unordered_set<SECTREE*> unique; unique.reserve(seeds.size());
-    allocation.map = adapters_.newMap(adapters_.context); if (!allocation.map) return {};
+    std::unordered_set<void*> unique; if (native) unique.reserve(seeds.size());
+    if (native) { allocation.map = adapters_.newMap(adapters_.context); if (!allocation.map) return {}; }
     for (auto& seed : seeds) {
+        if (!native) { bindings.push_back({seed.package, nullptr, &seed.state}); continue; }
         auto* sector = adapters_.newSector(adapters_.context); if (!sector) return {};
         if (static_cast<void*>(sector) == static_cast<void*>(allocation.map)) return {};
-        const auto release = [&](SECTREE* value) { adapters_.freeSector(adapters_.context, value); };
-        std::unique_ptr<SECTREE, decltype(release)> pending(sector, release);
+        const auto release = [&](void* value) { adapters_.freeSector(adapters_.context, value); };
+        std::unique_ptr<void, decltype(release)> pending(sector, release);
         if (!unique.insert(sector).second) { pending.release(); return {}; }
         allocation.sectors.push_back(pending.release());
         bindings.push_back({seed.package, sector, &seed.state});
@@ -77,7 +79,7 @@ PublishedMap Bootstrap::Publish(int32_t index, int32_t sourceIndex, const Geomet
         auto& neighbors = seeds[i].state.neighborhood;
         neighbors.values.reserve(9); neighbors.activationOrder.reserve(9);
         seeds[i].neighborPackages[0] = bindings[i].package;
-        neighbors.values.push_back({bindings[i].facade, {}});
+        neighbors.values.push_back({{}});
         const auto package = seeds[i].package;
         const int x = int16_t(package & 0xffff) * SectorSize, y = int16_t(package >> 16) * SectorSize;
         for (auto [dx, dy] : offsets) {
@@ -87,18 +89,28 @@ PublishedMap Bootstrap::Publish(int32_t index, int32_t sourceIndex, const Geomet
                 [](const auto& binding, uint32_t value) { return binding.package < value; });
             if (it != bindings.end() && it->package == adjacent) {
                 seeds[i].neighborPackages[neighbors.values.size()] = adjacent;
-                neighbors.values.push_back({it->facade, {}});
+                neighbors.values.push_back({{}});
             }
         }
-        // Freeze the legacy pointer-hash effect order once. Runtime traversal
-        // consumes handles/indices; opaque facade values are never dereferenced.
-        std::unordered_set<SECTREE*> order;
-        for (const auto& neighbor : neighbors.values) order.insert(neighbor.facade);
-        for (auto* value : order) {
-            const auto it = std::find_if(neighbors.values.begin(), neighbors.values.end(),
-                [value](const auto& neighbor) { return neighbor.facade == value; });
-            neighbors.activationOrder.push_back(uint32_t(it - neighbors.values.begin()));
+        // Normal worlds use deterministic topology order for activation effects.
+        // Offline diagnostics additionally preserve the historical pointer order.
+        if (!native) {
+            for (uint32_t j = 0; j < neighbors.values.size(); ++j) neighbors.activationOrder.push_back(j);
+            continue;
         }
+        // Diagnostic order is derived from transient allocation addresses;
+        // no address cache enters the ECS neighborhood component.
+        std::vector<void*> addresses;
+        for (size_t j=0;j<neighbors.values.size();++j) {
+            const auto package=seeds[i].neighborPackages[j];
+            const auto binding=std::lower_bound(bindings.begin(),bindings.end(),package,
+                [](const auto& value,uint32_t key){return value.package<key;});
+            addresses.push_back(binding->facade);
+        }
+        std::unordered_set<void*> order;
+        for (auto* address : addresses) order.insert(address);
+        for (auto* value : order) neighbors.activationOrder.push_back(uint32_t(std::find(addresses.begin(),addresses.end(),value)-addresses.begin()));
+
     }
     const auto map = runtime_.Publish(index, sourceIndex, geometry, allocation.map, bindings, &allocation, source ? source->map : MapHandle{});
     if (!map) return {};
@@ -111,9 +123,9 @@ PublishedMap Bootstrap::Publish(int32_t index, int32_t sourceIndex, const Geomet
         const auto state = runtime_.Access(sector);
         for (size_t j = 0; j < state.neighborhood->values.size(); ++j)
             state.neighborhood->values[j].sector = runtime_.Sector(map, seeds[i].neighborPackages[j]);
-        adapters_.bindSector(binding.facade, binding.package, sector, state);
+        if (native) adapters_.bindSector(binding.facade, binding.package, sector, state);
     }
-    adapters_.bindMap(runtime_.Resolve(map), runtime_, map, mapGeometry);
+    if (native) adapters_.bindMap(runtime_.Resolve(map), runtime_, map, mapGeometry);
     return {map, index};
 }
 bool Bootstrap::Retire(MapHandle map, bool recyclePrivateIndex) {

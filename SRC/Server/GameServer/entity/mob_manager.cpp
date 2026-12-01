@@ -6,7 +6,7 @@
 #include "char_manager.h"
 #include "mob_manager.h"
 #include "regen.h"
-#include "sectree.h"
+#include "../ecs/map/MapTypes.hpp"
 #include "JsonFile.h"
 
 #include <fmt/format.h>

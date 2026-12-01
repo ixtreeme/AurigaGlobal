@@ -28,7 +28,7 @@
 #include "../item/TypedQuestItems.hpp"
 #include <item/GuildConstruction.hpp>
 #include <charconv>
-#include "sectree_manager.h"
+#include "../ecs/services/MapWorld.hpp"
 #include "mob_manager.h"
 #include "packet.h"
 #include "cmd.h"
@@ -359,7 +359,7 @@ ACMD(do_goto)
 
 		PIXEL_POSITION p;
 
-		if (SECTREE_MANAGER::instance().MapRuntime().Metadata().BaseAt(ecs::PlayerRuntime::GetX(character), ecs::PlayerRuntime::GetY(character), p))
+		if (ecs::MapWorld::instance().MapRuntime().Metadata().BaseAt(ecs::PlayerRuntime::GetX(character), ecs::PlayerRuntime::GetY(character), p))
 		{
 			x += p.x / 100;
 			y += p.y / 100;
@@ -883,14 +883,14 @@ ACMD(do_state)
 	if (len < 0 || len >= (int) sizeof(buf))
 		len = sizeof(buf) - 1;
 
-	LPSECTREE pSec = SECTREE_MANAGER::instance().Get(ecs::PlayerRuntime::GetMapIndex(tch), ecs::PlayerRuntime::GetX(tch), ecs::PlayerRuntime::GetY(tch));
+	const auto pSec = ecs::MapWorld::instance().SectorAt(ecs::PlayerRuntime::GetMapIndex(tch), ecs::PlayerRuntime::GetX(tch), ecs::PlayerRuntime::GetY(tch));
 
-	auto* map = SECTREE_MANAGER::instance().GetMap(ecs::PlayerRuntime::GetMapIndex(tch));
+	auto* map = ecs::MapWorld::instance().MapRuntime().GeometryOf(ecs::PlayerRuntime::GetMapIndex(tch));
 	if (pSec && map)
 	{
-		const auto& map_setting = map->Geometry();
+		const auto& map_setting = *map;
 		snprintf(buf + len, sizeof(buf) - len, " MapIndex %d Attribute %08X Local Position (%d x %d)",
-			ecs::PlayerRuntime::GetMapIndex(tch), pSec->GetAttribute(ecs::PlayerRuntime::GetX(tch), ecs::PlayerRuntime::GetY(tch)), (ecs::PlayerRuntime::GetX(tch) - map_setting.baseX)/100, (ecs::PlayerRuntime::GetY(tch) - map_setting.baseY)/100);
+			ecs::PlayerRuntime::GetMapIndex(tch), ecs::MapWorld::instance().TerrainOps().Get(pSec,ecs::PlayerRuntime::GetX(tch), ecs::PlayerRuntime::GetY(tch)), (ecs::PlayerRuntime::GetX(tch) - map_setting.baseX)/100, (ecs::PlayerRuntime::GetY(tch) - map_setting.baseY)/100);
 	}
 
 	ecs::ChatSystem::Send(character, CHAT_TYPE_INFO, "%s", buf);
@@ -1750,7 +1750,7 @@ ACMD(do_private)
 	{
 		ecs::MovementSystem::SaveExitLocation(character);
 
-		const auto* geometry = SECTREE_MANAGER::instance().MapRuntime().GeometryOf(instance.map);
+		const auto* geometry = ecs::MapWorld::instance().MapRuntime().GeometryOf(instance.map);
 		if (geometry) ecs::MovementSystem::WarpSet(character, geometry->spawnX, geometry->spawnY, lMapIndex);
 	}
 	else
@@ -2983,7 +2983,7 @@ ACMD(do_save_attribute_to_image) // command "/saveati" for alias
 	int32_t lMapIndex = 0;
 	str_to_number(lMapIndex, szMapIndex);
 
-	if (SECTREE_MANAGER::instance().SaveAttributeToImage(lMapIndex, szFileName))
+	if (ecs::MapWorld::instance().SaveAttributeToImage(lMapIndex, szFileName))
 		ecs::ChatSystem::Send(character, CHAT_TYPE_INFO, "Save done.");
 	else
 		ecs::ChatSystem::Send(character, CHAT_TYPE_INFO, "Save failed.");

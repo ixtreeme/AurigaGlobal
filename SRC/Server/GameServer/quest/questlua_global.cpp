@@ -29,7 +29,7 @@
 #include "cmd.h"
 #include "guild.h"
 #include "guild_manager.h"
-#include "sectree_manager.h"
+#include "../ecs/services/MapWorld.hpp"
 
 #include "desc.h"
 #include "../ecs/EntityFactory.hpp"
@@ -1141,11 +1141,11 @@ namespace quest
 		int32_t iMapIndex = static_cast<int32_t>(lua_tonumber(L, 1));
 		std::string szFilename(lua_tostring(L, 2));
 
-		LPSECTREE_MAP pkMap = SECTREE_MANAGER::instance().GetMap(iMapIndex);
+		const ecs::map::Geometry* pkMap = ecs::MapWorld::instance().MapRuntime().GeometryOf(iMapIndex);
 
 		if (pkMap != nullptr)
 		{
-			regen_load_in_file( szFilename.c_str(), iMapIndex, pkMap->Geometry().baseX ,pkMap->Geometry().baseY );
+			regen_load_in_file( szFilename.c_str(), iMapIndex, pkMap->baseX ,pkMap->baseY );
 		}
 
 		return 0;
@@ -1244,13 +1244,13 @@ namespace quest
 			lua_pushnumber(L, -2);
 			return 1;
 		}
-		LPSECTREE_MAP pkSectreeMap = SECTREE_MANAGER::instance().GetMap(lMapIndex);
+		const ecs::map::Geometry* pkSectreeMap = ecs::MapWorld::instance().MapRuntime().GeometryOf(lMapIndex);
 		if (!pkSectreeMap)
 		{
 			lua_pushnumber(L, -3);
 			return 1;
 		}
-		const entt::entity mob = CHARACTER_MANAGER::instance().SpawnMobEntity(dwVnum, lMapIndex, pkSectreeMap->Geometry().baseX+dwX*100, pkSectreeMap->Geometry().baseY+dwY*100, 0, false, -1);
+		const entt::entity mob = CHARACTER_MANAGER::instance().SpawnMobEntity(dwVnum, lMapIndex, pkSectreeMap->baseX+dwX*100, pkSectreeMap->baseY+dwY*100, 0, false, -1);
 		lua_pushnumber(L, mob != entt::null ? ecs::PlayerRuntime::GetPacketVID(mob) : 0);
 		return 1;
 	}
@@ -1321,7 +1321,7 @@ namespace quest
 		LOG_INFO("QUEST _spawn_mob_in_map: VNUM({}) COUNT({}) isAggressive(%b) MapIndex({}) MapX({}) MapY({})", dwVnum, count, isAggressive, iMapIndex, iMapX, iMapY);
 
 		PIXEL_POSITION pos;
-		if (!SECTREE_MANAGER::instance().MapRuntime().Metadata().Base(iMapIndex, pos))
+		if (!ecs::MapWorld::instance().MapRuntime().Metadata().Base(iMapIndex, pos))
 		{
 			sys_err("QUEST _spawn_mob_in_map: cannot find base position in this map {}", iMapIndex);
 			lua_pushnumber(L, 0);
@@ -1420,7 +1420,7 @@ namespace quest
 		int32_t x2 = (int32_t)lua_tonumber(L, 3);
 		int32_t y2 = (int32_t)lua_tonumber(L, 4);
 
-		const int32_t mapIndex = SECTREE_MANAGER::instance().MapRuntime().Metadata().IndexAt( x1, y1 );
+		const int32_t mapIndex = ecs::MapWorld::instance().MapRuntime().Metadata().IndexAt( x1, y1 );
 
 		if (0 == mapIndex)
 		{
@@ -1478,7 +1478,7 @@ namespace quest
 		int32_t to_x2 = (int32_t)lua_tonumber(L, 7);
 		int32_t to_y2 = (int32_t)lua_tonumber(L, 8);
 
-		const int32_t mapIndex = SECTREE_MANAGER::instance().MapRuntime().Metadata().IndexAt( from_x1, from_y1 );
+		const int32_t mapIndex = ecs::MapWorld::instance().MapRuntime().Metadata().IndexAt( from_x1, from_y1 );
 
 		if (0 == mapIndex)
 		{
@@ -1622,7 +1622,7 @@ namespace quest
 		int iX = (int)lua_tonumber(L, 3);
 		int iY = (int)lua_tonumber(L, 4);
 		int iZ = (int)lua_tonumber(L, 5);
-		SECTREE_MANAGER::instance().MapRuntime().Metadata().SetRestart(iMapIndex, iEmpire, {iX, iY, iZ});
+		ecs::MapWorld::instance().MapRuntime().Metadata().SetRestart(iMapIndex, iEmpire, {iX, iY, iZ});
 		return 0;
 	}
 #endif

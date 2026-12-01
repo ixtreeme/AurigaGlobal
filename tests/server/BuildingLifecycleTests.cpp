@@ -1,7 +1,8 @@
+#include "MapDiagnostics/MapFacade.hpp"
 #include "../../SRC/Server/GameServer/core/stdafx.h"
 #include "../../SRC/Server/GameServer/world/building.h"
 #include "../../SRC/Server/GameServer/entity/char_manager.h"
-#include "../../SRC/Server/GameServer/world/sectree_manager.h"
+#include "../../SRC/Server/GameServer/ecs/services/MapWorld.hpp"
 #include "../../SRC/Server/GameServer/guild/guild.h"
 #include "../../SRC/Server/GameServer/guild/guild_manager.h"
 #include "../../SRC/Server/GameServer/quest/questmanager.h"
@@ -91,10 +92,9 @@ std::shared_ptr<spdlog::logger> logging::GetErrorLogger() { return logging::GetL
 SECTREE::SECTREE() = default;
 SECTREE::~SECTREE() = default;
 std::vector<LPSECTREE> SECTREE_MAP::Sectors() const { Unexpected(); }
-SECTREE_MANAGER::SECTREE_MANAGER() = default;
-SECTREE_MANAGER::~SECTREE_MANAGER() = default;
-SECTREE* SECTREE_MANAGER::Get(int32_t map, int32_t, int32_t) { return map == 1 ? activeTree : nullptr; }
-bool SECTREE_MANAGER::ForAttrRegion(int32_t map, int32_t, int32_t, int32_t, int32_t,
+ecs::MapWorld::MapWorld() = default;
+ecs::MapWorld::~MapWorld() = default;
+bool ecs::MapWorld::ForAttrRegion(int32_t map, int32_t, int32_t, int32_t, int32_t,
     int32_t, uint32_t attr, EAttrRegionMode mode) {
     Check(map == 1 && attr == ATTR_OBJECT, "unexpected collision-attribute operation");
     attributes.push_back(mode); return true;
@@ -141,7 +141,6 @@ uint8_t ecs::PlayerRuntime::GetCharType(entt::entity) { Unexpected(); }
 int32_t ecs::PlayerRuntime::GetX(entt::entity) { Unexpected(); }
 int32_t ecs::PlayerRuntime::GetY(entt::entity) { Unexpected(); }
 void ecs::SocialSystem::SendGuildName(entt::entity, CGuild*) { Unexpected(); }
-LPSECTREE_MAP SECTREE_MANAGER::GetMap(int32_t) { Unexpected(); }
 
 bool CHARACTER_MANAGER::GetCharactersByRaceNum(uint32_t, std::vector<entt::entity>&) { Unexpected(); }
 void DESC::BufferedPacket(const void*, int) { Unexpected(); }
@@ -329,8 +328,9 @@ void NPCOwnership(TestManager& manager) {
 
 int main() {
     try {
-        SECTREE_MANAGER sectors;
-        SECTREE tree; activeTree = &tree;
+        ecs::MapWorld sectors;
+        ecs::map::SectorBinding binding{0, nullptr};
+        sectors.MapRuntime().Publish(1, 1, {0,0,6400,6400,50}, nullptr, std::span(&binding,1));
         CHARACTER_MANAGER characters;
         CGuildManager guilds;
         CGuild guild(42); activeGuild = &guild;

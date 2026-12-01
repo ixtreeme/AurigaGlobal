@@ -21,7 +21,7 @@
 #include "p2p.h"
 #include "war_map.h"
 #include "questmanager.h"
-#include "sectree_manager.h"
+#include "../ecs/services/MapWorld.hpp"
 #include "locale_service.h"
 #include "guild_manager.h"
 #include "../ecs/systems/SocialSystem.hpp"
@@ -277,7 +277,7 @@ bool GuildWar_IsWarMap(unsigned type)
 
 	unsigned mapIndex = GuildWar_GetTypeMapIndex(type);
 
-	if (SECTREE_MANAGER::instance().MapRuntime().Metadata().Region(mapIndex))
+	if (ecs::MapWorld::instance().MapRuntime().Metadata().Region(mapIndex))
 		return true;
 
 	return false;

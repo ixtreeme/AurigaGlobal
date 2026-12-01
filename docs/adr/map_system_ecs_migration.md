@@ -517,6 +517,36 @@ remain. Tick/worker behavior, owner-thread world mutation and the deferred CH/zo
 direction are unchanged. See [the private-instance report](../reports/map_ecs_private_instances_2026-12-01.md)
 for validation evidence and limits.
 
+## Fourteenth checkpoint: ECS-only gameplay map world
+
+The normal process constructs `ecs::MapWorld`, which owns the authoritative ECS
+runtime and gameplay membership hooks. `SECTREE_MANAGER`, its implementation and
+the core native map/sector aliases are removed. All remaining gameplay pointer
+lookups are replaced with ECS geometry, sector handles and terrain operations.
+Spawn, login/location search, party/building/dungeon/Lua/GM, story/raid and atlas/
+item callers use the ECS world directly. Loader, region mutation and image export
+also operate on ECS data. `MapWorld::GetMap`/`Get` and `ecs::GetMap` do not exist.
+
+Normal bootstrap/private clones allocate ECS entities only. The optional
+diagnostic attachment boundary is type-erased and empty in production. Every
+bootstrapped map retains the occupied-map retirement guard, including the empty
+lease case. Neighborhoods store generation handles without a native address
+cache; the unused runtime pointer lookup cache/sector-vector API is removed.
+Normal activation order is deterministic topology order, rather than allocator
+pointer-hash order. Gameplay hook setup belongs to the world constructor.
+
+Legacy facades are isolated in `tests/server/MapDiagnostics` for offline native
+comparison and allocation/order regressions. They remain linked for the test CLI;
+normal gameplay does not allocate or call them. A boundary test rejects their
+return to gameplay source. Pure-world loader/terrain/location/export, owned drain,
+AI and dense spatial tests cover the ordinary ECS-only path. Unity integration
+requires fresh ECS-only startup proof from each test game process.
+
+Network routing and quest/content integer payloads remain; packet formats and
+client runtime code are unchanged. CH consolidation, dynamic zones and parallel
+world mutation remain deferred. See [the ECS-only world report](../reports/map_ecs_world_facade_retirement_2026-12-01.md)
+for measured validation and remaining playthrough/profiling gates.
+
 ## Alternatives and next checkpoints
 
 Keeping an ECS mirror beside the native map index would allow the two to drift.

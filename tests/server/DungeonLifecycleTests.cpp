@@ -1,3 +1,4 @@
+#include "MapDiagnostics/MapFacade.hpp"
 #include "../../SRC/Server/GameServer/core/stdafx.h"
 #include "../../SRC/Server/GameServer/dungeon/dungeon.h"
 #include "../../SRC/Server/GameServer/dungeon/LostCastleLayout.hpp"
@@ -23,8 +24,8 @@
 #include "../../SRC/Server/GameServer/item/TypedTools.hpp"
 #include "../../SRC/Server/GameServer/social/party.h"
 #include "../../SRC/Server/GameServer/entity/char_manager.h"
-#include "../../SRC/Server/GameServer/world/sectree_manager.h"
-#include "../../SRC/Server/GameServer/world/sectree.h"
+#include "../../SRC/Server/GameServer/ecs/services/MapWorld.hpp"
+#include "MapDiagnostics/SectorFacade.hpp"
 #include "../../SRC/Server/GameServer/quest/questmanager.h"
 #include "../../SRC/Server/GameServer/combat/affect.h"
 #include "../../SRC/Server/GameServer/world/event.h"
@@ -60,7 +61,7 @@ entt::dispatcher g_dispatcher;
 // Production singletons the manager resolves.
 CDungeonManager dungeon_manager;
 CHARACTER_MANAGER character_manager;
-SECTREE_MANAGER sectree_manager;
+ecs::MapWorld sectree_manager;
 quest::CQuestManager quest_manager;
 
 namespace {
@@ -140,7 +141,7 @@ entt::entity Monster(uint32_t vid) {
 ecs::DungeonState& State(entt::entity dungeon) { return g_registry.get<ecs::DungeonState>(dungeon); }
 
 void PlaceOnMap(entt::entity entity, int32_t index) {
-    auto& manager = SECTREE_MANAGER::instance();
+    auto& manager = ecs::MapWorld::instance();
     const auto target = manager.MapRuntime().Locate(index, 0);
     Check(bool(target) && g_registry.valid(entity), "dungeon fixture placement has no live map/actor");
     if (ecs::map::queries::Owner(manager.MapRuntime(), g_registry, entity) == target) return;
@@ -151,7 +152,7 @@ void PlaceOnMap(entt::entity entity, int32_t index) {
     Check(manager.MembershipOps().Insert(target, entity), "dungeon fixture membership insertion failed");
 }
 void RetireMap(ecs::map::MapHandle map) {
-    auto& manager = SECTREE_MANAGER::instance();
+    auto& manager = ecs::MapWorld::instance();
     auto& runtime = manager.MapRuntime();
     if (!runtime.Valid(map)) return;
     runtime.BeginDrain(map);
@@ -223,14 +224,13 @@ entt::entity CHARACTER_MANAGER::FindEntityByPID(uint32_t pid)
             return entity;
     return entt::null;
 }
-SECTREE_MANAGER::SECTREE_MANAGER() = default;
-SECTREE_MANAGER::~SECTREE_MANAGER() = default;
+ecs::MapWorld::MapWorld() = default;
+ecs::MapWorld::~MapWorld() = default;
 quest::CQuestManager::CQuestManager() = default;
 quest::CQuestManager::~CQuestManager() = default;
 quest::PC::~PC() = default;
 quest::NPC::~NPC() = default;
 
-LPSECTREE_MAP SECTREE_MANAGER::GetMap(int32_t) { throw std::runtime_error("unexpected native map lookup in ECS dungeon fixture"); }
 
 entt::entity CHARACTER_MANAGER::SpawnMobEntity(uint32_t vnum, int32_t mapIndex, int32_t, int32_t, int32_t, bool, int, bool) {
     const auto mob = Monster(vnum);
@@ -502,12 +502,12 @@ void WholeMapIsolationAndCallbackLifetime() {
     onChat = {};
     Check(chatRecipients.size() == 1 && chatRecipients.front() != replacement,
         "retired map query visited old members or its replacement");
-    Check(!SECTREE_MANAGER::instance().MapRuntime().Valid(sourceHandle) && ecs::MapHandleForIndex(sourceIndex) != sourceHandle,
+    Check(!ecs::MapWorld::instance().MapRuntime().Valid(sourceHandle) && ecs::MapHandleForIndex(sourceIndex) != sourceHandle,
         "reused map index revived the original generation");
     size_t staleVisits{};
     ecs::ForEachInMap(g_registry, sourceHandle, [&](entt::entity) { ++staleVisits; });
     Check(staleVisits == 0, "stale map handle recovered through its index");
-    Check(DungeonSystem::IsValid(otherDungeon) && ecs::map::queries::Owner(SECTREE_MANAGER::instance().MapRuntime(), g_registry, foreign),
+    Check(DungeonSystem::IsValid(otherDungeon) && ecs::map::queries::Owner(ecs::MapWorld::instance().MapRuntime(), g_registry, foreign),
         "callback teardown affected a different private map");
 }
 

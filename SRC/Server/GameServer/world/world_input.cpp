@@ -25,7 +25,7 @@
 #include "utils.h"
 #include "fishing.h"
 #include "map_location.h"
-#include "sectree_manager.h"
+#include "../ecs/services/MapWorld.hpp"
 #include "start_position.h"
 #include "regen.h"
 #include "arena.h"

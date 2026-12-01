@@ -14,7 +14,7 @@
 #include "protocol.h"
 #include "packet.h"
 #include "messenger_manager.h"
-#include "sectree_manager.h"
+#include "../ecs/services/MapWorld.hpp"
 #include "p2p.h"
 #include "buffer_manager.h"
 #include "guild.h"

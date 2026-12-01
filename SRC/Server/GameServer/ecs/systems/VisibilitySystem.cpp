@@ -36,7 +36,7 @@ template<class T> bool Prepare(entt::registry& reg, entt::entity e) {
 }
 bool Active(entt::registry& reg, entt::entity e) {
     if (!reg.valid(e) || !reg.all_of<SpatialEntity, SpatialKindTag, Position, MapIndex>(e)) return false;
-    auto& runtime = SECTREE_MANAGER::instance().MapRuntime();
+    auto& runtime = ecs::MapWorld::instance().MapRuntime();
     const auto* lifecycle = runtime.ReadLifecycle(map::queries::Owner(runtime, reg, e));
     return lifecycle && !lifecycle->destroying && !lifecycle->closed;
 }
@@ -156,7 +156,7 @@ void Refresh(entt::registry& reg, entt::entity e) {
     auto collect = [&](entt::entity other) {
         if (other != e && (building || !OutOfReach(reg, e, snapshot.pos, view, viewers, other))) candidates.insert(other);
     };
-    auto& runtime = SECTREE_MANAGER::instance().MapRuntime();
+    auto& runtime = ecs::MapWorld::instance().MapRuntime();
     map::queries::VisitAround(runtime, reg, map::queries::Owner(runtime, reg, e), collect);
     // Explicitly include the private pair even across a sector-neighbour seam.
     if(const auto* actor=reg.try_get<SpyQuest::Actor>(e))collect(PlayerRuntime::FindByPlayerID(actor->owner));
@@ -187,7 +187,7 @@ void Remove(entt::registry& reg, entt::entity e) {
     if (!reg.all_of<SpatialEntity>(e)) return;
     Removal action(reg, e);
     if (!action.entered) return;
-    const auto initialSector = map::queries::Owner(SECTREE_MANAGER::instance().MapRuntime(), reg, e);
+    const auto initialSector = map::queries::Owner(ecs::MapWorld::instance().MapRuntime(), reg, e);
     std::unordered_set<entt::entity> recipients;
     if (auto* viewers = reg.try_get<ViewerMap>(e)) recipients.insert(viewers->viewers.begin(), viewers->viewers.end());
     for (auto viewer : VisibilityService::GetEntitiesInRange(reg, e, VIEW_RANGE + VIEW_BONUS_RANGE))
@@ -196,7 +196,7 @@ void Remove(entt::registry& reg, entt::entity e) {
     if (version) ++version->value;
     const uint64_t revision = version ? version->value : 0;
     const auto detached = [&] {
-        if (!reg.valid(e) || map::queries::Owner(SECTREE_MANAGER::instance().MapRuntime(), reg, e) != initialSector) return false;
+        if (!reg.valid(e) || map::queries::Owner(ecs::MapWorld::instance().MapRuntime(), reg, e) != initialSector) return false;
         const auto* current = reg.try_get<SpatialRevision>(e);
         return (current ? current->value : 0) == revision;
     };

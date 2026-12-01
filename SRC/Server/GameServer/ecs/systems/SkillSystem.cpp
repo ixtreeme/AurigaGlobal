@@ -43,7 +43,7 @@
 #include "../../combat/skill.h"
 #include "../../combat/skill_power.h"
 #include "../../combat/affect.h"
-#include "../../world/sectree_manager.h"
+#include "../services/MapWorld.hpp"
 #include "../../entity/mob_manager.h"
 #include "../../world/start_position.h"
 #include "../events.hpp"
@@ -2757,7 +2757,7 @@ struct FuncSplashDamage
 				int32_t ty = ecs::PlayerRuntime::GetY(victimEntity)+static_cast<int32_t>(fy);
 
 #ifdef ENABLE_BUG_FIXES
-                while ((SECTREE_MANAGER::instance().TerrainOps().Get(ecs::SpatialService::Owner(g_registry, victimEntity), tx, ty) & (ATTR_BLOCK | ATTR_OBJECT)) && fCrushSlidingLength > 0) {
+                while ((ecs::MapWorld::instance().TerrainOps().Get(ecs::SpatialService::Owner(g_registry, victimEntity), tx, ty) & (ATTR_BLOCK | ATTR_OBJECT)) && fCrushSlidingLength > 0) {
 					if (fCrushSlidingLength >= 10) {
 						fCrushSlidingLength -= 10;
 					} else {

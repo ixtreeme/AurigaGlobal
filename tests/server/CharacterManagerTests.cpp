@@ -1,3 +1,4 @@
+#include "MapDiagnostics/MapFacade.hpp"
 #include "../../SRC/Server/GameServer/core/stdafx.h"
 #include "../../SRC/Server/GameServer/entity/char.h"
 #include "../../SRC/Server/GameServer/entity/char_manager.h"
@@ -304,7 +305,7 @@ void CShutdownManager::Update() {}
 #include "../../SRC/Server/GameServer/network/db.h"
 #include "../../SRC/Server/GameServer/dungeon/dungeon.h"
 #include "../../SRC/Server/GameServer/social/party.h"
-#include "../../SRC/Server/GameServer/world/sectree_manager.h"
+#include "../../SRC/Server/GameServer/ecs/services/MapWorld.hpp"
 #include "../../SRC/Server/GameServer/quest/questmanager.h"
 #include "../../SRC/Server/GameServer/quest/questlua.h"
 #include "../../SRC/Server/GameServer/ecs/AIHelpers.hpp"
@@ -379,10 +380,8 @@ void PartySystem::Link(entt::entity, entt::entity) { Unexpected(); }
 uint32_t SECTREE::GetAttribute(int32_t, int32_t) { Unexpected(); }
 LPSECTREE SECTREE_MAP::Find(uint32_t, uint32_t) { Unexpected(); }
 std::vector<LPSECTREE> SECTREE_MAP::Sectors() const { Unexpected(); }
-LPSECTREE_MAP SECTREE_MANAGER::GetMap(int32_t) { Unexpected(); }
-LPSECTREE SECTREE_MANAGER::Get(int32_t, int32_t, int32_t) { Unexpected(); }
 
-bool SECTREE_MANAGER::GetMovablePosition(int32_t, int32_t, int32_t, PIXEL_POSITION&) { Unexpected(); }
+bool ecs::MapWorld::GetMovablePosition(int32_t, int32_t, int32_t, PIXEL_POSITION&) { Unexpected(); }
 
 void DungeonSystem::DeadCharacter(entt::entity, entt::entity) { Unexpected(); }
 entt::entity CDungeonManager::FindByMapIndex(int32_t) { Unexpected(); }

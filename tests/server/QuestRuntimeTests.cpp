@@ -1,3 +1,4 @@
+#include "MapDiagnostics/MapFacade.hpp"
 #include "../../SRC/Server/GameServer/core/stdafx.h"
 #include "../../SRC/Server/GameServer/quest/questmanager.h"
 #include "../../SRC/Server/GameServer/quest/quest_runtime.h"
@@ -9,7 +10,7 @@
 #include "../../SRC/Server/GameServer/network/desc.h"
 #include "../../SRC/Server/GameServer/network/desc_client.h"
 #include "../../SRC/Server/GameServer/network/desc_manager.h"
-#include "../../SRC/Server/GameServer/world/sectree_manager.h"
+#include "../../SRC/Server/GameServer/ecs/services/MapWorld.hpp"
 #include "../../SRC/Server/GameServer/social/shop.h"
 #include "../../SRC/Server/GameServer/item/TypedShop.hpp"
 #include "../../SRC/Server/GameServer/item/TypedPrivateShops.hpp"
@@ -656,10 +657,9 @@ bool ecs::SessionSystem::IsCubeOpen(entt::entity) {Unexpected();}
 
 
 
-SECTREE_MANAGER::SECTREE_MANAGER() = default;
-SECTREE_MANAGER::~SECTREE_MANAGER() = default;
+ecs::MapWorld::MapWorld() = default;
+ecs::MapWorld::~MapWorld() = default;
 // Published ECS queries must never reach the standalone native fallback.
-SECTREE* SECTREE_MANAGER::Get(int32_t,int32_t,int32_t) { Unexpected(); }
 COrcsDungeon& COrcsDungeon::instance() {Unexpected();}
 bool COrcsDungeon::OnClickNpc(entt::entity) {Unexpected();}
 CTritonTempleDungeon& CTritonTempleDungeon::instance() {Unexpected();}
@@ -698,7 +698,7 @@ entt::entity Target(uint8_t type,int32_t x,int32_t y=0) {
 }
 void NativeVictimSearch() {
     Reset();
-    SECTREE_MANAGER maps;
+    ecs::MapWorld maps;
     struct ResetSearch { ~ResetSearch(){searchActive=false;searchRuntime=nullptr;searchSector={};} } resetSearch;
     searchRuntime=&maps.MapRuntime();
     ecs::map::SectorBinding binding{0,reinterpret_cast<SECTREE*>(16)};

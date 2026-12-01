@@ -18,12 +18,12 @@ struct PrivateMapFixture {
     }
     ~PrivateMapFixture() { Clear(); }
     ecs::map::MapAdapters Adapters() {
-        return {nullptr, [](void*) { return reinterpret_cast<SECTREE_MAP*>(new Token); },
-            [](void*) { return reinterpret_cast<SECTREE*>(new Token); },
-            [](void*, SECTREE_MAP* p) noexcept { delete reinterpret_cast<Token*>(p); },
-            [](void*, SECTREE* p) noexcept { delete reinterpret_cast<Token*>(p); },
-            [](SECTREE_MAP*, ecs::map::Runtime&, ecs::map::MapHandle, const ecs::map::Geometry*) noexcept {},
-            [](SECTREE*, uint32_t, ecs::map::SectorHandle, ecs::map::SectorAccess) noexcept {}};
+        return {nullptr, [](void*) { return reinterpret_cast<void*>(new Token); },
+            [](void*) { return reinterpret_cast<void*>(new Token); },
+            [](void*, void* p) noexcept { delete reinterpret_cast<Token*>(p); },
+            [](void*, void* p) noexcept { delete reinterpret_cast<Token*>(p); },
+            [](void*, ecs::map::Runtime&, ecs::map::MapHandle, const ecs::map::Geometry*) noexcept {},
+            [](void*, uint32_t, ecs::map::SectorHandle, ecs::map::SectorAccess) noexcept {}};
     }
     void AddTemplate(int32_t index) {
         auto source = ecs::map::Bootstrap(runtime, Adapters()).Create(index, index, {0, 0, 6400, 6400, 50});

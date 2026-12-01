@@ -1,46 +1,24 @@
+#include "MapFacade.hpp"
 #include "stdafx.h"
-#include "../ecs/ai/AIRuntimeHooks.hpp"
+#include "../../../SRC/Server/GameServer/ecs/ai/AIRuntimeHooks.hpp"
 #include <Core/Logging.hpp>
 #include <algorithm>
-#include "../ecs/systems/PlayerRuntimeSystem.hpp"
-#include "sectree_manager.h"
+#include "../../../SRC/Server/GameServer/ecs/systems/PlayerRuntimeSystem.hpp"
+#include "../../../SRC/Server/GameServer/ecs/services/MapWorld.hpp"
 #include "char_manager.h"
-#include "../ecs/SpatialHelpers.hpp"
-#include "../ecs/services/SpatialService.hpp"
-#include "../ecs/components/identity_components.hpp"
-#include "../ecs/components/transform_components.hpp"
-#include "../ecs/components/visibility_components.hpp"
-#include "../ecs/systems/VisibilitySystem.hpp"
+#include "../../../SRC/Server/GameServer/ecs/SpatialHelpers.hpp"
+#include "../../../SRC/Server/GameServer/ecs/services/SpatialService.hpp"
+#include "../../../SRC/Server/GameServer/ecs/components/identity_components.hpp"
+#include "../../../SRC/Server/GameServer/ecs/components/transform_components.hpp"
+#include "../../../SRC/Server/GameServer/ecs/components/visibility_components.hpp"
+#include "../../../SRC/Server/GameServer/ecs/systems/VisibilitySystem.hpp"
 #include "desc_manager.h"
 
-namespace {
-void Wake(void*, entt::registry& reg, entt::entity entity) {
-    // Membership validates actor lifetime, NPC status and CharacterType before
-    // invoking the hook. This adapter supplies only the gameplay type policy.
-    const auto type = reg.get<ecs::CharacterType>(entity).value;
-    if (type != CHAR_TYPE_WARP && type != CHAR_TYPE_GOTO)
-        CHARACTER_MANAGER::instance().AddToStateList(entity);
-}
-ecs::map::MembershipHooks GameplayHooks() {
-    return {nullptr,
-        [](void*, const entt::registry& reg, entt::entity entity) { return ecs::VisibilitySystem::IsRemoving(reg, entity); },
-        Wake,
-        [](void*, entt::registry&, entt::entity entity) { CHARACTER_MANAGER::instance().RemoveFromStateList(entity); },
-        [](void*, entt::registry& reg, entt::entity entity) { ecs::SpatialService::RemoveEntity(reg, entity); },
-        [](void*, entt::registry&, entt::entity entity) {
-            if (auto* desc = ecs::PlayerRuntime::GetDesc(entity)) DESC_MANAGER::instance().DestroyDesc(desc);
-            else CHARACTER_MANAGER::instance().DestroyCharacter(entity);
-        }};
-}
-}
-
 SECTREE::SECTREE() {
-    if (auto* manager = SECTREE_MANAGER::instance_ptr()) manager->MembershipOps().Configure(GameplayHooks());
     Initialize();
 }
 SECTREE::SECTREE(Unbound) : staged_(nullptr), members_(nullptr), neighborhood_(nullptr),
     activation_(nullptr), terrain_(nullptr), lifecycle_(nullptr) {
-    if (auto* manager = SECTREE_MANAGER::instance_ptr()) manager->MembershipOps().Configure(GameplayHooks());
 }
 SECTREE::~SECTREE() { if (staged_) Destroy(); }
 void SECTREE::BindRuntime(uint32_t package, ecs::map::SectorHandle owner, ecs::map::SectorAccess state) noexcept {
@@ -61,31 +39,31 @@ void SECTREE::Destroy() {
     if (owner_) {
         // Drain callbacks may delete the facade. The domain service uses only
         // the captured generation; do not touch this object after the call.
-        SECTREE_MANAGER::instance().MembershipOps().Drain(owner_);
+        ecs::MapWorld::instance().MembershipOps().Drain(owner_);
         return;
     }
     lifecycle_->destroying = true; terrain_->attributes.reset();
 }
 SECTREEID SECTREE::GetID() { return m_id; }
 bool SECTREE::InsertEntity(entt::entity entity) {
-    return owner_ && SECTREE_MANAGER::instance().MembershipOps().Insert(owner_, entity);
+    return owner_ && ecs::MapWorld::instance().MembershipOps().Insert(owner_, entity);
 }
 void SECTREE::RemoveEntity(entt::entity entity) {
-    if (owner_) SECTREE_MANAGER::instance().MembershipOps().Remove(owner_, entity);
+    if (owner_) ecs::MapWorld::instance().MembershipOps().Remove(owner_, entity);
 }
 
 void SECTREE::BindTerrain(std::span<const uint32_t> cells) {
-    if (owner_) SECTREE_MANAGER::instance().TerrainOps().Bind(owner_, cells);
+    if (owner_) ecs::MapWorld::instance().TerrainOps().Bind(owner_, cells);
     else ecs::map::Terrain::Bind(*terrain_, cells);
 }
 const ecs::map::TerrainPage* SECTREE::GetAttributePtr() const {
     return terrain_->attributes.get();
 }
 void SECTREE::CloneAttribute(LPSECTREE tree) {
-    const auto* source = tree->owner_ ? SECTREE_MANAGER::instance().MapRuntime().ReadTerrain(tree->owner_) : tree->terrain_;
+    const auto* source = tree->owner_ ? ecs::MapWorld::instance().MapRuntime().ReadTerrain(tree->owner_) : tree->terrain_;
     if (!source) return;
     if (owner_) {
-        const auto state = SECTREE_MANAGER::instance().MapRuntime().Access(owner_);
+        const auto state = ecs::MapWorld::instance().MapRuntime().Access(owner_);
         if (state && !state.lifecycle->closed && !state.lifecycle->destroying) ecs::map::Terrain::Share(*state.terrain, *source);
     } else ecs::map::Terrain::Share(*terrain_, *source);
 }

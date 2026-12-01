@@ -28,7 +28,7 @@
 #include <item/DungeonItems.hpp>
 #include "../world/LocalWarp.hpp"
 #include "../world/map_location.h"
-#include "../world/sectree_manager.h"
+#include "../ecs/services/MapWorld.hpp"
 #include "../ecs/systems/AffectSystem.hpp"
 #include <openssl/rand.h>
 #include <algorithm>
@@ -83,8 +83,8 @@ struct Entry {unsigned map=0,status=0,type=1,organization=0,min=1,max=120,partyM
 #ifdef ENABLE_CPP_DUNGEON_RAZOR93
 bool HostsLostCastleEntrance()
 {
-    auto& maps = SECTREE_MANAGER::instance();
-    return maps.GetMap(LostCastleLayout::MapIndex) && maps.GetMap(LostCastleLayout::LobbyMap);
+    auto& maps = ecs::MapWorld::instance();
+    return maps.MapRuntime().GeometryOf(LostCastleLayout::MapIndex) && maps.MapRuntime().GeometryOf(LostCastleLayout::LobbyMap);
 }
 
 bool HasLostCastleEntranceRoute()

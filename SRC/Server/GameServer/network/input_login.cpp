@@ -607,10 +607,10 @@ void CInputLogin::Entergame(LPDESC d, const char* data)
 	pos.y = ecs::PlayerRuntime::GetY(ch);
 	pos.z = ecs::PlayerRuntime::GetZ(ch);
 
-	if (!SECTREE_MANAGER::instance().GetMovablePosition(ecs::PlayerRuntime::GetMapIndex(ch), pos.x, pos.y, pos))
+	if (!ecs::MapWorld::instance().GetMovablePosition(ecs::PlayerRuntime::GetMapIndex(ch), pos.x, pos.y, pos))
 	{
 		PIXEL_POSITION pos2;
-		SECTREE_MANAGER::instance().MapRuntime().Metadata().Recall(ecs::PlayerRuntime::GetMapIndex(ch), ecs::PlayerRuntime::GetEmpire(ch), pos2);
+		ecs::MapWorld::instance().MapRuntime().Metadata().Recall(ecs::PlayerRuntime::GetMapIndex(ch), ecs::PlayerRuntime::GetEmpire(ch), pos2);
 
 		LOG_ERROR("!GetMovablePosition (name {} {}x{} map {} changed to {}x{})", ecs::PlayerRuntime::GetName(ch).data(), pos.x, pos.y, ecs::PlayerRuntime::GetMapIndex(ch), pos2.x, pos2.y);
 		pos = pos2;
@@ -629,9 +629,9 @@ void CInputLogin::Entergame(LPDESC d, const char* data)
 	ecs::ViewSystem::ViewReencode(ch);
 	SendTypedInventory(ch); // the typed load may have finished during loading
 	AccountCollectionSystem::Request(ch);
-	ecs::map::PublishNpcAtlas(SECTREE_MANAGER::instance().MapRuntime().Metadata(), ch);
+	ecs::map::PublishNpcAtlas(ecs::MapWorld::instance().MapRuntime().Metadata(), ch);
 #ifdef ENABLE_ATLAS_BOSS
-	ecs::map::PublishBossAtlas(SECTREE_MANAGER::instance().MapRuntime().Metadata(), ch);
+	ecs::map::PublishBossAtlas(ecs::MapWorld::instance().MapRuntime().Metadata(), ch);
 #endif
 #ifdef ENABLE_CPP_DUNGEON_RAZOR93
 

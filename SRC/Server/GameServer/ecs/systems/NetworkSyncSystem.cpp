@@ -19,7 +19,7 @@
 #include "../../entity/mob_manager.h"
 #include "../../core/packet.h"
 #include "../../social/party.h"
-#include "../../world/sectree.h"
+#include "../map/MapTypes.hpp"
 #include "../../dungeon/LostCastleDungeon.h"
 #include "../EntityFactory.hpp"
 #include "../NetworkService.hpp"
@@ -151,7 +151,7 @@ void UpdatePacket(entt::entity e)
     if (!vid || CHARACTER_MANAGER::instance().FindEntity(vid->value) != e)
         return;
     const auto sector = ecs::SpatialService::Owner(g_registry, e);
-    const auto* lifecycle = SECTREE_MANAGER::instance().MapRuntime().ReadLifecycle(sector);
+    const auto* lifecycle = ecs::MapWorld::instance().MapRuntime().ReadLifecycle(sector);
     if (!lifecycle || lifecycle->destroying || lifecycle->closed)
         return;
 

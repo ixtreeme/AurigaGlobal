@@ -27,7 +27,7 @@
 #include "../ecs/CharacterAccessors.hpp"
 #include "skill.h"
 #include "config.h"
-#include "sectree_manager.h"
+#include "../ecs/services/MapWorld.hpp"
 #include "../world/AtlasActions.hpp"
 #include "db.h"
 #ifdef ENABLE_CHOOSE_DOCTRINE_GUI
@@ -803,13 +803,13 @@ ACMD(do_save_savepoint) {
 			}
 		}
 
-		LPSECTREE_MAP map = SECTREE_MANAGER::instance().GetMap(mapIdx);
+		const ecs::map::Geometry* map = ecs::MapWorld::instance().MapRuntime().GeometryOf(mapIdx);
 		if (!map) {
 			return;
 		}
 
-		int x = (ecs::PlayerRuntime::GetX(character) - map->Geometry().baseX) / 100;
-		int y = (ecs::PlayerRuntime::GetY(character) - map->Geometry().baseY) / 100;
+		int x = (ecs::PlayerRuntime::GetX(character) - map->baseX) / 100;
+		int y = (ecs::PlayerRuntime::GetY(character) - map->baseY) / 100;
 		PIXEL_POSITION pos { ecs::PlayerRuntime::GetX(character), ecs::PlayerRuntime::GetY(character), ecs::PlayerRuntime::GetZ(character) };
 
 		DBManager::instance().QueryPrepared(

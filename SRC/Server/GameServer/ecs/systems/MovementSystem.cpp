@@ -32,7 +32,7 @@
 #include "../../core/packet.h"
 #include "../../entity/motion.h"
 #include "../../core/vector.h"
-#include "../../world/sectree_manager.h"
+#include "../services/MapWorld.hpp"
 #include "../../world/regen.h"
 #include "../../world/start_position.h"
 #include "../../core/config.h"
@@ -262,7 +262,7 @@ namespace
                 MovementValues(reg.get<ecs::MovementState>(entity)) != MovementValues(state) ||
                 (moving ? !dest || dest->x != destination.x || dest->y != destination.y : dest != nullptr))
                 return false;
-            auto& runtime = SECTREE_MANAGER::instance().MapRuntime();
+            auto& runtime = ecs::MapWorld::instance().MapRuntime();
             const auto* lifecycle = runtime.ReadLifecycle(ecs::map::queries::Owner(runtime, reg, entity));
             return lifecycle && !lifecycle->destroying && !lifecycle->closed;
         }
@@ -557,7 +557,7 @@ bool Show(entt::entity e, int32_t lMapIndex, int32_t x, int32_t y, int32_t z, bo
         // the packet only does anything for an entity with a descriptor - which
         // is a PC, so it came through CreatePC.
         ecs::EntityNetworkDispatch::SendInsert(g_registry, e, e);
-        SECTREE_MANAGER::instance().MembershipOps().Insert(destinationSector, e);
+        ecs::MapWorld::instance().MembershipOps().Insert(destinationSector, e);
 
         if (e != entt::null && g_registry.valid(e))
             g_registry.emplace_or_replace<ecs::ViewActiveTag>(e);
@@ -717,7 +717,7 @@ static bool WarpSetImpl(entt::entity e, int32_t x, int32_t y, int32_t lPrivateMa
 
 #ifdef ENABLE_GENERAL_CH
     uint8_t ch = ecs::PlayerRuntime::GetDesc(e) ? ecs::PlayerRuntime::GetDesc(e)->GetAccountTable().bChannel : 0;
-    ch=auriga::world::WarpChannel(ch,g_bChannel,lPrivateMapIndex,lPrivateMapIndex>=10000&&SECTREE_MANAGER::instance().GetMap(lPrivateMapIndex)!=nullptr);
+    ch=auriga::world::WarpChannel(ch,g_bChannel,lPrivateMapIndex,lPrivateMapIndex>=10000&&ecs::MapWorld::instance().MapRuntime().GeometryOf(lPrivateMapIndex)!=nullptr);
     if (!CMapLocation::instance().Get(ch, x, y, lMapIndex, lAddr, wPort)) {
         LOG_ERROR("cannot find map location index {} x {} y {} name {}", lMapIndex, x, y, ecs::PlayerRuntime::GetName(e).data());
         return false;
@@ -752,7 +752,7 @@ static bool WarpSetImpl(entt::entity e, int32_t x, int32_t y, int32_t lPrivateMa
 
     // A locally created private map must return to its owning core. The public
     // base-map route may belong to another channel (also when GENERAL_CH is off).
-    if(auriga::world::OwnsPrivateWarp(lPrivateMapIndex,SECTREE_MANAGER::instance().GetMap(lPrivateMapIndex)!=nullptr)||(preferLocal&&SECTREE_MANAGER::instance().GetMap(lMapIndex)!=nullptr)){
+    if(auriga::world::OwnsPrivateWarp(lPrivateMapIndex,ecs::MapWorld::instance().MapRuntime().GeometryOf(lPrivateMapIndex)!=nullptr)||(preferLocal&&ecs::MapWorld::instance().MapRuntime().GeometryOf(lMapIndex)!=nullptr)){
         const auto localAddress=inet_addr(g_szPublicIP);
         if(localAddress==INADDR_NONE||localAddress==0)return false;
         lAddr=localAddress;wPort=mother_port;
@@ -891,7 +891,7 @@ namespace {
 
             if (isGoto)
             {
-                const auto* geometry = SECTREE_MANAGER::instance().MapRuntime().GeometryOf(ecs::PlayerRuntime::GetMapIndex(warp));
+                const auto* geometry = ecs::MapWorld::instance().MapRuntime().GeometryOf(ecs::PlayerRuntime::GetMapIndex(warp));
                 if (!geometry) { m_bInvalid = true; return; }
                 m_lTargetX += geometry->baseX;
                 m_lTargetY += geometry->baseY;
@@ -1322,7 +1322,7 @@ void MovementSystem_Update(entt::registry& reg, uint32_t tick)
             continue;
 
         const auto targetSector = ecs::SectorHandleAt(frame.mapIndex, position.x, position.y);
-        const auto* lifecycle = SECTREE_MANAGER::instance().MapRuntime().ReadLifecycle(targetSector);
+        const auto* lifecycle = ecs::MapWorld::instance().MapRuntime().ReadLifecycle(targetSector);
         if (!lifecycle || lifecycle->destroying || lifecycle->closed)
             continue; // Never commit coordinates without a live destination sector.
 
@@ -1347,7 +1347,7 @@ void MovementSystem_Update(entt::registry& reg, uint32_t tick)
         reg.get<ecs::MovementState>(entity) = frame.state;
 
         if (ecs::SpatialService::Owner(reg, entity) != targetSector) {
-            const bool inserted = SECTREE_MANAGER::instance().MembershipOps().Insert(targetSector, entity);
+            const bool inserted = ecs::MapWorld::instance().MembershipOps().Insert(targetSector, entity);
             if (!inserted) {
                 // Only roll back our own unpublished write. A callback's
                 // replacement, despawn or new movement always takes precedence.
@@ -1607,7 +1607,7 @@ bool ecs::MovementSystem::Sync(entt::entity e, int32_t x, int32_t y)
 		auto& membership =
 			g_registry.get_or_emplace<ecs::DungeonMembership>(e);
 		const int iLastEventAttr = membership.eventAttr;
-		membership.eventAttr = SECTREE_MANAGER::instance().TerrainOps().Get(destinationSector, x, y) >> 8;
+		membership.eventAttr = ecs::MapWorld::instance().TerrainOps().Get(destinationSector, x, y) >> 8;
 
 
         const entt::entity character = e;
@@ -1625,21 +1625,21 @@ bool ecs::MovementSystem::Sync(entt::entity e, int32_t x, int32_t y)
         }
 	}
 
-    if (destinationSector && !SECTREE_MANAGER::instance().MapRuntime().Valid(destinationSector)) return false;
+    if (destinationSector && !ecs::MapWorld::instance().MapRuntime().Valid(destinationSector)) return false;
     if (!ecs::SpatialService::Owner(g_registry, e)) return false;
 	if (const auto previous = ecs::SpatialService::Owner(g_registry, e); previous != destinationSector)
 	{
 		if (!ecs::PlayerRuntime::IsNPC(e))
 		{
-            const auto package = SECTREE_MANAGER::instance().MapRuntime().PackageOf(destinationSector).value();
-            const auto oldPackage = SECTREE_MANAGER::instance().MapRuntime().PackageOf(previous).value();
+            const auto package = ecs::MapWorld::instance().MapRuntime().PackageOf(destinationSector).value();
+            const auto oldPackage = ecs::MapWorld::instance().MapRuntime().PackageOf(previous).value();
             const auto newX = int16_t(package), newY = int16_t(package >> 16);
             const auto oldX = int16_t(oldPackage), oldY = int16_t(oldPackage >> 16);
             const float fDist = DISTANCE_SQRT(newX - oldX, newY - oldY);
 			LOG_INFO("SECTREE DIFFER: {} {}x{} was {}x{} dist {:.1f}m", ecs::PlayerRuntime::GetName(e), newX, newY, oldX, oldY, fDist);
 		}
 
-        SECTREE_MANAGER::instance().MembershipOps().Insert(destinationSector, e);
+        ecs::MapWorld::instance().MembershipOps().Insert(destinationSector, e);
 		if (e != entt::null && g_registry.valid(e))
 			g_registry.emplace_or_replace<ecs::ViewActiveTag>(e);
 		ecs::VisibilitySystem::Refresh(g_registry, e);

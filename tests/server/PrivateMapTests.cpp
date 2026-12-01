@@ -23,12 +23,12 @@ struct World {
     int created{}, drained{}, retired{};
     std::function<void(InstanceEvent, PublishedMap)> onEvent;
     MapAdapters Adapters() {
-        return {this, [](void* p) { auto& w=*static_cast<World*>(p);auto* token=new Token;w.allocated.insert(token);return reinterpret_cast<SECTREE_MAP*>(token); },
-            [](void* p) { auto& w=*static_cast<World*>(p);if(w.allocationFails)return static_cast<SECTREE*>(nullptr);auto* token=new Token;w.allocated.insert(token);return reinterpret_cast<SECTREE*>(token); },
-            [](void* p, SECTREE_MAP* value) noexcept { auto& w=*static_cast<World*>(p);w.badFree|=w.allocated.erase(value)!=1;delete reinterpret_cast<Token*>(value); },
-            [](void* p, SECTREE* value) noexcept { auto& w=*static_cast<World*>(p);w.badFree|=w.allocated.erase(value)!=1;delete reinterpret_cast<Token*>(value); },
-            [](SECTREE_MAP*, Runtime&, MapHandle, const Geometry*) noexcept {},
-            [](SECTREE*, uint32_t, SectorHandle, SectorAccess) noexcept {}};
+        return {this, [](void* p) { auto& w=*static_cast<World*>(p);auto* token=new Token;w.allocated.insert(token);return reinterpret_cast<void*>(token); },
+            [](void* p) { auto& w=*static_cast<World*>(p);if(w.allocationFails)return static_cast<void*>(nullptr);auto* token=new Token;w.allocated.insert(token);return reinterpret_cast<void*>(token); },
+            [](void* p, void* value) noexcept { auto& w=*static_cast<World*>(p);w.badFree|=w.allocated.erase(value)!=1;delete reinterpret_cast<Token*>(value); },
+            [](void* p, void* value) noexcept { auto& w=*static_cast<World*>(p);w.badFree|=w.allocated.erase(value)!=1;delete reinterpret_cast<Token*>(value); },
+            [](void*, Runtime&, MapHandle, const Geometry*) noexcept {},
+            [](void*, uint32_t, SectorHandle, SectorAccess) noexcept {}};
     }
     Bootstrap Boot() { return {runtime, Adapters()}; }
     Instances Service(bool testServer=false, bool recycle=true) {

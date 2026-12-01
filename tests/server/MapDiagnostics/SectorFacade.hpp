@@ -1,50 +1,29 @@
 #ifndef __INC_SECTREE_H__
 #define __INC_SECTREE_H__
-#include "../core/typedef.h"
+#include "../../../SRC/Server/GameServer/core/typedef.h"
 
 #include <entt/entity/entity.hpp>
 #include <Core/Logging.hpp>
-#include "../ecs/Registry.hpp"
-#include "../ecs/map/SectorComponents.hpp"
-#include "../ecs/map/SectorQueries.hpp"
-#include "../ecs/map/SectorCoordinates.hpp"
-#include "../ecs/map/SectorTerrain.hpp"
+#include "../../../SRC/Server/GameServer/ecs/Registry.hpp"
+#include "../../../SRC/Server/GameServer/ecs/map/SectorComponents.hpp"
+#include "../../../SRC/Server/GameServer/ecs/map/SectorQueries.hpp"
+#include "../../../SRC/Server/GameServer/ecs/map/SectorCoordinates.hpp"
+#include "../../../SRC/Server/GameServer/ecs/map/SectorTerrain.hpp"
 #include <memory>
 #include <unordered_map>
 #include <type_traits>
 #include <functional>
 
-enum ESectree
-{
-	SECTREE_SIZE	= ecs::map::SectorSize,
-	SECTREE_HALF_SIZE	= ecs::map::SectorSize / 2,
-	CELL_SIZE		= ecs::map::CellSize
-};
-
-typedef struct sectree_coord
-{
-	int32_t            x : 16;
-	int32_t            y : 16;
-} SECTREE_COORD;
-
-typedef union sectreeid
-{
-	uint32_t		package;
-	SECTREE_COORD	coord;
-} SECTREEID;
-
-enum
-{
-	ATTR_BLOCK = (1 << 0),
-	ATTR_WATER = (1 << 1),
-	ATTR_BANPK = (1 << 2),
-	ATTR_OBJECT = (1 << 7),
-};
-
+#include "../../../SRC/Server/GameServer/ecs/map/MapTypes.hpp"
+namespace ecs { class MapWorld; }
+class SECTREE;
+class SECTREE_MAP;
+using LPSECTREE = SECTREE*;
+using LPSECTREE_MAP = SECTREE_MAP*;
 class SECTREE
 {
 	public:
-		friend class SECTREE_MANAGER;
+		friend class ecs::MapWorld;
 		friend class SECTREE_MAP;
         friend struct MapNativeAdapter;
 
@@ -68,8 +47,6 @@ class SECTREE
         ecs::map::SectorHandle RuntimeHandle() const { return owner_; }
         // Remaining character/building callers enter once at this boundary.
 
-		void				SetRegenEvent(LPEVENT event);
-		bool				Regen();
 
         void BindTerrain(std::span<const uint32_t> cells);
         const ecs::map::TerrainPage* GetAttributePtr() const;

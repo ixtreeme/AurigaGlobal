@@ -1,8 +1,11 @@
+#include "NativeMapViews.hpp"
+#include "../../SRC/Server/GameServer/ecs/services/MapWorldHooks.hpp"
+#include "MapDiagnostics/MapFacade.hpp"
 #include "../../SRC/Server/GameServer/core/stdafx.h"
 #include "../../SRC/Server/GameServer/item/TypedEquipment.hpp"
 #include "../../SRC/Server/GameServer/story/CaravanQuestSystem.hpp"
-#include "../../SRC/Server/GameServer/world/sectree_manager.h"
-#include "../../SRC/Server/GameServer/world/MapNativeAdapter.hpp"
+#include "../../SRC/Server/GameServer/ecs/services/MapWorld.hpp"
+#include "MapDiagnostics/AllocationAdapter.hpp"
 #include "../../SRC/Server/GameServer/entity/char_manager.h"
 #include "../../SRC/Server/GameServer/network/desc_manager.h"
 #include "../../SRC/Server/GameServer/ecs/SpatialHelpers.hpp"
@@ -121,11 +124,11 @@ struct MapFixture {
     ecs::map::MapHandle handle;
     SECTREE_MAP* map{};
     explicit MapFixture(int id = 1) : index(id) {
-        auto& world = SECTREE_MANAGER::instance().MapRuntime();
+        auto& world = ecs::MapWorld::instance().MapRuntime();
         const auto created = ecs::map::Bootstrap(world, MapNativeAdapter::Hooks()).Create(id, id,
             {0, 0, 4 * SECTREE_SIZE, 2 * SECTREE_SIZE, CELL_SIZE});
         Check(bool(created), "spatial fixture ECS bootstrap failed");
-        handle = created.map; map = world.Resolve(handle);
+        handle = created.map; map = static_cast<SECTREE_MAP*>(world.Resolve(handle));
         for (auto* tree : map->Sectors()) {
             const auto package = tree->GetID();
             sectors[{id, int(package.coord.x), int(package.coord.y)}] = tree;
@@ -134,16 +137,16 @@ struct MapFixture {
     ~MapFixture() {
         // Drain while lookup and every neighbor are live. ECS owns deletion.
         auto drain = [&](entt::entity e) { ecs::SpatialService::RemoveEntity(g_registry, e); };
-        auto& world = SECTREE_MANAGER::instance().MapRuntime();
+        auto& world = ecs::MapWorld::instance().MapRuntime();
         if (world.Valid(handle)) ecs::map::queries::ForEachInMap(world, g_registry, handle, drain);
         if (world.Valid(handle)) {
-            ecs::map::lifecycle::Drain(world, SECTREE_MANAGER::instance().MembershipOps(), handle);
+            ecs::map::lifecycle::Drain(world, ecs::MapWorld::instance().MembershipOps(), handle);
             world.Retire(handle);
         }
         for (auto it = sectors.begin(); it != sectors.end();)
             if (std::get<0>(it->first) == index) it = sectors.erase(it); else ++it;
     }
-    SECTREE* At(int x = 100, int y = 100) { return SECTREE_MANAGER::instance().Get(index, x, y); }
+    SECTREE* At(int x = 100, int y = 100) { return NativeSector(ecs::MapWorld::instance(), index, x, y); }
 };
 
 entt::entity Entity(ecs::SpatialKind kind = ecs::SpatialKind::TypedLoot, bool published = true) {
@@ -223,15 +226,10 @@ std::shared_ptr<spdlog::logger> logging::GetLogger() {
     static auto log = std::make_shared<spdlog::logger>("spatial-test"); return log;
 }
 std::shared_ptr<spdlog::logger> logging::GetErrorLogger() { return logging::GetLogger(); }
-SECTREE_MANAGER::SECTREE_MANAGER() {}
-SECTREE_MANAGER::~SECTREE_MANAGER() {}
-SECTREE* SECTREE_MANAGER::Get(int32_t map, int32_t x, int32_t y) {
-    if (x < 0 || y < 0) return nullptr;
-    auto it = sectors.find({map, x / SECTREE_SIZE, y / SECTREE_SIZE});
-    return it == sectors.end() ? nullptr : it->second;
-}
-bool SECTREE_MANAGER::IsMovablePosition(int32_t map, int32_t x, int32_t y) {
-    const auto tree = Get(map, x, y);
+ecs::MapWorld::MapWorld() { MembershipOps().Configure(ecs::MapGameplayHooks()); }
+ecs::MapWorld::~MapWorld() {}
+bool ecs::MapWorld::IsMovablePosition(int32_t map, int32_t x, int32_t y) {
+    const auto tree = NativeSector(*this, map, x, y);
     return tree && (!tree->GetAttributePtr() || !tree->IsAttr(x, y, ATTR_BLOCK | ATTR_OBJECT));
 }
 CHARACTER_MANAGER::CHARACTER_MANAGER() {}
@@ -311,7 +309,6 @@ bool PlayerItemActions::CanHandleItems(entt::entity, bool, bool) { Unexpected();
 bool ecs::PlayerRuntime::IsHack(entt::entity, bool, bool, int) { Unexpected(); }
 bool ecs::PlayerRuntime::IsHack(entt::entity, bool, bool) { Unexpected(); }
 bool CMapLocation::Get(int, int, int&, uint32_t&, uint16_t&) { Unexpected(); }
-SECTREE_MAP* SECTREE_MANAGER::GetMap(int) { Unexpected(); }
 
 void DESC::Packet(const void*, int) { Unexpected(); }
 // Real descriptor/input objects for the packet-to-movement integration case.
@@ -533,14 +530,14 @@ void MembershipAndSnapshots() {
     auto collect = [&](entt::entity e) { nearby.push_back(e); };
     ecs::ForEachAround(g_registry, a, collect);
     Check(nearby.size() == 2, "neighbor snapshot omitted typed ground loot");
-    const auto snapshot = ecs::map::queries::Around(SECTREE_MANAGER::instance().MapRuntime(), g_registry, map.At()->RuntimeHandle());
+    const auto snapshot = ecs::map::queries::Around(ecs::MapWorld::instance().MapRuntime(), g_registry, map.At()->RuntimeHandle());
     ecs::SpatialService::RemoveEntity(g_registry, b);
     Check(Spawn(b, 10001, 6500), "private-map relocation failed");
-    nearby.clear(); auto saved = snapshot; saved.ForEach(SECTREE_MANAGER::instance().MapRuntime(), g_registry, collect);
+    nearby.clear(); auto saved = snapshot; saved.ForEach(ecs::MapWorld::instance().MapRuntime(), g_registry, collect);
     Check(nearby.size() == 1 && nearby[0] == a, "snapshot visited moved member");
     const auto stale = a; ecs::SpatialService::RemoveEntity(g_registry, a); g_registry.destroy(a);
     const auto recycled = Entity(); Check(Spawn(recycled), "recycled insertion failed");
-    nearby.clear(); saved.ForEach(SECTREE_MANAGER::instance().MapRuntime(), g_registry, collect);
+    nearby.clear(); saved.ForEach(ecs::MapWorld::instance().MapRuntime(), g_registry, collect);
     Check(nearby.empty() && stale != recycled, "snapshot visited recycled generation");
     Check(!Spawn(recycled) && !Spawn(Entity(), 99), "duplicate/missing-map insertion accepted");
 }
@@ -1886,7 +1883,7 @@ std::vector<entt::entity> SnapshotEntitiesInRange(entt::entity source, int32_t r
         if (e != source && std::max(dx, dy) + std::min(dx, dy) / 2 > range) return;
         if (SpyQuest::CanView(g_registry, source, e)) ecs::VisibilityService::PushUnique(result, e);
     };
-    ecs::map::queries::ForEachAround(SECTREE_MANAGER::instance().MapRuntime(), g_registry, sector, collect);
+    ecs::map::queries::ForEachAround(ecs::MapWorld::instance().MapRuntime(), g_registry, sector, collect);
     ecs::VisibilityService::PushUnique(result, source);
     return result;
 }
@@ -1932,9 +1929,9 @@ void RangeQueryMatchesTheSnapshotScan() {
     for (int x = 0; x < 4; ++x) for (int y = 0; y < 2; ++y) {
         auto* tree = map.At(x * SECTREE_SIZE + 1, y * SECTREE_SIZE + 1);
         std::vector<entt::entity> walked, snapshot;
-        ecs::map::queries::VisitAround(SECTREE_MANAGER::instance().MapRuntime(), g_registry, tree->RuntimeHandle(), [&](entt::entity e) { walked.push_back(e); });
+        ecs::map::queries::VisitAround(ecs::MapWorld::instance().MapRuntime(), g_registry, tree->RuntimeHandle(), [&](entt::entity e) { walked.push_back(e); });
         auto record = [&](entt::entity e) { snapshot.push_back(e); };
-        ecs::map::queries::ForEachAround(SECTREE_MANAGER::instance().MapRuntime(), g_registry, tree->RuntimeHandle(), record);
+        ecs::map::queries::ForEachAround(ecs::MapWorld::instance().MapRuntime(), g_registry, tree->RuntimeHandle(), record);
         Check(!walked.empty() && walked == snapshot, "sector walk differs from the snapshot");
     }
     for (const auto e : sources) {
@@ -1953,7 +1950,7 @@ void RangeQueryMatchesTheSnapshotScan() {
 void Place(entt::entity e, int x, int y) {
     g_registry.get<ecs::Position>(e) = {x, y, 0};
     const auto target = ecs::SectorHandleAt(1, x, y);
-    if (ecs::SpatialService::Owner(g_registry, e) != target) Check(SECTREE_MANAGER::instance().MembershipOps().Insert(target, e), "refresh fixture move");
+    if (ecs::SpatialService::Owner(g_registry, e) != target) Check(ecs::MapWorld::instance().MembershipOps().Insert(target, e), "refresh fixture move");
     ecs::SpatialService::UpdateSectree(g_registry, e);
 }
 void ReservedTypedLootPublication() {
@@ -2024,7 +2021,7 @@ int main(int argc, char** argv) {
             AttributeSharing();
             return 0;
         }
-        SECTREE_MANAGER maps; CHARACTER_MANAGER characters; DESC_MANAGER descriptors; CMotionManager motionManager;
+        ecs::MapWorld maps; CHARACTER_MANAGER characters; DESC_MANAGER descriptors; CMotionManager motionManager;
         ecs::VisibilitySystem::Init(g_registry);
         auto recoveryConnection = entt::scoped_connection(g_dispatcher.sink<ecs::EvRecovery>().connect<&Recovered>());
         if (argc == 2 && (std::string_view(argv[1]) == "--benchmark-dense-map" || std::string_view(argv[1]) == "--verify-dense-map")) {

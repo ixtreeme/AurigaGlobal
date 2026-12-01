@@ -4,7 +4,7 @@
 #include "../../SRC/Server/GameServer/network/desc.h"
 #include "../../SRC/Server/GameServer/entity/char_manager.h"
 #include "../../SRC/Server/GameServer/network/p2p.h"
-#include "../../SRC/Server/GameServer/world/sectree_manager.h"
+#include "../../SRC/Server/GameServer/ecs/services/MapWorld.hpp"
 #include "../../SRC/Server/GameServer/dungeon/dungeon.h"
 #include "../../SRC/Server/GameServer/world/event.h"
 #include "../../SRC/Server/GameServer/core/config.h"
@@ -35,7 +35,7 @@ LPCLIENT_DESC db_clientdesc = reinterpret_cast<LPCLIENT_DESC>(&dbMarker);
 CPartyManager cparty_manager;
 CHARACTER_MANAGER character_manager;
 P2P_MANAGER p2p_manager;
-SECTREE_MANAGER sectree_manager;
+ecs::MapWorld sectree_manager;
 
 namespace {
 int checks = 0;
@@ -195,8 +195,8 @@ CHARACTER_MANAGER::CHARACTER_MANAGER() = default;
 CHARACTER_MANAGER::~CHARACTER_MANAGER() = default;
 P2P_MANAGER::P2P_MANAGER() = default;
 P2P_MANAGER::~P2P_MANAGER() = default;
-SECTREE_MANAGER::SECTREE_MANAGER() = default;
-SECTREE_MANAGER::~SECTREE_MANAGER() = default;
+ecs::MapWorld::MapWorld() = default;
+ecs::MapWorld::~MapWorld() = default;
 
 entt::entity CHARACTER_MANAGER::FindEntity(uint32_t vid) {
     for (const auto e : g_registry.view<Actor>())
@@ -209,7 +209,7 @@ entt::entity CHARACTER_MANAGER::FindEntityByPID(uint32_t pid) {
     return entt::null;
 }
 CCI* P2P_MANAGER::FindByPID(uint32_t) { return nullptr; }
-bool SECTREE_MANAGER::GetMovablePosition(int32_t, int32_t x, int32_t y, PIXEL_POSITION& pos) {
+bool ecs::MapWorld::GetMovablePosition(int32_t, int32_t x, int32_t y, PIXEL_POSITION& pos) {
     pos.x = x;
     pos.y = y;
     pos.z = 0;

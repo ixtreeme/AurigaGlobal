@@ -21,7 +21,7 @@
 #include "desc.h"
 #include "party.h"
 #include "p2p.h"
-#include "sectree_manager.h"
+#include "../ecs/services/MapWorld.hpp"
 #include "dungeon.h"
 #include "questmanager.h"
 #include "cmd.h"

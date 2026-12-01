@@ -1,26 +1,26 @@
 #include "stdafx.h"
-#include "../ecs/SpatialHelpers.hpp"
-#include "../ecs/ai/AIRuntimeHooks.hpp"
-#include "../mission_pass/MissionPassEvents.hpp"
-#include "../ecs/systems/PlayerRuntimeSystem.hpp"
-#include "../ecs/systems/MovementSystem.hpp"
-#include "../ecs/AIHelpers.hpp"
+#include "../SpatialHelpers.hpp"
+#include "../ai/AIRuntimeHooks.hpp"
+#include "../../mission_pass/MissionPassEvents.hpp"
+#include "../systems/PlayerRuntimeSystem.hpp"
+#include "../systems/MovementSystem.hpp"
+#include "../AIHelpers.hpp"
 #include <sstream>
 #include <Base/targa.h>
 #include "config.h"
 #include "utils.h"
-#include "sectree_manager.h"
-#include "MapNativeAdapter.hpp"
+#include "MapWorld.hpp"
+#include "MapWorldHooks.hpp"
 #include "regen.h"
 #include "lzo_manager.h"
 #include "desc.h"
 #include "desc_manager.h"
 #include "char_interface.hpp"
 #include "char_manager.h"
-#include "../ecs/CharacterAccessors.hpp"
-#include "../ecs/EntityFactory.hpp"
-#include "../ecs/Registry.hpp"
-#include "../ecs/components/spatial_components.hpp"
+#include "../CharacterAccessors.hpp"
+#include "../EntityFactory.hpp"
+#include "../Registry.hpp"
+#include "../components/spatial_components.hpp"
 #include "buffer_manager.h"
 #include "packet.h"
 #include "start_position.h"
@@ -29,42 +29,29 @@
 #include "Core/Logging.hpp"
 #include "FileHandle.h"
 #include "JsonFile.h"
-#include "../ecs/systems/CombatSystem.hpp"
+#include "../systems/CombatSystem.hpp"
+#include "../systems/VisibilitySystem.hpp"
+#include "SpatialService.hpp"
+#include "../components/identity_components.hpp"
 
 #include <nlohmann/json.hpp>
 #include <vector>
 
-uint16_t SECTREE_MANAGER::current_sectree_version = MAKEWORD(0, 3);
+uint16_t ecs::MapWorld::current_sectree_version = MAKEWORD(0, 3);
 
-SECTREE_MANAGER::SECTREE_MANAGER()
+ecs::MapWorld::MapWorld()
 {
+    MembershipOps().Configure(MapGameplayHooks());
+}
+ecs::MapWorld::MapWorld(map::MapAdapters verificationAdapters) : MapWorld() {
+    verificationAdapters_ = verificationAdapters;
 }
 
-SECTREE_MANAGER::~SECTREE_MANAGER() = default;
-
-LPSECTREE_MAP SECTREE_MANAGER::GetMap(int32_t lMapIndex)
-{
-    return mapRuntime_.Resolve(mapRuntime_.Find(lMapIndex));
-}
-
-LPSECTREE SECTREE_MANAGER::Get(int32_t dwIndex, uint32_t package)
-{
-    // Resolve the sector directly. The compatibility map facade is not needed
-    // for the hot character-membership path.
-    return mapRuntime_.Lookup(dwIndex, package);
-}
-
-LPSECTREE SECTREE_MANAGER::Get(int32_t dwIndex, int32_t x, int32_t y)
-{
-	SECTREEID id;
-	id.coord.x = x / SECTREE_SIZE;
-	id.coord.y = y / SECTREE_SIZE;
-	return Get(dwIndex, id.package);
-}
+ecs::MapWorld::~MapWorld() = default;
 
 // -----------------------------------------------------------------------------
 // -----------------------------------------------------------------------------
-int SECTREE_MANAGER::LoadSettingFile(int32_t index, const char* filename, ecs::map::MapSettings& settings)
+int ecs::MapWorld::LoadSettingFile(int32_t index, const char* filename, ecs::map::MapSettings& settings)
 {
     settings = {}; settings.index = index;
     nlohmann::json doc;
@@ -85,7 +72,7 @@ int SECTREE_MANAGER::LoadSettingFile(int32_t index, const char* filename, ecs::m
     return ecs::map::Catalog::ValidGeometry(g) ? 1 : 0;
 }
 
-void SECTREE_MANAGER::LoadDungeon(int iIndex, const char * c_pszFileName)
+void ecs::MapWorld::LoadDungeon(int iIndex, const char * c_pszFileName)
 {
 	nlohmann::json doc;
 
@@ -121,7 +108,7 @@ void SECTREE_MANAGER::LoadDungeon(int iIndex, const char * c_pszFileName)
 	LOG_TRACE("Dungeon Position Load [{:3}]{} count {}", iIndex, c_pszFileName, count);
 }
 
-bool SECTREE_MANAGER::LoadMapRegion(const char* filename, ecs::map::MapSettings& settings, const char* name)
+bool ecs::MapWorld::LoadMapRegion(const char* filename, ecs::map::MapSettings& settings, const char* name)
 {
     nlohmann::json doc;
     if (!JsonFile::Load(filename, doc)) return false;
@@ -150,7 +137,7 @@ bool SECTREE_MANAGER::LoadMapRegion(const char* filename, ecs::map::MapSettings&
     return mapRuntime_.Metadata().Define(std::move(definition));
 }
 
-bool SECTREE_MANAGER::LoadAttribute(LPSECTREE_MAP pkMapSectree, const char * c_pszFileName, ecs::map::MapSettings & r_setting)
+bool ecs::MapWorld::LoadAttribute(ecs::map::MapHandle map, const char * c_pszFileName, ecs::map::MapSettings & r_setting)
 {
     // The raid exports the same blocked cells to Unity and the server. This
     // explicit little-endian byte grid avoids an editor dependency on LZO.
@@ -167,9 +154,9 @@ bool SECTREE_MANAGER::LoadAttribute(LPSECTREE_MAP pkMapSectree, const char * c_p
         std::vector<uint32_t> page(side*side);
         for(uint32_t sy=0;sy<height/side;sy++)for(uint32_t sx=0;sx<width/side;sx++){
             SECTREEID id;id.coord.x=r_setting.geometry.baseX/SECTREE_SIZE+sx;id.coord.y=r_setting.geometry.baseY/SECTREE_SIZE+sy;
-            auto* tree=pkMapSectree->Find(id.package);if(!tree)return false;
+            const auto tree=mapRuntime_.Sector(map,id.package);if(!tree)return false;
             for(int y=0;y<side;y++)for(int x=0;x<side;x++)page[y*side+x]=grid[(sy*side+y)*width+sx*side+x]?ATTR_BLOCK:0;
-            tree->BindTerrain(page);
+            if(!TerrainOps().Bind(tree,page))return false;
         }
         LOG_INFO("ECLIPSE_ATTRIBUTE_OK {}x{}",width,height);return true;
     }
@@ -177,7 +164,7 @@ bool SECTREE_MANAGER::LoadAttribute(LPSECTREE_MAP pkMapSectree, const char * c_p
 
 	if (!fp)
 	{
-		LOG_ERROR("SECTREE_MANAGER::LoadAttribute : cannot open {}", c_pszFileName);
+		LOG_ERROR("ecs::MapWorld::LoadAttribute : cannot open {}", c_pszFileName);
 		return false;
 	}
 
@@ -200,27 +187,21 @@ bool SECTREE_MANAGER::LoadAttribute(LPSECTREE_MAP pkMapSectree, const char * c_p
 			id.coord.x = (r_setting.geometry.baseX / SECTREE_SIZE) + x;
 			id.coord.y = (r_setting.geometry.baseY / SECTREE_SIZE) + y;
 
-			LPSECTREE tree = pkMapSectree->Find(id.package);
+			const auto tree = mapRuntime_.Sector(map, id.package);
 
 			// SERVER_ATTR_LOAD_ERROR
-			if (tree == nullptr)
+			if (!tree)
 			{
 				LOG_ERROR("FATAL ERROR! LoadAttribute({}) - cannot find sectree(package={:x}, coord=({}, {}), map_index={}, map_base=({}, {}))", c_pszFileName, static_cast<uint32_t>(id.package), static_cast<int32_t>(id.coord.x), static_cast<int32_t>(id.coord.y), r_setting.index, r_setting.geometry.baseX, r_setting.geometry.baseY);
 				LOG_ERROR("ERROR_ATTR_POS({}, {}) attr_size({}, {})", x, y, iWidth, iHeight);
 				LOG_ERROR("CHECK! 'Setting.txt' and 'server_attr' MAP_SIZE!!");
 
-				pkMapSectree->DumpAllToSysErr();
-				abort();
+				// Invalid terrain is rejected by the caller and the published map is retired.
+
 
 				return false;
 			}
 			// END_OF_SERVER_ATTR_LOAD_ERROR
-
-			if (tree->m_id.package != id.package)
-			{
-				LOG_ERROR("returned tree id mismatch! return {}, request {}", tree->m_id.package, id.package);
-				return false;
-			}
 
             if (fread(&uiSize, sizeof(uiSize), 1, fp.get()) != 1 || !uiSize || uiSize > abComp.size() ||
                 fread(abComp.data(), 1, uiSize, fp.get()) != uiSize) return false;
@@ -231,17 +212,17 @@ bool SECTREE_MANAGER::LoadAttribute(LPSECTREE_MAP pkMapSectree, const char * c_p
 
 			if (uiDestSize != sizeof(uint32_t) * (SECTREE_SIZE / CELL_SIZE) * (SECTREE_SIZE / CELL_SIZE))
 			{
-				LOG_ERROR("SECTREE_MANAGER::LoadAttribte : {} : {} {} size mismatch! {}", c_pszFileName, static_cast<int32_t>(tree->m_id.coord.x), static_cast<int32_t>(tree->m_id.coord.y), uiDestSize);
+				LOG_ERROR("ecs::MapWorld::LoadAttribte : {} : {} {} size mismatch! {}", c_pszFileName, static_cast<int32_t>(id.coord.x), static_cast<int32_t>(id.coord.y), uiDestSize);
 				return false;
 			}
 
-            tree->BindTerrain(attr);
+            if (!TerrainOps().Bind(tree, attr)) return false;
 		}
 
 	return true;
 }
 
-int SECTREE_MANAGER::Build(const char * c_pszListFileName, const char* c_pszMapBasePath)
+int ecs::MapWorld::Build(const char * c_pszListFileName, const char* c_pszMapBasePath)
 {
     ecs::map::queries::RequireMutable();
 	if (true == test_server)
@@ -296,8 +277,8 @@ int SECTREE_MANAGER::Build(const char * c_pszListFileName, const char* c_pszMapB
 
 		if (map_allow_find(iIndex))
 		{
-			const auto created = ecs::map::Bootstrap(mapRuntime_, MapNativeAdapter::Hooks()).Create(iIndex, iIndex, setting.geometry);
-            LPSECTREE_MAP pkMapSectree = created ? mapRuntime_.Resolve(created.map) : nullptr;
+			const auto created = ecs::map::Bootstrap(mapRuntime_, BootstrapAdapters()).Create(iIndex, iIndex, setting.geometry);
+            const auto pkMapSectree = created.map;
 			LOG_INFO("[BUILD] Build {} {} [w/h {} {}, base {} {}]", c_pszListFileName, c_pszMapBasePath, setting.geometry.width, setting.geometry.height, setting.geometry.baseX, setting.geometry.baseY);
             if (!pkMapSectree) {
                 LOG_ERROR("Duplicate or invalid map index {}", iIndex);
@@ -305,9 +286,9 @@ int SECTREE_MANAGER::Build(const char * c_pszListFileName, const char* c_pszMapB
             }
 
 			snprintf(szFilename, sizeof(szFilename), "%s/%s/server_attr", c_pszMapBasePath, szMapName);
-			if (!LoadAttribute(pkMapSectree, szFilename, setting)) {
+			if (!LoadAttribute(created.map, szFilename, setting)) {
                 ecs::map::lifecycle::Drain(mapRuntime_, MembershipOps(), created.map);
-                ecs::map::Bootstrap(mapRuntime_, MapNativeAdapter::Hooks()).Retire(created.map);
+                ecs::map::Bootstrap(mapRuntime_, BootstrapAdapters()).Retire(created.map);
                 LOG_ERROR("Map terrain load failed {}", iIndex);
                 return 0;
             }
@@ -334,15 +315,16 @@ int SECTREE_MANAGER::Build(const char * c_pszListFileName, const char* c_pszMapB
 		}
 	}
 
+    LOG_INFO("MAP_WORLD_ECS_ONLY={} maps={} sectors={}", !BootstrapAdapters().newMap, mapRuntime_.MapCount(), mapRuntime_.SectorCount());
 	return 1;
 }
 
-bool SECTREE_MANAGER::IsMovablePosition(int32_t lMapIndex, int32_t x, int32_t y)
+bool ecs::MapWorld::IsMovablePosition(int32_t lMapIndex, int32_t x, int32_t y)
 {
     return TerrainOps().Movable(lMapIndex, x, y, ATTR_BLOCK | ATTR_OBJECT);
 }
 
-bool SECTREE_MANAGER::GetMovablePosition(int32_t lMapIndex, int32_t x, int32_t y, PIXEL_POSITION & pos)
+bool ecs::MapWorld::GetMovablePosition(int32_t lMapIndex, int32_t x, int32_t y, PIXEL_POSITION & pos)
 {
 	int i = 0;
 
@@ -351,12 +333,12 @@ bool SECTREE_MANAGER::GetMovablePosition(int32_t lMapIndex, int32_t x, int32_t y
 		int32_t dx = x + aArroundCoords[i].x;
 		int32_t dy = y + aArroundCoords[i].y;
 
-		LPSECTREE tree = SECTREE_MANAGER::instance().Get(lMapIndex, dx, dy);
+		const auto tree = SectorAt(lMapIndex, dx, dy);
 
 		if (!tree)
 			continue;
 
-		if (!tree->IsAttr(dx, dy, ATTR_BLOCK | ATTR_OBJECT))
+		if (!(TerrainOps().Get(tree, dx, dy) & (ATTR_BLOCK | ATTR_OBJECT)))
 		{
 			pos.x = dx;
 			pos.y = dy;
@@ -369,9 +351,12 @@ bool SECTREE_MANAGER::GetMovablePosition(int32_t lMapIndex, int32_t x, int32_t y
 	return false;
 }
 
-bool SECTREE_MANAGER::GetValidLocation(int32_t lMapIndex, int32_t x, int32_t y, int32_t& r_lValidMapIndex, PIXEL_POSITION & r_pos, uint8_t empire)
+bool ecs::MapWorld::GetValidLocation(int32_t lMapIndex, int32_t x, int32_t y, int32_t& r_lValidMapIndex, PIXEL_POSITION & r_pos, uint8_t empire)
 {
-	LPSECTREE_MAP pkSectreeMap = GetMap(lMapIndex);
+	const auto pkSectreeMap = mapRuntime_.Find(lMapIndex);
+    // Login coordinates are world positions. Signed division would otherwise
+    // turn -1..-6399 into sector zero after retiring the unsigned facade lookup.
+    if (x < 0 || y < 0) return false;
 
 	if (!pkSectreeMap)
 	{
@@ -403,7 +388,7 @@ bool SECTREE_MANAGER::GetValidLocation(int32_t lMapIndex, int32_t x, int32_t y, 
 		lRealMapIndex = lRealMapIndex / 10000;
 
     if (mapRuntime_.Metadata().Region(lRealMapIndex)) {
-        if (!pkSectreeMap->Find(x, y)) return false;
+        if (!mapRuntime_.Sector(pkSectreeMap, ecs::map::SectorPackageAt(x, y))) return false;
         r_lValidMapIndex = lMapIndex; r_pos.x = x; r_pos.y = y; return true;
     }
 
@@ -411,9 +396,9 @@ bool SECTREE_MANAGER::GetValidLocation(int32_t lMapIndex, int32_t x, int32_t y, 
 	return false;
 }
 
-bool SECTREE_MANAGER::GetRandomLocation(int32_t lMapIndex, PIXEL_POSITION & r_pos, uint32_t dwCurrentX, uint32_t dwCurrentY, int iMaxDistance)
+bool ecs::MapWorld::GetRandomLocation(int32_t lMapIndex, PIXEL_POSITION & r_pos, uint32_t dwCurrentX, uint32_t dwCurrentY, int iMaxDistance)
 {
-	LPSECTREE_MAP pkSectreeMap = GetMap(lMapIndex);
+	const auto pkSectreeMap = mapRuntime_.Find(lMapIndex);
 
 	if (!pkSectreeMap)
 		return false;
@@ -454,12 +439,12 @@ bool SECTREE_MANAGER::GetRandomLocation(int32_t lMapIndex, PIXEL_POSITION & r_po
 				}
 			}
 
-			LPSECTREE tree = pkSectreeMap->Find(x, y);
+			const auto tree = mapRuntime_.Sector(pkSectreeMap, ecs::map::SectorPackageAt(x, y));
 
 			if (!tree)
 				continue;
 
-			if (tree->IsAttr(x, y, ATTR_BLOCK | ATTR_OBJECT))
+			if ((TerrainOps().Get(tree, x, y) & (ATTR_BLOCK | ATTR_OBJECT)))
 				continue;
 
 			r_pos.x = x;
@@ -471,44 +456,7 @@ bool SECTREE_MANAGER::GetRandomLocation(int32_t lMapIndex, PIXEL_POSITION & r_po
 	return false;
 }
 
-class FRemoveIfAttr
-{
-	public:
-		FRemoveIfAttr(LPSECTREE pkTree, uint32_t dwAttr) : m_pkTree(pkTree), m_dwCheckAttr(dwAttr)
-		{
-		}
-
-		void operator () (entt::entity entity)
-		{
-			if (!m_pkTree->IsAttr(ecs::PlayerRuntime::GetX(entity), ecs::PlayerRuntime::GetY(entity), m_dwCheckAttr))
-				return;
-
-
-			if (const auto* kind = g_registry.try_get<ecs::SpatialKindTag>(entity);
-                kind && kind->kind == ecs::SpatialKind::Character)
-			{
-				const entt::entity chEntity = entity;
-
-
-				if ((ecs::PlayerRuntime::IsPC(chEntity)))
-				{
-					PIXEL_POSITION pos;
-
-					if (SECTREE_MANAGER::instance().MapRuntime().Metadata().Recall(ecs::PlayerRuntime::GetMapIndex(chEntity), ecs::PlayerRuntime::GetEmpire(chEntity), pos))
-						ecs::MovementSystem::WarpSet(chEntity, pos.x, pos.y);
-					else
-						ecs::MovementSystem::WarpSet(chEntity, EMPIRE_START_X(ecs::PlayerRuntime::GetEmpire(chEntity)), EMPIRE_START_Y(ecs::PlayerRuntime::GetEmpire(chEntity)));
-				}
-				else
-					CombatSystem::Dead(chEntity);
-			}
-		}
-
-		LPSECTREE m_pkTree;
-		uint32_t m_dwCheckAttr;
-};
-
-bool SECTREE_MANAGER::ForAttrRegionCell(int32_t lMapIndex, int32_t lCX, int32_t lCY, uint32_t dwAttr, EAttrRegionMode mode )
+bool ecs::MapWorld::ForAttrRegionCell(int32_t lMapIndex, int32_t lCX, int32_t lCY, uint32_t dwAttr, EAttrRegionMode mode )
 {
 	SECTREEID id;
 
@@ -518,22 +466,22 @@ bool SECTREE_MANAGER::ForAttrRegionCell(int32_t lMapIndex, int32_t lCX, int32_t 
 	int32_t lTreeCX = id.coord.x * (SECTREE_SIZE / CELL_SIZE);
 	int32_t lTreeCY = id.coord.y * (SECTREE_SIZE / CELL_SIZE);
 
-	LPSECTREE pSec = Get( lMapIndex, id.package );
+	const auto pSec = mapRuntime_.Sector(mapRuntime_.Find(lMapIndex), id.package);
 	if ( !pSec )
 		return false;
 
 	switch (mode)
 	{
 		case ATTR_REGION_MODE_SET:
-			pSec->SetAttribute( lCX - lTreeCX, lCY - lTreeCY, dwAttr );
+			TerrainOps().Set(pSec, lCX - lTreeCX, lCY - lTreeCY, dwAttr );
 			break;
 
 		case ATTR_REGION_MODE_REMOVE:
-			pSec->RemoveAttribute( lCX - lTreeCX, lCY - lTreeCY, dwAttr );
+			TerrainOps().Remove(pSec, lCX - lTreeCX, lCY - lTreeCY, dwAttr );
 			break;
 
 		case ATTR_REGION_MODE_CHECK:
-			if ( pSec->IsAttr( lCX * CELL_SIZE, lCY * CELL_SIZE, ATTR_OBJECT ) )
+			if ( (TerrainOps().Get(pSec, lCX * CELL_SIZE, lCY * CELL_SIZE) & ATTR_OBJECT) )
 				return true;
 			break;
 
@@ -545,7 +493,7 @@ bool SECTREE_MANAGER::ForAttrRegionCell(int32_t lMapIndex, int32_t lCX, int32_t 
 	return false;
 }
 
-bool SECTREE_MANAGER::ForAttrRegionRightAngle(int32_t lMapIndex, int32_t lCX, int32_t lCY, int32_t lCW, int32_t lCH, int32_t lRotate, uint32_t dwAttr, EAttrRegionMode mode )
+bool ecs::MapWorld::ForAttrRegionRightAngle(int32_t lMapIndex, int32_t lCX, int32_t lCY, int32_t lCW, int32_t lCH, int32_t lRotate, uint32_t dwAttr, EAttrRegionMode mode )
 {
 	if (1 == lRotate/90 || 3 == lRotate/90)
 	{
@@ -572,7 +520,7 @@ bool SECTREE_MANAGER::ForAttrRegionRightAngle(int32_t lMapIndex, int32_t lCX, in
 #define min( l, r )	((l) < (r) ? (l) : (r))
 #define max( l, r )	((l) < (r) ? (r) : (l))
 
-bool SECTREE_MANAGER::ForAttrRegionFreeAngle(int32_t lMapIndex, int32_t lCX, int32_t lCY, int32_t lCW, int32_t lCH, int32_t lRotate, uint32_t dwAttr, EAttrRegionMode mode )
+bool ecs::MapWorld::ForAttrRegionFreeAngle(int32_t lMapIndex, int32_t lCX, int32_t lCY, int32_t lCW, int32_t lCH, int32_t lRotate, uint32_t dwAttr, EAttrRegionMode mode )
 {
 	float fx1 = (-lCW/2) * sinf(float(lRotate)/180.0f*3.14f) + (-lCH/2) * cosf(float(lRotate)/180.0f*3.14f);
 	float fy1 = (-lCW/2) * cosf(float(lRotate)/180.0f*3.14f) - (-lCH/2) * sinf(float(lRotate)/180.0f*3.14f);
@@ -593,7 +541,7 @@ bool SECTREE_MANAGER::ForAttrRegionFreeAngle(int32_t lMapIndex, int32_t lCX, int
 
 	if (0 == fdx1 || 0 == fdx2)
 	{
-		LOG_ERROR("SECTREE_MANAGER::ForAttrRegion - Unhandled exception. MapIndex: {}", lMapIndex);
+		LOG_ERROR("ecs::MapWorld::ForAttrRegion - Unhandled exception. MapIndex: {}", lMapIndex);
 		return false;
 	}
 
@@ -634,9 +582,9 @@ bool SECTREE_MANAGER::ForAttrRegionFreeAngle(int32_t lMapIndex, int32_t lCX, int
 	return mode == ATTR_REGION_MODE_CHECK ? false : true;
 }
 
-bool SECTREE_MANAGER::ForAttrRegion(int32_t lMapIndex, int32_t lStartX, int32_t lStartY, int32_t lEndX, int32_t lEndY, int32_t lRotate, uint32_t dwAttr, EAttrRegionMode mode)
+bool ecs::MapWorld::ForAttrRegion(int32_t lMapIndex, int32_t lStartX, int32_t lStartY, int32_t lEndX, int32_t lEndY, int32_t lRotate, uint32_t dwAttr, EAttrRegionMode mode)
 {
-	LPSECTREE_MAP pkMapSectree = GetMap(lMapIndex);
+	const auto pkMapSectree = mapRuntime_.Find(lMapIndex);
 
 	if (!pkMapSectree)
 	{
@@ -670,23 +618,13 @@ bool SECTREE_MANAGER::ForAttrRegion(int32_t lMapIndex, int32_t lStartX, int32_t 
 	return ForAttrRegionFreeAngle( lMapIndex, lCX, lCY, lCW, lCH, lRotate, dwAttr, mode );
 }
 
-bool SECTREE_MANAGER::SaveAttributeToImage(int32_t lMapIndex, const char * c_pszFileName, LPSECTREE_MAP pMapSrc)
+bool ecs::MapWorld::SaveAttributeToImage(int32_t lMapIndex, const char * c_pszFileName)
 {
-	LPSECTREE_MAP pMap = SECTREE_MANAGER::GetMap(lMapIndex);
-
-	if (!pMap)
-	{
-		if (pMapSrc)
-			pMap = pMapSrc;
-		else
-		{
-			LOG_ERROR("cannot find sectree_map {}", lMapIndex);
-			return false;
-		}
-	}
-
-	int iMapHeight = pMap->Geometry().height / 128 / 200;
-	int iMapWidth = pMap->Geometry().width / 128 / 200;
+    const auto map = mapRuntime_.Find(lMapIndex);
+    const auto* pMap = mapRuntime_.GeometryOf(map);
+    if (!pMap) return false;
+	int iMapHeight = pMap->height / 128 / 200;
+	int iMapWidth = pMap->width / 128 / 200;
 
 	if (iMapHeight < 0 || iMapWidth < 0)
 	{
@@ -720,18 +658,19 @@ bool SECTREE_MANAGER::SaveAttributeToImage(int32_t lMapIndex, const char * c_psz
 			{
 				SECTREEID id;
 
-				id.coord.x = x + pMap->Geometry().baseX / SECTREE_SIZE;
-				id.coord.y = y + pMap->Geometry().baseY / SECTREE_SIZE;
+				id.coord.x = x + pMap->baseX / SECTREE_SIZE;
+				id.coord.y = y + pMap->baseY / SECTREE_SIZE;
 
-				LPSECTREE pSec = pMap->Find(id.package);
+				const auto pSec = mapRuntime_.Sector(map, id.package);
 
 				if (!pSec)
 				{
-					LOG_ERROR("cannot get sectree for {} {} {} {}", static_cast<int32_t>(id.coord.x), static_cast<int32_t>(id.coord.y), pMap->Geometry().baseX, pMap->Geometry().baseY);
+					LOG_ERROR("cannot get sectree for {} {} {} {}", static_cast<int32_t>(id.coord.x), static_cast<int32_t>(id.coord.y), pMap->baseX, pMap->baseY);
 					continue;
 				}
 
-                const auto* page = pSec->GetAttributePtr();
+                const auto* state = mapRuntime_.ReadTerrain(pSec);
+                const auto* page = state ? state->attributes.get() : nullptr;
                 if (!page || !page->CopyRow(y2, {pdwLine, SECTREE_SIZE / CELL_SIZE})) continue;
 
 				if (!pdwLine)
@@ -794,7 +733,7 @@ struct FPurgeMonsters
 	}
 };
 
-void SECTREE_MANAGER::PurgeMonstersInMap(int32_t lMapIndex)
+void ecs::MapWorld::PurgeMonstersInMap(int32_t lMapIndex)
 {
 	const auto sectree = ecs::MapHandleForIndex(lMapIndex);
 
@@ -820,7 +759,7 @@ struct FPurgeStones
 	}
 };
 
-void SECTREE_MANAGER::PurgeStonesInMap(int32_t lMapIndex)
+void ecs::MapWorld::PurgeStonesInMap(int32_t lMapIndex)
 {
 	const auto sectree = ecs::MapHandleForIndex(lMapIndex);
 
@@ -851,7 +790,7 @@ struct FPurgeNPCs
 	}
 };
 
-void SECTREE_MANAGER::PurgeNPCsInMap(int32_t lMapIndex)
+void ecs::MapWorld::PurgeNPCsInMap(int32_t lMapIndex)
 {
 	const auto sectree = ecs::MapHandleForIndex(lMapIndex);
 
@@ -881,7 +820,7 @@ struct FCountMonsters
 
 
 
-size_t SECTREE_MANAGER::GetMonsterCountInMap(int32_t lMapIndex)
+size_t ecs::MapWorld::GetMonsterCountInMap(int32_t lMapIndex)
 {
 	const auto sectree = ecs::MapHandleForIndex(lMapIndex);
 
@@ -921,7 +860,7 @@ struct FCountSpecifiedMonster
 	}
 };
 
-size_t SECTREE_MANAGER::GetMonsterCountInMap(int32_t lMapIndex, uint32_t dwVnum)
+size_t ecs::MapWorld::GetMonsterCountInMap(int32_t lMapIndex, uint32_t dwVnum)
 {
 	const auto sectree = ecs::MapHandleForIndex(lMapIndex);
 
@@ -934,5 +873,3 @@ size_t SECTREE_MANAGER::GetMonsterCountInMap(int32_t lMapIndex, uint32_t dwVnum)
 
 	return 0;
 }
-
-

@@ -22,7 +22,7 @@
 #include "../network/desc.h"
 #include "../core/packet.h"
 #include "../core/vector.h"
-#include "../world/sectree.h"
+#include "../ecs/map/MapTypes.hpp"
 #include "../world/fishing.h"
 #include "../mission_pass/MissionPassEvents.hpp"
 #include "../ecs/systems/ViewSystem.hpp"
@@ -68,7 +68,7 @@ std::uint32_t Elapsed(const TypedResourceSession& s)
 bool Water(entt::entity e,const TypedResourceSession& s)
 {
  if(!s.site || s.site->race || ecs::PlayerRuntime::GetMapIndex(e)!=s.site->map || std::abs(std::int64_t(ecs::PlayerRuntime::GetX(e))-s.x)>50 || std::abs(std::int64_t(ecs::PlayerRuntime::GetY(e))-s.y)>50)return false;
- const auto origin=ecs::SectorHandleAt(s.site->map,ecs::PlayerRuntime::GetX(e),ecs::PlayerRuntime::GetY(e));const auto cast=ecs::SectorHandleAt(s.site->map,s.fishing.castX,s.fishing.castY);auto terrain=SECTREE_MANAGER::instance().TerrainOps();
+ const auto origin=ecs::SectorHandleAt(s.site->map,ecs::PlayerRuntime::GetX(e),ecs::PlayerRuntime::GetY(e));const auto cast=ecs::SectorHandleAt(s.site->map,s.fishing.castX,s.fishing.castY);auto terrain=ecs::MapWorld::instance().TerrainOps();
  if(!origin || !cast || (terrain.Get(origin,ecs::PlayerRuntime::GetX(e),ecs::PlayerRuntime::GetY(e))&(ATTR_BLOCK|ATTR_WATER)) || !(terrain.Get(cast,s.fishing.castX,s.fishing.castY)&ATTR_WATER))return false;
  const auto steps=(s.site->range+49)/50;for(std::uint32_t i=1;i<=steps;++i){auto x=s.x+static_cast<std::int32_t>(std::int64_t(s.fishing.castX-s.x)*i/steps),y=s.y+static_cast<std::int32_t>(std::int64_t(s.fishing.castY-s.y)*i/steps);const auto sector=ecs::SectorHandleAt(s.site->map,x,y);if(!sector)return false;const auto attr=terrain.Get(sector,x,y);if((attr&ATTR_BLOCK) && !(attr&ATTR_WATER))return false;}return true;
 }

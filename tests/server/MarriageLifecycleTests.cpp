@@ -5,7 +5,7 @@
 #include "../../SRC/Server/GameServer/network/desc.h"
 #include "../../SRC/Server/GameServer/network/desc_client.h"
 #include "../../SRC/Server/GameServer/network/p2p.h"
-#include "../../SRC/Server/GameServer/world/sectree_manager.h"
+#include "../../SRC/Server/GameServer/ecs/services/MapWorld.hpp"
 #include "../../SRC/Server/GameServer/world/event.h"
 #include "../../SRC/Server/GameServer/quest/questmanager.h"
 #include "../../SRC/Server/GameServer/core/config.h"
@@ -76,7 +76,7 @@ entt::entity OwnerOf(LPDESC desc) { return static_cast<entt::entity>(reinterpret
 
 CHARACTER_MANAGER character_manager;
 P2P_MANAGER p2p_manager;
-SECTREE_MANAGER sectree_manager;
+ecs::MapWorld sectree_manager;
 marriage::WeddingManager wedding_manager;
 marriage::CManager marriages;
 
@@ -138,8 +138,8 @@ entt::entity CHARACTER_MANAGER::FindEntityByPID(uint32_t pid)
 P2P_MANAGER::P2P_MANAGER() = default;
 P2P_MANAGER::~P2P_MANAGER() = default;
 CCI* P2P_MANAGER::FindByPID(uint32_t) { return nullptr; }
-SECTREE_MANAGER::SECTREE_MANAGER() = default;
-SECTREE_MANAGER::~SECTREE_MANAGER() = default;
+ecs::MapWorld::MapWorld() = default;
+ecs::MapWorld::~MapWorld() = default;
 marriage::WeddingManager::WeddingManager() = default;
 marriage::WeddingManager::~WeddingManager() = default;
 bool marriage::WeddingManager::End(uint32_t mapIndex) { endedMaps.push_back(mapIndex); return weddingEndSucceeds; }

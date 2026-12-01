@@ -545,7 +545,7 @@ bool regen_load(const char* filename, int32_t lMapIndex, int base_x, int base_y)
 				}
 				else if (p->m_table.bType == CHAR_TYPE_NPC || p->m_table.bType == CHAR_TYPE_WARP || p->m_table.bType == CHAR_TYPE_GOTO)
 				{
-					SECTREE_MANAGER::instance().MapRuntime().Metadata().AddNpc(lMapIndex,
+					ecs::MapWorld::instance().MapRuntime().Metadata().AddNpc(lMapIndex,
 							p->m_table.bType,
 #ifdef ENABLE_MULTI_NAMES
 							regen->vnum
@@ -563,7 +563,7 @@ bool regen_load(const char* filename, int32_t lMapIndex, int base_x, int base_y)
 				if (!p)
 					LOG_ERROR("In {}, No mob data by vnum {}", filename, regen->vnum);
 				else {
-					SECTREE_MANAGER::instance().MapRuntime().Metadata().AddBoss(lMapIndex, p->m_table.bType,
+					ecs::MapWorld::instance().MapRuntime().Metadata().AddBoss(lMapIndex, p->m_table.bType,
 #ifdef ENABLE_MULTI_NAMES
 					regen->vnum
 #else

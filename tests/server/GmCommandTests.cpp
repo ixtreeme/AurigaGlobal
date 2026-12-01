@@ -1,3 +1,4 @@
+#include "MapDiagnostics/MapFacade.hpp"
 #include "../../SRC/Server/GameServer/core/stdafx.h"
 #include "../../SRC/Server/GameServer/item/TypedBooks.hpp"
 #include "../../SRC/Server/GameServer/item/TypedUniqueAccessories.hpp"
@@ -41,7 +42,7 @@ bool DeferTypedBookMutation(entt::entity,std::function<void()>) { return false; 
 #include "../../SRC/Server/GameServer/network/desc_manager.h"
 #include "../../SRC/Server/GameServer/entity/char_interface.hpp"
 #include "../../SRC/Server/GameServer/entity/char_manager.h"
-#include "../../SRC/Server/GameServer/world/sectree_manager.h"
+#include "../../SRC/Server/GameServer/ecs/services/MapWorld.hpp"
 #include "../../SRC/Server/GameServer/entity/mob_manager.h"
 #include "../../SRC/Server/GameServer/world/regen.h"
 #include "../../SRC/Server/GameServer/guild/guild.h"
@@ -824,11 +825,9 @@ void PartySystem::Quit(entt::entity, unsigned int) { Unexpected(); }
 unsigned int PartySystem::GetMemberCount(entt::entity) { Unexpected(); }
 unsigned int PartySystem::GetNearMemberCount(entt::entity) { Unexpected(); }
 unsigned int SECTREE::GetAttribute(int,int) { Unexpected(); }
-SECTREE_MAP * SECTREE_MANAGER::GetMap(int) { Unexpected(); }
 std::vector<LPSECTREE> SECTREE_MAP::Sectors() const { Unexpected(); }
-SECTREE * SECTREE_MANAGER::Get(int,int,int) { Unexpected(); }
 
-bool SECTREE_MANAGER::SaveAttributeToImage(int,char const *,SECTREE_MAP *) { Unexpected(); }
+bool ecs::MapWorld::SaveAttributeToImage(int,char const *) { Unexpected(); }
 void MountSystem::SummonHorse(entt::entity,bool,bool,unsigned int,char const *) { Unexpected(); }
 void MountSystem::SetMountVnum(entt::entity,unsigned int) { Unexpected(); }
 void NetworkSyncSystem::UpdatePacket(entt::entity e) {

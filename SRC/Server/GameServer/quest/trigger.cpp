@@ -26,7 +26,7 @@
 #include "questmanager.h"
 #include "target.h"
 #include "shop.h"
-#include "sectree_manager.h"
+#include "../ecs/services/MapWorld.hpp"
 #include "../ecs/services/SpatialService.hpp"
 #include "../ecs/AIHelpers.hpp"
 #include "battle.h"

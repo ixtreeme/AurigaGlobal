@@ -1,64 +1,26 @@
-#ifndef __INC_METIN_II_GAME_SECTREE_MANAGER_H__
-#define __INC_METIN_II_GAME_SECTREE_MANAGER_H__
-
-#include <common/service.h>
-#include "sectree.h"
-#include <Core/Logging.hpp>
-#include "../ecs/map/MapRuntime.hpp"
-#include "../ecs/map/SectorMembership.hpp"
-#include "../ecs/map/MapLifecycle.hpp"
-#include "../ecs/map/MapBootstrap.hpp"
+#pragma once
+#include <common/singleton.h>
+#include "../../core/typedef.h"
+#include "../Registry.hpp"
+#include "../map/MapRuntime.hpp"
+#include "../map/SectorMembership.hpp"
+#include "../map/MapLifecycle.hpp"
+#include "../map/MapBootstrap.hpp"
+#include "../map/SectorTerrain.hpp"
+#include "../map/MapTypes.hpp"
+#include <memory>
 #include <optional>
-
-class SECTREE_MAP
+namespace ecs {
+class MapWorld : public singleton<MapWorld>
 {
 	public:
+		MapWorld();
+        explicit MapWorld(map::MapAdapters verificationAdapters);
+		virtual ~MapWorld();
 
-		SECTREE_MAP();
-		SECTREE_MAP(const SECTREE_MAP&) = delete;
-		virtual ~SECTREE_MAP();
-		void DrainEntities();
-        bool IsDraining() const { return runtime_ && runtime_->IsDraining(runtimeHandle_); }
-
-		std::vector<LPSECTREE> Sectors() const;
-		ecs::map::MapHandle RuntimeHandle() const { return runtimeHandle_; }
-
-		LPSECTREE	Find(uint32_t dwPackage);
-		LPSECTREE	Find(uint32_t x, uint32_t y);
-
-        const ecs::map::Geometry& Geometry() const { return *geometry_; }
-
-		void DumpAllToSysErr() {
-			for (auto* tree : Sectors())
-			{
-				const auto id = tree->GetID().package;
-				LOG_ERROR("SECTREE {:x}({}, {})", id, id & 0xffff, id >> 16);
-			}
-		}
-
-	private:
-		friend class SECTREE_MANAGER;
-        friend struct MapNativeAdapter;
-        const ecs::map::Geometry* geometry_{};
-		ecs::map::Runtime* runtime_ = nullptr;
-		ecs::map::MapHandle runtimeHandle_{};
-		SECTREE_MAP& operator=(const SECTREE_MAP&) = delete;
-};
-
-enum EAttrRegionMode
-{
-	ATTR_REGION_MODE_SET,
-	ATTR_REGION_MODE_REMOVE,
-	ATTR_REGION_MODE_CHECK,
-};
-
-class SECTREE_MANAGER : public singleton<SECTREE_MANAGER>
-{
-	public:
-		SECTREE_MANAGER();
-		virtual ~SECTREE_MANAGER();
-
-		LPSECTREE_MAP GetMap(int32_t lMapIndex);
+        map::SectorHandle SectorAt(int32_t index, int32_t x, int32_t y) const {
+            return mapRuntime_.Locate(index, map::SectorPackageAt(x, y));
+        }
 		ecs::map::Runtime& MapRuntime() { return mapRuntime_; }
         ecs::map::Terrain TerrainOps() { return ecs::map::Terrain{mapRuntime_}; }
         ecs::map::Membership& MembershipOps() {
@@ -66,13 +28,13 @@ class SECTREE_MANAGER : public singleton<SECTREE_MANAGER>
             return *membership_;
         }
         const ecs::map::Runtime& MapRuntime() const { return mapRuntime_; }
-		LPSECTREE 	Get(int32_t dwIndex, uint32_t package);
-		LPSECTREE 	Get(int32_t dwIndex, int32_t x, int32_t y);
+        // Only native diagnostic fixtures inject facades. Normal worlds allocate ECS entities only.
+        map::MapAdapters BootstrapAdapters() const { return verificationAdapters_; }
 
 		int		LoadSettingFile(int32_t lIndex, const char * c_pszSettingFileName, ecs::map::MapSettings & r_setting);
 		bool		LoadMapRegion(const char * c_pszFileName, ecs::map::MapSettings & r_Setting, const char * c_pszMapName);
 		int		Build(const char * c_pszListFileName, const char* c_pszBasePath);
-		bool		LoadAttribute(LPSECTREE_MAP pkMapSectree, const char * c_pszFileName, ecs::map::MapSettings & r_setting);
+		bool		LoadAttribute(map::MapHandle map, const char * c_pszFileName, ecs::map::MapSettings & r_setting);
 		void		LoadDungeon(int iIndex, const char * c_pszFileName);
 		bool		GetValidLocation(int32_t lMapIndex, int32_t x, int32_t y, int32_t& r_lValidMapIndex, PIXEL_POSITION & r_pos, uint8_t empire = 0);
 		bool		GetMovablePosition(int32_t lMapIndex, int32_t x, int32_t y, PIXEL_POSITION & pos);
@@ -89,7 +51,7 @@ class SECTREE_MANAGER : public singleton<SECTREE_MANAGER>
 
 		bool		ForAttrRegion(int32_t lMapIndex, int32_t lStartX, int32_t lStartY, int32_t lEndX, int32_t lEndY, int32_t lRotate, uint32_t dwAttr, EAttrRegionMode mode);
 
-		bool		SaveAttributeToImage(int32_t lMapIndex, const char * c_pszFileName, LPSECTREE_MAP pMapSrc = nullptr);
+		bool		SaveAttributeToImage(int32_t lMapIndex, const char * c_pszFileName);
 
 	private:
 
@@ -102,8 +64,9 @@ class SECTREE_MANAGER : public singleton<SECTREE_MANAGER>
 		static uint16_t			current_sectree_version;
 		ecs::map::Runtime mapRuntime_;
         std::unique_ptr<ecs::map::Membership> membership_;
+        map::MapAdapters verificationAdapters_{};
 
 };
 
-#endif
 
+}

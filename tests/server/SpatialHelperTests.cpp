@@ -6,8 +6,8 @@
 #include <stdexcept>
 
 entt::registry g_registry;
-SECTREE_MANAGER::SECTREE_MANAGER() = default;
-SECTREE_MANAGER::~SECTREE_MANAGER() = default;
+ecs::MapWorld::MapWorld() = default;
+ecs::MapWorld::~MapWorld() = default;
 
 namespace {
 using namespace ecs::map;
@@ -16,18 +16,18 @@ int checks{};
 void Check(bool value, const char* message) { ++checks; if (!value) throw std::runtime_error(message); }
 template<class T> T* Opaque(uintptr_t value) { return reinterpret_cast<T*>(value); }
 struct World {
-    SECTREE_MANAGER manager;
+    ecs::MapWorld manager;
     Runtime& runtime = manager.MapRuntime();
     MapHandle map;
     SectorHandle a, b;
     World() { Publish(); }
     void Publish() {
-        const SectorBinding bindings[]{{0, Opaque<SECTREE>(16)}, {1, Opaque<SECTREE>(32)}};
-        map = runtime.Publish(3, 3, {}, Opaque<SECTREE_MAP>(48), bindings);
+        const SectorBinding bindings[]{{0, Opaque<void>(16)}, {1, Opaque<void>(32)}};
+        map = runtime.Publish(3, 3, {}, Opaque<void>(48), bindings);
         Check(bool(map), "helper fixture publication failed");
         a = runtime.Sector(map, 0); b = runtime.Sector(map, 1);
-        runtime.Access(a).neighborhood->values = {{Opaque<SECTREE>(0xdead), a}, {Opaque<SECTREE>(0xdead), b}};
-        runtime.Access(b).neighborhood->values = {{Opaque<SECTREE>(0xdead), b}, {Opaque<SECTREE>(0xdead), a}};
+        runtime.Access(a).neighborhood->values = {{a}, {b}};
+        runtime.Access(b).neighborhood->values = {{b}, {a}};
     }
     entt::entity Add(SectorHandle target) {
         const auto e = g_registry.create();
@@ -104,8 +104,8 @@ void WholeMapQueries() {
     World w;
     const auto a = w.Add(w.a), b = w.Add(w.b);
     Check(ecs::MapHandleForIndex(3) == w.map && !ecs::MapHandleForIndex(99), "map lookup did not use ECS identity");
-    const SectorBinding binding{0, Opaque<SECTREE>(64)};
-    const auto otherMap = w.runtime.Publish(99, 99, {}, Opaque<SECTREE_MAP>(80), std::span(&binding, 1));
+    const SectorBinding binding{0, Opaque<void>(64)};
+    const auto otherMap = w.runtime.Publish(99, 99, {}, Opaque<void>(80), std::span(&binding, 1));
     const auto foreign = g_registry.create();
     g_registry.emplace<ecs::Position>(foreign, 100, 100, 0); g_registry.emplace<ecs::MapIndex>(foreign, 99);
     Check(w.manager.MembershipOps().Insert(w.runtime.Sector(otherMap, 0), foreign), "second map fixture insertion failed");

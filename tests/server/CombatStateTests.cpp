@@ -1,3 +1,4 @@
+#include "MapDiagnostics/MapFacade.hpp"
 #include "../../SRC/Server/GameServer/core/stdafx.h"
 #include "../../SRC/Server/GameServer/entity/char.h"
 #include "../../SRC/Server/GameServer/core/config.h"
@@ -17,7 +18,7 @@
 #include <limits>
 #include "../../SRC/Server/GameServer/ecs/components/character_runtime_components.hpp"
 #include "../../SRC/Server/GameServer/ecs/systems/MovementSystem.hpp"
-#include "../../SRC/Server/GameServer/world/sectree.h"
+#include "MapDiagnostics/SectorFacade.hpp"
 #include <stdexcept>
 #include "../../SRC/Server/GameServer/ecs/systems/ViewSystem.hpp"
 #include "../../SRC/Server/GameServer/ecs/systems/AffectSystem.hpp"
@@ -100,7 +101,7 @@ void CaravanQuest::OnDeath(entt::entity, entt::entity) {}
 // None of these services is constructed or connected by this fixture.
 CMobManager::CMobManager() = default;
 CMobManager::~CMobManager() = default;
-SECTREE_MANAGER::~SECTREE_MANAGER() = default;
+ecs::MapWorld::~MapWorld() = default;
 marriage::CManager::~CManager() = default;
 DBManager::~DBManager() = default;
 CPVPManager::~CPVPManager() = default;
@@ -506,9 +507,8 @@ entt::entity PartySystem::GetNextOwnership(entt::entity, entt::entity, int, int)
 int PartySystem::GetExpDistributionMode(entt::entity) { UnexpectedService(__func__); }
 unsigned int SECTREE::GetAttribute(int,int) { UnexpectedService(__func__); }
 bool SECTREE::IsAttr(int,int,unsigned int) { UnexpectedService(__func__); }
-SECTREE * SECTREE_MANAGER::Get(int,int,int) { UnexpectedService(__func__); }
-bool SECTREE_MANAGER::GetMovablePosition(int,int,int,pixel_position_s &) { UnexpectedService(__func__); }
-bool SECTREE_MANAGER::IsMovablePosition(int,int,int) { UnexpectedService(__func__); }
+bool ecs::MapWorld::GetMovablePosition(int,int,int,pixel_position_s &) { UnexpectedService(__func__); }
+bool ecs::MapWorld::IsMovablePosition(int,int,int) { UnexpectedService(__func__); }
 
 void DungeonSystem::Notice(entt::entity, unsigned int,char const *,bool) { UnexpectedService(__func__); }
 void DungeonSystem::KillAll(entt::entity) { UnexpectedService(__func__); }
