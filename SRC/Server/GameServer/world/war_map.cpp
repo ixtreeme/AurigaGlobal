@@ -1,4 +1,5 @@
 #include "stdafx.h"
+#include "../ecs/services/MapInstanceService.hpp"
 #include "../ecs/systems/PointSystem.hpp"
 #include "../ecs/systems/MovementSystem.hpp"
 #include <Core/Logging.hpp>
@@ -26,13 +27,13 @@
 #include "../ecs/Registry.hpp"
 #include "../ecs/systems/CombatSystem.hpp"
 
-// The events outlive neither the map nor its index, but an armed event can
-// still fire after the map was destroyed. The info carries only the durable
-// map index; every callback resolves the live map through the manager.
+// An armed event can fire after retirement and index reuse. Resolve its routing
+// index through the manager, then require the captured instance generation.
 EVENTINFO(war_map_info)
 {
 	int iStep;
 	int32_t lMapIndex;
+    ecs::map::MapHandle instance{};
 
 	war_map_info()
 	: iStep( 0 )
@@ -53,7 +54,7 @@ EVENTFUNC(war_begin_event)
 
 	CWarMap* pMap = CWarMapManager::instance().Find(info->lMapIndex);
 
-	if (pMap == nullptr)
+	if (pMap == nullptr || pMap->InstanceHandle() != info->instance)
 		return 0;
 
 	pMap->CheckWarEnd();
@@ -73,7 +74,7 @@ EVENTFUNC(war_end_event)
 
 	CWarMap* pMap = CWarMapManager::instance().Find(info->lMapIndex);
 
-	if (pMap == nullptr)
+	if (pMap == nullptr || pMap->InstanceHandle() != info->instance)
 		return 0;
 
 	if (info->iStep == 0)
@@ -103,7 +104,7 @@ EVENTFUNC(war_timeout_event)
 
 	CWarMap* pMap = CWarMapManager::instance().Find(info->lMapIndex);
 
-	if (pMap == nullptr)
+	if (pMap == nullptr || pMap->InstanceHandle() != info->instance)
 		return 0;
 
 	pMap->Timeout();
@@ -124,10 +125,12 @@ void CWarMap::STeamData::Initialize()
 	set_pidJoiner.clear();
 }
 
-CWarMap::CWarMap(int32_t lMapIndex, const TGuildWarInfo & r_info, TWarMapInfo * pkWarMapInfo, uint32_t dwGuildID1, uint32_t dwGuildID2)
+CWarMap::CWarMap(ecs::map::PublishedMap instance, const TGuildWarInfo & r_info, TWarMapInfo * pkWarMapInfo, uint32_t dwGuildID1, uint32_t dwGuildID2)
 {
+	const auto lMapIndex = instance.index;
 	m_kMapInfo = *pkWarMapInfo;
-	m_kMapInfo.lMapIndex = lMapIndex;
+	m_kMapInfo.lMapIndex = instance.index;
+	m_mapHandle = instance.map;
 
 	memcpy(&m_WarInfo, &r_info, sizeof(TGuildWarInfo));
 
@@ -142,6 +145,7 @@ CWarMap::CWarMap(int32_t lMapIndex, const TGuildWarInfo & r_info, TWarMapInfo * 
 
 	war_map_info* info = AllocEventInfo<war_map_info>();
 	info->lMapIndex = GetMapIndex();
+    info->instance = m_mapHandle;
 
 	SetBeginEvent(event_create(war_begin_event, info, PASSES_PER_SEC(60)));
 	m_pkEndEvent = nullptr;
@@ -491,6 +495,7 @@ void CWarMap::CheckWarEnd()
 #endif
 		war_map_info* info = AllocEventInfo<war_map_info>();
 		info->lMapIndex = GetMapIndex();
+    info->instance = m_mapHandle;
 
 		SetTimeoutEvent(event_create(war_timeout_event, info, PASSES_PER_SEC(60)));
 	}
@@ -788,6 +793,7 @@ bool CWarMap::SetEnded()
 	war_map_info* info = AllocEventInfo<war_map_info>();
 
 	info->lMapIndex = GetMapIndex();
+    info->instance = m_mapHandle;
 	info->iStep = 0;
 	SetEndEvent(event_create(war_end_event, info, PASSES_PER_SEC(10)));
 	return true;
@@ -938,7 +944,7 @@ EVENTFUNC(war_reset_flag_event)
 
 	CWarMap* pMap = CWarMapManager::instance().Find(info->lMapIndex);
 
-	if (pMap == nullptr)
+	if (pMap == nullptr || pMap->InstanceHandle() != info->instance)
 		return 0;
 
 	pMap->AddFlag(0);
@@ -977,6 +983,7 @@ void CWarMap::ResetFlag()
 	war_map_info* info = AllocEventInfo<war_map_info>();
 
 	info->lMapIndex = GetMapIndex();
+    info->instance = m_mapHandle;
 	info->iStep = 0;
 	SetResetFlagEvent(event_create(war_reset_flag_event, info, PASSES_PER_SEC(10)));
 }
@@ -1066,11 +1073,12 @@ int32_t CWarMapManager::CreateWarMap(const TGuildWarInfo& guildWarInfo, uint32_t
 		return 0;
 	}
 
-	uint32_t lMapIndex = SECTREE_MANAGER::instance().CreatePrivateMap(guildWarInfo.lMapIndex);
+	const auto instance = ecs::MapInstances().Create(SECTREE_MANAGER::instance().MapRuntime().Find(guildWarInfo.lMapIndex));
+	const auto lMapIndex = instance.index;
 
 	if (lMapIndex)
 	{
-		m_mapWarMap.insert(std::make_pair(lMapIndex, new CWarMap(lMapIndex, guildWarInfo, pkInfo, dwGuildID1, dwGuildID2)));
+		m_mapWarMap.insert(std::make_pair(lMapIndex, new CWarMap(instance, guildWarInfo, pkInfo, dwGuildID1, dwGuildID2)));
 	}
 
 	return lMapIndex;
@@ -1092,13 +1100,14 @@ TWarMapInfo * CWarMapManager::GetWarMapInfo(int32_t lMapIndex)
 void CWarMapManager::DestroyWarMap(CWarMap* pMap)
 {
 	int32_t mapIdx = pMap->GetMapIndex();
+	const auto mapHandle = pMap->m_mapHandle;
 
 	LOG_INFO("WarMap::DestroyWarMap : {}", mapIdx);
 
-	m_mapWarMap.erase(pMap->GetMapIndex());
+	if (const auto it = m_mapWarMap.find(mapIdx); it != m_mapWarMap.end() && it->second == pMap) m_mapWarMap.erase(it);
 	delete pMap;
 
-	SECTREE_MANAGER::instance().DestroyPrivateMap(mapIdx);
+	ecs::MapInstances().Retire(mapHandle);
 }
 
 CWarMap * CWarMapManager::Find(int32_t lMapIndex)
@@ -1108,7 +1117,7 @@ CWarMap * CWarMapManager::Find(int32_t lMapIndex)
 	if (it == m_mapWarMap.end())
 		return nullptr;
 
-	return it->second;
+	return ecs::MapInstances().Current(it->second->InstanceHandle()) ? it->second : nullptr;
 }
 
 void CWarMapManager::OnShutdown()

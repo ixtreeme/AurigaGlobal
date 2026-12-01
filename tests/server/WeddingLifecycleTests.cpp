@@ -23,6 +23,7 @@
 #include <string>
 #include <unordered_map>
 #include <vector>
+#include "PrivateMapFixture.hpp"
 
 // Real wedding.cpp with entity-only fixtures. Sectree/desc/DB services are
 // doubles; no private map file, socket or database is touched.
@@ -34,6 +35,7 @@ LPCLIENT_DESC db_clientdesc = reinterpret_cast<LPCLIENT_DESC>(&dbMarker);
 namespace {
 int checks = 0, liveEvents = 0, cancels = 0, dbPackets = 0, descDestroyed = 0;
 int privateMapsCreated = 0, privateMapsDestroyed = 0, privateMapIndex = 810001;
+PrivateMapFixture* privateFixturePtr=nullptr;
 bool allowFind = true;
 std::vector<std::pair<entt::entity, std::string>> chat;
 std::vector<entt::entity> warped, observerOn, observerOff;
@@ -58,6 +60,7 @@ entt::entity PlayerEntity(uint32_t pid, uint8_t level = 10) {
     return entity;
 }
 void Reset() {
+    if (privateFixturePtr) privateFixturePtr->Clear();
     g_registry.clear();
     scheduled.reset();
     retainedEvents.clear();
@@ -67,16 +70,17 @@ void Reset() {
     onDestroyDesc = {};
     dbPackets = descDestroyed = privateMapsCreated = privateMapsDestroyed = 0;
     privateMapIndex = 810001;
+    if (privateFixturePtr) { privateFixturePtr->AddTemplate(81); privateFixturePtr->Next(privateMapIndex); }
     allowFind = true;
 }
 LPDESC DescToken(entt::entity e) { return reinterpret_cast<LPDESC>(static_cast<uintptr_t>(0x1000 + entt::to_entity(e))); }
-SECTREE_MAP testMap;
 }
 
 // Production WeddingManager instance (main.cpp constructs one as well).
 marriage::WeddingManager wedding_manager;
 DESC_MANAGER desc_manager;
 SECTREE_MANAGER sectree_manager;
+PrivateMapFixture privateFixture{sectree_manager.MapRuntime(), sectree_manager.MembershipOps()};
 
 std::shared_ptr<spdlog::logger> logging::GetErrorLogger() {
     static auto logger = std::make_shared<spdlog::logger>("wedding-error-test");
@@ -105,26 +109,25 @@ void event_cancel(LPEVENT* event) {
 }
 void CLIENT_DESC::DBPacket(uint8_t, uint32_t, const void*, uint32_t) { ++dbPackets; }
 
-SECTREE_MAP::SECTREE_MAP() {
-    static const ecs::map::Geometry geometry{};
-    geometry_ = &geometry;
-}
-std::vector<LPSECTREE> SECTREE_MAP::Sectors() const {
-    return {};
-}
-SECTREE_MAP::~SECTREE_MAP() = default;
 SECTREE_MANAGER::SECTREE_MANAGER() = default;
 SECTREE_MANAGER::~SECTREE_MANAGER() = default;
 DESC_MANAGER::DESC_MANAGER() = default;
 DESC_MANAGER::~DESC_MANAGER() = default;
-int32_t SECTREE_MANAGER::CreatePrivateMap(int32_t) { ++privateMapsCreated; return privateMapIndex; }
-void SECTREE_MANAGER::DestroyPrivateMap(int32_t index) { ++privateMapsDestroyed; destroyedMapIndices.push_back(index); }
-LPSECTREE_MAP SECTREE_MANAGER::GetMap(int32_t) { return &testMap; }
+LPSECTREE_MAP SECTREE_MANAGER::GetMap(int32_t) { throw std::runtime_error("unexpected wedding native map lookup"); }
 
 bool map_allow_find(int32_t) { return allowFind; }
 bool regen_do(const char*, int32_t, int, int, entt::entity, bool) { return true; }
 const std::string& LocaleService_GetMapPath() { static const std::string path = "/never/read"; return path; }
 
+namespace ecs {
+map::Instances MapInstances() {
+    return {sectree_manager.MapRuntime(), sectree_manager.MembershipOps(), privateFixture.Adapters(), {false, true},
+        {nullptr, [](void*, map::InstanceEvent event, map::PublishedMap instance) noexcept {
+            if (event == map::InstanceEvent::Created) { ++privateMapsCreated; privateFixture.Track(instance); }
+            if (event == map::InstanceEvent::Retired) { ++privateMapsDestroyed; destroyedMapIndices.push_back(instance.index); }
+        }}};
+}
+}
 namespace ecs::PlayerRuntime {
 bool IsValid(entt::entity e) { return e != entt::null && g_registry.valid(e); }
 bool IsPC(entt::entity e) { return g_registry.valid(e) && g_registry.all_of<Player>(e); }
@@ -216,6 +219,7 @@ void RequestFailureAndRecovery() {
 
     // A directly retired map must not be reachable, and a new request on the
     // same private index replaces the stale index entry.
+    ecs::MapInstances().Retire(State(map).mapHandle);
     g_registry.destroy(map);
     Check(Manager().Find(privateMapIndex) == entt::null, "stale map handle stayed reachable");
     Manager().Request(3, 4);
@@ -369,9 +373,27 @@ void DestroyAllReentrancy() {
 }
 }
 
+void StaleWeddingOwnerCannotRetireReplacement() {
+    Reset();
+    Manager().Request(1,2);
+    const auto old=Manager().Find(privateMapIndex);
+    Check(old!=entt::null,"wedding stale-owner fixture missing");
+    const auto handle=State(old).mapHandle;
+    Check(ecs::MapInstances().Retire(handle),"wedding external retirement failed");
+    Manager().Request(3,4);
+    const auto fresh=Manager().Find(privateMapIndex);
+    Check(fresh!=entt::null && fresh!=old && State(fresh).mapHandle!=handle,"wedding replacement incarnation missing");
+    const auto count=privateMapsDestroyed;
+    Manager().DestroyWeddingMap(old);
+    Check(Manager().Find(privateMapIndex)==fresh && ecs::MapInstances().Current(State(fresh).mapHandle) && privateMapsDestroyed==count,
+        "late wedding teardown retired replacement instance");
+}
+
 int main() {
+    privateFixturePtr=&privateFixture;
     try {
         RequestFailureAndRecovery();
+        StaleWeddingOwnerCannotRetireReplacement();
         MembershipLifecycle();
         FlagsAndCommands();
         WarpAndEndEvent();

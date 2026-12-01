@@ -1,4 +1,5 @@
 #include "../core/stdafx.h"
+#include "../ecs/services/MapInstanceService.hpp"
 #include "../ecs/services/SpatialService.hpp"
 #include "CaravanQuestSystem.hpp"
 #include "CaravanRules.hpp"
@@ -33,14 +34,14 @@ namespace CaravanQuest {
 namespace {
 namespace P=ecs::PlayerRuntime;namespace M=ecs::MovementSystem;
 struct Member {uint32_t pid=0;bool ready=false;int mode=0;float x=0,z=-.5f;int64_t missing=0;uint32_t lastInput=0,seatChanged=0;bool released=false,entering=false;};
-struct Run {uint32_t id=0,leader=0;int map=0,arrivalStage=0;bool privateMap=false;Phase phase=Phase::Offer;int64_t started=0,changed=0,lastWave=0;uint32_t lastSend=0,changedTick=0;std::vector<Member> members;std::vector<entt::entity> enemies;entt::entity cart=entt::null,giver=entt::null,receiver=entt::null;Vehicle vehicle;float x=0,y=0,throttle=.55f,steer=0;size_t waypoint=1;std::string failure;std::set<uint32_t> viewers;unsigned encounter=0;uint32_t nextHazard=1,nextBoardAt=0;std::vector<Encounter::Hazard> hazards;};
+struct Run {uint32_t id=0,leader=0;int map=0,arrivalStage=0;ecs::map::MapHandle mapHandle{};bool privateMap=false;Phase phase=Phase::Offer;int64_t started=0,changed=0,lastWave=0;uint32_t lastSend=0,changedTick=0;std::vector<Member> members;std::vector<entt::entity> enemies;entt::entity cart=entt::null,giver=entt::null,receiver=entt::null;Vehicle vehicle;float x=0,y=0,throttle=.55f,steer=0;size_t waypoint=1;std::string failure;std::set<uint32_t> viewers;unsigned encounter=0;uint32_t nextHazard=1,nextBoardAt=0;std::vector<Encounter::Hazard> hazards;};
 std::map<uint32_t,Run> runs;std::vector<SpyQuest::Cell> route;SpyQuest::Navigation nav;bool loaded=false,enabled=false;uint32_t previous=0;std::map<int,std::pair<entt::entity,entt::entity>> fixtures;
 int templateIndex=ForestTemplate,maxRuns=32;std::string entryMap="metin2_map_main_razor93";SpyQuest::Cell entryPosition{23,28};
 // Private sectors retain their template's world coordinates, but catalog.Region only
 // indexes public templates. Always normalize before resolving the coordinate base.
 const ecs::map::Definition* Region(int map){return SECTREE_MANAGER::instance().MapRuntime().Metadata().Region(TemplateOf(map));}
 bool InForest(int map){return ForestMap(map);}
-std::map<int,int64_t> draining;std::map<uint32_t,int64_t> returnRetry;
+std::map<int,ecs::map::MapHandle> draining;std::map<uint32_t,int64_t> returnRetry;
 int64_t Now(){return get_global_time();}
 bool Valid(entt::entity e){return e!=entt::null&&g_registry.valid(e);}
 entt::entity Player(const Member& m){return P::FindByPlayerID(m.pid);}
@@ -71,13 +72,13 @@ entt::entity Spawn(uint32_t race,int map,int x,int y,uint32_t id,uint8_t role){a
 void EnsureFixtures(int map){if(map>=10000||fixtures.count(map))return;auto start=Global(map,entryPosition);auto a=Spawn(20042,map,start.first+300,start.second,0,3);
  if(Valid(a))fixtures[map]={a,entt::null};}
 void ValidateInstances(){static bool done=false;if(done||!SECTREE_MANAGER::instance().GetMap(templateIndex))return;done=true;
- auto& manager=SECTREE_MANAGER::instance();int a=manager.CreatePrivateMap(templateIndex),b=manager.CreatePrivateMap(templateIndex);bool pass=a>=10000&&b>=10000&&a!=b;
+ auto& manager=SECTREE_MANAGER::instance();const auto firstMap=ecs::MapInstances().Create(manager.MapRuntime().Find(templateIndex));const auto secondMap=ecs::MapInstances().Create(manager.MapRuntime().Find(templateIndex));int a=firstMap.index,b=secondMap.index;bool pass=a>=10000&&b>=10000&&a!=b;
  entt::entity first=entt::null,second=entt::null;auto start=Global(templateIndex,route.front());
  if(pass){first=Spawn(20042,a,start.first,start.second,0,3);second=Spawn(20042,b,start.first,start.second,0,3);
   pass=Valid(first)&&Valid(second)&&P::GetMapIndex(first)==a&&P::GetMapIndex(second)==b&&manager.Get(a,start.first,start.second)!=manager.Get(b,start.first,start.second);
   for(auto c:route){auto point=Global(templateIndex,c);if(!Walk(a,point.first,point.second)||!Walk(b,point.first,point.second)){pass=false;break;}}
  }
- Destroy(first);Destroy(second);if(a)manager.DestroyPrivateMap(a);if(b)manager.DestroyPrivateMap(b);
+ Destroy(first);Destroy(second);if(a)ecs::MapInstances().Retire(firstMap.map);if(b)ecs::MapInstances().Retire(secondMap.map);
  if(pass)LOG_INFO("CARAVAN_INSTANCE_PROOF PASS isolated_maps={} {} route_samples={}",a,b,route.size());
  else{enabled=false;LOG_ERROR("CARAVAN_INSTANCE_PROOF FAILED; caravan admission disabled");}
 }
@@ -123,18 +124,18 @@ void Send(Run& r,bool force=false){uint32_t now=get_dword_time();if(!force&&now-
  for(auto pid:r.viewers)if(!seen.count(pid)){auto p=P::FindByPlayerID(pid);if(Valid(p))ecs::ChatSystem::Send(p,CHAT_TYPE_COMMAND,"cv_end %u",r.id);}r.viewers=std::move(seen);
 }
 void Retire(Run& r){for(auto& m:r.members)CleanupMember(r,m);for(auto pid:r.viewers){auto p=P::FindByPlayerID(pid);if(Valid(p))ecs::ChatSystem::Send(p,CHAT_TYPE_COMMAND,"cv_end %u",r.id);}DespawnEnemies(r);Destroy(r.cart);
- if(r.privateMap){Destroy(r.giver);Destroy(r.receiver);draining[r.map]=Now();LOG_INFO("CARAVAN_INSTANCE_RETIRE run={} map={}",r.id,r.map);}}
+ if(r.privateMap){Destroy(r.giver);Destroy(r.receiver);draining[r.map]=r.mapHandle;LOG_INFO("CARAVAN_INSTANCE_RETIRE run={} map={}",r.id,r.map);}}
 bool EnterForest(Run& r){
  // Allocation and all state remain on the host which owns the entry NPC. The
  // template must be assigned to that same host; cross-core in-memory runs are unsafe.
  if(!SECTREE_MANAGER::instance().GetMap(templateIndex))return false;
  for(auto& m:r.members){auto p=Player(m);if(!Present(r,m))return false;}
- int instance=SECTREE_MANAGER::instance().CreatePrivateMap(templateIndex);if(!instance)return false;
+ const auto instanceMap=ecs::MapInstances().Create(SECTREE_MANAGER::instance().MapRuntime().Find(templateIndex));int instance=instanceMap.index;if(!instance)return false;
  auto start=Global(instance,route.front()),end=Global(instance,route.back());
  auto cart=Spawn(20042,instance,start.first,start.second,r.id,1),giver=Spawn(20042,instance,start.first+300,start.second,r.id,3),receiver=Spawn(20015,instance,end.first+300,end.second,r.id,3);
- if(!Valid(cart)||!Valid(giver)||!Valid(receiver)){Destroy(cart);Destroy(giver);Destroy(receiver);SECTREE_MANAGER::instance().DestroyPrivateMap(instance);return false;}
+ if(!Valid(cart)||!Valid(giver)||!Valid(receiver)){Destroy(cart);Destroy(giver);Destroy(receiver);ecs::MapInstances().Retire(instanceMap.map);return false;}
  for(auto pid:r.viewers){auto p=P::FindByPlayerID(pid);if(Valid(p))ecs::ChatSystem::Send(p,CHAT_TYPE_COMMAND,"cv_end %u",r.id);}r.viewers.clear();
- r.map=instance;r.privateMap=true;r.cart=cart;r.giver=giver;r.receiver=receiver;r.x=start.first;r.y=start.second;
+ r.map=instance;r.privateMap=true;r.mapHandle=instanceMap.map;r.cart=cart;r.giver=giver;r.receiver=receiver;r.x=start.first;r.y=start.second;
  auto next=Global(instance,route[6]);r.vehicle.yaw=std::atan2(float(next.first-start.first),float(start.second-next.second))*180/float(M_PI);
  SetPhase(r,Phase::Waiting);
  for(size_t i=0;i<r.members.size();i++){auto& m=r.members[i];auto p=Player(m);m.entering=true;m.missing=Now();
@@ -291,9 +292,9 @@ void Tick(){if(!loaded)Load();if(!enabled)return;auto now=get_dword_time();if(no
   if(remove){Retire(r);it=runs.erase(it);}else{Send(r);++it;}
  }
  // WarpSet removes sector membership immediately, but wait for every player to
- // leave logically too. DestroyPrivateMap must never disconnect a returning PC.
- for(auto it=draining.begin();it!=draining.end();){bool occupied=false;for(auto p:g_registry.view<ecs::PlayerID>())if(P::GetMapIndex(p)==it->first){occupied=true;ReturnHome(p);}
-  if(!occupied){SECTREE_MANAGER::instance().DestroyPrivateMap(it->first);it=draining.erase(it);}else ++it;}
+ // leave logically too. Instance retirement must never disconnect a returning PC.
+ for(auto it=draining.begin();it!=draining.end();){if(!ecs::MapInstances().Current(it->second)){it=draining.erase(it);continue;}bool occupied=false;for(auto p:g_registry.view<ecs::PlayerID>())if(P::GetMapIndex(p)==it->first){occupied=true;ReturnHome(p);}
+  if(!occupied){ecs::MapInstances().Retire(it->second);it=draining.erase(it);}else ++it;}
 }
 void OnDeath(entt::entity victim,entt::entity){if(!Valid(victim))return;if(auto* actor=g_registry.try_get<Actor>(victim))if(actor->role==1){auto it=runs.find(actor->run);if(it!=runs.end())Fail(it->second,"CV_DESTROYED");}}
 }

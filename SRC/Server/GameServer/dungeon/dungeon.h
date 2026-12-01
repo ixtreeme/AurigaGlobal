@@ -25,6 +25,7 @@ namespace ecs
 		uint32_t id { 0 };
 		int32_t originalMapIndex { 0 };
 		int32_t mapIndex { 0 };
+		map::MapHandle mapHandle{};
 
 		// Characters counted into the instance (IncMember/IncPartyMember); the
 		// set is what arms the dead event when it becomes empty.

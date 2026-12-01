@@ -72,7 +72,6 @@ class SECTREE_MANAGER : public singleton<SECTREE_MANAGER>
 		int		LoadSettingFile(int32_t lIndex, const char * c_pszSettingFileName, ecs::map::MapSettings & r_setting);
 		bool		LoadMapRegion(const char * c_pszFileName, ecs::map::MapSettings & r_Setting, const char * c_pszMapName);
 		int		Build(const char * c_pszListFileName, const char* c_pszBasePath);
-        ecs::map::Bootstrap BootstrapOps();
 		bool		LoadAttribute(LPSECTREE_MAP pkMapSectree, const char * c_pszFileName, ecs::map::MapSettings & r_setting);
 		void		LoadDungeon(int iIndex, const char * c_pszFileName);
 		bool		GetValidLocation(int32_t lMapIndex, int32_t x, int32_t y, int32_t& r_lValidMapIndex, PIXEL_POSITION & r_pos, uint8_t empire = 0);
@@ -81,8 +80,6 @@ class SECTREE_MANAGER : public singleton<SECTREE_MANAGER>
 
 		bool        GetRandomLocation(int32_t lMapIndex, PIXEL_POSITION & r_pos, uint32_t dwCurrentX = 0, uint32_t dwCurrentY = 0, int iMaxDistance = 0);
 
-		int32_t		CreatePrivateMap(int32_t lMapIndex);	// returns new private map index, returns 0 when fail
-		void		DestroyPrivateMap(int32_t lMapIndex);
 
 		void		PurgeMonstersInMap(int32_t lMapIndex);
 		void		PurgeStonesInMap(int32_t lMapIndex);

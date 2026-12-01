@@ -12,7 +12,7 @@ int BenchmarkMapLifecycle(SECTREE_MANAGER& maps) {
             const auto start = Clock::now();
             constexpr int operations = 128;
             for (int step = 0; step < operations; ++step) {
-                const int index = maps.CreatePrivateMap(source);
+                const int index = ecs::MapInstances().Create(maps.MapRuntime().Find(source)).index;
                 Require(index >= 10000, "lifecycle benchmark clone failed");
                 auto* clone = maps.GetMap(index);
                 const auto sectors = clone->Sectors();
@@ -23,7 +23,7 @@ int BenchmarkMapLifecycle(SECTREE_MANAGER& maps) {
                     checksum = (checksum ^ sectors[i]->GetID().package) * 1099511628211ull;
                     checksum = (checksum ^ state.neighborhood->values.size()) * 1099511628211ull;
                 }
-                maps.DestroyPrivateMap(index);
+                ecs::MapInstances().Retire(maps.MapRuntime().Find(index));
                 Require(!maps.GetMap(index) && maps.MapRuntime().MapCount() == initialMaps && maps.MapRuntime().SectorCount() == initialSectors,
                     "lifecycle benchmark leaked a map/sector");
             }

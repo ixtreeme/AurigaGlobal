@@ -491,6 +491,32 @@ terrain/bootstrap/platform-I/O callers are still later removal units. CH/zone
 ownership and parallel world mutation remain deferred. See
 [the whole-map retirement report](../reports/map_ecs_map_enumeration_retirement_2026-12-01.md).
 
+## Thirteenth checkpoint: move private-map lifecycle into ECS
+
+`ecs::map::Instances` owns private-map creation, drain, retirement and recycling
+policy. The production binding provides the authoritative runtime/membership and
+the retained native allocation leaves. `SECTREE_MANAGER::CreatePrivateMap`,
+`DestroyPrivateMap` and `BootstrapOps` are removed with their callers/doubles.
+The public map loader invokes ECS bootstrap directly.
+
+Private publication records an ECS template-generation origin. A stale instance
+cannot retire a same-index replacement or recycle a newly published template's
+cursor after a drain callback replaced the source. Capacity for 107–109, terrain
+COW, allocation rollback, mission-pass reset and recycling options are retained.
+
+Dungeon, wedding, guild-war, caravan, raid and GM producers retain full instance
+handles. Domain destruction and delayed war/retirement work validate generations;
+indices remain routing values. Quest/Lua timer payloads and all content routing
+are not a complete generation migration. Dungeon/wedding fixtures exercise real
+ECS clone/drain lifecycle rather than native lifecycle doubles; native integration
+tests retain real allocation coverage. The Unity Editor validator adds optional
+private creation, entry and return through the production network path.
+
+Native map facades and remaining manager/geometry/terrain/bootstrap/I/O APIs still
+remain. Tick/worker behavior, owner-thread world mutation and the deferred CH/zone
+direction are unchanged. See [the private-instance report](../reports/map_ecs_private_instances_2026-12-01.md)
+for validation evidence and limits.
+
 ## Alternatives and next checkpoints
 
 Keeping an ECS mirror beside the native map index would allow the two to drift.

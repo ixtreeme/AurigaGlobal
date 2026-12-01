@@ -1,4 +1,5 @@
 #include "../core/stdafx.h"
+#include "../ecs/services/MapInstanceService.hpp"
 #include "EclipseRaidSystem.hpp"
 #include "EclipseRaidRules.hpp"
 #include "EclipseVoiceTiming.hpp"
@@ -53,7 +54,7 @@ namespace {
 namespace P=ecs::PlayerRuntime;namespace M=ecs::MovementSystem;namespace Points=ecs::PointSystem;
 struct Member {uint32_t pid=0;bool ready=false,rewarded=false;uint32_t lastAction=0,missing=0;Mechanic aura=Mechanic::Strike;uint32_t auraEnd=0,object=0;int stacks=0;};
 struct SourceRuntime {virtual ~SourceRuntime()=default;virtual void Skill(entt::entity,uint32_t){}virtual bool Action(entt::entity,const std::string&,uint32_t){return false;}virtual bool Update(uint32_t now)=0;virtual void Attacked(entt::entity attacker,int64_t damage)=0;virtual void Died(entt::entity actor)=0;virtual void Status(entt::entity){};virtual int64_t Outgoing(entt::entity,int64_t amount){return amount;};virtual int64_t Healing(entt::entity,int64_t amount){return amount;}virtual bool Dispel(entt::entity){return false;}virtual int64_t TargetDamage(entt::entity,entt::entity,int64_t amount){return amount;}};
-struct Run {std::shared_ptr<SourceRuntime> source;std::set<uint32_t> rooted;ICC::Difficulty mode=ICC::Difficulty::Normal10;uint32_t id=0,leader=0,started=0,changed=0,lastSend=0,emptyAt=0,combatAt=0,immuneUntil=0,countdownAt=0;int countdownEncounter=0;int map=0,encounter=0,empowered=0,resource=0,phase=0;uint16_t cleared=0;State state=State::Waiting;std::vector<Member> members;std::vector<entt::entity> actors,bosses;std::set<uint32_t> dead;std::vector<Hazard> hazards;Scheduler scheduler;uint32_t nextHazard=1;uint64_t barrier=0;bool completionPending=false,gmTesting=false;};
+struct Run {std::shared_ptr<SourceRuntime> source;std::set<uint32_t> rooted;ICC::Difficulty mode=ICC::Difficulty::Normal10;uint32_t id=0,leader=0,started=0,changed=0,lastSend=0,emptyAt=0,combatAt=0,immuneUntil=0,countdownAt=0;int countdownEncounter=0;ecs::map::MapHandle mapHandle{};int map=0,encounter=0,empowered=0,resource=0,phase=0;uint16_t cleared=0;State state=State::Waiting;std::vector<Member> members;std::vector<entt::entity> actors,bosses;std::set<uint32_t> dead;std::vector<Hazard> hazards;Scheduler scheduler;uint32_t nextHazard=1;uint64_t barrier=0;bool completionPending=false,gmTesting=false;};
 std::map<uint32_t,Run> runs;bool loaded=false,enabled=false,gmOnly=true;uint16_t availableEncounters=1;uint32_t previous=0;int maximumRuns=16,minimumMembers=1,durationSeconds=5400;int64_t rewardYang=500000;uint32_t sequence=1;
 bool Valid(entt::entity e){return e!=entt::null&&g_registry.valid(e);}
 Vec Position(entt::entity e){return {(P::GetX(e)-BaseX)*.01f,(P::GetY(e)-BaseY)*.01f};}
@@ -223,7 +224,7 @@ void Command(entt::entity p,const char* arguments){if(!loaded)Load();if(!Valid(p
   auto party=PartySystem::GetCharacterParty(p);auto* state=PartySystem::Find(party);if(state){if(state->leaderPID!=run.leader){Notice(p,"ER_LEADER_ONLY");return;}if(state->members.size()>ICC::PlayerLimit(run.mode)){Notice(p,"ER_GROUP_SIZE");return;}for(auto& [pid,row]:state->members){auto member=P::FindByPlayerID(pid);if(!Valid(member)||!P::GetDesc(member)||P::GetMapIndex(member)!=P::GetMapIndex(p)||CombatSystem::IsDead(member)||Distance({P::GetX(member)*.01f,P::GetY(member)*.01f},{P::GetX(p)*.01f,P::GetY(p)*.01f})>30||For(member)){Notice(p,"ER_GROUP_PRESENT");return;}run.members.push_back(Member{pid});}}
   else run.members.push_back(Member{run.leader});if(int(run.members.size())<minimumMembers&&P::GetGMLevel(p)<GM_LOW_WIZARD){Notice(p,"ER_GROUP_SIZE");return;}
   if(!SECTREE_MANAGER::instance().GetMap(MapIndex)){for(auto& member:run.members){auto player=Player(member);if(!IsMap(P::GetMapIndex(player))){P::SetQuestFlag(player,"eclipse.return_map",P::GetMapIndex(player));P::SetQuestFlag(player,"eclipse.return_x",P::GetX(player));P::SetQuestFlag(player,"eclipse.return_y",P::GetY(player));}Notice(player,"ER_TRANSFER_ENTRY");if(!M::WarpSet(player,BaseX+51200,BaseY+21000,MapIndex))Notice(player,"ER_UNAVAILABLE");}return;}
-  run.map=SECTREE_MANAGER::instance().CreatePrivateMap(MapIndex);if(!Private(run.map)){Notice(p,"ER_UNAVAILABLE");return;}auto id=run.id;runs.emplace(id,std::move(run));r=&runs.at(id);
+  const auto instance=ecs::MapInstances().Create(SECTREE_MANAGER::instance().MapRuntime().Find(MapIndex));run.map=instance.index;run.mapHandle=instance.map;if(!Private(run.map)){Notice(p,"ER_UNAVAILABLE");return;}auto id=run.id;runs.emplace(id,std::move(run));r=&runs.at(id);
   for(size_t i=0;i<r->members.size();i++){auto member=Player(r->members[i]);if(!IsMap(P::GetMapIndex(member))){P::SetQuestFlag(member,"eclipse.return_map",P::GetMapIndex(member));P::SetQuestFlag(member,"eclipse.return_x",P::GetX(member));P::SetQuestFlag(member,"eclipse.return_y",P::GetY(member));}M::SaveExitLocation(member);if(!M::WarpSet(member,BaseX+51200+int(i%5)*150,BaseY+21000+int(i/5)*150,r->map)){Retire(*r);Notice(p,"ER_UNAVAILABLE");break;}}return;
  }
  if(!r){Notice(p,"ER_NO_INSTANCE");return;}auto* m=Participant(*r,P::GetPlayerID(p));if(action=="rejoin"){if(r->state!=State::Retiring&&P::GetMapIndex(p)!=r->map)M::WarpSet(p,BaseX+51200,BaseY+22000,r->map);return;}
@@ -257,9 +258,9 @@ void Command(entt::entity p,const char* arguments){if(!loaded)Load();if(!Valid(p
 }
 void Tick(){if(!loaded)Load();if(!enabled)return;auto now=get_dword_time();if(now-previous<250)return;previous=now;
  for(auto p:g_registry.view<ecs::PlayerID>())if(P::GetDesc(p)&&Private(P::GetMapIndex(p))){auto* r=For(p);if(!r||r->map!=P::GetMapIndex(p)||r->state==State::Retiring)Return(p);}
- for(auto it=runs.begin();it!=runs.end();){auto& r=it->second;bool erase=false;
+ for(auto it=runs.begin();it!=runs.end();){auto& r=it->second;if(!ecs::MapInstances().Current(r.mapHandle)){DestroyActors(r);it=runs.erase(it);continue;}bool erase=false;
   if(now-r.started>uint32_t(durationSeconds)*1000&&r.state!=State::Retiring){Notice(r,"ER_TIMEOUT");Retire(r);}
-  if(r.state==State::Retiring){bool occupied=false;for(auto p:g_registry.view<ecs::PlayerID>())if(P::GetMapIndex(p)==r.map){occupied=true;if(P::GetDesc(p)&&now-r.changed>3000)Return(p);}if(!occupied){SECTREE_MANAGER::instance().DestroyPrivateMap(r.map);erase=true;}}
+  if(r.state==State::Retiring){bool occupied=false;for(auto p:g_registry.view<ecs::PlayerID>())if(P::GetMapIndex(p)==r.map){occupied=true;if(P::GetDesc(p)&&now-r.changed>3000)Return(p);}if(!occupied){ecs::MapInstances().Retire(r.mapHandle);erase=true;}}
   else{int online=0,alive=0;for(auto& m:r.members){auto p=Player(m);if(Present(r,p)){online++;if(!CombatSystem::IsDead(p))alive++;m.missing=0;}else if(!m.missing)m.missing=now;}
    if(!online){if(!r.emptyAt)r.emptyAt=now;else if(now-r.emptyAt>120000)Retire(r);}else r.emptyAt=0;
    if(r.state==State::Waiting&&r.countdownAt){

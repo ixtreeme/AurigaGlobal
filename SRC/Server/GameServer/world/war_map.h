@@ -2,6 +2,7 @@
 #define __GUILD_WAR_MAP_MANAGER_H
 
 #include "constants.h"
+#include "../ecs/map/MapBootstrap.hpp"
 #include "guild.h"
 
 enum EWarMapTypes
@@ -49,9 +50,11 @@ class CWarMap
 {
 	public:
 		friend class CGuild;
+        friend class CWarMapManager;
 
-		CWarMap(int32_t lMapIndex, const TGuildWarInfo & r_info, TWarMapInfo * pkWarMapInfo, uint32_t dwGuildID1, uint32_t dwGuildID2);
+		CWarMap(ecs::map::PublishedMap instance, const TGuildWarInfo & r_info, TWarMapInfo * pkWarMapInfo, uint32_t dwGuildID1, uint32_t dwGuildID2);
 		~CWarMap();
+        ecs::map::MapHandle InstanceHandle() const { return m_mapHandle; }
 
 		bool	GetTeamIndex(uint32_t dwGuild, uint8_t & bIdx);
 
@@ -104,6 +107,7 @@ class CWarMap
 		void	UpdateUserCount();
 
 	private:
+		ecs::map::MapHandle m_mapHandle{};
 		TWarMapInfo	m_kMapInfo;
 		bool		m_bEnded;
 

@@ -24,6 +24,7 @@ bool DeferTypedBookMutation(entt::entity,std::function<void()>) { return false; 
 #include "../../SRC/Server/GameServer/ecs/systems/SkillSystem.hpp"
 #include "../../SRC/Server/GameServer/ecs/systems/PlayerItemActions.hpp"
 #include "../../SRC/Server/GameServer/ecs/services/SpatialService.hpp"
+#include "../../SRC/Server/GameServer/ecs/services/MapInstanceService.hpp"
 #include <functional>
 #include <iostream>
 #include <stdexcept>
@@ -827,7 +828,6 @@ SECTREE_MAP * SECTREE_MANAGER::GetMap(int) { Unexpected(); }
 std::vector<LPSECTREE> SECTREE_MAP::Sectors() const { Unexpected(); }
 SECTREE * SECTREE_MANAGER::Get(int,int,int) { Unexpected(); }
 
-int SECTREE_MANAGER::CreatePrivateMap(int) { Unexpected(); }
 bool SECTREE_MANAGER::SaveAttributeToImage(int,char const *,SECTREE_MAP *) { Unexpected(); }
 void MountSystem::SummonHorse(entt::entity,bool,bool,unsigned int,char const *) { Unexpected(); }
 void MountSystem::SetMountVnum(entt::entity,unsigned int) { Unexpected(); }
@@ -1021,3 +1021,5 @@ int main() {
         return 0;
     } catch (const std::exception& error) { std::cerr << error.what() << '\n'; return 1; }
 }
+
+ecs::map::Instances ecs::MapInstances() { Unexpected(); }

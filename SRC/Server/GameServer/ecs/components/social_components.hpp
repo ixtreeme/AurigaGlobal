@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include "../map/MapHandles.hpp"
 #include <ctime>
 #include <map>
 #include <memory>
@@ -137,6 +138,7 @@ struct CoupleState {
 // cannot act on a recycled map entity.
 struct WeddingMapState {
     uint32_t mapIndex { 0 };
+    map::MapHandle mapHandle{};
     uint32_t pid1 { 0 };
     uint32_t pid2 { 0 };
     std::unordered_set<entt::entity> members;

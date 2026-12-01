@@ -100,7 +100,7 @@ PublishedMap Bootstrap::Publish(int32_t index, int32_t sourceIndex, const Geomet
             neighbors.activationOrder.push_back(uint32_t(it - neighbors.values.begin()));
         }
     }
-    const auto map = runtime_.Publish(index, sourceIndex, geometry, allocation.map, bindings, &allocation);
+    const auto map = runtime_.Publish(index, sourceIndex, geometry, allocation.map, bindings, &allocation, source ? source->map : MapHandle{});
     if (!map) return {};
     // Publication performed every fallible allocation. Binding adapters only
     // assign borrowed rows and must not run gameplay or registry callbacks.
@@ -121,7 +121,7 @@ bool Bootstrap::Retire(MapHandle map, bool recyclePrivateIndex) {
     if (!recyclePrivateIndex) return runtime_.Retire(map);
     const auto snapshot = runtime_.Capture(map);
     if (!snapshot.map || snapshot.lifecycle.phase != Phase::Draining || !runtime_.Retire(map)) return false;
-    if (recyclePrivateIndex) runtime_.RecyclePrivate(snapshot.identity.sourceIndex, snapshot.identity.index);
+    if (recyclePrivateIndex) runtime_.RecyclePrivate(snapshot.templateMap, snapshot.identity.index);
     return true;
 }
 }

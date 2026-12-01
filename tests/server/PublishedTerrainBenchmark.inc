@@ -28,7 +28,7 @@ int BenchmarkPublishedTerrain(SECTREE_MANAGER& maps, bool measure) {
             const auto begin = Clock::now();
             for (int step = 0; step < operations; ++step) {
                 auto start = Clock::now();
-                const int index = maps.CreatePrivateMap(9001);
+                const int index = ecs::MapInstances().Create(maps.MapRuntime().Find(9001)).index;
                 Require(index >= 10000, "published terrain clone failed");
                 const auto sectors = maps.GetMap(index)->Sectors();
                 cloneMs += Ms(start);
@@ -53,7 +53,7 @@ int BenchmarkPublishedTerrain(SECTREE_MANAGER& maps, bool measure) {
                         checksum = (checksum ^ value) * 1099511628211ull;
                     }
                 }
-                start = Clock::now(); maps.DestroyPrivateMap(index); retireMs += Ms(start);
+                start = Clock::now(); ecs::MapInstances().Retire(maps.MapRuntime().Find(index)); retireMs += Ms(start);
                 Require(maps.MapRuntime().MapCount() == initialMaps && maps.MapRuntime().SectorCount() == initialSectors, "published COW benchmark leaked world state");
             }
             if (sample >= 0) std::cout << "PUBLISHED_TERRAIN," << scenario << ',' << sample << ',' << operations << ',' << Ms(begin) << ','

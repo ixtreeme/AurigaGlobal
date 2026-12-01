@@ -93,6 +93,7 @@ def run(args):
     record = dict(success=False, scope='Unity TLS map integration; no rendered scene/FPS or crowd combat',
                   package=str(package), binary_sha256={}, children=[], cleanup=[])
     unity = None
+    log_offsets = {}
     no_window = subprocess.CREATE_NO_WINDOW if os.name == 'nt' else 0
     try:
         for name in names:
@@ -102,6 +103,9 @@ def run(args):
             directory = (package / sections[name]['working_directory']).resolve()
             assert directory.is_relative_to(package / 'run')
             directory.mkdir(parents=True, exist_ok=True)
+            for relative in ('console.log', 'log/syslog.txt'):
+                path = directory / relative
+                log_offsets[(name, relative)] = path.stat().st_size if path.exists() else 0
             token = secrets.token_hex(24)
             with (directory / 'console.log').open('ab') as log:
                 process = subprocess.Popen([str(binary), '--config', str(package / 'server.json'), '--instance', name],
@@ -168,6 +172,10 @@ def run(args):
             time.sleep(.5)
         proof = json.loads(result.read_text()) if result.exists() else {}
         assert unity.returncode == 0 and proof.get('Success'), proof.get('Error', 'Unity produced no success proof')
+        if fixture.get('PrivateTemplateIndex', 0):
+            assert fixture['PrivateTemplateIndex'] == json.loads((output / 'account-seed.json').read_text())['start_map']
+            assert proof.get('PrivateMapCreations') == 1 and proof.get('PrivateMapWarps') == 2
+            record['private_template_index'] = fixture['PrivateTemplateIndex']
         record['success'] = True
         record['unity_checks'] = proof['Checks']
     finally:
@@ -191,11 +199,22 @@ def run(args):
         # These native mains return 1 on normal shutdown as well. A forced stop
         # or an exception/crash exit is still a failed integration result.
         record['clean_shutdown'] = all(not v['forced'] and v['exit_code'] in (0, 1) for v in record['cleanup'])
+        if record.get('private_template_index'):
+            indices = []
+            for name, _, directory, _ in children:
+                for relative in ('console.log', 'log/syslog.txt'):
+                    path = directory / relative
+                    recent = path.read_bytes()[log_offsets[(name, relative)]:].decode(errors='replace') if path.exists() else ''
+                    indices.extend(int(v) for v in re.findall(r'PRIVATE_MAP: (\d+) created', recent))
+            record['private_instance_indices'] = sorted(set(v for v in indices if v // 10000 == record['private_template_index']))
+            record['private_instance_proof'] = len(record['private_instance_indices']) == 1
         completed_flow = record['success']
-        record['success'] = completed_flow and record['clean_shutdown']
+        record['success'] = completed_flow and record['clean_shutdown'] and record.get('private_instance_proof', True)
         (output / 'stack.json').write_text(json.dumps(record, indent=2) + '\n')
         if completed_flow and not record['clean_shutdown']:
             raise RuntimeError('Owned stack needed forced/crash cleanup; inspect stack.json')
+        if completed_flow and not record.get('private_instance_proof', True):
+            raise RuntimeError('Private instance creation proof missing from fresh server logs; inspect stack.json')
         if record['success']:
             print('MAP_RUNTIME_NATIVE_BOOT=SUCCESS' if args.native_only else
                   'MAP_RUNTIME_UNITY_LIVE=SUCCESS checks=' + str(record['unity_checks']), flush=True)

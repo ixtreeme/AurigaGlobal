@@ -30,10 +30,12 @@ bool Runtime::HasSector(SectorHandle sector) const {
         registry_.all_of<SectorIdentity, SectorFacade>(sector.entity);
 }
 MapHandle Runtime::Publish(int32_t index, int32_t sourceIndex, Geometry geometry,
-    SECTREE_MAP* facade, std::span<const SectorBinding> sectors, MapAllocation* allocation) {
+    SECTREE_MAP* facade, std::span<const SectorBinding> sectors, MapAllocation* allocation, MapHandle templateMap) {
     Owner();
     queries::RequireMutable();
     if (index <= 0 || sourceIndex <= 0 || !facade || index_.contains(index)) return {};
+    if (templateMap && (!HasMap(templateMap) || IsDraining(templateMap) || sourceIndex >= 10000 ||
+        registry_.get<Identity>(templateMap.entity).index != sourceIndex || index < 10000 || index / 10000 != sourceIndex)) return {};
     if (allocation && (allocation->map != facade || allocation->sectors.size() != sectors.size())) return {};
     if (allocation) for (size_t i = 0; i < sectors.size(); ++i)
         if (allocation->sectors[i] != sectors[i].facade) return {};
@@ -47,6 +49,7 @@ MapHandle Runtime::Publish(int32_t index, int32_t sourceIndex, Geometry geometry
     std::vector<entt::entity> created;
     try {
         registry_.emplace<Identity>(map.entity, index, sourceIndex);
+        if (templateMap) registry_.emplace<InstanceOrigin>(map.entity, templateMap);
         registry_.emplace<Geometry>(map.entity, geometry);
         registry_.emplace<Lifecycle>(map.entity);
         registry_.emplace<PrivateCursor>(map.entity);
@@ -105,10 +108,11 @@ void Runtime::CommitPrivate(MapHandle source, int32_t index, int capacity) {
         index / 10000 == registry_.get<Identity>(source.entity).index)
         registry_.get<PrivateCursor>(source.entity).next = (index % 10000 + 1) % capacity;
 }
-void Runtime::RecyclePrivate(int32_t sourceIndex, int32_t index) {
+void Runtime::RecyclePrivate(MapHandle source, int32_t index) {
     queries::RequireMutable(); Owner();
-    const auto source = Find(sourceIndex);
-    if (!source || index < 10000 || index / 10000 != sourceIndex) return;
+    if (!HasMap(source) || IsDraining(source)) return;
+    const auto sourceIndex = registry_.get<Identity>(source.entity).index;
+    if (index < 10000 || index / 10000 != sourceIndex) return;
     auto& next = registry_.get<PrivateCursor>(source.entity).next;
     if (index % 10000 < next) next = index % 10000;
 }
@@ -247,6 +251,7 @@ Snapshot Runtime::Capture(MapHandle map) const {
     if (!HasMap(map)) return result;
     result.map = map;
     result.identity = registry_.get<Identity>(map.entity);
+    if (const auto* origin = registry_.try_get<InstanceOrigin>(map.entity)) result.templateMap = origin->source;
     result.geometry = registry_.get<Geometry>(map.entity);
     result.lifecycle = registry_.get<Lifecycle>(map.entity);
     const auto& values = registry_.get<SectorIndex>(map.entity).values;

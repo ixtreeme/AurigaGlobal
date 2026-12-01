@@ -1,4 +1,6 @@
 #include "../core/stdafx.h"
+#include "../ecs/services/MapInstanceService.hpp"
+#include "../world/MapNativeAdapter.hpp"
 #include "AISearchExperiment.hpp"
 #include "../ecs/ai/AISearchSnapshot.hpp"
 #include "../ecs/ai/AIRuntime.hpp"
@@ -444,9 +446,9 @@ int RunNativeBootstrapChecks(const std::string& fixtureRoot) {
                     "failed terrain boot leaked a published map/lease");
             } else {
                 Require(result == 1 && maps.MapRuntime().MapCount() == 1 && maps.MapRuntime().SectorCount() == 16, "valid owned boot failed");
-                const auto index = maps.CreatePrivateMap(9001);
+                const auto index = ecs::MapInstances().Create(maps.MapRuntime().Find(9001)).index;
                 Require(index == 90010000, "fresh runtime reused another world's private cursor");
-                maps.DestroyPrivateMap(index);
+                ecs::MapInstances().Retire(maps.MapRuntime().Find(index));
                 Require(maps.MapRuntime().MapCount() == 1 && maps.MapRuntime().SectorCount() == 16, "native lease retirement leaked map state");
             }
         }
@@ -549,7 +551,7 @@ int RunMapRuntimeExperiment(const std::string& fixtureRoot)
         auto* source = base->Find(100, 100);
         source->BindTerrain(std::vector<uint32_t>(ecs::map::TerrainPage::Cells));
         source->SetAttribute(100 / CELL_SIZE, 100 / CELL_SIZE, ATTR_WATER);
-        const int index = maps.CreatePrivateMap(9001);
+        const int index = ecs::MapInstances().Create(maps.MapRuntime().Find(9001)).index;
         Require(index >= 10000, "private-map clone failed");
         auto* clone = maps.GetMap(index);
         const auto cloneHandle = clone->RuntimeHandle();
@@ -586,16 +588,16 @@ int RunMapRuntimeExperiment(const std::string& fixtureRoot)
         target->SetAttribute(128, 2, ATTR_BLOCK);
         Require(target->GetAttribute(100, 100) == (ATTR_BLOCK | ATTR_WATER) && source->GetAttribute(100, 100) == ATTR_WATER,
             "native terrain removal/bounds changed source");
-        Require(!maps.BootstrapOps().Create(index, 9001, clone->Geometry()), "duplicate map publication accepted");
+        Require(!ecs::map::Bootstrap(runtime, MapNativeAdapter::Hooks()).Create(index, 9001, clone->Geometry()), "duplicate map publication accepted");
 
         World actors;
-        const auto interruptedMap = maps.CreatePrivateMap(9001);
+        const auto interruptedMap = ecs::MapInstances().Create(maps.MapRuntime().Find(9001)).index;
         const auto interruptedSector = maps.Get(interruptedMap, 100, 100)->RuntimeHandle();
         const auto preparingActor = g_registry.create(); actors.actors.push_back(preparingActor);
         g_registry.emplace<ecs::SpatialKindTag>(preparingActor, ecs::SpatialKind::Building);
         struct RetireDuringPreparation {
             SECTREE_MANAGER& maps; int index; entt::entity actor;
-            void Constructed(entt::registry&, entt::entity entity) { if (entity == actor) maps.DestroyPrivateMap(index); }
+            void Constructed(entt::registry&, entt::entity entity) { if (entity == actor) ecs::MapInstances().Retire(maps.MapRuntime().Find(index)); }
         } interrupt{maps, interruptedMap, preparingActor};
         {
             entt::scoped_connection observer{g_registry.on_construct<ecs::VisibilityDirty>().connect<&RetireDuringPreparation::Constructed>(interrupt)};
@@ -612,7 +614,7 @@ int RunMapRuntimeExperiment(const std::string& fixtureRoot)
         g_registry.emplace<ecs::MapIndex>(unplaced, index);
         bool cloneBlocked = false, insertBlocked = false;
         ecs::map::queries::VisitAround(runtime, g_registry, targetHandle, [&](entt::entity) {
-            try { maps.CreatePrivateMap(9001); } catch (const std::logic_error&) { cloneBlocked = true; }
+            try { ecs::MapInstances().Create(maps.MapRuntime().Find(9001)).index; } catch (const std::logic_error&) { cloneBlocked = true; }
             try { target->InsertEntity(unplaced); } catch (const std::logic_error&) { insertBlocked = true; }
         });
         Require(cloneBlocked && insertBlocked && runtime.MapCount() == 3 &&
@@ -673,11 +675,11 @@ int RunMapRuntimeExperiment(const std::string& fixtureRoot)
                 target->SetAttribute(2, 2, ATTR_OBJECT);
                 Require(target->GetAttribute(100, 100) == before, "draining map accepted terrain mutation");
                 Require(!target->InsertEntity(outsider), "callback entered a draining map");
-                maps.DestroyPrivateMap(index); // reentrant destroy must be a no-op
+                ecs::MapInstances().Retire(maps.MapRuntime().Find(index)); // reentrant destroy must be a no-op
             }
         } probe{maps, index, target, member, outsider, cloneSnapshot, aiSnapshot};
         entt::scoped_connection connection{g_registry.on_destroy<ecs::SectorPlacement>().connect<&DrainProbe::Detached>(probe)};
-        maps.DestroyPrivateMap(index);
+        ecs::MapInstances().Retire(maps.MapRuntime().Find(index));
         Require(probe.callbacks == 1, "native detach callback did not run exactly once");
         Require(!maps.GetMap(index) && !runtime.Valid(cloneHandle) && !runtime.Valid(targetHandle), "private map survived teardown");
         Require(!runtime.Current(cloneSnapshot) && runtime.Current(baseSnapshot), "wrong map snapshot invalidated");
@@ -688,7 +690,7 @@ int RunMapRuntimeExperiment(const std::string& fixtureRoot)
         Require(runtime.MapCount() == 2 && runtime.SectorCount() == initialSectors, "private teardown leaked ECS state");
         Require(catalog.Npcs(index).empty() && catalog.Bosses(index).empty() && catalog.Areas(index).empty() &&
             catalog.Npcs(9001).size() == 1 && catalog.RecordCount() == 3, "native retirement leaked/crossed metadata");
-        maps.DestroyPrivateMap(index);
+        ecs::MapInstances().Retire(maps.MapRuntime().Find(index));
         // Simulate native address reuse explicitly: the facade address matches
         // a live sector, but the captured generation belongs to the retired map.
         g_registry.get<ecs::Position>(member) = {100, 100, 0};
@@ -701,18 +703,18 @@ int RunMapRuntimeExperiment(const std::string& fixtureRoot)
         stale.ForEach(runtime, g_registry, visitStale);
         Require(staleVisits == 0 && ecs::map::queries::Owner(runtime, g_registry, member) == source->RuntimeHandle(), "retired snapshot visited a replacement sector");
         for (int n = 0; n < 128; ++n) {
-            const int next = maps.CreatePrivateMap(9001);
+            const int next = ecs::MapInstances().Create(maps.MapRuntime().Find(9001)).index;
             Require(next >= 10000, "repeated clone failed");
             auto handle = maps.GetMap(next)->RuntimeHandle();
             Require(handle != cloneHandle, "stale map generation reused");
-            maps.DestroyPrivateMap(next);
+            ecs::MapInstances().Retire(maps.MapRuntime().Find(next));
             Require(&base->Geometry() == geometry && runtime.GeometryOf(baseHandle) == geometry &&
                 *geometry == catalog.Region(9001)->geometry && catalog.Region(9003) == remoteDefinition,
                 "private churn moved live geometry/catalog definition");
         }
         Require(runtime.MapCount() == 2 && runtime.SectorCount() == initialSectors, "repeated clone leaked ECS state");
         Require(source->IsAttr(100, 100, ATTR_WATER) && source->Contains(member), "private retirement corrupted base ECS state");
-        const int leavingMap = maps.CreatePrivateMap(9001);
+        const int leavingMap = ecs::MapInstances().Create(maps.MapRuntime().Find(9001)).index;
         Require(leavingMap >= 10000, "detach callback map creation failed");
         auto* leavingSector = maps.Get(leavingMap, 100, 100);
         auto leavingPlayer = actors.Add(leavingMap, 100, 100, false);
@@ -721,7 +723,7 @@ int RunMapRuntimeExperiment(const std::string& fixtureRoot)
         struct RetireOnDetach {
             SECTREE_MANAGER& maps; int map; entt::entity player;
             void Detached(entt::registry&, entt::entity entity) {
-                if (entity == player) maps.DestroyPrivateMap(map);
+                if (entity == player) ecs::MapInstances().Retire(maps.MapRuntime().Find(map));
             }
         } retire{maps, leavingMap, leavingPlayer};
         entt::scoped_connection retirement{g_registry.on_destroy<ecs::SectorPlacement>().connect<&RetireOnDetach::Detached>(retire)};

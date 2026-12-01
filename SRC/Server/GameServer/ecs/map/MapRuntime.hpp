@@ -21,6 +21,7 @@ namespace ecs::map {
 enum class Phase : uint8_t { Active, Draining };
 struct Identity { int32_t index{}, sourceIndex{}; };
 struct Lifecycle { Phase phase{Phase::Active}; uint64_t revision{1}; };
+struct InstanceOrigin { MapHandle source; };
 struct MapFacade { SECTREE_MAP* value{}; };
 struct SectorIdentity { MapHandle map; uint32_t package{}; };
 struct SectorFacade { SECTREE* value{}; };
@@ -37,6 +38,7 @@ struct SectorRead {
 // stay on the owner. Future zone ownership must use the same lifetime token.
 struct Snapshot {
     MapHandle map;
+    MapHandle templateMap;
     Identity identity;
     Geometry geometry;
     Lifecycle lifecycle;
@@ -52,11 +54,12 @@ public:
     void RequireOwner() const { Owner(); }
 
     MapHandle Publish(int32_t index, int32_t sourceIndex, Geometry geometry,
-        SECTREE_MAP* facade, std::span<const SectorBinding> sectors, MapAllocation* allocation = nullptr);
+        SECTREE_MAP* facade, std::span<const SectorBinding> sectors, MapAllocation* allocation = nullptr,
+        MapHandle templateMap = {});
     std::optional<uint32_t> PackageOf(SectorHandle sector) const;
     std::optional<int32_t> PrivateCandidate(MapHandle source, int capacity) const;
     void CommitPrivate(MapHandle source, int32_t index, int capacity);
-    void RecyclePrivate(int32_t sourceIndex, int32_t index);
+    void RecyclePrivate(MapHandle source, int32_t index);
     MapHandle Find(int32_t index) const;
     bool Valid(MapHandle map) const;
     bool Valid(SectorHandle sector) const;

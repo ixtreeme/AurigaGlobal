@@ -1,4 +1,5 @@
 #include "stdafx.h"
+#include "../ecs/services/MapInstanceService.hpp"
 #include "../ecs/SpatialHelpers.hpp"
 #include "../ecs/components/character_runtime_components.hpp"
 #include <Core/Logging.hpp>
@@ -90,7 +91,8 @@ namespace DungeonSystem
 {
 	bool IsValid(entt::entity dungeon)
 	{
-		return Find(dungeon) != nullptr;
+		const auto* state = Find(dungeon);
+		return state && ecs::MapInstances().Current(state->mapHandle);
 	}
 
 	IdType GetId(entt::entity dungeon)
@@ -178,7 +180,7 @@ namespace DungeonSystem
 		if (!state)
 			return false;
 
-		const auto map = ecs::MapHandleForIndex(state->mapIndex);
+		const auto map = state->mapHandle;
 		if (!map)
 			return false;
 
@@ -629,7 +631,7 @@ namespace DungeonSystem
 			return;
 
 		if (character == entt::null || !g_registry.valid(character) ||
-			!ecs::MapHandleForIndex(state->mapIndex))
+			!state->mapHandle)
 		{
 			LOG_ERROR("CDungeon: invalid entity or missing SECTREE_MAP for #{}", state->mapIndex);
 			return;
@@ -649,7 +651,7 @@ namespace DungeonSystem
 		if (!state)
 			return;
 
-		if (!ecs::MapHandleForIndex(state->mapIndex))
+		if (!state->mapHandle)
 		{
 			LOG_ERROR("CDungeon: SECTREE_MAP not found for #{}", state->mapIndex);
 			return;
@@ -674,7 +676,7 @@ namespace DungeonSystem
 			return;
 
 		const auto mapIndex = state->mapIndex;
-		const auto* geometry = SECTREE_MANAGER::instance().MapRuntime().GeometryOf(mapIndex);
+		const auto* geometry = SECTREE_MANAGER::instance().MapRuntime().GeometryOf(state->mapHandle);
 		if (!geometry) {
 			LOG_ERROR("CDungeon: SECTREE_MAP not found for #{}", state->mapIndex);
 			return;
@@ -842,7 +844,7 @@ namespace DungeonSystem
 		if (!state)
 			return entt::null;
 
-		const auto* geometry = SECTREE_MANAGER::instance().MapRuntime().GeometryOf(state->mapIndex);
+		const auto* geometry = SECTREE_MANAGER::instance().MapRuntime().GeometryOf(state->mapHandle);
 		if (!geometry) {
 			LOG_ERROR("cannot find map by index {}", state->mapIndex);
 			return entt::null;
@@ -874,7 +876,7 @@ namespace DungeonSystem
 			return;
 		}
 
-		const auto* geometry = SECTREE_MANAGER::instance().MapRuntime().GeometryOf(state->mapIndex);
+		const auto* geometry = SECTREE_MANAGER::instance().MapRuntime().GeometryOf(state->mapHandle);
 		if (!geometry)
 		{
 			LOG_ERROR("CDungeon::SpawnRegen(filename={}, once={}) - m_lMapIndex[{}]", filename, once, state->mapIndex);
@@ -929,7 +931,7 @@ namespace DungeonSystem
 		if (!state)
 			return;
 
-		const auto map = ecs::MapHandleForIndex(state->mapIndex);
+		const auto map = state->mapHandle;
 		if (!map)
 		{
 			LOG_ERROR("CDungeon: SECTREE_MAP not found for #{}", state->mapIndex);
@@ -946,7 +948,7 @@ namespace DungeonSystem
 		if (!state)
 			return;
 
-		const auto map = ecs::MapHandleForIndex(state->mapIndex);
+		const auto map = state->mapHandle;
 		if (!map)
 		{
 			LOG_ERROR("CDungeon: SECTREE_MAP not found for #{}", state->mapIndex);
@@ -964,7 +966,7 @@ namespace DungeonSystem
 		if (!state)
 			return;
 
-		const auto map = ecs::MapHandleForIndex(state->mapIndex);
+		const auto map = state->mapHandle;
 		if (!map)
 		{
 			LOG_ERROR("CDungeon: SECTREE_MAP not found for #{}", state->mapIndex);
@@ -982,7 +984,7 @@ namespace DungeonSystem
 		if (!state)
 			return;
 
-		const auto map = ecs::MapHandleForIndex(state->mapIndex);
+		const auto map = state->mapHandle;
 		if (!map)
 		{
 			LOG_ERROR("cannot find map by index {}", state->mapIndex);
@@ -993,7 +995,7 @@ namespace DungeonSystem
 		f.lobby = lobby;
 
 		ecs::ForEachInMap(g_registry, map, f);
-		state->completed = true;
+		if (auto* current = Find(dungeon); current && current->mapHandle == map) current->completed = true;
 	}
 
 	void CmdChat(entt::entity dungeon, const char* msg)
@@ -1002,7 +1004,7 @@ namespace DungeonSystem
 		if (!state)
 			return;
 
-		const auto map = ecs::MapHandleForIndex(state->mapIndex);
+		const auto map = state->mapHandle;
 		if (!map)
 		{
 			LOG_ERROR("cannot find map by index {}", state->mapIndex);
@@ -1029,7 +1031,7 @@ namespace DungeonSystem
 			return;
 
 		LOG_INFO("XXX Dungeon Notice {} {}", static_cast<uint32_t>(dungeon), msg);
-		const auto pMap = ecs::MapHandleForIndex(state->mapIndex);
+		const auto pMap = state->mapHandle;
 		if (!pMap)
 		{
 			LOG_ERROR("cannot find map by index {}", state->mapIndex);
@@ -1100,7 +1102,7 @@ namespace DungeonSystem
 		if (!state)
 			return;
 
-		const auto map = ecs::MapHandleForIndex(state->mapIndex);
+		const auto map = state->mapHandle;
 		if (!map)
 		{
 			LOG_ERROR("cannot find map by index {}", state->mapIndex);
@@ -1121,7 +1123,7 @@ namespace DungeonSystem
 		if (!state)
 			return;
 
-		const auto map = ecs::MapHandleForIndex(state->mapIndex);
+		const auto map = state->mapHandle;
 		if (!map)
 		{
 			LOG_ERROR("cannot find map by index {}", state->mapIndex);
@@ -1151,7 +1153,8 @@ namespace DungeonSystem
 
 entt::entity CDungeonManager::Create(int32_t lOriginalMapIndex)
 {
-	uint32_t lMapIndex = SECTREE_MANAGER::instance().CreatePrivateMap(lOriginalMapIndex);
+	const auto instance = ecs::MapInstances().Create(ecs::MapHandleForIndex(lOriginalMapIndex));
+	const auto lMapIndex = instance.index;
 
 	if (!lMapIndex)
 	{
@@ -1171,11 +1174,12 @@ entt::entity CDungeonManager::Create(int32_t lOriginalMapIndex)
 	state.id = id;
 	state.originalMapIndex = lOriginalMapIndex;
 	state.mapIndex = lMapIndex;
+	state.mapHandle = instance.map;
 
 	DungeonSystem::Initialize(dungeon);
 
 	m_map_pkDungeon.insert(std::make_pair(id, dungeon));
-	m_map_pkMapDungeon.insert(std::make_pair(lMapIndex, dungeon));
+	m_map_pkMapDungeon[lMapIndex] = dungeon;
 
 	return dungeon;
 }
@@ -1191,20 +1195,22 @@ void CDungeonManager::Destroy(DungeonSystem::IdType dungeon_id)
 
 	ecs::DungeonState* state = DungeonSystem::Find(dungeon);
 	const int32_t lMapIndex = state ? state->mapIndex : 0;
+	const auto mapHandle = state ? state->mapHandle : ecs::map::MapHandle{};
 
 	m_map_pkDungeon.erase(dungeon_id);
 
-	if (lMapIndex)
-		m_map_pkMapDungeon.erase(lMapIndex);
+	if (const auto it = m_map_pkMapDungeon.find(lMapIndex); it != m_map_pkMapDungeon.end() && it->second == dungeon)
+		m_map_pkMapDungeon.erase(it);
 
 	// The state and its relations go first: the map drain below would
 	// otherwise re-enter a half-dead instance through the memberships.
 	DungeonSystem::Destroy(dungeon);
 
 	uint32_t server_timer_arg = lMapIndex;
-	quest::CQuestManager::instance().CancelServerTimers(server_timer_arg);
+	const auto currentMap = ecs::MapHandleForIndex(lMapIndex);
+	if (!currentMap || currentMap == mapHandle) quest::CQuestManager::instance().CancelServerTimers(server_timer_arg);
 
-	SECTREE_MANAGER::instance().DestroyPrivateMap(lMapIndex);
+	ecs::MapInstances().Retire(mapHandle);
 }
 
 entt::entity CDungeonManager::Find(DungeonSystem::IdType dungeon_id)
@@ -1228,7 +1234,7 @@ entt::entity CDungeonManager::FindByMapIndex(int32_t lMapIndex)
 	}
 
 	ecs::DungeonState* state = DungeonSystem::Find(it->second);
-	if (!state || state->mapIndex != lMapIndex)
+	if (!state || state->mapIndex != lMapIndex || !ecs::MapInstances().Current(state->mapHandle))
 		return entt::null;
 
 	return it->second;

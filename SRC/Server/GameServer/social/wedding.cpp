@@ -1,4 +1,5 @@
 #include "stdafx.h"
+#include "../ecs/services/MapInstanceService.hpp"
 #include "../item/TypedDrops.hpp"
 #include "../ecs/systems/PointSystem.hpp"
 #include "../ecs/systems/MovementSystem.hpp"
@@ -392,14 +393,15 @@ namespace marriage
 			return entt::null;
 
 		const auto* state = g_registry.valid(it->second) ? g_registry.try_get<ecs::WeddingMapState>(it->second) : nullptr;
-		return state && state->mapIndex == dwMapIndex ? it->second : entt::null;
+		return state && state->mapIndex == dwMapIndex && ecs::MapInstances().Current(state->mapHandle) ? it->second : entt::null;
 	}
 
 	uint32_t WeddingManager::__CreateWeddingMap(uint32_t dwPID1, uint32_t dwPID2)
 	{
 		SECTREE_MANAGER& rkSecTreeMgr = SECTREE_MANAGER::instance();
 
-		uint32_t dwMapIndex = rkSecTreeMgr.CreatePrivateMap(WEDDING_MAP_INDEX);
+		const auto instance = ecs::MapInstances().Create(rkSecTreeMgr.MapRuntime().Find(WEDDING_MAP_INDEX));
+		const auto dwMapIndex = instance.index;
 
 		if (!dwMapIndex)
 		{
@@ -410,6 +412,7 @@ namespace marriage
 		const entt::entity mapEntity = g_registry.create();
 		auto& state = g_registry.emplace<ecs::WeddingMapState>(mapEntity);
 		state.mapIndex = dwMapIndex;
+		state.mapHandle = instance.map;
 		state.pid1 = dwPID1;
 		state.pid2 = dwPID2;
 
@@ -418,22 +421,23 @@ namespace marriage
 
 
 		// LOCALE_SERVICE
-		LPSECTREE_MAP pkSectreeMap = rkSecTreeMgr.GetMap(dwMapIndex);
-		if (pkSectreeMap == nullptr) {
+		const auto* geometry = rkSecTreeMgr.MapRuntime().GeometryOf(instance.map);
+		if (!geometry) {
 			return 0;
 		}
+		const auto baseX = geometry->baseX, baseY = geometry->baseY;
 		string st_weddingMapRegenFileName;
 		st_weddingMapRegenFileName.reserve(64);
 		st_weddingMapRegenFileName  = LocaleService_GetMapPath();
 		st_weddingMapRegenFileName += "/metin2_map_wedding_01/npc.json";
 
-		if (!regen_do(st_weddingMapRegenFileName.c_str(), dwMapIndex, pkSectreeMap->Geometry().baseX, pkSectreeMap->Geometry().baseY, entt::null, true))
+		if (!regen_do(st_weddingMapRegenFileName.c_str(), dwMapIndex, baseX, baseY, entt::null, true))
 		{
-			LOG_ERROR("CreateWeddingMap(pid1={}, pid2={}) / regen_do(fileName={}, mapIndex={}, basePos=({}, {})) FAILED", dwPID1, dwPID2, st_weddingMapRegenFileName.c_str(), dwMapIndex, pkSectreeMap->Geometry().baseX, pkSectreeMap->Geometry().baseY);
+			LOG_ERROR("CreateWeddingMap(pid1={}, pid2={}) / regen_do(fileName={}, mapIndex={}, basePos=({}, {})) FAILED", dwPID1, dwPID2, st_weddingMapRegenFileName.c_str(), dwMapIndex, baseX, baseY);
 		}
 		else
 		{
-			LOG_INFO("CreateWeddingMap(pid1={}, pid2={}) / regen_do(fileName={}, mapIndex={}, basePos=({}, {})) ok", dwPID1, dwPID2, st_weddingMapRegenFileName.c_str(), dwMapIndex, pkSectreeMap->Geometry().baseX, pkSectreeMap->Geometry().baseY);
+			LOG_INFO("CreateWeddingMap(pid1={}, pid2={}) / regen_do(fileName={}, mapIndex={}, basePos=({}, {})) ok", dwPID1, dwPID2, st_weddingMapRegenFileName.c_str(), dwMapIndex, baseX, baseY);
 		}
 		// END_OF_LOCALE_SERVICE
 
@@ -447,13 +451,14 @@ namespace marriage
 			return;
 
 		const uint32_t dwMapIndex = state->mapIndex;
+		const auto mapHandle = state->mapHandle;
 		LOG_INFO("DestroyWeddingMap(index={})", dwMapIndex);
 
 		WeddingSystem::DestroyAll(mapEntity);
 		auto it = m_mapWedding.find(dwMapIndex);
 		if (it != m_mapWedding.end() && it->second == mapEntity)
 			m_mapWedding.erase(it);
-		SECTREE_MANAGER::instance().DestroyPrivateMap(dwMapIndex);
+		ecs::MapInstances().Retire(mapHandle);
 		if (g_registry.valid(mapEntity))
 			g_registry.destroy(mapEntity);
 	}

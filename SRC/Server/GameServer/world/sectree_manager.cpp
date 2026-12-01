@@ -42,10 +42,6 @@ SECTREE_MANAGER::SECTREE_MANAGER()
 
 SECTREE_MANAGER::~SECTREE_MANAGER() = default;
 
-ecs::map::Bootstrap SECTREE_MANAGER::BootstrapOps() {
-    return {mapRuntime_, MapNativeAdapter::Hooks()};
-}
-
 LPSECTREE_MAP SECTREE_MANAGER::GetMap(int32_t lMapIndex)
 {
     return mapRuntime_.Resolve(mapRuntime_.Find(lMapIndex));
@@ -300,7 +296,7 @@ int SECTREE_MANAGER::Build(const char * c_pszListFileName, const char* c_pszMapB
 
 		if (map_allow_find(iIndex))
 		{
-			const auto created = BootstrapOps().Create(iIndex, iIndex, setting.geometry);
+			const auto created = ecs::map::Bootstrap(mapRuntime_, MapNativeAdapter::Hooks()).Create(iIndex, iIndex, setting.geometry);
             LPSECTREE_MAP pkMapSectree = created ? mapRuntime_.Resolve(created.map) : nullptr;
 			LOG_INFO("[BUILD] Build {} {} [w/h {} {}, base {} {}]", c_pszListFileName, c_pszMapBasePath, setting.geometry.width, setting.geometry.height, setting.geometry.baseX, setting.geometry.baseY);
             if (!pkMapSectree) {
@@ -311,7 +307,7 @@ int SECTREE_MANAGER::Build(const char * c_pszListFileName, const char* c_pszMapB
 			snprintf(szFilename, sizeof(szFilename), "%s/%s/server_attr", c_pszMapBasePath, szMapName);
 			if (!LoadAttribute(pkMapSectree, szFilename, setting)) {
                 ecs::map::lifecycle::Drain(mapRuntime_, MembershipOps(), created.map);
-                BootstrapOps().Retire(created.map);
+                ecs::map::Bootstrap(mapRuntime_, MapNativeAdapter::Hooks()).Retire(created.map);
                 LOG_ERROR("Map terrain load failed {}", iIndex);
                 return 0;
             }
@@ -473,31 +469,6 @@ bool SECTREE_MANAGER::GetRandomLocation(int32_t lMapIndex, PIXEL_POSITION & r_po
 	}
 
 	return false;
-}
-
-int32_t SECTREE_MANAGER::CreatePrivateMap(int32_t index)
-{
-    const int capacity = (index == 107 || index == 108 || index == 109) ? (test_server ? 1 : 51) : 10000;
-    const auto created = BootstrapOps().Clone(mapRuntime_.Find(index), capacity);
-    if (!created) return 0;
-    LOG_INFO("PRIVATE_MAP: {} created (original {})", created.index, index);
-    AurigaMissionPass::Events::Reset(created.index);
-    return created.index;
-}
-
-void SECTREE_MANAGER::DestroyPrivateMap(int32_t index)
-{
-    if (index < 10000) return;
-    const auto map = mapRuntime_.Find(index);
-    if (!ecs::map::lifecycle::Drain(mapRuntime_, MembershipOps(), map)) return;
-    AurigaMissionPass::Events::Reset(index);
-#ifdef ENABLE_DUNGEON_BUGFIXES
-    constexpr bool recycle = true;
-#else
-    constexpr bool recycle = false;
-#endif
-    BootstrapOps().Retire(map, recycle);
-    LOG_INFO("PRIVATE_MAP: {} destroyed", index);
 }
 
 class FRemoveIfAttr

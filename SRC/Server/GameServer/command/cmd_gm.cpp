@@ -1,4 +1,5 @@
 #include "stdafx.h"
+#include "../ecs/services/MapInstanceService.hpp"
 #include "../ecs/SpatialHelpers.hpp"
 #include "../ecs/services/SpatialService.hpp"
 #include "../item/TypedMountCommands.hpp"
@@ -1744,12 +1745,13 @@ ACMD(do_private)
 	int32_t lMapIndex;
 	int32_t map_index = 0;
 	str_to_number(map_index, arg1);
-	if ((lMapIndex = SECTREE_MANAGER::instance().CreatePrivateMap(map_index)))
+	const auto instance = ecs::MapInstances().Create(ecs::MapHandleForIndex(map_index));
+	if ((lMapIndex = instance.index))
 	{
 		ecs::MovementSystem::SaveExitLocation(character);
 
-		LPSECTREE_MAP pkSectreeMap = SECTREE_MANAGER::instance().GetMap(lMapIndex);
-		ecs::MovementSystem::WarpSet(character, pkSectreeMap->Geometry().spawnX, pkSectreeMap->Geometry().spawnY, lMapIndex);
+		const auto* geometry = SECTREE_MANAGER::instance().MapRuntime().GeometryOf(instance.map);
+		if (geometry) ecs::MovementSystem::WarpSet(character, geometry->spawnX, geometry->spawnY, lMapIndex);
 	}
 	else
 		ecs::ChatSystem::Send(character, CHAT_TYPE_INFO, "Can't find map by index %d", map_index);
