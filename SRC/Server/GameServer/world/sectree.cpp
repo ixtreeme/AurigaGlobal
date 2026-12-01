@@ -49,25 +49,14 @@ SECTREE::SECTREE() {
     if (auto* manager = SECTREE_MANAGER::instance_ptr()) manager->MembershipOps().Configure(GameplayHooks());
     Initialize();
 }
-SECTREE::~SECTREE() { Destroy(); }
-void SECTREE::PublishState(ecs::map::SectorHandle owner, ecs::map::SectorAccess state) noexcept {
-    assert(staged_ && state && !owner_);
-    // MSVC's unordered_map move constructor may allocate a sentinel. Swap the
-    // containers themselves so publication really remains allocation-free.
-    static_assert(noexcept(members_->values.swap(state.members->values)));
-    static_assert(noexcept(neighborhood_->values.swap(state.neighborhood->values)));
-    members_->values.swap(state.members->values);
-    std::swap(members_->revision, state.members->revision);
-    neighborhood_->values.swap(state.neighborhood->values);
-    neighborhood_->activationOrder.swap(state.neighborhood->activationOrder);
-    std::swap(neighborhood_->revision, state.neighborhood->revision);
-    std::swap(activation_->nearbyPlayers, state.activation->nearbyPlayers);
-    std::swap(activation_->revision, state.activation->revision);
-    terrain_->attributes.swap(state.terrain->attributes);
-    std::swap(terrain_->revision, state.terrain->revision);
-    std::swap(terrain_->clone, state.terrain->clone);
-    std::swap(lifecycle_->destroying, state.lifecycle->destroying);
-    std::swap(lifecycle_->closed, state.lifecycle->closed);
+SECTREE::SECTREE(Unbound) : staged_(nullptr), members_(nullptr), neighborhood_(nullptr),
+    activation_(nullptr), terrain_(nullptr), lifecycle_(nullptr) {
+    if (auto* manager = SECTREE_MANAGER::instance_ptr()) manager->MembershipOps().Configure(GameplayHooks());
+}
+SECTREE::~SECTREE() { if (staged_) Destroy(); }
+void SECTREE::BindRuntime(uint32_t package, ecs::map::SectorHandle owner, ecs::map::SectorAccess state) noexcept {
+    assert(state && !owner_);
+    m_id.package = package;
     owner_ = owner;
     members_ = state.members; neighborhood_ = state.neighborhood;
     activation_ = state.activation; terrain_ = state.terrain; lifecycle_ = state.lifecycle;

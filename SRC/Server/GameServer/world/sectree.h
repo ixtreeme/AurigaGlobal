@@ -73,6 +73,7 @@ class SECTREE
 	public:
 		friend class SECTREE_MANAGER;
 		friend class SECTREE_MAP;
+        friend struct MapNativeAdapter;
 
 
         // Native snapshot enumeration. Captured members are revalidated before
@@ -105,6 +106,8 @@ class SECTREE
 
 	public:
 		SECTREE();
+        struct Unbound {};
+        explicit SECTREE(Unbound);
 		~SECTREE();
 
 		void				Initialize();
@@ -136,7 +139,7 @@ class SECTREE
 		void				RemoveAttribute(uint32_t x, uint32_t y, uint32_t dwAttr);
 
 	private:
-        void PublishState(ecs::map::SectorHandle owner, ecs::map::SectorAccess state) noexcept;
+        void BindRuntime(uint32_t package, ecs::map::SectorHandle owner, ecs::map::SectorAccess state) noexcept;
         SECTREEID m_id{}; // immutable coordinate cache after publication
         ecs::map::SectorHandle owner_{};
         std::unique_ptr<ecs::map::SectorStaging> staged_ = std::make_unique<ecs::map::SectorStaging>();

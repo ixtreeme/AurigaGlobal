@@ -163,12 +163,7 @@ void Reset() {
 SECTREE_MAP testMap;
 int fakeTreeMarker = 0;
 const SECTREE* FakeTree() { return reinterpret_cast<const SECTREE*>(&fakeTreeMarker); }
-void EnsureFakeTreeRegistered() {
-    static bool registered = false;
-    if (!registered) {
-        registered = testMap.Add(1u, reinterpret_cast<LPSECTREE>(&fakeTreeMarker));
-    }
-}
+
 }
 
 std::shared_ptr<spdlog::logger> logging::GetErrorLogger() {
@@ -214,14 +209,14 @@ quest::CQuestManager::~CQuestManager() = default;
 quest::PC::~PC() = default;
 quest::NPC::~NPC() = default;
 
-SECTREE_MAP::SECTREE_MAP() = default;
+SECTREE_MAP::SECTREE_MAP() {
+    static const ecs::map::Geometry geometry{};
+    geometry_ = &geometry;
+}
 std::vector<LPSECTREE> SECTREE_MAP::Sectors() const {
-    std::vector<LPSECTREE> result;
-    for (const auto& [id, tree] : map_) result.push_back(tree);
-    return result;
+    return {reinterpret_cast<LPSECTREE>(&fakeTreeMarker)};
 }
 SECTREE_MAP::~SECTREE_MAP() = default;
-SECTREE_MAP::SECTREE_MAP(SECTREE_MAP&) = default;
 
 void SECTREE::Collect(FCollectEntity& out) const {
     for (const auto entity : collectedEntities)
@@ -528,7 +523,6 @@ void MembershipAndDeadEvent() {
     Check(event != nullptr && liveEvents >= 1, "dead event was not armed");
 
     // A live player on the map blocks the teardown and the callback re-arms.
-    EnsureFakeTreeRegistered();
     collectedEntities.push_back(Player(12));
     Check(DungeonSystem::HasLivePlayers(dungeon), "live player was not found on the map");
     Check(event->func(event, 0) == PASSES_PER_SEC(3), "teardown ran under a live player");
@@ -642,7 +636,6 @@ void PyramidEntryAndProgression() {
     // sends the one-shot notice to an empty map and marks it already started.
     Check(!scheduled && spawned.empty(), "pyramid prepared before the player arrived");
     g_registry.get<Actor>(player).mapIndex = 3570000; collectedEntities = {player};
-    EnsureFakeTreeRegistered();
     pyramid.OnPlayerLogin(player);
     Check(DungeonSystem::GetMemberDungeon(player) == dungeon, "pyramid arrival did not attach the player");
     Check(scheduled && liveEvents == 1, "pyramid arrival did not schedule preparation");
@@ -763,7 +756,7 @@ void PrototypeCountAndProtectedCleanup() {
     Check(DungeonSystem::CountMonster(dungeon,5121)==1 && DungeonSystem::CountMonster(dungeon,5122)==1,"prototype filter includes other objectives");
     g_registry.get<Actor>(first).dead=true;
     Check(DungeonSystem::CountMonster(dungeon,5121)==0 && DungeonSystem::CountMonster(dungeon)==2,"dead corpse held wave counter");
-    CombatSystem::SetInvincible(boss,true);collectedEntities={second,boss};EnsureFakeTreeRegistered();
+    CombatSystem::SetInvincible(boss,true);collectedEntities={second,boss};
     DungeonSystem::KillAll(dungeon);
     Check(CombatSystem::IsDead(boss) && DungeonSystem::CountMonster(dungeon)==0,"cleanup left protected boss in counter");
     Check(IS_SET(g_registry.get<ecs::CharacterRuntimeFlagsComponent>(boss).instantFlag,INSTANT_FLAG_NO_REWARD),"cleanup retained quest reward credit");
@@ -779,7 +772,7 @@ void DelayedControllerStartupAndCorpseCounters() {
         const auto dungeon=CDungeonManager::instance().FindByMapIndex(c.base*10000);
         Check(entered && dungeon!=entt::null,"controller entrance failed");
         Check(!scheduled && spawned.empty(),"controller prepared before client arrival");
-        g_registry.get<Actor>(player).mapIndex=c.base*10000;collectedEntities={player};EnsureFakeTreeRegistered();
+        g_registry.get<Actor>(player).mapIndex=c.base*10000;collectedEntities={player};
         c.login(player);auto prepare=scheduled;Check(prepare!=nullptr,"arrival did not schedule controller startup");
         prepare->func(prepare,0);
         Check(spawned.size()==(index==0?5:index==1?36:11),"controller did not create initial objectives");
@@ -839,7 +832,7 @@ void RuneAndNightmareProgression() {
         const auto dungeon=CDungeonManager::instance().Create(base),player=Player(72);
         g_registry.get<Actor>(player).mapIndex=base*10000+12;
         g_registry.get<Actor>(player).party=g_registry.create();
-        collectedEntities={player};EnsureFakeTreeRegistered();
+        collectedEntities={player};
         auto login=[&]{if(base==218)CRuneDungeon::instance().OnPlayerLogin(player);else CNightmareDungeonRazor93::instance().OnPlayerLogin(player);};
         auto kill=[&](auto victim){DungeonSystem::RemoveMonster(victim);g_registry.get<Actor>(victim).dead=true;if(base==218)CRuneDungeon::instance().OnMobKilled(player,victim);else CNightmareDungeonRazor93::instance().OnMobKilled(player,victim);};
         login();auto prepare=retainedEvents.front();
@@ -888,7 +881,7 @@ void DungeonChestDelivery() {
     Reset();nextPrivateMap=1610016;
     const auto dungeon=CDungeonManager::instance().Create(161),player=Player(74),boss=Monster(4584);
     g_registry.get<Actor>(player).mapIndex=1610016;g_registry.get<Actor>(boss).mapIndex=1610016;
-    collectedEntities={player};EnsureFakeTreeRegistered();
+    collectedEntities={player};
     DungeonSystem::SetFlag(dungeon,"hw22_floor",2);DungeonSystem::SetFlag(dungeon,"hw22_f2_final_boss",1);
     CHalloween2022Dungeon::instance().OnMobKilled(player,boss);
     bool chest=false;for(auto e:spawned)chest|=ecs::PlayerRuntime::GetRaceNum(e)==9484;

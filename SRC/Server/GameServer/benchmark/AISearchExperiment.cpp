@@ -412,13 +412,56 @@ void RunMatrix(bool mobHeavyOnly)
 }
 }
 
+#include "../../../../tests/server/MapLifecycleBenchmark.inc"
+int RunNativeBootstrapChecks(const std::string& fixtureRoot) {
+    const auto root = std::filesystem::absolute(fixtureRoot);
+    Require(!std::filesystem::exists(root) || std::filesystem::is_empty(root) ||
+        std::filesystem::exists(root / ".bootstrap-fixture"), "refusing to overwrite an unrelated bootstrap fixture");
+    std::filesystem::create_directories(root / "map");
+    std::ofstream(root / ".bootstrap-fixture") << "Auriga native bootstrap fixture\n";
+    std::ofstream(root / "index.json") << R"({"maps":[{"index":9001,"name":"map"}]})";
+    std::ofstream(root / "map/setting.json") << R"({"cell_scale":200,"map_size":[1,1],"base_position":[0,0]})";
+    std::ofstream(root / "map/town.json") << R"({"spawn":[1,1]})";
+    for (const auto* name : {"regen.json","npc.json","boss.json","stone.json"}) std::ofstream(root / "map" / name) << R"({"regens":[]})";
+    std::ofstream(root / "map/dungeon.json") << R"({"positions":[]})";
+    AllowAISearchExperimentMaps(); test_server = false; LZOManager compression;
+    for (int cycle = 0; cycle < 8; ++cycle) {
+        const bool valid = cycle % 2;
+        {
+            std::ofstream file(root / "map/server_attr", std::ios::binary);
+            if (valid) { const uint32_t words[]{0,0}; file.write(reinterpret_cast<const char*>(words), sizeof(words)); }
+            else { const uint32_t words[]{1,1,UINT32_MAX}; file.write(reinterpret_cast<const char*>(words), sizeof(words)); }
+        }
+        // Character services die first. The remaining public map lease must
+        // then be released without invoking any gameplay from native destructors.
+        SECTREE_MANAGER maps;
+        {
+            CHARACTER_MANAGER characters;
+            const auto result = maps.Build((root / "index.json").string().c_str(), root.string().c_str());
+            if (!valid) {
+                Require(result == 0 && maps.MapRuntime().MapCount() == 0 && maps.MapRuntime().SectorCount() == 0 && !maps.GetMap(9001),
+                    "failed terrain boot leaked a published map/lease");
+            } else {
+                Require(result == 1 && maps.MapRuntime().MapCount() == 1 && maps.MapRuntime().SectorCount() == 16, "valid owned boot failed");
+                const auto index = maps.CreatePrivateMap(9001);
+                Require(index == 90010000, "fresh runtime reused another world's private cursor");
+                maps.DestroyPrivateMap(index);
+                Require(maps.MapRuntime().MapCount() == 1 && maps.MapRuntime().SectorCount() == 16, "native lease retirement leaked map state");
+            }
+        }
+    }
+    std::cout << "MAP_BOOTSTRAP_NATIVE_PASSED cycles=8 failed_boot_rollback=1 passive_shutdown=1 private_cursor=1\n";
+    return 0;
+}
 int RunMapRuntimeExperiment(const std::string& fixtureRoot)
 {
     try {
         Require(g_registry.storage<entt::entity>().size() == 0, "map test requires an unstarted world");
+        if (std::getenv("AURIGA_MAP_BOOTSTRAP_VERIFY")) return RunNativeBootstrapChecks(fixtureRoot);
         test_server = false;
         LZOManager compression; SECTREE_MANAGER maps; CHARACTER_MANAGER characters;
         PrepareMaps(std::filesystem::absolute(fixtureRoot), maps);
+        if (std::getenv("AURIGA_MAP_LIFECYCLE_BENCHMARK")) return BenchmarkMapLifecycle(maps);
         auto& runtime = maps.MapRuntime();
         auto& catalog = runtime.Metadata();
         Require(catalog.DefinitionCount() == 2, "map boot did not populate ECS catalog");
@@ -541,8 +584,7 @@ int RunMapRuntimeExperiment(const std::string& fixtureRoot)
         target->SetAttribute(128, 2, ATTR_BLOCK);
         Require(target->GetAttribute(100, 100) == (ATTR_BLOCK | ATTR_WATER) && source->GetAttribute(100, 100) == ATTR_WATER,
             "native terrain removal/bounds changed source");
-        auto extra = std::make_unique<SECTREE>();
-        Require(!clone->Add(0x7fffffff, extra.get()), "published topology accepted an untracked sector");
+        Require(!maps.BootstrapOps().Create(index, 9001, clone->Geometry()), "duplicate map publication accepted");
 
         World actors;
         const auto interruptedMap = maps.CreatePrivateMap(9001);

@@ -10,6 +10,8 @@
 #include "MapHandles.hpp"
 #include "SectorComponents.hpp"
 #include "MapCatalog.hpp"
+#include "MapAllocation.hpp"
+#include <optional>
 
 class SECTREE;
 class SECTREE_MAP;
@@ -23,7 +25,7 @@ struct MapFacade { SECTREE_MAP* value{}; };
 struct SectorIdentity { MapHandle map; uint32_t package{}; };
 struct SectorFacade { SECTREE* value{}; };
 struct SectorIndex { std::map<uint32_t, SectorHandle> values; };
-struct SectorBinding { uint32_t package; SECTREE* facade; };
+struct SectorBinding { uint32_t package; SECTREE* facade; SectorSeed* seed{}; };
 struct SectorRead {
     MapHandle map;
     const SectorMembers* members{};
@@ -48,7 +50,11 @@ public:
     Runtime& operator=(const Runtime&) = delete;
 
     MapHandle Publish(int32_t index, int32_t sourceIndex, Geometry geometry,
-        SECTREE_MAP* facade, std::span<const SectorBinding> sectors);
+        SECTREE_MAP* facade, std::span<const SectorBinding> sectors, MapAllocation* allocation = nullptr);
+    std::optional<uint32_t> PackageOf(SectorHandle sector) const;
+    std::optional<int32_t> PrivateCandidate(MapHandle source, int capacity) const;
+    void CommitPrivate(MapHandle source, int32_t index, int capacity);
+    void RecyclePrivate(int32_t sourceIndex, int32_t index);
     MapHandle Find(int32_t index) const;
     bool Valid(MapHandle map) const;
     bool Valid(SectorHandle sector) const;

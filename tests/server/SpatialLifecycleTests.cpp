@@ -2,6 +2,7 @@
 #include "../../SRC/Server/GameServer/item/TypedEquipment.hpp"
 #include "../../SRC/Server/GameServer/story/CaravanQuestSystem.hpp"
 #include "../../SRC/Server/GameServer/world/sectree_manager.h"
+#include "../../SRC/Server/GameServer/world/MapNativeAdapter.hpp"
 #include "../../SRC/Server/GameServer/entity/char_manager.h"
 #include "../../SRC/Server/GameServer/network/desc_manager.h"
 #include "../../SRC/Server/GameServer/ecs/SpatialHelpers.hpp"
@@ -117,20 +118,28 @@ std::map<entt::entity, Placement> placements;
 
 struct MapFixture {
     int index;
-    SECTREE_MAP map;
+    ecs::map::MapHandle handle;
+    SECTREE_MAP* map{};
     explicit MapFixture(int id = 1) : index(id) {
-        for (int x = 0; x < 4; ++x) for (int y = 0; y < 2; ++y) {
-            auto* tree = new SECTREE;
-            SECTREEID package{}; package.coord.x = x; package.coord.y = y;
-            map.Add(package.package, tree);
-            sectors[{id, x, y}] = tree;
+        auto& world = SECTREE_MANAGER::instance().MapRuntime();
+        const auto created = ecs::map::Bootstrap(world, MapNativeAdapter::Hooks()).Create(id, id,
+            {0, 0, 4 * SECTREE_SIZE, 2 * SECTREE_SIZE, CELL_SIZE});
+        Check(bool(created), "spatial fixture ECS bootstrap failed");
+        handle = created.map; map = world.Resolve(handle);
+        for (auto* tree : map->Sectors()) {
+            const auto package = tree->GetID();
+            sectors[{id, int(package.coord.x), int(package.coord.y)}] = tree;
         }
-        map.Build();
     }
     ~MapFixture() {
-        // Drain while lookup and every neighbor are live. The map owns deletion.
+        // Drain while lookup and every neighbor are live. ECS owns deletion.
         auto drain = [&](entt::entity e) { ecs::SpatialService::RemoveEntity(g_registry, e); };
-        map.for_each(drain);
+        auto& world = SECTREE_MANAGER::instance().MapRuntime();
+        if (world.Valid(handle)) map->for_each(drain);
+        if (world.Valid(handle)) {
+            ecs::map::lifecycle::Drain(world, SECTREE_MANAGER::instance().MembershipOps(), handle);
+            world.Retire(handle);
+        }
         for (auto it = sectors.begin(); it != sectors.end();)
             if (std::get<0>(it->first) == index) it = sectors.erase(it); else ++it;
     }
@@ -224,62 +233,6 @@ SECTREE* SECTREE_MANAGER::Get(int32_t map, int32_t x, int32_t y) {
 bool SECTREE_MANAGER::IsMovablePosition(int32_t map, int32_t x, int32_t y) {
     const auto tree = Get(map, x, y);
     return tree && (!tree->GetAttributePtr() || !tree->IsAttr(x, y, ATTR_BLOCK | ATTR_OBJECT));
-}
-// Grid loading is a fixture, not a second production spatial implementation.
-SECTREE_MAP::SECTREE_MAP() = default;
-std::vector<LPSECTREE> SECTREE_MAP::Sectors() const {
-    if (runtime_) return runtime_->Sectors(runtimeHandle_);
-    std::vector<LPSECTREE> result;
-    for (const auto& [id, tree] : map_) result.push_back(tree);
-    return result;
-}
-SECTREE_MAP::~SECTREE_MAP() {
-    const auto trees = Sectors();
-    if (runtime_) ecs::map::lifecycle::Drain(*runtime_, SECTREE_MANAGER::instance().MembershipOps(), runtimeHandle_);
-    else {
-        for (auto* tree : trees) tree->lifecycle_->closed = true;
-        for (auto* tree : trees) tree->Destroy();
-    }
-    for (auto* tree : trees) delete tree;
-    if (runtime_) runtime_->Retire(runtimeHandle_);
-}
-void SECTREE_MAP::Build() {
-    for (auto [id, tree] : map_) tree->m_id.package = id;
-    for (auto [id, tree] : map_) {
-        tree->neighborhood_->values.clear();
-        ++tree->neighborhood_->revision;
-        for (auto [otherID, other] : map_)
-            if (std::abs(tree->m_id.coord.x - other->m_id.coord.x) <= 1 &&
-                std::abs(tree->m_id.coord.y - other->m_id.coord.y) <= 1)
-                tree->neighborhood_->values.push_back({other, {}});
-    }
-    for (auto [id, tree] : map_) {
-        std::unordered_set<SECTREE*> unique;
-        for (const auto& neighbor : tree->neighborhood_->values) unique.insert(neighbor.facade);
-        unique.insert(tree);
-        for (auto* neighbor : unique) {
-            auto& values = tree->neighborhood_->values;
-            const auto found = std::find_if(values.begin(), values.end(), [neighbor](const auto& n) { return n.facade == neighbor; });
-            tree->neighborhood_->activationOrder.push_back(uint32_t(found - values.begin()));
-        }
-    }
-    int index = 0;
-    for (const auto& [key, tree] : sectors)
-        if (tree == map_.begin()->second) { index = std::get<0>(key); break; }
-    auto& runtime = SECTREE_MANAGER::instance().MapRuntime();
-    std::vector<ecs::map::SectorBinding> bindings;
-    for (const auto& [id, tree] : map_) bindings.push_back({id, tree});
-    const auto handle = runtime.Publish(index, ecs::map::Catalog::TemplateIndex(index), {}, this, bindings);
-    Check(bool(handle), "spatial fixture ECS publication failed");
-    for (const auto& binding : bindings) {
-        const auto sector = runtime.Sector(handle, binding.package);
-        binding.facade->PublishState(sector, runtime.Access(sector));
-    }
-    for (const auto& binding : bindings)
-        for (auto& neighbor : binding.facade->neighborhood_->values)
-            neighbor.sector = neighbor.facade->RuntimeHandle();
-    runtime_ = &runtime; runtimeHandle_ = handle;
-    geometry_ = runtime.GeometryOf(handle); stagedGeometry_.reset(); map_.clear();
 }
 CHARACTER_MANAGER::CHARACTER_MANAGER() {}
 CHARACTER_MANAGER::~CHARACTER_MANAGER() {}

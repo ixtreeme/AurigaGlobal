@@ -11,7 +11,7 @@ auriga_add_server_executable(GameServer LIBS LUA)
 # Historical item-award adapters remain available to migration tests only.
 get_target_property(_game_sources GameServer SOURCES)
 list(FILTER _game_sources EXCLUDE REGEX "/mission/Mission(ItemAwards|ResourceEffects)\\.cpp$")
-list(FILTER _game_sources EXCLUDE REGEX "/ecs/map/(MapRuntime|MapCatalog|SectorQueries|SectorMembership|SectorTerrain|MapLifecycle)\\.cpp$")
+list(FILTER _game_sources EXCLUDE REGEX "/ecs/map/(MapRuntime|MapCatalog|SectorQueries|SectorMembership|SectorTerrain|MapLifecycle|MapBootstrap)\\.cpp$")
 set_property(TARGET GameServer PROPERTY SOURCES ${_game_sources})
 target_link_libraries(GameServer PRIVATE EnTT::EnTT)
 target_sources(GameServer PRIVATE ecs/ai/AISearchBatch.cpp ecs/ai/AISearchSnapshot.cpp ecs/ai/AIRuntime.cpp benchmark/AISearchExperiment.cpp)
@@ -67,7 +67,7 @@ add_test(NAME server_config COMMAND ServerConfigTests)
 # Independent Mission Engine domain kernel; no live ECS, SQL, Lua or client hooks.
 find_path(AURIGA_MISSION_JSON_INCLUDE NAMES nlohmann/json.hpp REQUIRED)
 find_package(Threads REQUIRED)
-add_library(AurigaMapRuntime STATIC ecs/map/MapRuntime.cpp ecs/map/MapCatalog.cpp ecs/map/SectorQueries.cpp ecs/map/SectorMembership.cpp ecs/map/SectorTerrain.cpp ecs/map/MapLifecycle.cpp)
+add_library(AurigaMapRuntime STATIC ecs/map/MapRuntime.cpp ecs/map/MapCatalog.cpp ecs/map/SectorQueries.cpp ecs/map/SectorMembership.cpp ecs/map/SectorTerrain.cpp ecs/map/MapLifecycle.cpp ecs/map/MapBootstrap.cpp)
 target_link_libraries(AurigaMapRuntime PUBLIC EnTT::EnTT Threads::Threads)
 target_link_libraries(GameServer PRIVATE AurigaMapRuntime)
 add_executable(MapRuntimeTests EXCLUDE_FROM_ALL ${CMAKE_SOURCE_DIR}/tests/server/MapRuntimeTests.cpp)
@@ -85,6 +85,11 @@ add_test(NAME sector_membership COMMAND SectorMembershipTests)
 add_executable(SectorTerrainTests EXCLUDE_FROM_ALL ${CMAKE_SOURCE_DIR}/tests/server/SectorTerrainTests.cpp)
 target_link_libraries(SectorTerrainTests PRIVATE AurigaMapRuntime)
 add_test(NAME sector_terrain COMMAND SectorTerrainTests)
+add_executable(MapBootstrapTests EXCLUDE_FROM_ALL ${CMAKE_SOURCE_DIR}/tests/server/MapBootstrapTests.cpp)
+target_link_libraries(MapBootstrapTests PRIVATE AurigaMapRuntime)
+add_test(NAME map_bootstrap COMMAND MapBootstrapTests)
+add_test(NAME map_bootstrap_native COMMAND GameServer --test-map-runtime ${CMAKE_BINARY_DIR}/map-bootstrap-native-fixture)
+set_tests_properties(map_bootstrap_native PROPERTIES ENVIRONMENT "AURIGA_MAP_BOOTSTRAP_VERIFY=1")
 add_executable(MapAtlasTests EXCLUDE_FROM_ALL ${CMAKE_SOURCE_DIR}/tests/server/MapAtlasTests.cpp world/MapAtlasCodec.cpp)
 target_link_libraries(MapAtlasTests PRIVATE SERVER S_Core AurigaMapRuntime)
 add_test(NAME map_atlas COMMAND MapAtlasTests)
@@ -801,6 +806,8 @@ add_executable(SpatialLifecycleTests EXCLUDE_FROM_ALL
     ${CMAKE_SOURCE_DIR}/tests/server/SpatialLifecycleTests.cpp
     entity/movement_input.cpp
     world/sectree.cpp
+    world/sectree_map.cpp
+    world/MapNativeAdapter.cpp
     ecs/CBuildingRegistry.cpp
     ecs/services/SpatialService.cpp
     ecs/systems/VisibilitySystem.cpp

@@ -9,6 +9,7 @@
 #include "config.h"
 #include "utils.h"
 #include "sectree_manager.h"
+#include "MapNativeAdapter.hpp"
 #include "regen.h"
 #include "lzo_manager.h"
 #include "desc.h"
@@ -34,174 +35,14 @@
 
 uint16_t SECTREE_MANAGER::current_sectree_version = MAKEWORD(0, 3);
 
-SECTREE_MAP::SECTREE_MAP()
-{
-
-}
-
-SECTREE_MAP::~SECTREE_MAP()
-{
-    DrainEntities();
-    const auto sectors = Sectors();
-    for (auto* tree : sectors) delete tree;
-    if (runtime_) runtime_->Retire(runtimeHandle_);
-    map_.clear();
-}
-
-std::vector<LPSECTREE> SECTREE_MAP::Sectors() const
-{
-    if (runtime_) return runtime_->Sectors(runtimeHandle_);
-    std::vector<LPSECTREE> result;
-    result.reserve(map_.size());
-    for (const auto& [id, tree] : map_) result.push_back(tree);
-    return result;
-}
-
-void SECTREE_MAP::DrainEntities()
-{
-    if (runtime_) {
-        ecs::map::lifecycle::Drain(*runtime_, SECTREE_MANAGER::instance().MembershipOps(), runtimeHandle_);
-        return;
-    }
-    if (stagingClosed_) return;
-    ecs::map::queries::RequireMutable();
-    // Allocate before changing phase, so allocation failure cannot leave a
-    // half-closed map. Lookups remain valid throughout teardown callbacks.
-    const auto sectors = Sectors();
-    stagingClosed_ = true;
-    for (auto* tree : sectors) tree->lifecycle_->closed = true;
-    for (auto* tree : sectors) tree->Destroy();
-}
-
-SECTREE_MAP::SECTREE_MAP(SECTREE_MAP & r)
-{
-    *stagedGeometry_ = r.Geometry();
-    try {
-        for (auto* original : r.Sectors()) {
-            auto tree = std::make_unique<SECTREE>();
-            tree->m_id.coord = original->m_id.coord;
-            tree->CloneAttribute(original);
-            map_.emplace(tree->m_id.package, tree.get());
-            tree.release();
-        }
-        Build();
-    } catch (...) {
-        for (auto [id, tree] : map_) delete tree;
-        throw;
-    }
-}
-
-LPSECTREE SECTREE_MAP::Find(uint32_t dwPackage)
-{
-    if (runtime_) return runtime_->Resolve(runtime_->Sector(runtimeHandle_, dwPackage));
-	MapType::iterator it = map_.find(dwPackage);
-
-	if (it == map_.end())
-		return nullptr;
-
-	return it->second;
-}
-
-LPSECTREE SECTREE_MAP::Find(uint32_t x, uint32_t y)
-{
-	SECTREEID id;
-	id.coord.x = x / SECTREE_SIZE;
-	id.coord.y = y / SECTREE_SIZE;
-	return Find(id.package);
-}
-
-void SECTREE_MAP::Build()
-{
-    ecs::ai_runtime::SpatialChanged();
-	struct neighbor_coord_s
-	{
-		int x;
-		int y;
-	} neighbor_coord[8] = {
-		{ -SECTREE_SIZE,	0		},
-		{  SECTREE_SIZE,	0		},
-		{ 0	       ,	-SECTREE_SIZE	},
-		{ 0	       ,	 SECTREE_SIZE	},
-		{ -SECTREE_SIZE,	 SECTREE_SIZE	},
-		{  SECTREE_SIZE,	-SECTREE_SIZE	},
-		{ -SECTREE_SIZE,	-SECTREE_SIZE	},
-		{  SECTREE_SIZE,	 SECTREE_SIZE	},
-	};
-
-	//
-	//
-    for (auto* tree : Sectors())
-	{
-		tree->neighborhood_->values.clear();
-        ++tree->neighborhood_->revision;
-
-		tree->neighborhood_->values.push_back({tree, tree->RuntimeHandle()});
-
-		LOG_TRACE("{}x{}", static_cast<int32_t>(tree->m_id.coord.x), static_cast<int32_t>(tree->m_id.coord.y));
-
-		int x = tree->m_id.coord.x * SECTREE_SIZE;
-		int y = tree->m_id.coord.y * SECTREE_SIZE;
-
-		for (uint32_t i = 0; i < 8; ++i)
-		{
-			LPSECTREE tree2 = Find(x + neighbor_coord[i].x, y + neighbor_coord[i].y);
-
-			if (tree2)
-			{
-				LOG_TRACE("   {} {}x{}", i, static_cast<int32_t>(tree2->m_id.coord.x), static_cast<int32_t>(tree2->m_id.coord.y));
-				tree->neighborhood_->values.push_back({tree2, tree2->RuntimeHandle()});
-			}
-		}
-        // Freeze the old pointer-hash traversal order once; gameplay activation
-        // consumes component indices and never hashes/dereferences facades.
-        auto& neighbors = tree->neighborhood_->values;
-        auto& order = tree->neighborhood_->activationOrder;
-        std::unordered_set<SECTREE*> unique;
-        for (const auto& neighbor : neighbors) unique.insert(neighbor.facade);
-        unique.insert(tree);
-        order.clear(); order.reserve(unique.size());
-        for (auto* neighbor : unique) {
-            const auto found = std::find_if(neighbors.begin(), neighbors.end(),
-                [neighbor](const auto& value) { return value.facade == neighbor; });
-            if (found != neighbors.end()) order.push_back(uint32_t(found - neighbors.begin()));
-        }
-	}
-}
-
 SECTREE_MANAGER::SECTREE_MANAGER()
 {
 }
 
-SECTREE_MANAGER::~SECTREE_MANAGER()
-{
-    // Base map facades retain the existing process-lifetime shutdown policy.
-    // Private maps are retired explicitly while gameplay services are alive.
-}
+SECTREE_MANAGER::~SECTREE_MANAGER() = default;
 
-bool SECTREE_MANAGER::PublishMap(int32_t index, int32_t sourceIndex, LPSECTREE_MAP map)
-{
-    if (!map || map->runtime_ || map->IsDraining()) return false;
-    const auto geometry = map->Geometry();
-    std::vector<ecs::map::SectorBinding> sectors;
-    sectors.reserve(map->map_.size());
-    for (const auto& [package, tree] : map->map_) sectors.push_back({package, tree});
-    auto handle = mapRuntime_.Publish(index, sourceIndex, geometry, map, sectors);
-    if (!handle) return false;
-    // Every fallible allocation completed in Publish. State handoff is a
-    // no-throw swap; observers cannot see a half-bound map on this owner.
-    for (const auto& binding : sectors) {
-        auto sector = mapRuntime_.Sector(handle, binding.package);
-        binding.facade->PublishState(sector, mapRuntime_.Access(sector));
-    }
-    for (const auto& binding : sectors)
-        for (auto& neighbor : binding.facade->neighborhood_->values)
-            neighbor.sector = neighbor.facade->RuntimeHandle();
-    map->geometry_ = mapRuntime_.GeometryOf(handle);
-    map->stagedGeometry_.reset();
-    map->runtimeHandle_ = handle;
-    map->runtime_ = &mapRuntime_;
-    map->map_.clear();
-    return true;
+ecs::map::Bootstrap SECTREE_MANAGER::BootstrapOps() {
+    return {mapRuntime_, MapNativeAdapter::Hooks()};
 }
 
 LPSECTREE_MAP SECTREE_MANAGER::GetMap(int32_t lMapIndex)
@@ -245,46 +86,6 @@ int SECTREE_MANAGER::LoadSettingFile(int32_t index, const char* filename, ecs::m
     const int64_t width = unit * cellsX, height = unit * cellsY;
     g.width = int32_t(width); g.height = int32_t(height);
     return ecs::map::Catalog::ValidGeometry(g) ? 1 : 0;
-}
-
-LPSECTREE_MAP SECTREE_MANAGER::BuildSectreeFromSetting(ecs::map::MapSettings & r_setting)
-{
-	LPSECTREE_MAP pkMapSectree = new SECTREE_MAP;
-
-	*pkMapSectree->stagedGeometry_ = r_setting.geometry;
-
-	int32_t x, y;
-	LPSECTREE tree;
-
-	for (x = r_setting.geometry.baseX; x < r_setting.geometry.baseX + r_setting.geometry.width; x += SECTREE_SIZE)
-	{
-		for (y = r_setting.geometry.baseY; y < r_setting.geometry.baseY + r_setting.geometry.height; y += SECTREE_SIZE)
-		{
-			tree = new SECTREE;
-			tree->m_id.coord.x = x / SECTREE_SIZE;
-			tree->m_id.coord.y = y / SECTREE_SIZE;
-			pkMapSectree->Add(tree->m_id.package, tree);
-			LOG_TRACE("new sectree {} x {}", static_cast<int32_t>(tree->m_id.coord.x), static_cast<int32_t>(tree->m_id.coord.y));
-		}
-	}
-
-	if ((r_setting.geometry.baseX + r_setting.geometry.width) % SECTREE_SIZE)
-	{
-		tree = new SECTREE;
-		tree->m_id.coord.x = ((r_setting.geometry.baseX + r_setting.geometry.width) / SECTREE_SIZE) + 1;
-		tree->m_id.coord.y = ((r_setting.geometry.baseY + r_setting.geometry.height) / SECTREE_SIZE);
-		pkMapSectree->Add(tree->m_id.package, tree);
-	}
-
-	if ((r_setting.geometry.baseY + r_setting.geometry.height) % SECTREE_SIZE)
-	{
-		tree = new SECTREE;
-		tree->m_id.coord.x = ((r_setting.geometry.baseX + r_setting.geometry.width) / SECTREE_SIZE);
-		tree->m_id.coord.y = ((r_setting.geometry.baseX + r_setting.geometry.height) / SECTREE_SIZE) + 1;
-		pkMapSectree->Add(tree->m_id.package, tree);
-	}
-
-	return pkMapSectree;
 }
 
 void SECTREE_MANAGER::LoadDungeon(int iIndex, const char * c_pszFileName)
@@ -498,16 +299,21 @@ int SECTREE_MANAGER::Build(const char * c_pszListFileName, const char* c_pszMapB
 
 		if (map_allow_find(iIndex))
 		{
-			LPSECTREE_MAP pkMapSectree = BuildSectreeFromSetting(setting);
+			const auto created = BootstrapOps().Create(iIndex, iIndex, setting.geometry);
+            LPSECTREE_MAP pkMapSectree = created ? mapRuntime_.Resolve(created.map) : nullptr;
 			LOG_INFO("[BUILD] Build {} {} [w/h {} {}, base {} {}]", c_pszListFileName, c_pszMapBasePath, setting.geometry.width, setting.geometry.height, setting.geometry.baseX, setting.geometry.baseY);
-            if (!PublishMap(iIndex, iIndex, pkMapSectree)) {
-                delete pkMapSectree;
+            if (!pkMapSectree) {
                 LOG_ERROR("Duplicate or invalid map index {}", iIndex);
                 return 0;
             }
 
 			snprintf(szFilename, sizeof(szFilename), "%s/%s/server_attr", c_pszMapBasePath, szMapName);
-			LoadAttribute(pkMapSectree, szFilename, setting);
+			if (!LoadAttribute(pkMapSectree, szFilename, setting)) {
+                ecs::map::lifecycle::Drain(mapRuntime_, MembershipOps(), created.map);
+                BootstrapOps().Retire(created.map);
+                LOG_ERROR("Map terrain load failed {}", iIndex);
+                return 0;
+            }
 
 			snprintf(szFilename, sizeof(szFilename), "%s/%s/regen.json", c_pszMapBasePath, szMapName);
 			regen_load(szFilename, setting.index, setting.geometry.baseX, setting.geometry.baseY);
@@ -528,7 +334,6 @@ int SECTREE_MANAGER::Build(const char * c_pszListFileName, const char* c_pszMapB
 			snprintf(szFilename, sizeof(szFilename), "%s/%s/dungeon.json", c_pszMapBasePath, szMapName);
 			LoadDungeon(iIndex, szFilename);
 
-			pkMapSectree->Build();
 		}
 	}
 
@@ -669,124 +474,29 @@ bool SECTREE_MANAGER::GetRandomLocation(int32_t lMapIndex, PIXEL_POSITION & r_po
 	return false;
 }
 
-int32_t SECTREE_MANAGER::CreatePrivateMap(int32_t lMapIndex)
+int32_t SECTREE_MANAGER::CreatePrivateMap(int32_t index)
 {
-    ecs::map::queries::RequireMutable();
-	if (lMapIndex >= 10000)
-		return 0;
-
-	LPSECTREE_MAP pkMapSectree = GetMap(lMapIndex);
-
-	if (!pkMapSectree)
-	{
-		LOG_ERROR("Cannot find map index {}", lMapIndex);
-		return 0;
-	}
-
-	// <Factor> Circular private map indexing
-	int32_t base = lMapIndex * 10000;
-	int index_cap = 10000;
-	if ( lMapIndex == 107 || lMapIndex == 108 || lMapIndex == 109 ) {
-		index_cap = (test_server ? 1 : 51);
-	}
-	PrivateIndexMapType::iterator it = next_private_index_map_.find(lMapIndex);
-	if (it == next_private_index_map_.end()) {
-		it = next_private_index_map_.insert(PrivateIndexMapType::value_type(lMapIndex, 0)).first;
-	}
-	int i, next_index = it->second;
-	for (i = 0; i < index_cap; ++i) {
-		if (GetMap(base + next_index) == nullptr) {
-			break; // available
-		}
-		if (++next_index >= index_cap) {
-			next_index = 0;
-		}
-	}
-	if (i == index_cap) {
-		// No available index
-		return 0;
-	}
-	int32_t lNewMapIndex = base + next_index;
-	if (++next_index >= index_cap) {
-		next_index = 0;
-	}
-	it->second = next_index;
-
-	/*
-	int i;
-
-	for (i = 0; i < 10000; ++i)
-	{
-		if (!GetMap((lMapIndex * 10000) + i))
-			break;
-	}
-
-	if ( test_server )
-		LOG_INFO("Create Dungeon : OrginalMapindex {} NewMapindex {}", lMapIndex, i);
-
-	if ( lMapIndex == 107 || lMapIndex == 108 || lMapIndex == 109 )
-	{
-		if ( test_server )
-		{
-			if ( i > 0 )
-				return NULL;
-		}
-		else
-		{
-			if ( i > 50 )
-				return NULL;
-
-		}
-	}
-
-	if (i == 10000)
-	{
-		LOG_ERROR("not enough private map index (map_index {})", lMapIndex);
-		return 0;
-	}
-
-	int32_t lNewMapIndex = lMapIndex * 10000 + i;
-	*/
-
-    if (pkMapSectree->IsDraining()) return 0;
-    auto clone = std::make_unique<SECTREE_MAP>(*pkMapSectree);
-    if (!PublishMap(lNewMapIndex, lMapIndex, clone.get())) return 0;
-    pkMapSectree = clone.release();
-
-	LOG_INFO("PRIVATE_MAP: {} created (original {})", lNewMapIndex, lMapIndex);
-	AurigaMissionPass::Events::Reset(lNewMapIndex);
-	return lNewMapIndex;
+    const int capacity = (index == 107 || index == 108 || index == 109) ? (test_server ? 1 : 51) : 10000;
+    const auto created = BootstrapOps().Clone(mapRuntime_.Find(index), capacity);
+    if (!created) return 0;
+    LOG_INFO("PRIVATE_MAP: {} created (original {})", created.index, index);
+    AurigaMissionPass::Events::Reset(created.index);
+    return created.index;
 }
 
-void SECTREE_MANAGER::DestroyPrivateMap(int32_t lMapIndex)
+void SECTREE_MANAGER::DestroyPrivateMap(int32_t index)
 {
-	if (lMapIndex < 10000)
-		return;
-
-	LPSECTREE_MAP pkMapSectree = GetMap(lMapIndex);
-
-	if (!pkMapSectree || pkMapSectree->IsDraining())
-		return;
-
-	// WARNING:
-	pkMapSectree->DrainEntities();
-	AurigaMissionPass::Events::Reset(lMapIndex);
-
-
-
+    if (index < 10000) return;
+    const auto map = mapRuntime_.Find(index);
+    if (!ecs::map::lifecycle::Drain(mapRuntime_, MembershipOps(), map)) return;
+    AurigaMissionPass::Events::Reset(index);
 #ifdef ENABLE_DUNGEON_BUGFIXES
-	int originIndex = (int)floor(lMapIndex / 10000);
-	PrivateIndexMapType::iterator it = next_private_index_map_.find(originIndex);
-	if (it != next_private_index_map_.end())
-	{
-		if (lMapIndex - originIndex * 10000 < it->second)
-			it->second = lMapIndex - originIndex * 10000;
-	}
+    constexpr bool recycle = true;
+#else
+    constexpr bool recycle = false;
 #endif
-
-	delete pkMapSectree;
-
-	LOG_INFO("PRIVATE_MAP: {} destroyed", lMapIndex);
+    BootstrapOps().Retire(map, recycle);
+    LOG_INFO("PRIVATE_MAP: {} destroyed", index);
 }
 
 class FRemoveIfAttr

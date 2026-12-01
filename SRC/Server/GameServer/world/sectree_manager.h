@@ -7,29 +7,24 @@
 #include "../ecs/map/MapRuntime.hpp"
 #include "../ecs/map/SectorMembership.hpp"
 #include "../ecs/map/MapLifecycle.hpp"
+#include "../ecs/map/MapBootstrap.hpp"
 #include <optional>
 
 class SECTREE_MAP
 {
 	public:
-		typedef std::map<uint32_t, LPSECTREE> MapType;
 
 		SECTREE_MAP();
-		SECTREE_MAP(SECTREE_MAP & r);
+		SECTREE_MAP(const SECTREE_MAP&) = delete;
 		virtual ~SECTREE_MAP();
 		void DrainEntities();
-        bool IsDraining() const { return runtime_ ? runtime_->IsDraining(runtimeHandle_) : stagingClosed_; }
+        bool IsDraining() const { return runtime_ && runtime_->IsDraining(runtimeHandle_); }
 
-		bool Add(uint32_t key, LPSECTREE sectree) {
-			if (stagingClosed_ || runtime_) return false;
-			return map_.insert(MapType::value_type(key, sectree)).second;
-		}
 		std::vector<LPSECTREE> Sectors() const;
 		ecs::map::MapHandle RuntimeHandle() const { return runtimeHandle_; }
 
 		LPSECTREE	Find(uint32_t dwPackage);
 		LPSECTREE	Find(uint32_t x, uint32_t y);
-		void		Build();
 
         const ecs::map::Geometry& Geometry() const { return *geometry_; }
 
@@ -41,13 +36,11 @@ class SECTREE_MAP
 				members.ForEach(*runtime_, g_registry, rfunc);
 				return;
 			}
-			// <Factor> Using snapshot copy to avoid side-effects
-			FCollectEntity collector;
-			for (auto* sectree : Sectors())
-			{
-				sectree->Collect(collector);
-			}
-			collector.ForEach(rfunc);
+            // Unpublished production facades have no sectors. Retain the
+            // snapshot envelope for isolated gameplay-service doubles only.
+            FCollectEntity collector;
+            for (auto* sector : Sectors()) sector->Collect(collector);
+            collector.ForEach(rfunc);
 		}
 
 		void DumpAllToSysErr() {
@@ -60,12 +53,8 @@ class SECTREE_MAP
 
 	private:
 		friend class SECTREE_MANAGER;
-        std::optional<ecs::map::Geometry> stagedGeometry_{std::in_place};
-        const ecs::map::Geometry* geometry_ = &*stagedGeometry_;
-		// Construction staging only. Publication moves ownership of the index
-		// into ECS; a published map never retains a parallel native index.
-		MapType map_;
-        bool stagingClosed_ = false;
+        friend struct MapNativeAdapter;
+        const ecs::map::Geometry* geometry_{};
 		ecs::map::Runtime* runtime_ = nullptr;
 		ecs::map::MapHandle runtimeHandle_{};
 		SECTREE_MAP& operator=(const SECTREE_MAP&) = delete;
@@ -108,7 +97,7 @@ class SECTREE_MANAGER : public singleton<SECTREE_MANAGER>
 		int		LoadSettingFile(int32_t lIndex, const char * c_pszSettingFileName, ecs::map::MapSettings & r_setting);
 		bool		LoadMapRegion(const char * c_pszFileName, ecs::map::MapSettings & r_Setting, const char * c_pszMapName);
 		int		Build(const char * c_pszListFileName, const char* c_pszBasePath);
-		LPSECTREE_MAP BuildSectreeFromSetting(ecs::map::MapSettings & r_setting);
+        ecs::map::Bootstrap BootstrapOps();
 		bool		LoadAttribute(LPSECTREE_MAP pkMapSectree, const char * c_pszFileName, ecs::map::MapSettings & r_setting);
 		void		LoadDungeon(int iIndex, const char * c_pszFileName);
 		bool		GetValidLocation(int32_t lMapIndex, int32_t x, int32_t y, int32_t& r_lValidMapIndex, PIXEL_POSITION & r_pos, uint8_t empire = 0);
@@ -139,12 +128,9 @@ class SECTREE_MANAGER : public singleton<SECTREE_MANAGER>
 		bool		ForAttrRegionCell(int32_t lMapIndex, int32_t lCX, int32_t lCY, uint32_t dwAttr, EAttrRegionMode mode );
 
 		static uint16_t			current_sectree_version;
-		bool PublishMap(int32_t index, int32_t sourceIndex, LPSECTREE_MAP map);
 		ecs::map::Runtime mapRuntime_;
         std::unique_ptr<ecs::map::Membership> membership_;
-		// <Factor> Circular private map indexing
-		typedef std::unordered_map<int32_t, int> PrivateIndexMapType;
-		PrivateIndexMapType next_private_index_map_;
+
 };
 
 #endif

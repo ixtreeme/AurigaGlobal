@@ -2,8 +2,9 @@
 
 Date: 2026-12-01. Branch: `map-system-to-ecs`.
 Status: directory, sector storage, map catalog, queries, membership/activation,
-terrain behavior and map draining are implemented. Native facade/bootstrap ownership
-and later CH/zone management still need migration. This is not a completed release.
+terrain, bootstrap and allocation ownership are implemented in ECS services.
+Platform I/O and gameplay adapters remain; CH/zone management is a later checkpoint.
+This is not a completed playable release.
 
 ## Baseline and workspace
 
@@ -280,6 +281,57 @@ native fixture and map CLI exercise the published service and real facades. Pair
 terrain measurements use a common benchmark source compiled against the unchanged
 parent production code before migration and against this checkpoint.
 
+## Seventh checkpoint: ECS bootstrap and allocation ownership
+
+`ecs/map/MapBootstrap` prepares the grid footprint, sector topology and private-map
+clones directly from geometry and ECS sector identities/terrain. Native map lookup,
+copy construction and `Build` algorithms no longer participate. Geometry and clone
+page inputs are captured before allocation adapters run; reentrant source retirement,
+same-index replacement or competing publication rejects an in-flight clone without
+changing the winner's index cursor. Clone pages preserve the prepared point-in-time
+input even if an allocation adapter edits the source. Historical grid edge coverage,
+neighbor order and activation callback order are retained.
+
+The private index cursor is a component of the template map entity. Capacity policy
+(including the special 107–109 limits) stays at the gameplay adapter. A cursor advances
+only after successful publication. Optional lowest-index recycling remains behind
+the existing build flag. The former native manager cursor table is removed.
+
+Each published map entity owns a `MapAllocation` lease with the map facade, sector
+facades and callback-free deleters. This is an ownership list, not a second spatial
+index: publication validates it against the ECS binding list and moves it into the
+private registry in the same transaction. Failed allocation/publication releases
+partial resources. Owned maps cannot retire while sector members remain.
+
+`world/MapNativeAdapter` supplies only allocation, binding and passive deletion.
+Published `SECTREE_MAP` objects are non-owning views and cannot add/build/copy their
+own topology. Published sector facades bind to in-place ECS rows without allocating
+a second set of staging components. Standalone sector staging remains for attribute
+construction/tests. Native destructors no longer run gameplay or access the registry;
+normal destruction drains through the ECS service first, then retires the lease.
+Runtime shutdown also releases public-map allocations safely after character services
+are gone, replacing the former process-lifetime native leak policy.
+
+Native boot publishes complete topology before terrain/regen loading. A failed terrain
+load now drains and retires its instance rather than leaving a partially initialized
+map; the public catalog definition remains available. JSON/file/decompression and
+regen/mission effects remain platform/gameplay adapters. No compression, packet,
+database, tick or worker configuration changed.
+
+The spatial fixture now uses the production bootstrap, native allocation/binding
+adapter and map-view implementation. Dungeon/wedding service doubles retain their
+isolated entity-collection envelope, without a native topology store. Pure bootstrap
+tests use objects that are deliberately not native map/sector classes. They cover
+rollback, ownership release, frozen inputs, source replacement, competing publication,
+capacity/recycling, generation churn and owner/read-scope rejection. A native CLI
+case alternates failed and valid boots and releases public maps after character
+services have shut down.
+
+See [the bootstrap measurement report](../reports/map_ecs_bootstrap_2026-12-01.md)
+for the paired lifecycle results and the unresolved standalone terrain-copy
+allocation/page-residency regression. Live integration and target-VPS profiling
+remain release gates.
+
 ## Alternatives and next checkpoints
 
 Keeping an ECS mirror beside the native map index would allow the two to drift.
@@ -293,8 +345,8 @@ The following checkpoints separate those risks:
    runtime. It is an architectural change, not a promised speedup.
 2. **Sector storage and queries:** sector state and map/region/spawn/atlas metadata
    are now in ECS, with separate callback-safe and read-only query paths. Remaining
-   work includes moving native facade/bootstrap ownership into ECS services and profiling
-   visibility/movement in a live Unity flow. Keep callback-safe enumeration separate
+   work includes profiling visibility/movement in a live Unity flow. Native facade
+   allocation/lifetime now belongs to ECS leases. Keep callback-safe enumeration separate
    from immutable worker snapshots.
 3. **Zone ownership:** introduce one authoritative writer for each simulation
    zone, boundary read snapshots and validated command application. Define
@@ -328,5 +380,6 @@ logs are under `E:/AurigaBuilds/sector-ecs-20261201`; catalog-checkpoint logs ar
 `E:/AurigaBuilds/map-catalog-20261201`; query-checkpoint logs are under
 `E:/AurigaBuilds/sector-queries-20261201`; membership-checkpoint logs are under
 `E:/AurigaBuilds/sector-membership-20261201`; terrain/draining-checkpoint logs are under
-`E:/AurigaBuilds/sector-terrain-20261201`. Server deployment is separate from these
+`E:/AurigaBuilds/sector-terrain-20261201`; bootstrap/ownership-checkpoint logs are under
+`E:/AurigaBuilds/map-bootstrap-20261201`. Server deployment is separate from these
 architecture checkpoints.

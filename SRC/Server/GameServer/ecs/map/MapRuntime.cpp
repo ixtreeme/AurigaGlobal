@@ -6,7 +6,7 @@
 #include <unordered_set>
 
 namespace ecs::map {
-namespace { std::atomic<uint64_t> nextWorld{1}; }
+namespace { std::atomic<uint64_t> nextWorld{1}; struct PrivateCursor { int next{}; }; }
 Runtime::Runtime()
     : sectorIndices_(&registry_.storage<SectorIndex>()),
       sectorFacades_(&registry_.storage<SectorFacade>()),
@@ -30,10 +30,13 @@ bool Runtime::HasSector(SectorHandle sector) const {
         registry_.all_of<SectorIdentity, SectorFacade>(sector.entity);
 }
 MapHandle Runtime::Publish(int32_t index, int32_t sourceIndex, Geometry geometry,
-    SECTREE_MAP* facade, std::span<const SectorBinding> sectors) {
+    SECTREE_MAP* facade, std::span<const SectorBinding> sectors, MapAllocation* allocation) {
     Owner();
     queries::RequireMutable();
     if (index <= 0 || sourceIndex <= 0 || !facade || index_.contains(index)) return {};
+    if (allocation && (allocation->map != facade || allocation->sectors.size() != sectors.size())) return {};
+    if (allocation) for (size_t i = 0; i < sectors.size(); ++i)
+        if (allocation->sectors[i] != sectors[i].facade) return {};
     // Validate before allocating any ECS state; a failed publication is invisible.
     std::unordered_set<uint32_t> packages;
     std::unordered_set<SECTREE*> pointers;
@@ -46,6 +49,7 @@ MapHandle Runtime::Publish(int32_t index, int32_t sourceIndex, Geometry geometry
         registry_.emplace<Identity>(map.entity, index, sourceIndex);
         registry_.emplace<Geometry>(map.entity, geometry);
         registry_.emplace<Lifecycle>(map.entity);
+        registry_.emplace<PrivateCursor>(map.entity);
         registry_.emplace<MapFacade>(map.entity, facade);
         auto& table = registry_.emplace<SectorIndex>(map.entity).values;
         created.reserve(sectors.size());
@@ -59,8 +63,17 @@ MapHandle Runtime::Publish(int32_t index, int32_t sourceIndex, Geometry geometry
             registry_.emplace<SectorActivation>(entity);
             registry_.emplace<SectorTerrain>(entity);
             registry_.emplace<SectorLifecycle>(entity);
+            if (binding.seed) {
+                auto& seed = *binding.seed;
+                auto& neighborhood = registry_.get<SectorNeighborhood>(entity);
+                neighborhood.values.swap(seed.neighborhood.values);
+                neighborhood.activationOrder.swap(seed.neighborhood.activationOrder);
+                neighborhood.revision = seed.neighborhood.revision;
+                registry_.get<SectorTerrain>(entity) = std::move(seed.terrain);
+            }
             table.emplace(binding.package, SectorHandle{entity, world_});
         }
+        if (allocation) registry_.emplace<MapAllocation>(map.entity, std::move(*allocation));
         index_.emplace(index, map);
     } catch (...) {
         for (auto entity : created) registry_.destroy(entity);
@@ -69,6 +82,35 @@ MapHandle Runtime::Publish(int32_t index, int32_t sourceIndex, Geometry geometry
     }
     ai_runtime::SpatialChanged();
     return map;
+}
+std::optional<uint32_t> Runtime::PackageOf(SectorHandle sector) const {
+    Owner();
+    if (sector.world != world_ || !sectorIdentities_->contains(sector.entity)) return {};
+    return sectorIdentities_->get(sector.entity).package;
+}
+std::optional<int32_t> Runtime::PrivateCandidate(MapHandle source, int capacity) const {
+    Owner();
+    if (!HasMap(source) || capacity < 1 || capacity > 10000 || IsDraining(source)) return {};
+    const auto index = registry_.get<Identity>(source.entity).index;
+    if (index <= 0 || index >= 10000) return {};
+    int next = registry_.get<PrivateCursor>(source.entity).next;
+    if (next >= capacity) next = 0;
+    for (int i = 0; i < capacity; ++i, next = (next + 1) % capacity)
+        if (!index_.contains(index * 10000 + next)) return index * 10000 + next;
+    return {};
+}
+void Runtime::CommitPrivate(MapHandle source, int32_t index, int capacity) {
+    queries::RequireMutable(); Owner();
+    if (HasMap(source) && capacity > 0 && capacity <= 10000 &&
+        index / 10000 == registry_.get<Identity>(source.entity).index)
+        registry_.get<PrivateCursor>(source.entity).next = (index % 10000 + 1) % capacity;
+}
+void Runtime::RecyclePrivate(int32_t sourceIndex, int32_t index) {
+    queries::RequireMutable(); Owner();
+    const auto source = Find(sourceIndex);
+    if (!source || index < 10000 || index / 10000 != sourceIndex) return;
+    auto& next = registry_.get<PrivateCursor>(source.entity).next;
+    if (index % 10000 < next) next = index % 10000;
 }
 MapHandle Runtime::Find(int32_t index) const {
     Owner(); auto it = index_.find(index); return it == index_.end() ? MapHandle{} : it->second;
@@ -234,6 +276,11 @@ bool Runtime::Retire(MapHandle map) {
     Owner(); if (!HasMap(map) || registry_.get<Lifecycle>(map.entity).phase != Phase::Draining) return false;
     const auto index = registry_.get<Identity>(map.entity).index;
     const auto& sectors = registry_.get<SectorIndex>(map.entity).values;
+    // Owned production maps must finish draining before their passive facades
+    // can be released. Low-level unowned fixtures retain their identity-only API.
+    if (registry_.all_of<MapAllocation>(map.entity))
+        for (const auto& [key, sector] : sectors)
+            if (!sectorMembers_->get(sector.entity).values.empty()) return false;
     for (const auto& [key, sector] : sectors) registry_.destroy(sector.entity);
     index_.erase(index);
     registry_.destroy(map.entity);

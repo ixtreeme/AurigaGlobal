@@ -52,6 +52,10 @@ struct SectorStaging {
     SectorTerrain terrain;
     SectorLifecycle lifecycle;
 };
+struct SectorSeed {
+    SectorNeighborhood neighborhood;
+    SectorTerrain terrain;
+};
 struct SectorAccess {
     SectorMembers* members{};
     SectorNeighborhood* neighborhood{};
