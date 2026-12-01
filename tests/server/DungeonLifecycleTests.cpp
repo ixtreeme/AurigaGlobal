@@ -227,7 +227,7 @@ void SECTREE::Collect(FCollectEntity& out) const {
     for (const auto entity : collectedEntities)
         out.Add(entity, this);
 }
-bool SectreeMember(entt::entity entity, const SECTREE*) {
+bool SectreeMember(entt::entity entity, const SECTREE*, ecs::map::SectorHandle) {
     return entity != entt::null && g_registry.valid(entity);
 }
 

@@ -428,7 +428,7 @@ int RunMapRuntimeExperiment(const std::string& fixtureRoot)
         const auto sectorCount = base->Sectors().size();
         auto* source = base->Find(100, 100);
         source->BindAttribute(new CAttribute(SECTREE_SIZE / CELL_SIZE, SECTREE_SIZE / CELL_SIZE));
-        source->SetAttribute(100, 100, ATTR_WATER);
+        source->SetAttribute(100 / CELL_SIZE, 100 / CELL_SIZE, ATTR_WATER);
         const int index = maps.CreatePrivateMap(9001);
         Require(index >= 10000, "private-map clone failed");
         auto* clone = maps.GetMap(index);
@@ -436,12 +436,19 @@ int RunMapRuntimeExperiment(const std::string& fixtureRoot)
         const auto cloneSnapshot = runtime.Capture(cloneHandle);
         auto* target = clone->Find(100, 100);
         const auto targetHandle = runtime.Sector(cloneHandle, target->GetID().package);
+        Require(target->RuntimeHandle() == targetHandle, "facade did not bind to ECS sector");
+        const auto initialSector = runtime.CaptureSector(targetHandle);
+        Require(runtime.Current(initialSector) && initialSector.neighbors.size() == 4,
+            "published sector neighborhood not projected from ECS");
+        for (auto neighbor : initialSector.neighbors)
+            Require(runtime.Valid(neighbor) && runtime.CaptureSector(neighbor).map == cloneHandle,
+                "neighbor is not bound to its generation-aware map");
         Require(clone->m_setting.iIndex == index && cloneSnapshot.identity.sourceIndex == 9001,
             "private map identity not rebound");
         Require(runtime.MapCount() == 3 && runtime.SectorCount() == initialSectors + sectorCount, "clone ECS count differs");
         Require(runtime.Resolve(targetHandle) == target && maps.Get(index, 100, 100) == target, "sector lookup differs");
         Require(target->GetAttributePtr() == source->GetAttributePtr(), "clone no longer shares terrain");
-        target->SetAttribute(100, 100, ATTR_BLOCK);
+        target->SetAttribute(100 / CELL_SIZE, 100 / CELL_SIZE, ATTR_BLOCK);
         Require(target->GetAttributePtr() != source->GetAttributePtr() && !source->IsAttr(100, 100, ATTR_BLOCK),
             "terrain copy-on-write changed origin");
         auto extra = std::make_unique<SECTREE>();
@@ -449,12 +456,35 @@ int RunMapRuntimeExperiment(const std::string& fixtureRoot)
 
         World actors;
         auto member = actors.Add(index, 100, 100, true);
+        Require(g_registry.get<ecs::SectorPlacement>(member).owner == targetHandle &&
+            runtime.CaptureSector(targetHandle).members == std::vector{member}, "membership is not ECS-backed");
         auto outsider = actors.Add(9001, 200, 200, true);
         auto directDetach = actors.Add(index, 150, 150, true);
+        const auto beforeDetach = runtime.CaptureSector(targetHandle);
         const auto detachEpoch = ecs::ai_runtime::spatialEpoch;
         g_registry.remove<ecs::SectorPlacement>(directDetach);
         Require(!target->Contains(directDetach) && ecs::ai_runtime::spatialEpoch != detachEpoch,
             "direct ECS placement removal did not invalidate spatial snapshots");
+        Require(!runtime.Current(beforeDetach), "direct detach did not advance membership revision");
+
+        // The general AI fixture attaches TagPC after insertion to freeze
+        // counters. Reinsert this player with TagPC already present to exercise
+        // actual activation, movement between sectors and direct detach.
+        auto player = actors.Add(index, 200, 200, false);
+        target->RemoveEntity(player);
+        const auto beforePlayer = runtime.CaptureSector(targetHandle);
+        Require(target->InsertEntity(player) && runtime.CaptureSector(targetHandle).nearbyPlayers == 1 &&
+            !runtime.Current(beforePlayer), "player activation not stored in ECS");
+        g_registry.get<ecs::Position>(player) = {12900, 100, 0};
+        auto* destination = maps.Get(index, 12900, 100);
+        Require(destination && destination->InsertEntity(player), "cross-sector membership transfer failed");
+        auto destinationState = runtime.CaptureSector(destination->RuntimeHandle());
+        Require(destinationState.members == std::vector{player} && destinationState.nearbyPlayers == 1 &&
+            runtime.CaptureSector(targetHandle).nearbyPlayers == 0 && !target->Contains(player),
+            "player transfer left stale membership or activation");
+        g_registry.remove<ecs::SectorPlacement>(player);
+        Require(runtime.CaptureSector(destination->RuntimeHandle()).nearbyPlayers == 0 &&
+            !runtime.Current(destinationState), "direct player detach left activation awake");
         // Keep this test focused on spatial removal, with no quest/session leaf
         // services. The native sector still performs the real detach callbacks.
         g_registry.get<ecs::SpatialKindTag>(member).kind = ecs::SpatialKind::Building;
@@ -485,6 +515,17 @@ int RunMapRuntimeExperiment(const std::string& fixtureRoot)
         Require(!runtime.Current(cloneSnapshot) && runtime.Current(baseSnapshot), "wrong map snapshot invalidated");
         Require(runtime.MapCount() == 2 && runtime.SectorCount() == initialSectors, "private teardown leaked ECS state");
         maps.DestroyPrivateMap(index);
+        // Simulate native address reuse explicitly: the facade address matches
+        // a live sector, but the captured generation belongs to the retired map.
+        g_registry.get<ecs::Position>(member) = {100, 100, 0};
+        g_registry.get<ecs::MapIndex>(member).value = 9001;
+        Require(source->InsertEntity(member), "generation test reinsert failed");
+        FCollectEntity stale;
+        stale.Add(member, source, targetHandle);
+        int staleVisits = 0;
+        auto visitStale = [&](entt::entity) { ++staleVisits; };
+        stale.ForEach(visitStale);
+        Require(staleVisits == 0 && SectreeMember(member, source), "retired snapshot visited a replacement sector");
         for (int n = 0; n < 128; ++n) {
             const int next = maps.CreatePrivateMap(9001);
             Require(next >= 10000, "repeated clone failed");
@@ -493,7 +534,24 @@ int RunMapRuntimeExperiment(const std::string& fixtureRoot)
             maps.DestroyPrivateMap(next);
         }
         Require(runtime.MapCount() == 2 && runtime.SectorCount() == initialSectors, "repeated clone leaked ECS state");
-        std::cout << "MAP_RUNTIME_NATIVE_PASSED clones=129 reentrant_teardown=1 terrain_cow=1\n";
+        Require(source->IsAttr(100, 100, ATTR_WATER) && source->Contains(member), "private retirement corrupted base ECS state");
+        const int leavingMap = maps.CreatePrivateMap(9001);
+        Require(leavingMap >= 10000, "detach callback map creation failed");
+        auto* leavingSector = maps.Get(leavingMap, 100, 100);
+        auto leavingPlayer = actors.Add(leavingMap, 100, 100, false);
+        leavingSector->RemoveEntity(leavingPlayer);
+        Require(leavingSector->InsertEntity(leavingPlayer), "counted player reinsert failed");
+        struct RetireOnDetach {
+            SECTREE_MANAGER& maps; int map; entt::entity player;
+            void Detached(entt::registry&, entt::entity entity) {
+                if (entity == player) maps.DestroyPrivateMap(map);
+            }
+        } retire{maps, leavingMap, leavingPlayer};
+        entt::scoped_connection retirement{g_registry.on_destroy<ecs::SectorPlacement>().connect<&RetireOnDetach::Detached>(retire)};
+        leavingSector->RemoveEntity(leavingPlayer);
+        Require(!maps.GetMap(leavingMap) && !g_registry.all_of<ecs::SectorPlacement>(leavingPlayer),
+            "player detach callback did not safely retire the map");
+        std::cout << "MAP_RUNTIME_NATIVE_PASSED clones=130 reentrant_teardown=1 terrain_cow=1 sector_ecs=1 generations=1 retire_on_player_detach=1\n";
         return 0;
     } catch (const std::exception& error) {
         std::cerr << "MAP_RUNTIME_NATIVE_FAILED " << error.what() << '\n'; return 1;

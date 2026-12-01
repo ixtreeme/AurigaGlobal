@@ -822,10 +822,11 @@ void PartySystem::Quit(entt::entity, unsigned int) { Unexpected(); }
 unsigned int PartySystem::GetMemberCount(entt::entity) { Unexpected(); }
 unsigned int PartySystem::GetNearMemberCount(entt::entity) { Unexpected(); }
 unsigned int SECTREE::GetAttribute(int,int) { Unexpected(); }
-bool SectreeMember(entt::entity, const SECTREE*) { Unexpected(); }
+bool SectreeMember(entt::entity, const SECTREE*, ecs::map::SectorHandle) { Unexpected(); }
 void SECTREE::Collect(FCollectEntity&) const { Unexpected(); }
 FCollectEntity SECTREE::SnapshotAround(int) const { Unexpected(); }
 SECTREE_MAP * SECTREE_MANAGER::GetMap(int) { Unexpected(); }
+std::vector<LPSECTREE> SECTREE_MAP::Sectors() const { Unexpected(); }
 SECTREE * SECTREE_MANAGER::Get(int,int,int) { Unexpected(); }
 bool SECTREE_MANAGER::GetMapBasePosition(int,int,pixel_position_s &) { Unexpected(); }
 int SECTREE_MANAGER::CreatePrivateMap(int) { Unexpected(); }

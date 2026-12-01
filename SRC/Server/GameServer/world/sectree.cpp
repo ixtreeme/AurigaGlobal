@@ -42,8 +42,15 @@ void AssertNotWalking() {
 }
 }
 
-bool SectreeMember(entt::entity e, const SECTREE* tree) {
-    return g_registry.valid(e) && ecs::SectorOf(g_registry, e) == tree && tree && tree->Contains(e);
+bool SectreeMember(entt::entity e, const SECTREE* tree, ecs::map::SectorHandle expected) {
+    if (!tree || !g_registry.valid(e)) return false;
+    const auto* placement = g_registry.try_get<ecs::SectorPlacement>(e);
+    if (!placement || (expected && placement->owner != expected)) return false;
+    // Resolve the full generation before touching the captured facade. A prior
+    // callback may have deleted the map and reused the same native address.
+    auto* current = placement->owner ? SECTREE_MANAGER::instance().MapRuntime().Resolve(placement->owner) :
+        SECTREE_MANAGER::instance().Get(placement->mapIndex, int32_t(placement->sectorX), int32_t(placement->sectorY));
+    return current == tree && tree->Contains(e);
 }
 
 SECTREE::SECTREE() {
@@ -59,25 +66,48 @@ void SECTREE::OnPlacementDestroyed(entt::registry& reg, entt::entity e) {
     // component still exists during this signal; do not recursively remove it.
     auto* tree = ecs::SectorOf(reg, e);
     if (!tree) return;
-    auto it = tree->m_entities.find(e);
-    if (it == tree->m_entities.end()) return;
+    auto it = tree->members_->values.find(e);
+    if (it == tree->members_->values.end()) return;
     AssertNotWalking();
     // Direct component removal must invalidate cached AI neighbourhoods too.
     // RemoveEntity already erased its index entry before publishing this signal.
     ecs::ai_runtime::SpatialChanged();
     const bool pc = it->second;
-    tree->m_entities.erase(it);
+    tree->members_->values.erase(it);
+    ++tree->members_->revision;
     if (pc) tree->DecreasePC();
 }
 SECTREE::~SECTREE() { Destroy(); }
-void SECTREE::Initialize() {
-    m_id.package = 0; m_pkAttribute.reset(); m_iPCCount = 0; isClone = false;
-    m_destroying = false;
+void SECTREE::PublishState(ecs::map::SectorHandle owner, ecs::map::SectorAccess state) noexcept {
+    assert(staged_ && state && !owner_);
+    // MSVC's unordered_map move constructor may allocate a sentinel. Swap the
+    // containers themselves so publication really remains allocation-free.
+    static_assert(noexcept(members_->values.swap(state.members->values)));
+    static_assert(noexcept(neighborhood_->values.swap(state.neighborhood->values)));
+    members_->values.swap(state.members->values);
+    std::swap(members_->revision, state.members->revision);
+    neighborhood_->values.swap(state.neighborhood->values);
+    std::swap(neighborhood_->revision, state.neighborhood->revision);
+    std::swap(activation_->nearbyPlayers, state.activation->nearbyPlayers);
+    std::swap(activation_->revision, state.activation->revision);
+    terrain_->attributes.swap(state.terrain->attributes);
+    std::swap(terrain_->clone, state.terrain->clone);
+    std::swap(lifecycle_->destroying, state.lifecycle->destroying);
+    std::swap(lifecycle_->closed, state.lifecycle->closed);
+    owner_ = owner;
+    members_ = state.members; neighborhood_ = state.neighborhood;
+    activation_ = state.activation; terrain_ = state.terrain; lifecycle_ = state.lifecycle;
+    staged_.reset();
 }
-bool SECTREE::Contains(entt::entity e) const { return m_entities.contains(e); }
+void SECTREE::Initialize() {
+    assert(!owner_ && "published sector identity cannot be reset");
+    m_id.package = 0; terrain_->attributes.reset(); activation_->nearbyPlayers = 0; terrain_->clone = false;
+    lifecycle_->destroying = false;
+}
+bool SECTREE::Contains(entt::entity e) const { return members_->values.contains(e); }
 void SECTREE::Collect(FCollectEntity& out) const {
-    for (const auto& [e, pc] : m_entities)
-        if (g_registry.valid(e)) out.Add(e, this);
+    for (const auto& [e, pc] : members_->values)
+        if (g_registry.valid(e)) out.Add(e, this, owner_);
 }
 FCollectEntity SECTREE::SnapshotAround(int rings) const {
     FCollectEntity result;
@@ -87,8 +117,8 @@ FCollectEntity SECTREE::SnapshotAround(int rings) const {
         next.clear();
         for (const auto* tree : current) {
             tree->Collect(result);
-            for (const auto* neighbor : tree->m_neighbor_list)
-                if (neighbor && visited.insert(neighbor).second) next.push_back(neighbor);
+            for (const auto& neighbor : tree->neighborhood_->values)
+                if (neighbor.facade && visited.insert(neighbor.facade).second) next.push_back(neighbor.facade);
         }
         current.swap(next);
     }
@@ -98,24 +128,25 @@ void SECTREE::VisitAround(void (*visit)(void*, entt::entity), void* context) con
     ++readOnlyWalks;
     struct Close { ~Close() { --readOnlyWalks; } } close;
     const auto members = [&](const SECTREE* tree) {
-        for (const auto& [e, pc] : tree->m_entities)
+        for (const auto& [e, pc] : tree->members_->values)
             if (g_registry.valid(e)) visit(context, e);
     };
     // SnapshotAround(1) order: this sector, then each distinct neighbour.
     members(this);
-    for (auto it = m_neighbor_list.begin(); it != m_neighbor_list.end(); ++it) {
-        const SECTREE* neighbor = *it;
-        if (neighbor && neighbor != this && std::find(m_neighbor_list.begin(), it, neighbor) == it)
+    for (auto it = neighborhood_->values.begin(); it != neighborhood_->values.end(); ++it) {
+        const SECTREE* neighbor = it->facade;
+        if (neighbor && neighbor != this && std::find_if(neighborhood_->values.begin(), it,
+                [neighbor](const auto& value) { return value.facade == neighbor; }) == it)
             members(neighbor);
     }
 }
 void SECTREE::Destroy() {
-    if (m_destroying) return;
+    if (lifecycle_->destroying) return;
     AssertNotWalking();
-    m_destroying = true;
-    const auto members = m_entities;
+    lifecycle_->destroying = true;
+    const auto members = members_->values;
     for (const auto& [e, pc] : members) {
-        if (!SectreeMember(e, this)) { m_entities.erase(e); continue; }
+        if (!SectreeMember(e, this)) { if (members_->values.erase(e)) ++members_->revision; continue; }
         const auto* kind = g_registry.try_get<ecs::SpatialKindTag>(e);
         const auto type = kind ? kind->kind : ecs::SpatialKind::Character;
         // Detach before callbacks. This region cannot accept new members.
@@ -127,18 +158,20 @@ void SECTREE::Destroy() {
             else CHARACTER_MANAGER::instance().DestroyCharacter(e);
         }
     }
-    m_entities.clear();
+    if (!members_->values.empty()) { members_->values.clear(); ++members_->revision; }
     // The attribute may still be referenced by a private-map clone; the
     // shared pointer frees it when the last holder releases it.
-    m_pkAttribute.reset();
+    terrain_->attributes.reset();
 }
 SECTREEID SECTREE::GetID() { return m_id; }
 void SECTREE::IncreasePC() {
     // Build() normally includes self; standalone sectors must work as well.
-    std::unordered_set<SECTREE*> neighbors(m_neighbor_list.begin(), m_neighbor_list.end());
+    std::unordered_set<SECTREE*> neighbors;
+    for (const auto& neighbor : neighborhood_->values) neighbors.insert(neighbor.facade);
     neighbors.insert(this);
     for (auto* tree : neighbors) {
-        const bool wake = tree->m_iPCCount++ == 0;
+        const bool wake = tree->activation_->nearbyPlayers++ == 0;
+        ++tree->activation_->revision;
         if (wake) {
             FCollectEntity list; tree->Collect(list);
             auto activate = [](entt::entity e) { Wake(e); };
@@ -147,11 +180,12 @@ void SECTREE::IncreasePC() {
     }
 }
 void SECTREE::DecreasePC() {
-    std::unordered_set<SECTREE*> neighbors(m_neighbor_list.begin(), m_neighbor_list.end());
+    std::unordered_set<SECTREE*> neighbors;
+    for (const auto& neighbor : neighborhood_->values) neighbors.insert(neighbor.facade);
     neighbors.insert(this);
     for (auto* tree : neighbors) {
-        if (tree->m_iPCCount > 0) --tree->m_iPCCount;
-        if (tree->m_iPCCount == 0) {
+        if (tree->activation_->nearbyPlayers > 0) { --tree->activation_->nearbyPlayers; ++tree->activation_->revision; }
+        if (tree->activation_->nearbyPlayers == 0) {
             FCollectEntity list; tree->Collect(list);
             auto stop = [](entt::entity e) {
                 if (g_registry.all_of<ecs::CharacterType>(e) && !g_registry.all_of<ecs::TagPC>(e))
@@ -197,59 +231,69 @@ bool SECTREE::InsertEntityImpl(entt::entity e) {
     const auto map = g_registry.get<ecs::MapIndex>(e).value;
     AssertNotWalking();
     ecs::ai_runtime::SpatialChanged();
-    const bool inserted = m_entities.emplace(e, pc).second;
+    const bool inserted = members_->values.emplace(e, pc).second;
     if (!inserted) return false;
+    ++members_->revision;
     // Reserve membership storage before the companion's first resource write.
     // No callback or fallible operation follows a successful item companion.
     bool accepted = false;
     struct Reservation {
         SECTREE& tree; entt::entity entity; bool& accepted;
-        ~Reservation() { if (!accepted) tree.m_entities.erase(entity); }
+        ~Reservation() { if (!accepted && tree.members_->values.erase(entity)) ++tree.members_->revision; }
     } reservation{*this, e, accepted};
 
     accepted = true;
     bool previousPC = false;
     if (previous) {
-        if (auto it = previous->m_entities.find(e); it != previous->m_entities.end()) {
+        if (auto it = previous->members_->values.find(e); it != previous->members_->values.end()) {
             previousPC = it->second;
-            previous->m_entities.erase(it);
+            previous->members_->values.erase(it);
+            ++previous->members_->revision;
         }
     }
-    g_registry.get<ecs::SectorPlacement>(e) = {map, uint32_t(position.x), uint32_t(position.y)};
+    g_registry.get<ecs::SectorPlacement>(e) = {map, uint32_t(position.x), uint32_t(position.y), owner_};
     ++g_registry.get<ecs::SpatialRevision>(e).value;
     if (pc) IncreasePC();
     if (previousPC) previous->DecreasePC();
-    if (g_registry.valid(e) && Contains(e) && !pc && m_iPCCount > 0) Wake(e);
+    if (g_registry.valid(e) && Contains(e) && !pc && activation_->nearbyPlayers > 0) Wake(e);
     return true;
 }
 void SECTREE::RemoveEntity(entt::entity e) {
+    const auto owner = owner_;
     Relocation action(e);
     if (!action.entered) return;
-    const auto it = m_entities.find(e);
-    if (it == m_entities.end()) return;
+    const auto it = members_->values.find(e);
+    if (it == members_->values.end()) return;
     AssertNotWalking();
     const bool pc = it->second;
     ecs::ai_runtime::SpatialChanged();
-    m_entities.erase(it);
+    members_->values.erase(it);
+    ++members_->revision;
     if (g_registry.valid(e) && ecs::SectorOf(g_registry, e) == this) {
         if (auto* revision = g_registry.try_get<ecs::SpatialRevision>(e)) ++revision->value;
         g_registry.remove<ecs::SectorPlacement>(e);
     }
-    if (pc) DecreasePC();
+    if (pc) {
+        // A placement-destroy observer may retire the entire private map. Its
+        // sector components and facade are then gone; use the captured value
+        // handle before making another call through this facade.
+        if (owner && !SECTREE_MANAGER::instance().MapRuntime().Valid(owner)) return;
+        DecreasePC();
+    }
 }
 
 void SECTREE::BindAttribute(CAttribute * pkAttribute)
 {
-    m_pkAttribute = std::shared_ptr<CAttribute>(pkAttribute, [](CAttribute* attr) { delete attr; });
-    isClone = false;
+    terrain_->attributes = std::shared_ptr<CAttribute>(pkAttribute, [](CAttribute* attr) { delete attr; });
+    terrain_->clone = false;
 }
 
 void SECTREE::CloneAttribute(LPSECTREE tree)
 {
     // A private-map sector shares the origin sector's attribute. The shared
     // pointer keeps it alive independently of map teardown order.
-    m_pkAttribute = tree->m_pkAttribute;
-    isClone = true;
+    terrain_->attributes = tree->terrain_->attributes;
+    terrain_->clone = true;
 }
 
 namespace
@@ -274,22 +318,22 @@ void DetachAttributesForWrite(std::shared_ptr<CAttribute>& attributes)
 
 void SECTREE::SetAttribute(uint32_t x, uint32_t y, uint32_t dwAttr)
 {
-	assert(m_pkAttribute);
-	DetachAttributesForWrite(m_pkAttribute);
-	m_pkAttribute->Set(x, y, dwAttr);
+	assert(terrain_->attributes);
+	DetachAttributesForWrite(terrain_->attributes);
+	terrain_->attributes->Set(x, y, dwAttr);
 }
 
 void SECTREE::RemoveAttribute(uint32_t x, uint32_t y, uint32_t dwAttr)
 {
-	assert(m_pkAttribute);
-	DetachAttributesForWrite(m_pkAttribute);
-	m_pkAttribute->Remove(x, y, dwAttr);
+	assert(terrain_->attributes);
+	DetachAttributesForWrite(terrain_->attributes);
+	terrain_->attributes->Remove(x, y, dwAttr);
 }
 
 uint32_t SECTREE::GetAttribute(int32_t x, int32_t y)
 {
-	assert(m_pkAttribute);
-	return m_pkAttribute->Get((x % SECTREE_SIZE) / CELL_SIZE, (y % SECTREE_SIZE) / CELL_SIZE);
+	assert(terrain_->attributes);
+	return terrain_->attributes->Get((x % SECTREE_SIZE) / CELL_SIZE, (y % SECTREE_SIZE) / CELL_SIZE);
 }
 
 bool SECTREE::IsAttr(int32_t x, int32_t y, uint32_t dwFlag)

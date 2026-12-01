@@ -46,6 +46,11 @@ MapHandle Runtime::Publish(int32_t index, int32_t sourceIndex, Geometry geometry
             created.push_back(entity);
             registry_.emplace<SectorIdentity>(entity, map, binding.package);
             registry_.emplace<SectorFacade>(entity, binding.facade);
+            registry_.emplace<SectorMembers>(entity);
+            registry_.emplace<SectorNeighborhood>(entity);
+            registry_.emplace<SectorActivation>(entity);
+            registry_.emplace<SectorTerrain>(entity);
+            registry_.emplace<SectorLifecycle>(entity);
             table.emplace(binding.package, SectorHandle{entity, world_});
         }
         index_.emplace(index, map);
@@ -73,9 +78,45 @@ SECTREE_MAP* Runtime::Resolve(MapHandle map) const {
 }
 SECTREE* Runtime::Resolve(SectorHandle sector) const {
     Owner();
-    if (sector.world != world_) return nullptr;
-    const auto* facade = registry_.try_get<SectorFacade>(sector.entity);
-    return facade ? facade->value : nullptr;
+    if (sector.world != world_ || !sectorFacades_->contains(sector.entity)) return nullptr;
+    return sectorFacades_->get(sector.entity).value;
+}
+SectorAccess Runtime::Access(SectorHandle sector) {
+    Owner(); if (!HasSector(sector)) return {};
+    return {&registry_.get<SectorMembers>(sector.entity), &registry_.get<SectorNeighborhood>(sector.entity),
+        &registry_.get<SectorActivation>(sector.entity), &registry_.get<SectorTerrain>(sector.entity),
+        &registry_.get<SectorLifecycle>(sector.entity)};
+}
+SectorSnapshot Runtime::CaptureSector(SectorHandle sector) const {
+    Owner(); SectorSnapshot result;
+    if (!HasSector(sector)) return result;
+    result.sector = sector;
+    result.map = registry_.get<SectorIdentity>(sector.entity).map;
+    const auto& members = registry_.get<SectorMembers>(sector.entity);
+    const auto& neighbors = registry_.get<SectorNeighborhood>(sector.entity);
+    const auto& activation = registry_.get<SectorActivation>(sector.entity);
+    const auto& lifecycle = registry_.get<SectorLifecycle>(sector.entity);
+    result.membershipRevision = members.revision;
+    result.neighborhoodRevision = neighbors.revision;
+    result.activationRevision = activation.revision;
+    result.nearbyPlayers = activation.nearbyPlayers;
+    result.destroying = lifecycle.destroying; result.closed = lifecycle.closed;
+    result.members.reserve(members.values.size());
+    for (const auto& [entity, pc] : members.values) result.members.push_back(entity);
+    result.neighbors.reserve(neighbors.values.size());
+    for (const auto& neighbor : neighbors.values) result.neighbors.push_back(neighbor.sector);
+    return result;
+}
+bool Runtime::Current(const SectorSnapshot& snapshot) const {
+    Owner();
+    if (!HasSector(snapshot.sector) || !HasMap(snapshot.map) ||
+        registry_.get<SectorIdentity>(snapshot.sector.entity).map != snapshot.map ||
+        registry_.get<Lifecycle>(snapshot.map.entity).phase != Phase::Active) return false;
+    const auto& lifecycle = registry_.get<SectorLifecycle>(snapshot.sector.entity);
+    return !snapshot.closed && !snapshot.destroying && !lifecycle.closed && !lifecycle.destroying &&
+        registry_.get<SectorMembers>(snapshot.sector.entity).revision == snapshot.membershipRevision &&
+        registry_.get<SectorNeighborhood>(snapshot.sector.entity).revision == snapshot.neighborhoodRevision &&
+        registry_.get<SectorActivation>(snapshot.sector.entity).revision == snapshot.activationRevision;
 }
 SectorHandle Runtime::Sector(MapHandle map, uint32_t package) const {
     Owner(); if (map.world != world_) return {};

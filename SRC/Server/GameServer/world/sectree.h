@@ -4,6 +4,7 @@
 #include <entt/entity/entity.hpp>
 #include <Core/Logging.hpp>
 #include "../ecs/Registry.hpp"
+#include "../ecs/map/SectorComponents.hpp"
 #include <memory>
 #include <unordered_map>
 #include <type_traits>
@@ -37,15 +38,22 @@ enum
 };
 
 // The sector and every snapshot store versioned handles, never CEntity pointers.
-bool SectreeMember(entt::entity entity, const SECTREE* tree);
+bool SectreeMember(entt::entity entity, const SECTREE* tree, ecs::map::SectorHandle expected = {});
 
 struct FCollectEntity {
-    struct Entry { entt::entity entity; const SECTREE* tree; };
+    struct Entry {
+        entt::entity entity, sector;
+        uint64_t world;
+        const SECTREE* tree;
+        ecs::map::SectorHandle Owner() const { return {sector, world}; }
+    };
     std::vector<Entry> result;
-    void Add(entt::entity entity, const SECTREE* tree) { result.push_back({entity, tree}); }
+    void Add(entt::entity entity, const SECTREE* tree, ecs::map::SectorHandle owner = {}) {
+        result.push_back({entity, owner.entity, owner.world, tree});
+    }
     template<typename F> void ForEach(F& f) {
         for (const auto& entry : result) {
-            if (!SectreeMember(entry.entity, entry.tree)) continue;
+            if (!SectreeMember(entry.entity, entry.tree, entry.Owner())) continue;
             if constexpr (std::is_invocable_v<F&, entt::entity>)
                 f(entry.entity);
         }
@@ -103,7 +111,8 @@ class SECTREE
         // state unchanged, true installs detached GROUND item metadata.
         void RemoveEntity(entt::entity entity);
         bool Contains(entt::entity entity) const;
-        bool IsDestroying() const { return m_destroying || m_closed; }
+        bool IsDestroying() const { return lifecycle_->destroying || lifecycle_->closed; }
+        ecs::map::SectorHandle RuntimeHandle() const { return owner_; }
         // Remaining character/building callers enter once at this boundary.
 
 		void				SetRegenEvent(LPEVENT event);
@@ -114,7 +123,7 @@ class SECTREE
 
 		void				BindAttribute(CAttribute * pkAttribute);
 
-		CAttribute *			GetAttributePtr() { return m_pkAttribute.get(); }
+		CAttribute *			GetAttributePtr() { return terrain_->attributes.get(); }
 
 		uint32_t				GetAttribute(int32_t x, int32_t y);
 		bool				IsAttr(int32_t x, int32_t y, uint32_t dwFlag);
@@ -129,17 +138,15 @@ class SECTREE
 	private:
 		bool InsertEntityImpl(entt::entity entity);
 		static void OnPlacementDestroyed(entt::registry& registry, entt::entity entity);
-		SECTREEID			m_id;
-		std::unordered_map<entt::entity, bool> m_entities; // value: counted as PC
-        bool m_destroying = false;
-        bool m_closed = false; // Whole-map teardown closes every sector first.
-		LPSECTREE_LIST			m_neighbor_list;
-		int				m_iPCCount;
-		bool				isClone;
-
-		// Shared with private-map clones: whichever map goes first, the
-		// attribute stays alive until the last sector releases it.
-		std::shared_ptr<CAttribute>	m_pkAttribute;
+        void PublishState(ecs::map::SectorHandle owner, ecs::map::SectorAccess state) noexcept;
+        SECTREEID m_id{}; // immutable coordinate cache after publication
+        ecs::map::SectorHandle owner_{};
+        std::unique_ptr<ecs::map::SectorStaging> staged_ = std::make_unique<ecs::map::SectorStaging>();
+        ecs::map::SectorMembers* members_ = &staged_->members;
+        ecs::map::SectorNeighborhood* neighborhood_ = &staged_->neighborhood;
+        ecs::map::SectorActivation* activation_ = &staged_->activation;
+        ecs::map::SectorTerrain* terrain_ = &staged_->terrain;
+        ecs::map::SectorLifecycle* lifecycle_ = &staged_->lifecycle;
 };
 
 #endif

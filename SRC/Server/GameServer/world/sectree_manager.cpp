@@ -66,7 +66,7 @@ void SECTREE_MAP::DrainEntities()
     const auto sectors = Sectors();
     m_draining = true;
     if (runtime_) runtime_->BeginDrain(runtimeHandle_);
-    for (auto* tree : sectors) tree->m_closed = true;
+    for (auto* tree : sectors) tree->lifecycle_->closed = true;
     for (auto* tree : sectors) tree->Destroy();
 }
 
@@ -129,9 +129,10 @@ void SECTREE_MAP::Build()
 	//
     for (auto* tree : Sectors())
 	{
-		tree->m_neighbor_list.clear();
+		tree->neighborhood_->values.clear();
+        ++tree->neighborhood_->revision;
 
-		tree->m_neighbor_list.push_back(tree);
+		tree->neighborhood_->values.push_back({tree, tree->RuntimeHandle()});
 
 		LOG_TRACE("{}x{}", static_cast<int32_t>(tree->m_id.coord.x), static_cast<int32_t>(tree->m_id.coord.y));
 
@@ -145,7 +146,7 @@ void SECTREE_MAP::Build()
 			if (tree2)
 			{
 				LOG_TRACE("   {} {}x{}", i, static_cast<int32_t>(tree2->m_id.coord.x), static_cast<int32_t>(tree2->m_id.coord.y));
-				tree->m_neighbor_list.push_back(tree2);
+				tree->neighborhood_->values.push_back({tree2, tree2->RuntimeHandle()});
 			}
 		}
 
@@ -173,6 +174,15 @@ bool SECTREE_MANAGER::PublishMap(int32_t index, int32_t sourceIndex, LPSECTREE_M
     for (const auto& [package, tree] : map->map_) sectors.push_back({package, tree});
     auto handle = mapRuntime_.Publish(index, sourceIndex, geometry, map, sectors);
     if (!handle) return false;
+    // Every fallible allocation completed in Publish. State handoff is a
+    // no-throw swap; observers cannot see a half-bound map on this owner.
+    for (const auto& binding : sectors) {
+        auto sector = mapRuntime_.Sector(handle, binding.package);
+        binding.facade->PublishState(sector, mapRuntime_.Access(sector));
+    }
+    for (const auto& binding : sectors)
+        for (auto& neighbor : binding.facade->neighborhood_->values)
+            neighbor.sector = neighbor.facade->RuntimeHandle();
     map->m_setting.iIndex = index;
     map->runtimeHandle_ = handle;
     map->runtime_ = &mapRuntime_;
@@ -1488,7 +1498,7 @@ bool SECTREE_MANAGER::SaveAttributeToImage(int32_t lMapIndex, const char * c_psz
 					continue;
 				}
 
-				pSec->m_pkAttribute->CopyRow(y2, pdwLine);
+				pSec->terrain_->attributes->CopyRow(y2, pdwLine);
 
 				if (!pdwLine)
 				{

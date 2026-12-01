@@ -1,9 +1,9 @@
 # Map system to ECS
 
 Date: 2026-12-01. Branch: `map-system-to-ecs`.
-Status: migration started; first implementation checkpoint is the map/sector
-directory and lifetime. This is not the completed map migration or a released
-CH/zone scheduler.
+Status: migration continues with sector storage and queries after the first
+map/sector directory checkpoint. This is not the completed map migration or a
+released CH/zone scheduler.
 
 ## Baseline and workspace
 
@@ -64,6 +64,49 @@ deadline scheduler, sparse-search fallback and adaptive worker thresholds
 remain in effect. This checkpoint does not move FSM/Lua/combat side effects
 onto workers or introduce a second scheduler competing with the deadline queue.
 
+## Second checkpoint: sector components and queries
+
+Published sectors now store their members, neighborhood, activation counters,
+terrain reference and close/destroy state in separate EnTT components:
+`SectorMembers`, `SectorNeighborhood`, `SectorActivation`, `SectorTerrain` and
+`SectorLifecycle`. The existing `SECTREE` facade borrows pointers to these
+components. Standalone and constructing sectors use temporary staging components;
+publication swaps them into ECS without allocation and discards the staging copy.
+
+These five component types use EnTT in-place deletion. Retiring one map therefore
+does not move another map's live component into a freed slot and invalidate its
+facade pointers. The registry remains private; sorting/compacting these component
+pools or exposing borrowed pointers to workers would break the ownership contract.
+
+Neighbor entries carry full sector handles and an owner-thread facade cache.
+The whole map still closes and drains before deleting any sector, so the cached
+neighbor facades remain alive throughout callbacks. Actor `SectorPlacement` now
+records its owning sector generation too. Coordinate resolution remains a fallback
+for standalone construction/test fixtures. This is internal state, not a packet
+layout change.
+
+Callback-bearing entity snapshots stamp the captured sector generation. Validation
+checks that generation and resolves its live facade before dereferencing a captured
+native address. This rejects a retired-map snapshot even if an actor is reinserted
+and the allocator reuses a sector address. Membership, neighborhood and activation
+revisions also support value-only sector projections, checked against their parent
+map's live generation/phase before use.
+
+Shared AI capture now uses the read-only sector walk directly. It preserves member
+and neighbor order while avoiding a temporary membership snapshot and repeated
+membership resolution for every candidate. Gameplay callbacks retain the versioned
+snapshot walk. Worker input/output and adaptive thresholds, original waits and the
+deadline scheduler are unchanged; ECS mutation still belongs to the owner thread.
+
+The native map regression covers actual player reinsertion and transfer across
+sectors, activation/deactivation, direct component removal, generation-stamped
+callbacks, terrain sharing/COW and repeated private-map retirement. The pure world
+test pins all five component addresses while other maps churn, and checks projection
+revisions and worker-thread access rejection.
+It also retires a private map from a counted player's placement-destroy callback.
+Removal validates the captured sector handle before updating activation again, so
+the returning callback cannot access a freed facade/component.
+
 ## Alternatives and next checkpoints
 
 Keeping an ECS mirror beside the native map index would allow the two to drift.
@@ -75,10 +118,10 @@ The following checkpoints separate those risks:
 1. **Map/sector identity and lifetime:** this checkpoint; native regression tests
    cover actual clone, terrain sharing, teardown callbacks and the retained AI
    runtime. It is an architectural change, not a promised speedup.
-2. **Sector storage and queries:** move native member/neighbor/activation storage
-   and the remaining map metadata adapters to ECS. Profile capture, membership,
-   visibility and movement before replacing hot paths. Keep callback-safe
-   enumeration separate from immutable worker snapshots.
+2. **Sector storage and queries:** sector state is now in ECS, with separate
+   callback-safe and read-only query paths. Remaining work includes the map-setting,
+   region/spawn/atlas metadata adapters and profiling visibility/movement in a live
+   Unity flow. Keep callback-safe enumeration separate from immutable worker snapshots.
 3. **Zone ownership:** introduce one authoritative writer for each simulation
    zone, boundary read snapshots and validated command application. Define
    transfer barriers before allowing parallel mutation. Reuse the existing
@@ -106,5 +149,6 @@ future work; this checkpoint does not implement them.
   required before deploying or calling this migration a completed playable
   change. Native checks alone do not satisfy that integration gate.
 
-Build logs and the exact executed checks are recorded separately under
-`E:/AurigaBuilds/map-ecs-20261201`. No server deployment is part of this checkpoint.
+First-checkpoint logs are under `E:/AurigaBuilds/map-ecs-20261201`; second-checkpoint
+logs are under `E:/AurigaBuilds/sector-ecs-20261201`. Server deployment is separate
+from these architecture checkpoints.

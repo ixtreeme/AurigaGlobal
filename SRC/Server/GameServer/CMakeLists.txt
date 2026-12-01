@@ -1051,7 +1051,10 @@ endif()
 
 get_property(_server_test_targets DIRECTORY PROPERTY BUILDSYSTEM_TARGETS)
 list(FILTER _server_test_targets INCLUDE REGEX "Tests$")
-foreach(_map_runtime_fixture AIStateTests BuildingLifecycleTests DungeonLifecycleTests EntityNetworkDispatchTests MarriageLifecycleTests PartyLifecycleTests SpatialLifecycleTests WeddingLifecycleTests)
+# SectorOf is a header-side ECS boundary shared by isolated server fixtures.
+# Its versioned-handle path needs the world runtime even when a fixture only
+# exercises coordinate-backed sectors. Unused static objects are not linked.
+foreach(_map_runtime_fixture IN LISTS _server_test_targets)
     target_link_libraries(${_map_runtime_fixture} PRIVATE AurigaMapRuntime)
 endforeach()
 add_custom_target(ServerTests DEPENDS ${_server_test_targets})

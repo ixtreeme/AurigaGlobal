@@ -654,7 +654,7 @@ bool SECTREE::Contains(entt::entity e) const {
     return this == updateSector && g_registry.valid(e) && g_registry.all_of<ecs::SectorPlacement>(e) &&
         std::find(updateMembers.begin(), updateMembers.end(), e) != updateMembers.end();
 }
-bool SectreeMember(entt::entity e, const SECTREE* tree) { return tree && tree->Contains(e); }
+bool SectreeMember(entt::entity e, const SECTREE* tree, ecs::map::SectorHandle) { return tree && tree->Contains(e); }
 FCollectEntity SECTREE::SnapshotAround(int) const {
     Check(this == updateSector, "unexpected update broadcast sector");
     FCollectEntity result;

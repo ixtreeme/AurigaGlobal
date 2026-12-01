@@ -237,11 +237,12 @@ SECTREE_MAP::~SECTREE_MAP() {
 }
 void SECTREE_MAP::Build() {
     for (auto [id, tree] : map_) {
-        tree->m_neighbor_list.clear();
+        tree->neighborhood_->values.clear();
+        ++tree->neighborhood_->revision;
         for (auto [otherID, other] : map_)
             if (std::abs(int(id % 4) - int(otherID % 4)) <= 1 &&
                 std::abs(int(id / 4) - int(otherID / 4)) <= 1)
-                tree->m_neighbor_list.push_back(other);
+                tree->neighborhood_->values.push_back({other, {}});
     }
 }
 CHARACTER_MANAGER::CHARACTER_MANAGER() {}

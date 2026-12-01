@@ -334,7 +334,7 @@ void MultiplierAndValidityChecks() {
 // exercises the real native index and callback dispatch.
 
 uint8_t SkillSystem::GetSkillGroup(entt::entity e) { AssertActor(e); return g_registry.get<BattleFixture>(e).skillGroup; }
-bool SectreeMember(entt::entity, const SECTREE*) { UnexpectedService(__func__); }
+bool SectreeMember(entt::entity, const SECTREE*, ecs::map::SectorHandle) { UnexpectedService(__func__); }
 FCollectEntity SECTREE::SnapshotAround(int) const { UnexpectedService(__func__); }
 int MAX(int a,int b) { return std::max(a,b); }
 int MIN(int a,int b) { return std::min(a,b); }

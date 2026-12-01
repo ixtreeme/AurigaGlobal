@@ -162,14 +162,16 @@ Captured Capture(std::span<const Request> requests)
             auto [entry,fresh]=groups.emplace(tree,static_cast<uint32_t>(out.values.neighborhoods.size()));group=entry->second;
             if(fresh) {
                 out.identities.push_back({ecs::PlayerRuntime::GetMapIndex(self),ecs::PlayerRuntime::GetX(self),ecs::PlayerRuntime::GetY(self),tree});
-                auto& neighborhood=out.values.neighborhoods.emplace_back();auto members=tree->SnapshotAround();neighborhood.members.reserve(members.result.size());
-                for(const auto& member:members.result) {
-                    if(!SectreeMember(member.entity,member.tree))continue;
-                    auto [actor,newActor]=actors.emplace(member.entity,static_cast<uint32_t>(out.values.actors.size()));
-                    if(newActor)out.values.actors.push_back(ReadActor(member.entity));
+                auto& neighborhood=out.values.neighborhoods.emplace_back();
+                // This capture only reads owner-thread component values. Walk
+                // the ECS-backed members directly, preserving native order;
+                // callback-bearing gameplay still uses versioned snapshots.
+                tree->VisitAround([&](entt::entity member) {
+                    auto [actor,newActor]=actors.emplace(member,static_cast<uint32_t>(out.values.actors.size()));
+                    if(newActor)out.values.actors.push_back(ReadActor(member));
                     neighborhood.members.push_back(actor->second);
                     neighborhood.serialOnly|=(out.values.actors[actor->second].flags&ai::SerialOnly)!=0;
-                }
+                });
             }
         }
         auto q=ReadQuery(self,radius,group);q.serialOnly=group<out.values.neighborhoods.size() && out.values.neighborhoods[group].serialOnly;
@@ -182,6 +184,7 @@ Captured Capture(std::span<const Request> requests)
 bool Current(const Captured& snapshot)
 {
     if(std::this_thread::get_id()!=snapshot.owner)throw std::logic_error("AI snapshot validation outside owner thread");
+    if(snapshot.spatialEpoch!=ecs::ai_runtime::spatialEpoch)return false;
     // Validate the complete candidate set, not just the selected target. A
     // newly spawned/moved/changed candidate could otherwise be silently missed.
     for(const auto& actor:snapshot.values.actors)if(ReadActor(actor.entity)!=actor)return false;
@@ -189,7 +192,7 @@ bool Current(const Captured& snapshot)
         const auto& id=snapshot.identities[i];auto* tree=SECTREE_MANAGER::instance().Get(id.map,id.x,id.y);
         if(tree!=id.tree)return false;auto members=tree->SnapshotAround();size_t index=0;
         for(const auto& member:members.result) {
-            if(!SectreeMember(member.entity,member.tree))continue;
+            if(!SectreeMember(member.entity,member.tree,member.Owner()))continue;
             const auto& expected=snapshot.values.neighborhoods[i].members;
             if(index>=expected.size() || member.entity!=snapshot.values.actors[expected[index++]].entity)return false;
         }

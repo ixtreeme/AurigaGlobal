@@ -7,25 +7,13 @@
 #include <thread>
 #include <unordered_map>
 #include <vector>
+#include "MapHandles.hpp"
+#include "SectorComponents.hpp"
 
 class SECTREE;
 class SECTREE_MAP;
 
 namespace ecs::map {
-
-// Handles belong to this world registry, never to the character registry.
-struct MapHandle {
-    entt::entity entity{entt::null};
-    uint64_t world{};
-    explicit operator bool() const { return entity != entt::null; }
-    bool operator==(const MapHandle&) const = default;
-};
-struct SectorHandle {
-    entt::entity entity{entt::null};
-    uint64_t world{};
-    explicit operator bool() const { return entity != entt::null; }
-    bool operator==(const SectorHandle&) const = default;
-};
 
 enum class Phase : uint8_t { Active, Draining };
 struct Identity { int32_t index{}, sourceIndex{}; };
@@ -66,6 +54,9 @@ public:
     SECTREE* Resolve(SectorHandle sector) const;
     SectorHandle Sector(MapHandle map, uint32_t package) const;
     SECTREE* Lookup(int32_t index, uint32_t package) const;
+    SectorAccess Access(SectorHandle sector);
+    SectorSnapshot CaptureSector(SectorHandle sector) const;
+    bool Current(const SectorSnapshot& snapshot) const;
     std::vector<SECTREE*> Sectors(MapHandle map) const;
     Snapshot Capture(MapHandle map) const;
     bool Current(const Snapshot& snapshot) const;

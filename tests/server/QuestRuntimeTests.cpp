@@ -655,12 +655,12 @@ bool ecs::SessionSystem::IsCubeOpen(entt::entity) {Unexpected();}
 
 
 
-bool SectreeMember(entt::entity e,const SECTREE*) {
+bool SectreeMember(entt::entity e,const SECTREE*, ecs::map::SectorHandle) {
     if(onMember){auto fn=onMember;fn(e);}
     const auto* data=g_registry.valid(e)?g_registry.try_get<TargetData>(e):nullptr;
     return data && data->member;
 }
-SECTREE::SECTREE():m_id{},m_iPCCount(0),isClone(false),m_pkAttribute(nullptr){}
+SECTREE::SECTREE() = default;
 SECTREE::~SECTREE()=default;
 FCollectEntity SECTREE::SnapshotAround(int) const {
     FCollectEntity result;for(const auto e:searchCandidates)result.Add(e,this);return result;

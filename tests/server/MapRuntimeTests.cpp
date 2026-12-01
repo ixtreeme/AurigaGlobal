@@ -93,8 +93,53 @@ void Stress() {
     for (auto [index, map] : expected) Check(world.BeginDrain(map) && world.Retire(map), "stress cleanup failed");
     Check(world.MapCount() == 0 && world.SectorCount() == 0, "stress leaked ECS state");
 }
+void SectorStorage() {
+    Runtime world;
+    SectorBinding first{7, Adapter<SECTREE>(16)}, second{9, Adapter<SECTREE>(32)};
+    auto a = world.Publish(201, 201, {}, Adapter<SECTREE_MAP>(48), std::span(&first, 1));
+    auto b = world.Publish(202, 202, {}, Adapter<SECTREE_MAP>(64), std::span(&second, 1));
+    auto handle = world.Sector(b, 9);
+    const auto pinned = world.Access(handle);
+    Check(bool(pinned), "sector components missing");
+    auto actor = static_cast<entt::entity>(123);
+    pinned.members->values.emplace(actor, true); ++pinned.members->revision;
+    pinned.neighborhood->values.push_back({second.facade, handle}); ++pinned.neighborhood->revision;
+    pinned.activation->nearbyPlayers = 3; ++pinned.activation->revision;
+    pinned.terrain->clone = true;
+    auto snapshot = world.CaptureSector(handle);
+    Check(snapshot.members == std::vector{actor} && snapshot.neighbors == std::vector{handle} &&
+        snapshot.nearbyPlayers == 3 && snapshot.map == b && world.Current(snapshot), "sector projection differs");
+    Check(world.BeginDrain(a) && world.Retire(a), "unrelated map retirement failed");
+    for (int n = 0; n < 512; ++n) {
+        auto temporary = world.Publish(203, 203, {}, Adapter<SECTREE_MAP>(80), std::span(&first, 1));
+        Check(bool(temporary) && world.BeginDrain(temporary) && world.Retire(temporary), "component churn failed");
+        auto current = world.Access(handle);
+        Check(current.members == pinned.members && current.neighborhood == pinned.neighborhood &&
+            current.activation == pinned.activation && current.terrain == pinned.terrain &&
+            current.lifecycle == pinned.lifecycle, "retirement moved a live component");
+        Check(pinned.members->values.at(actor) && pinned.terrain->clone && world.Current(snapshot),
+            "unrelated retirement corrupted pinned sector state");
+    }
+    ++pinned.members->revision;
+    Check(!world.Current(snapshot), "membership version did not invalidate projection");
+    snapshot = world.CaptureSector(handle);
+    ++pinned.neighborhood->revision;
+    Check(!world.Current(snapshot), "topology version did not invalidate projection");
+    snapshot = world.CaptureSector(handle);
+    ++pinned.activation->revision;
+    Check(!world.Current(snapshot), "activation version did not invalidate projection");
+    snapshot = world.CaptureSector(handle);
+    auto worker = std::async(std::launch::async, [&world, snapshot] {
+        if (snapshot.members.size() != 1 || snapshot.neighbors.size() != 1) return false;
+        try { world.Current(snapshot); } catch (const std::logic_error&) { return true; }
+        return false;
+    });
+    Check(worker.get(), "sector projection accessed live registry from worker");
+    Check(world.BeginDrain(b) && !world.Current(snapshot), "draining sector projection accepted");
+    Check(world.Retire(b) && !world.Access(handle) && !world.Current(snapshot), "retired sector access accepted");
+}
 }
 int main() {
-    try { CheckLifecycle(); Stress(); std::cout << "MAP_RUNTIME_PASSED checks=" << checks << '\n'; return 0; }
+    try { CheckLifecycle(); Stress(); SectorStorage(); std::cout << "MAP_RUNTIME_PASSED checks=" << checks << '\n'; return 0; }
     catch (const std::exception& e) { std::cerr << "MAP_RUNTIME_FAILED " << e.what() << '\n'; return 1; }
 }

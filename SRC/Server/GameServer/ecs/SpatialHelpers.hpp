@@ -18,6 +18,9 @@ inline LPSECTREE SectorOf(entt::registry& reg, entt::entity e)
     if (!sp)
         return nullptr;
 
+    if (sp->owner)
+        return SECTREE_MANAGER::instance().MapRuntime().Resolve(sp->owner);
+
     return SECTREE_MANAGER::instance().Get(
         sp->mapIndex, static_cast<int32_t>(sp->sectorX), static_cast<int32_t>(sp->sectorY));
 }

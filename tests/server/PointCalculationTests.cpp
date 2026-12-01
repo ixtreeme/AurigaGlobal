@@ -391,7 +391,8 @@ void TypedEquipmentChecks() {
         P::Compute(e);
         Check(P::Get(e,POINT_ST)==13 && P::GetReal(e,POINT_ST)==10 && P::Get(e,POINT_HT)==14 && P::Get(e,POINT_IQ)==12,"typed primary contributions never alter base authority");
         Check(P::Get(e,POINT_ATT_GRADE)==108 && P::Get(e,POINT_MAGIC_ATT_GRADE)==74 && P::Get(e,POINT_DEF_GRADE)==38 && P::Get(e,POINT_MAGIC_DEF_GRADE)==45,"typed flat, percent and magic inputs apply exactly once");
-        Check(P::Get(e,POINT_ATT_SPEED)==113 && P::GetLimitPoint(e,POINT_ATT_SPEED)==113 && P::Get(e,POINT_MOV_SPEED)==210 && P::Get(e,POINT_CASTING_SPEED)==110,"speed uses effective projection and existing engine limits");
+        // Integer display rounds 100 * 1.125; the precision-aware limit keeps 112.5.
+        Check(P::Get(e,POINT_ATT_SPEED)==113 && P::GetPrecise(e,POINT_ATT_SPEED)==112.5 && P::GetLimitPoint(e,POINT_ATT_SPEED)==112.5 && P::Get(e,POINT_MOV_SPEED)==210 && P::Get(e,POINT_CASTING_SPEED)==110,"speed uses effective projection and existing engine limits");
         Check(P::GetMaxHP(e)==expectedHealthWithEquipment && P::GetMaxSP(e)==290 && modifies==0,"constitution and intelligence affect vitals; legacy gear is excluded");
     }
     P::Change(e,POINT_DEF_GRADE_BONUS,11);

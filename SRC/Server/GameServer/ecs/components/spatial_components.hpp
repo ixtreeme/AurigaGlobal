@@ -5,6 +5,7 @@
 #include <string>
 #include <vector>
 #include <entt/entity/entity.hpp>
+#include "../map/MapHandles.hpp"
 
 namespace ecs {
 
@@ -48,6 +49,7 @@ struct SectorPlacement {
     int32_t mapIndex;
     uint32_t sectorX;
     uint32_t sectorY;
+    map::SectorHandle owner{};
 };
 
 // Tag: entity is currently visible (in-sector, has active view).
