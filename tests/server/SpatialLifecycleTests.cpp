@@ -2018,6 +2018,7 @@ void RefreshKeepsEveryPairExact() {
 }
 #include "SectorMembershipBenchmark.inc"
 #include "SectorTerrainBenchmark.inc"
+#include "DenseMapBenchmark.inc"
 int main(int argc, char** argv) {
     try {
         if (argc == 2 && std::string_view(argv[1]) == "--attribute-sharing") {
@@ -2027,6 +2028,10 @@ int main(int argc, char** argv) {
         SECTREE_MANAGER maps; CHARACTER_MANAGER characters; DESC_MANAGER descriptors; CMotionManager motionManager;
         ecs::VisibilitySystem::Init(g_registry);
         auto recoveryConnection = entt::scoped_connection(g_dispatcher.sink<ecs::EvRecovery>().connect<&Recovered>());
+        if (argc == 2 && (std::string_view(argv[1]) == "--benchmark-dense-map" || std::string_view(argv[1]) == "--verify-dense-map")) {
+            BenchmarkDenseMap(std::string_view(argv[1]) == "--benchmark-dense-map");
+            ecs::VisibilitySystem::Shutdown(g_registry); return 0;
+        }
         if (argc == 2 && (std::string_view(argv[1]) == "--benchmark-terrain" || std::string_view(argv[1]) == "--verify-terrain")) {
             BenchmarkSectorTerrain(std::string_view(argv[1]) == "--benchmark-terrain");
             ecs::VisibilitySystem::Shutdown(g_registry); return 0;

@@ -835,6 +835,7 @@ add_test(NAME spatial_lifecycle COMMAND SpatialLifecycleTests)
 add_test(NAME sectree_attribute_sharing COMMAND SpatialLifecycleTests --attribute-sharing)
 add_test(NAME sector_membership_native COMMAND SpatialLifecycleTests --verify-membership)
 add_test(NAME sector_terrain_native COMMAND SpatialLifecycleTests --verify-terrain)
+add_test(NAME dense_map_native COMMAND SpatialLifecycleTests --verify-dense-map)
 
 add_executable(BuildingLifecycleTests EXCLUDE_FROM_ALL
     ${CMAKE_SOURCE_DIR}/tests/server/BuildingLifecycleTests.cpp

@@ -364,6 +364,35 @@ See [the terrain COW report](../reports/map_ecs_terrain_cow_2026-12-01.md) for p
 published-map, standalone, read/write and lifecycle results, including unfavorable
 cases. Target-VPS allocator behavior and live Unity flows still require validation.
 
+## Ninth checkpoint: isolated integration and dense spatial workloads
+
+`tests/server/MapRuntimeUnityLiveSmoke.py` starts the production Database, game
+cores and LoginServer in a separate local package, against a cloned SQL database.
+It requires dedicated fixture accounts, isolated ports, a verified clone data
+directory and a marked Unity source snapshot. Account state is reset only in that
+clone; the starting map index comes from its catalog name. This avoids silently
+relying on a historical numeric map index or disabled accounts from an old test.
+
+Readiness requires a pinned TLS connection and application data, beyond an open
+port. The runner requests PID/token-scoped shutdown of its own children and records
+forced/crash cleanup as a failure. The Unity Editor validator uses two independent
+production TLS/codec sessions to check login, peer-observed movement and cross-core
+warp/re-entry. This is a headless network flow, not rendered character movement.
+
+The dense-map native test exercises 100/200/400 characters in one terrain cell and
+across eight sectors. It checks callback-safe neighborhood scans and distance
+prefilters against an independent position-only reference, and records production
+visibility-recipient discovery separately. Its timed workload includes no damage,
+socket traffic, client rendering or complete server tick. It establishes a current
+spatial baseline; it does not demonstrate a full PvP capacity or a speedup over the
+previous revision.
+
+See [the integration report](../reports/map_ecs_live_validation_2026-12-01.md) for
+actual results, package-resolution conditions and failed setup attempts. Rendered
+Unity flows, a live dungeon cycle, full crowd combat and VPS profiling remain
+separate gates. The owner-thread world-mutation and deferred zone/CH direction
+are unchanged.
+
 ## Alternatives and next checkpoints
 
 Keeping an ECS mirror beside the native map index would allow the two to drift.
@@ -414,5 +443,6 @@ logs are under `E:/AurigaBuilds/sector-ecs-20261201`; catalog-checkpoint logs ar
 `E:/AurigaBuilds/sector-membership-20261201`; terrain/draining-checkpoint logs are under
 `E:/AurigaBuilds/sector-terrain-20261201`; bootstrap/ownership-checkpoint logs are under
 `E:/AurigaBuilds/map-bootstrap-20261201`; terrain COW follow-up logs are under
-`E:/AurigaBuilds/terrain-cow-20261201`. Server deployment is separate from these
+`E:/AurigaBuilds/terrain-cow-20261201`; isolated integration and dense-spatial logs
+are under `E:/AurigaBuilds/map-live-20261201`. Server deployment is separate from these
 architecture checkpoints.
