@@ -310,7 +310,8 @@ void CreatePlayerProto(entt::entity e, TPlayerTable& tab)
 
     if (dwPlayedTime > 60000)
     {
-        if (ecs::PlayerRuntime::GetSectree(e) && !ecs::PlayerRuntime::GetSectree(e)->IsAttr(ecs::PlayerRuntime::GetX(e), ecs::PlayerRuntime::GetY(e), ATTR_BANPK))
+        if (const auto sector = ecs::SpatialService::Owner(g_registry, e); sector &&
+            !(SECTREE_MANAGER::instance().TerrainOps().Get(sector, ecs::PlayerRuntime::GetX(e), ecs::PlayerRuntime::GetY(e)) & ATTR_BANPK))
         {
             CombatSystem::UpdateAlignment(e, 5 * (dwPlayedTime / 60000));
         }

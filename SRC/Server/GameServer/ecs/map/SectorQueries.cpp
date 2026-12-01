@@ -6,6 +6,14 @@
 #include <unordered_set>
 
 namespace ecs::map::queries {
+SectorHandle Owner(const Runtime& runtime, const entt::registry& actors, entt::entity entity) {
+    runtime.RequireOwner();
+    const auto* placement = actors.valid(entity) ? actors.try_get<ecs::SectorPlacement>(entity) : nullptr;
+    const auto sector = placement ? placement->owner : SectorHandle{};
+    // ReadMembers enforces the owner thread even for missing/stale actors.
+    const auto* members = runtime.ReadMembers(sector);
+    return members && members->values.contains(entity) ? sector : SectorHandle{};
+}
 namespace {
 thread_local unsigned readers{};
 template<class F> void SectorsAround(const Runtime& runtime, SectorHandle origin, int rings, F&& visit) {

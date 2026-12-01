@@ -1,4 +1,5 @@
 #include "../core/stdafx.h"
+#include "../ecs/services/SpatialService.hpp"
 #include "CaravanQuestSystem.hpp"
 #include "CaravanRules.hpp"
 #include "CaravanInstanceRules.hpp"
@@ -236,7 +237,7 @@ void Command(entt::entity p,const char* args){if(!loaded)Load();if(!enabled||!Va
 }
 void Tick(){if(!loaded)Load();if(!enabled)return;auto now=get_dword_time();if(now-previous<200)return;float dt=std::min(.25f,(now-previous)*.001f);previous=now;
  ValidateInstances();if(!enabled)return;
- for(auto p:g_registry.view<ecs::PlayerID>())if(P::GetDesc(p)&&P::GetSectree(p)){int map=P::GetMapIndex(p);auto* region=Region(map);if(region&&region->name==entryMap&&map<10000)EnsureFixtures(map);
+ for(auto p:g_registry.view<ecs::PlayerID>())if(P::GetDesc(p)&&ecs::SpatialService::Owner(g_registry, p)){int map=P::GetMapIndex(p);auto* region=Region(map);if(region&&region->name==entryMap&&map<10000)EnsureFixtures(map);
   if(InForest(map)){auto* run=For(P::GetPlayerID(p));if(!run||!Admitted(map,run->map,run->privateMap,Participant(*run,P::GetPlayerID(p))!=nullptr,false))ReturnHome(p);}else returnRetry.erase(P::GetPlayerID(p));}
  for(auto it=runs.begin();it!=runs.end();){auto& r=it->second;bool remove=false;
   if(Now()-r.started>1800&&r.phase!=Phase::Failed)Fail(r,"CV_TIMEOUT");

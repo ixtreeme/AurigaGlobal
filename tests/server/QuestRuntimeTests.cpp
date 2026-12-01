@@ -102,9 +102,9 @@ struct TargetData {
     bool dead=false,immune=false,member=true;
     std::set<uint32_t> affects;
 };
-SECTREE* searchTree=nullptr;
-std::vector<entt::entity> searchCandidates;
-std::function<void(entt::entity)> onMember;
+ecs::map::Runtime* searchRuntime=nullptr;
+ecs::map::SectorHandle searchSector{};
+bool searchActive=false;
 uint32_t nextExp[PLAYER_MAX_LEVEL_CONST+1] {};
 void Check(bool okay,const char* why) { ++checks; if(!okay)throw std::runtime_error(why); }
 void CheckLive(entt::entity e) { Check(g_registry.valid(e),"service received a stale entity"); }
@@ -125,7 +125,8 @@ entt::entity Character(uint32_t pid=0,uint32_t vid=100,uint32_t race=101) {
 }
 void Reset() {
     onExperience=onTarget=onChat=onAttr=onPublish={};onConstruct={};
-    searchTree=nullptr;searchCandidates.clear();onMember={};
+    if(searchRuntime && searchRuntime->Valid(searchSector)) searchRuntime->Access(searchSector).members->values.clear();
+    searchActive=false;
     g_registry.clear();players.clear();experience.clear();
     clicks=chats=attrCalls=affects=saves=pidLookups=0;hasTarget=hasChat=false;nextExp[1]=100;
 }
@@ -645,7 +646,7 @@ void ecs::SocialSystem::SetShopOwner(entt::entity,entt::entity) {Unexpected();}
 uint64_t ecs::PlayerRuntime::GetHP(entt::entity e) {CheckLive(e);return g_registry.get<TargetData>(e).hp;}
 int32_t ecs::PlayerRuntime::GetX(entt::entity e) {CheckLive(e);return g_registry.get<TargetData>(e).x;}
 int32_t ecs::PlayerRuntime::GetY(entt::entity e) {CheckLive(e);return g_registry.get<TargetData>(e).y;}
-LPSECTREE ecs::PlayerRuntime::GetSectree(entt::entity e) {CheckLive(e);return searchTree;}
+ecs::map::SectorHandle ecs::SpatialService::Owner(const entt::registry& reg,entt::entity e) {CheckLive(e);return searchActive ? ecs::map::queries::Owner(*searchRuntime,reg,e) : ecs::map::SectorHandle{};}
 bool ecs::PlayerRuntime::IsBuilding(entt::entity e) {CheckLive(e);return g_registry.get<ecs::CharacterType>(e).value==CHAR_TYPE_BUILDING;}
 bool ecs::PlayerRuntime::IsMonster(entt::entity e) {CheckLive(e);return g_registry.all_of<ecs::TagMonster>(e);}
 bool CombatSystem::IsDead(entt::entity e) {CheckLive(e);return g_registry.get<TargetData>(e).dead;}
@@ -655,16 +656,12 @@ bool ecs::SessionSystem::IsCubeOpen(entt::entity) {Unexpected();}
 
 
 
-bool SectreeMember(entt::entity e,const SECTREE*, ecs::map::SectorHandle) {
-    if(onMember){auto fn=onMember;fn(e);}
-    const auto* data=g_registry.valid(e)?g_registry.try_get<TargetData>(e):nullptr;
-    return data && data->member;
-}
-SECTREE::SECTREE() = default;
-SECTREE::~SECTREE()=default;
-FCollectEntity SECTREE::SnapshotAround(int) const {
-    FCollectEntity result;for(const auto e:searchCandidates)result.Add(e,this);return result;
-}
+SECTREE_MANAGER::SECTREE_MANAGER() = default;
+SECTREE_MANAGER::~SECTREE_MANAGER() = default;
+// Published ECS queries must never reach the standalone native fallback.
+bool SectreeMember(entt::entity, const SECTREE*, ecs::map::SectorHandle) { Unexpected(); }
+FCollectEntity SECTREE::SnapshotAround(int) const { Unexpected(); }
+SECTREE* SECTREE_MANAGER::Get(int32_t,int32_t,int32_t) { Unexpected(); }
 COrcsDungeon& COrcsDungeon::instance() {Unexpected();}
 bool COrcsDungeon::OnClickNpc(entt::entity) {Unexpected();}
 CTritonTempleDungeon& CTritonTempleDungeon::instance() {Unexpected();}
@@ -698,10 +695,17 @@ entt::entity Target(uint8_t type,int32_t x,int32_t y=0) {
     if(type==CHAR_TYPE_MONSTER)g_registry.emplace<ecs::TagMonster>(e);
     g_registry.emplace<ecs::SpatialKindTag>(e,ecs::SpatialKind::Character);
     auto& data=g_registry.emplace<TargetData>(e);data.x=x;data.y=y;
-    searchCandidates.push_back(e);return e;
+    g_registry.emplace<ecs::SectorPlacement>(e,1,0u,0u,searchSector);
+    searchRuntime->Access(searchSector).members->values.emplace(e,false);return e;
 }
 void NativeVictimSearch() {
-    Reset();SECTREE tree;searchTree=&tree;
+    Reset();
+    SECTREE_MANAGER maps;
+    struct ResetSearch { ~ResetSearch(){searchActive=false;searchRuntime=nullptr;searchSector={};} } resetSearch;
+    searchRuntime=&maps.MapRuntime();
+    ecs::map::SectorBinding binding{0,reinterpret_cast<SECTREE*>(16)};
+    const auto map=searchRuntime->Publish(1,1,{},reinterpret_cast<SECTREE_MAP*>(32),std::span(&binding,1));
+    searchSector=searchRuntime->Sector(map,0);searchActive=true;
     const auto self=Target(CHAR_TYPE_MONSTER,0);
     g_registry.emplace<ecs::AIFlags>(self,ecs::AIFlags{});
     auto& flags=g_registry.get<ecs::AIFlags>(self);flags.isAttackMob=true;
@@ -718,7 +722,7 @@ void NativeVictimSearch() {
         nearData.affects.clear();
     }
     nearData.dead=true;Check(CombatSystem::FindVictim(self,500)==farther,"dead target selected");nearData.dead=false;
-    nearData.member=false;Check(CombatSystem::FindVictim(self,500)==farther,"departed snapshot member selected");nearData.member=true;
+    searchRuntime->Access(searchSector).members->values.erase(nearer);Check(CombatSystem::FindVictim(self,500)==farther,"departed snapshot member selected");searchRuntime->Access(searchSector).members->values.emplace(nearer,false);
     nearData.affects.insert(AFF_TERROR);
     Check(CombatSystem::FindVictim(self,500)==farther,"terror level gate failed");
     nearData.level=2;Check(CombatSystem::FindVictim(self,500)==nearer,"higher-level terror target incorrectly skipped");
@@ -749,14 +753,14 @@ void NativeVictimSearch() {
     g_registry.destroy(building);g_registry.get<TargetData>(self).hp=100;
     g_registry.destroy(nearer);const auto replacement=Character(1);
     Check(CombatSystem::FindVictim(self,500)==farther,"stale snapshot selected a recycled target");
-    onMember=[&](entt::entity e){if(e==monster)g_registry.destroy(self);};
+    g_registry.destroy(self);
     Check(CombatSystem::FindVictim(self,500)==entt::null,"retired searcher returned a target");
 
-    Reset();searchTree=&tree;
+    Reset();searchActive=true;
     const auto edge=Target(CHAR_TYPE_MONSTER,std::numeric_limits<int32_t>::min());
     const auto distant=Target(CHAR_TYPE_PC,std::numeric_limits<int32_t>::max());
     Check(CombatSystem::FindVictim(edge,500)==entt::null,"coordinate arithmetic wrapped into a nearby target");
-    searchTree=nullptr;Check(CombatSystem::FindVictim(edge,500)==entt::null,"missing sectree accepted");
+    searchActive=false;Check(CombatSystem::FindVictim(edge,500)==entt::null,"missing sectree accepted");
     Check(CombatSystem::FindVictim(entt::null,500)==entt::null,"null searcher accepted");
 }
 void NativeClick() {

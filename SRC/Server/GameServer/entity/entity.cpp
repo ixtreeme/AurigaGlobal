@@ -12,7 +12,7 @@ namespace ecs::ViewSystem {
 
 void PacketView(entt::entity self, const void* data, int bytes, entt::entity except)
 {
-    if (!g_registry.valid(self) || !ecs::SectorOf(g_registry, self)) return;
+    if (!g_registry.valid(self) || !ecs::SpatialService::Owner(g_registry, self)) return;
     // Same rule as NetworkService::BroadcastToView: once ViewCleanup has taken
     // SpatialEntity away (DestroyCharacter, until StatePost leaves the sector),
     // every client has dropped this source. Only its own client remains.

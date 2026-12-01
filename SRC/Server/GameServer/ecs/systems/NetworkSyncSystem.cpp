@@ -150,8 +150,9 @@ void UpdatePacket(entt::entity e)
     const auto* vid = g_registry.try_get<ecs::VIDComponent>(e);
     if (!vid || CHARACTER_MANAGER::instance().FindEntity(vid->value) != e)
         return;
-    const auto* tree = ecs::PlayerRuntime::GetSectree(e);
-    if (!tree || tree->IsDestroying() || !tree->Contains(e))
+    const auto sector = ecs::SpatialService::Owner(g_registry, e);
+    const auto* lifecycle = SECTREE_MANAGER::instance().MapRuntime().ReadLifecycle(sector);
+    if (!lifecycle || lifecycle->destroying || lifecycle->closed)
         return;
 
     TPacketGCCharacterUpdate packet {};

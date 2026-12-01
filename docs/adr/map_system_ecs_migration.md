@@ -3,7 +3,8 @@
 Date: 2026-12-01. Branch: `map-system-to-ecs`.
 Status: directory, sector storage, map catalog, queries, membership/activation,
 terrain, bootstrap and allocation ownership are implemented in ECS services.
-Platform I/O and gameplay adapters remain; CH/zone management is a later checkpoint.
+Public player/service `GetSectree` APIs are retired; remaining map/sector facades,
+platform I/O and manager adapters are separate checkpoints. CH/zone management is later.
 This is not a completed playable release.
 
 ## Baseline and workspace
@@ -392,6 +393,35 @@ actual results, package-resolution conditions and failed setup attempts. Rendere
 Unity flows, a live dungeon cycle, full crowd combat and VPS profiling remain
 separate gates. The owner-thread world-mutation and deferred zone/CH direction
 are unchanged.
+
+## Tenth checkpoint: retire the player sector-pointer API
+
+`PlayerRuntime::GetSectree` and `SpatialService::GetSectree` are removed, together
+with all production/test calls. `SectorQueries::Owner` reads `SectorPlacement`
+and verifies the full world/sector generation against actual ECS membership.
+It checks the runtime's owner thread before reading the actor registry, rejects
+stale/mismatched owners and never recovers ownership from coordinates or a facade.
+Draining membership remains observable until the actual detach operation.
+
+Movement and spatial insertion capture destination ECS handles before callbacks;
+terrain, geometry and lifecycle reads use ECS services. Combat, skills, quests,
+packet routing, session safe-zone checks and adaptive AI grouping use these
+handles. AI grouping keys include the EnTT generation; its thresholds, deadline
+scheduler, immutable worker input and owner-thread world mutation remain intact.
+Range queries retain their existing traversal/filter rules. Whole-map service
+callbacks retain actor-registry order and revalidate current membership.
+
+Quest target-search and packet fixtures now publish real ECS maps with inert
+native facade addresses. Packet reentrancy assertions verify that a source
+revision change stops later recipients without imposing a fake vector's recipient
+order on the unordered production member store.
+
+This is the first caller/API removal, not complete native map retirement.
+`SECTREE`, `SECTREE_MAP`, `SECTREE_MANAGER`, native bootstrap/I/O and remaining
+`SectorOf`/`SectorAt` compatibility paths still need separate removal. Dungeon and
+special-map lifecycles must retain their teardown contracts throughout that work.
+See [the retirement report](../reports/map_ecs_sector_api_retirement_2026-12-01.md)
+for the checks and measured limits of this checkpoint.
 
 ## Alternatives and next checkpoints
 

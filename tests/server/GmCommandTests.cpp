@@ -23,6 +23,7 @@ bool DeferTypedBookMutation(entt::entity,std::function<void()>) { return false; 
 #include "../../SRC/Server/GameServer/ecs/systems/PointSystem.hpp"
 #include "../../SRC/Server/GameServer/ecs/systems/SkillSystem.hpp"
 #include "../../SRC/Server/GameServer/ecs/systems/PlayerItemActions.hpp"
+#include "../../SRC/Server/GameServer/ecs/services/SpatialService.hpp"
 #include <functional>
 #include <iostream>
 #include <stdexcept>
@@ -733,7 +734,7 @@ bool ecs::PlayerRuntime::SetRace(entt::entity,unsigned char) { Unexpected(); }
 int ecs::PlayerRuntime::GetX(entt::entity) { Unexpected(); }
 int ecs::PlayerRuntime::GetY(entt::entity) { Unexpected(); }
 int ecs::PlayerRuntime::GetZ(entt::entity) { Unexpected(); }
-SECTREE * ecs::PlayerRuntime::GetSectree(entt::entity) { Unexpected(); }
+ecs::map::SectorHandle ecs::SpatialService::Owner(const entt::registry&, entt::entity) { Unexpected(); }
 bool ecs::PlayerRuntime::IsNPC(entt::entity) { Unexpected(); }
 void ecs::PlayerRuntime::SetGold(entt::entity,int64_t) { Unexpected(); }
 bool ecs::PlayerRuntime::IsStone(entt::entity) { Unexpected(); }

@@ -463,14 +463,12 @@ bool Show(entt::entity e, int32_t lMapIndex, int32_t x, int32_t y, int32_t z, bo
         }
     }
 
-    LPSECTREE sectree = ecs::SectorAt(lMapIndex, x, y);
-
-    if (!sectree)
+    const auto destinationSector = ecs::SectorHandleAt(lMapIndex, x, y);
+    if (!destinationSector)
     {
         LOG_INFO("cannot find sectree by {}x{} mapindex {}", x, y, lMapIndex);
         return false;
     }
-    const auto destinationSector = sectree->RuntimeHandle();
     // Commit membership changes only after a real destination was accepted.
     AurigaMissionPass::Events::Enter(e,lMapIndex);
     // Saving an exit location must leave pc.in_dungeon() true during the run.
@@ -479,12 +477,12 @@ bool Show(entt::entity e, int32_t lMapIndex, int32_t x, int32_t y, int32_t z, bo
 
     bool bChangeTree = false;
 
-    if (!ecs::PlayerRuntime::GetSectree(e) || ecs::PlayerRuntime::GetSectree(e) != sectree)
+    if (ecs::SpatialService::Owner(g_registry, e) != destinationSector)
         bChangeTree = true;
 
     if (bChangeTree)
     {
-        if (ecs::PlayerRuntime::GetSectree(e))
+        if (ecs::SpatialService::Owner(g_registry, e))
         {
             ecs::RemoveFromSector(g_registry, e);
             const entt::entity oldEntity = e;
@@ -558,8 +556,7 @@ bool Show(entt::entity e, int32_t lMapIndex, int32_t x, int32_t y, int32_t z, bo
         // the packet only does anything for an entity with a descriptor - which
         // is a PC, so it came through CreatePC.
         ecs::EntityNetworkDispatch::SendInsert(g_registry, e, e);
-        if (destinationSector) SECTREE_MANAGER::instance().MembershipOps().Insert(destinationSector, e);
-        else sectree->InsertEntity(e);
+        SECTREE_MANAGER::instance().MembershipOps().Insert(destinationSector, e);
 
         if (e != entt::null && g_registry.valid(e))
             g_registry.emplace_or_replace<ecs::ViewActiveTag>(e);
@@ -762,7 +759,7 @@ static bool WarpSetImpl(entt::entity e, int32_t x, int32_t y, int32_t lPrivateMa
     Stop(e);
     ecs::SessionSystem::Save(e);
 
-    if (ecs::PlayerRuntime::GetSectree(e))
+    if (ecs::SpatialService::Owner(g_registry, e))
     {
         ecs::RemoveFromSector(g_registry, e);
         if (g_registry.valid(e))
@@ -893,9 +890,10 @@ namespace {
 
             if (isGoto)
             {
-                LPSECTREE_MAP pkSectreeMap = ecs::GetMap(ecs::PlayerRuntime::GetMapIndex(warp));
-                m_lTargetX += pkSectreeMap->Geometry().baseX;
-                m_lTargetY += pkSectreeMap->Geometry().baseY;
+                const auto* geometry = SECTREE_MANAGER::instance().MapRuntime().GeometryOf(ecs::PlayerRuntime::GetMapIndex(warp));
+                if (!geometry) { m_bInvalid = true; return; }
+                m_lTargetX += geometry->baseX;
+                m_lTargetY += geometry->baseY;
                 m_bUseWarp = false;
             }
         }
@@ -974,7 +972,7 @@ EVENTFUNC(warp_npc_event)
         });
     }
 
-    if (!ecs::PlayerRuntime::GetSectree(e))
+    if (!ecs::SpatialService::Owner(g_registry, e))
     {
         ecs::PlayerRuntime::SetCharEvent(e, ecs::PlayerRuntime::CharEvent::WarpNPC, nullptr);
         return 0;
@@ -982,7 +980,7 @@ EVENTFUNC(warp_npc_event)
 
     FuncCheckWarp f(e, ecs::PlayerRuntime::IsGoto(e));
     if (f.Valid())
-        ecs::PlayerRuntime::GetSectree(e)->ForEachAround(f);
+        ecs::ForEachAround(g_registry, e, f);
 
     return passes_per_sec / 2;
 }
@@ -1559,12 +1557,12 @@ bool CanMove(entt::entity e)
 
 bool ecs::MovementSystem::Sync(entt::entity e, int32_t x, int32_t y)
 {
-	if (!ecs::PlayerRuntime::GetSectree(e))
+	if (!ecs::SpatialService::Owner(g_registry, e))
 		return false;
 
-	LPSECTREE new_tree = ecs::SectorAt(ecs::PlayerRuntime::GetMapIndex(e), x, y);
+	const auto destinationSector = ecs::SectorHandleAt(ecs::PlayerRuntime::GetMapIndex(e), x, y);
 
-	if (!new_tree)
+	if (!destinationSector)
 	{
 		if (ecs::PlayerRuntime::GetDesc(e))
 		{
@@ -1580,7 +1578,6 @@ bool ecs::MovementSystem::Sync(entt::entity e, int32_t x, int32_t y)
 		return false;
 	}
 
-    const auto destinationSector = new_tree->RuntimeHandle();
 	ecs::MovementSystem::SetRotationToXY(e, x, y);
 	// Phase C.1: legacy m_pos write removed - SyncPositionComponents below
 	// emplaces ECS Position as the sole source of truth.
@@ -1609,7 +1606,7 @@ bool ecs::MovementSystem::Sync(entt::entity e, int32_t x, int32_t y)
 		auto& membership =
 			g_registry.get_or_emplace<ecs::DungeonMembership>(e);
 		const int iLastEventAttr = membership.eventAttr;
-		membership.eventAttr = new_tree->GetEventAttribute(x, y);
+		membership.eventAttr = SECTREE_MANAGER::instance().TerrainOps().Get(destinationSector, x, y) >> 8;
 
 
         const entt::entity character = e;
@@ -1628,24 +1625,20 @@ bool ecs::MovementSystem::Sync(entt::entity e, int32_t x, int32_t y)
 	}
 
     if (destinationSector && !SECTREE_MANAGER::instance().MapRuntime().Valid(destinationSector)) return false;
-    if (!ecs::PlayerRuntime::GetSectree(e)) return false;
-	if (ecs::PlayerRuntime::GetSectree(e) != new_tree)
+    if (!ecs::SpatialService::Owner(g_registry, e)) return false;
+	if (const auto previous = ecs::SpatialService::Owner(g_registry, e); previous != destinationSector)
 	{
 		if (!ecs::PlayerRuntime::IsNPC(e))
 		{
-			SECTREEID id = new_tree->GetID();
-			SECTREEID old_id = ecs::PlayerRuntime::GetSectree(e)->GetID();
-
-			const float fDist = DISTANCE_SQRT(id.coord.x - old_id.coord.x, id.coord.y - old_id.coord.y);
-			const auto newX = id.coord.x;
-			const auto newY = id.coord.y;
-			const auto oldX = old_id.coord.x;
-			const auto oldY = old_id.coord.y;
+            const auto package = SECTREE_MANAGER::instance().MapRuntime().PackageOf(destinationSector).value();
+            const auto oldPackage = SECTREE_MANAGER::instance().MapRuntime().PackageOf(previous).value();
+            const auto newX = int16_t(package), newY = int16_t(package >> 16);
+            const auto oldX = int16_t(oldPackage), oldY = int16_t(oldPackage >> 16);
+            const float fDist = DISTANCE_SQRT(newX - oldX, newY - oldY);
 			LOG_INFO("SECTREE DIFFER: {} {}x{} was {}x{} dist {:.1f}m", ecs::PlayerRuntime::GetName(e), newX, newY, oldX, oldY, fDist);
 		}
 
-        if (destinationSector) SECTREE_MANAGER::instance().MembershipOps().Insert(destinationSector, e);
-        else new_tree->InsertEntity(e);
+        SECTREE_MANAGER::instance().MembershipOps().Insert(destinationSector, e);
 		if (e != entt::null && g_registry.valid(e))
 			g_registry.emplace_or_replace<ecs::ViewActiveTag>(e);
 		ecs::VisibilitySystem::Refresh(g_registry, e);

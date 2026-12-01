@@ -5,9 +5,16 @@
 #include "../world/sectree_manager.h"
 #include "../core/typedef.h"
 #include "Registry.hpp"
+#include "services/SpatialService.hpp"
 #include "components/spatial_components.hpp"
 
 namespace ecs {
+
+// Coordinate lookup returns a full ECS generation, without resolving a facade.
+inline map::SectorHandle SectorHandleAt(int32_t mapIndex, int32_t x, int32_t y)
+{
+    return SECTREE_MANAGER::instance().MapRuntime().Locate(mapIndex, map::SectorPackageAt(x, y));
+}
 
 // Resolve the owning sector from authoritative ECS membership.
 // Returns nullptr if the entity has no SectorPlacement component.

@@ -157,6 +157,9 @@ const SectorMembers* Runtime::ReadMembers(SectorHandle sector) const {
 const SectorTerrain* Runtime::ReadTerrain(SectorHandle sector) const {
     Owner(); return sector.world == world_ && sectorTerrains_->contains(sector.entity) ? &sectorTerrains_->get(sector.entity) : nullptr;
 }
+const SectorLifecycle* Runtime::ReadLifecycle(SectorHandle sector) const {
+    Owner(); return sector.world == world_ && sectorLifecycles_->contains(sector.entity) ? &sectorLifecycles_->get(sector.entity) : nullptr;
+}
 SectorHandle Runtime::Locate(int32_t index, uint32_t package) const {
     Owner();
     const auto map = index_.find(index); if (map == index_.end()) return {};

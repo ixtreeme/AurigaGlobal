@@ -1,4 +1,5 @@
 #include "stdafx.h"
+#include "../ecs/services/SpatialService.hpp"
 #include "AtlasActions.hpp"
 #include "sectree_manager.h"
 #include "../core/AtlasTeleportRules.hpp"
@@ -89,7 +90,7 @@ void SendAtlasInfo(entt::entity e)
     if(!g_registry.valid(e) || !P::GetDesc(e))return;
     const int map=P::GetMapIndex(e);const auto* region=SECTREE_MANAGER::instance().MapRuntime().Metadata().Region(map>=10000?map/10000:map);
     if(!region)return;
-    auto* tree=P::GetSectree(e);const bool safe=tree && tree->IsAttr(P::GetX(e),P::GetY(e),ATTR_BANPK);
+    const auto sector=ecs::SpatialService::Owner(g_registry, e);const bool safe=sector && (SECTREE_MANAGER::instance().TerrainOps().Get(sector,P::GetX(e),P::GetY(e))&ATTR_BANPK);
     ecs::ChatSystem::Send(e,CHAT_TYPE_COMMAND,"atlas_info %d %d %d %d %d %llu %d %d",map,region->MinX(),region->MinY(),
         region->MaxX()-region->MinX(),region->MaxY()-region->MinY(),static_cast<unsigned long long>(auriga::atlas::Fee),Remaining(e),safe?1:0);
 }

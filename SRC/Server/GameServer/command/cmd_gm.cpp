@@ -1,4 +1,6 @@
 #include "stdafx.h"
+#include "../ecs/SpatialHelpers.hpp"
+#include "../ecs/services/SpatialService.hpp"
 #include "../item/TypedMountCommands.hpp"
 #include "../benchmark/BenchmarkSession.hpp"
 #include "../item/TypedMoney.hpp"
@@ -831,9 +833,8 @@ ACMD(do_purge)
 	if (*arg1 && !strcmp(arg1, "all"))
 		func.m_bAll = true;
 
-	LPSECTREE sectree = ecs::PlayerRuntime::GetSectree(character);
-	if (sectree) // #431
-		sectree->ForEachAround(func);
+	if (ecs::SpatialService::Owner(g_registry, character)) // #431
+		ecs::ForEachAround(g_registry, character, func);
 	else
 		LOG_ERROR("PURGE_ERROR.NULL_SECTREE(mapIndex={}, pos=({}, {})", ecs::PlayerRuntime::GetMapIndex(character), ecs::PlayerRuntime::GetX(character), ecs::PlayerRuntime::GetY(character));
 }
@@ -2114,7 +2115,7 @@ ACMD(do_weaken)
 	if (*arg1 && !strcmp(arg1, "all"))
 		func.m_bAll = true;
 
-	ecs::PlayerRuntime::GetSectree(character)->ForEachAround(func);
+	ecs::ForEachAround(g_registry, character, func);
 }
 
 ACMD(do_getqf)

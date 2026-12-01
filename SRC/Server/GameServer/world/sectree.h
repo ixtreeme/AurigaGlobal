@@ -1,5 +1,6 @@
 #ifndef __INC_SECTREE_H__
 #define __INC_SECTREE_H__
+#include "../core/typedef.h"
 
 #include <entt/entity/entity.hpp>
 #include <Core/Logging.hpp>

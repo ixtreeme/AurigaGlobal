@@ -43,8 +43,8 @@ inline std::vector<entt::entity> GetEntitiesInRange(entt::registry& reg, entt::e
     const auto* sourceMap = reg.try_get<ecs::MapIndex>(source);
     if (!sourcePos || !sourceMap)
         return result;
-    LPSECTREE sectree = ecs::SectorAt(sourceMap->value, sourcePos->x, sourcePos->y);
-    if (!sectree)
+    const auto sector = ecs::SectorHandleAt(sourceMap->value, sourcePos->x, sourcePos->y);
+    if (!sector)
         return result;
 
     const auto origin = *sourcePos;
@@ -54,9 +54,8 @@ inline std::vector<entt::entity> GetEntitiesInRange(entt::registry& reg, entt::e
     const auto& maps = reg.storage<ecs::MapIndex>();
     const bool storyActor = reg.all_of<SpyQuest::Actor>(source);
     bool sourceListed = false;
-    // A sector lists each member once and every member resolves to exactly one
-    // sector (SECTREE::VisitAround), so the walk cannot repeat an entity.
-    ecs::VisitAround(reg, sectree, [&](entt::entity e) {
+    // ECS membership lists each member once; the guarded walk cannot repeat it.
+    map::queries::VisitAround(SECTREE_MANAGER::instance().MapRuntime(), reg, sector, [&](entt::entity e) {
         if (!kinds.contains(e) || kinds.get(e).kind != ecs::SpatialKind::Character) return;
         if (!positions.contains(e) || !maps.contains(e) || maps.get(e).value != mapIndex) return;
         const auto& pos = positions.get(e);

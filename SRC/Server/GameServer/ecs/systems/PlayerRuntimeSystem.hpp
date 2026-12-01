@@ -101,7 +101,6 @@ int32_t GetX(entt::entity e);
 int32_t GetY(entt::entity e);
 int32_t GetZ(entt::entity e);
 float GetRotation(entt::entity e);
-LPSECTREE GetSectree(entt::entity e);
 // The entity exists in the registry. This is what the legacy `if (!ch)`
 // guards were approximating: they resolved a pointer purely to test that
 // something was still there.

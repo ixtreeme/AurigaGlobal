@@ -36,6 +36,9 @@ void Append(Members& out, const Runtime& runtime, const entt::registry& actors, 
 Members Around(const Runtime& runtime, const entt::registry& actors, SectorHandle origin, int rings = 1);
 Members InMap(const Runtime& runtime, const entt::registry& actors, MapHandle map);
 bool Contains(const Runtime& runtime, const entt::registry& actors, SectorHandle sector, entt::entity entity);
+// Published membership only. Coordinates/facade addresses cannot revive an old
+// owner; draining sectors stay queryable until their members are detached.
+SectorHandle Owner(const Runtime& runtime, const entt::registry& actors, entt::entity entity);
 
 // Membership and topology must stay fixed during an in-place read walk. The
 // same guard is used by published and staging mutation boundaries, in Release too.

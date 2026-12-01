@@ -2080,9 +2080,9 @@ EVENTFUNC(ChainLightningEvent)
 		// 1. Find Next victim
 		FFindNearVictim f(victimEntity, character, SkillSystem::GetChainLightningExcepts(character));
 
-		if (ecs::PlayerRuntime::GetSectree(victimEntity))
+		if (ecs::SpatialService::Owner(g_registry, victimEntity))
 		{
-			ecs::PlayerRuntime::GetSectree(victimEntity)->ForEachAround(f);
+			ecs::ForEachAround(g_registry, victimEntity, f);
 			// 2. If exist, compute it again
 			target = f.GetVictim();
 		}
@@ -2757,7 +2757,7 @@ struct FuncSplashDamage
 				int32_t ty = ecs::PlayerRuntime::GetY(victimEntity)+static_cast<int32_t>(fy);
 
 #ifdef ENABLE_BUG_FIXES
-				while (ecs::PlayerRuntime::GetSectree(victimEntity)->GetAttribute(tx, ty) & (ATTR_BLOCK | ATTR_OBJECT) && fCrushSlidingLength > 0) {
+                while ((SECTREE_MANAGER::instance().TerrainOps().Get(ecs::SpatialService::Owner(g_registry, victimEntity), tx, ty) & (ATTR_BLOCK | ATTR_OBJECT)) && fCrushSlidingLength > 0) {
 					if (fCrushSlidingLength >= 10) {
 						fCrushSlidingLength -= 10;
 					} else {
@@ -3086,8 +3086,8 @@ int SkillSystem::ComputeSkillAtPosition(entt::entity e, uint32_t dwVnum, const P
 
 			if (IS_SET(pkSk->dwFlag, SKILL_FLAG_SPLASH))
 			{
-				if (ecs::PlayerRuntime::GetSectree(e))
-					ecs::PlayerRuntime::GetSectree(e)->ForEachAround(f);
+				if (ecs::SpatialService::Owner(g_registry, e))
+					ecs::ForEachAround(g_registry, e, f);
 			}
 			else
 			{
@@ -3117,10 +3117,10 @@ int SkillSystem::ComputeSkillAtPosition(entt::entity e, uint32_t dwVnum, const P
 					AffectSystem::AddAffect(e, pkSk->dwVnum, pkSk->bPointOn, iAmount, pkSk->dwAffectFlag, iDur, 0, true);
 				else
 				{
-					if (ecs::PlayerRuntime::GetSectree(e))
+					if (ecs::SpatialService::Owner(g_registry, e))
 					{
 						FuncSplashAffect f(character, posTarget.x, posTarget.y, pkSk->iSplashRange, pkSk->dwVnum, pkSk->bPointOn, iAmount, pkSk->dwAffectFlag, iDur, 0, true, pkSk->lMaxHit);
-						ecs::PlayerRuntime::GetSectree(e)->ForEachAround(f);
+						ecs::ForEachAround(g_registry, e, f);
 					}
 				}
 				bAdded = true;
@@ -3141,10 +3141,10 @@ int SkillSystem::ComputeSkillAtPosition(entt::entity e, uint32_t dwVnum, const P
 					AffectSystem::AddAffect(e, pkSk->dwVnum, pkSk->bPointOn2, iAmount2, pkSk->dwAffectFlag2, iDur, 0, !bAdded);
 				else
 				{
-					if (ecs::PlayerRuntime::GetSectree(e))
+					if (ecs::SpatialService::Owner(g_registry, e))
 					{
 						FuncSplashAffect f(character, posTarget.x, posTarget.y, pkSk->iSplashRange, pkSk->dwVnum, pkSk->bPointOn2, iAmount2, pkSk->dwAffectFlag2, iDur, 0, !bAdded, pkSk->lMaxHit);
-						ecs::PlayerRuntime::GetSectree(e)->ForEachAround(f);
+						ecs::ForEachAround(g_registry, e, f);
 					}
 				}
 				bAdded = true;
@@ -3168,10 +3168,10 @@ int SkillSystem::ComputeSkillAtPosition(entt::entity e, uint32_t dwVnum, const P
 					AffectSystem::AddAffect(e, pkSk->dwVnum, pkSk->bPointOn3, iAmount3, 0 /*pkSk->dwAffectFlag3*/, iDur, 0, !bAdded);
 				else
 				{
-					if (ecs::PlayerRuntime::GetSectree(e))
+					if (ecs::SpatialService::Owner(g_registry, e))
 					{
 						FuncSplashAffect f(character, posTarget.x, posTarget.y, pkSk->iSplashRange, pkSk->dwVnum, pkSk->bPointOn3, iAmount3, 0 /*pkSk->dwAffectFlag3*/, iDur, 0, !bAdded, pkSk->lMaxHit);
-						ecs::PlayerRuntime::GetSectree(e)->ForEachAround(f);
+						ecs::ForEachAround(g_registry, e, f);
 					}
 				}
 			}
@@ -3353,8 +3353,8 @@ int SkillSystem::ComputeGyeongGongSkill(entt::entity e, uint32_t dwVnum, entt::e
 	if (iAmount > 0 && dwVnum == SKILL_GYEONGGONG)
 	{
 		FuncSplashDamage f(ecs::PlayerRuntime::GetX(victimEntity), ecs::PlayerRuntime::GetY(victimEntity), pkSk, e, -iAmount, 0, pkSk->lMaxHit, SkillSystem::IsCooltimeDisabled(e), SkillSystem::GetSkillPower(character, dwVnum, bSkillLevel));
-		if (ecs::PlayerRuntime::GetSectree(victimEntity))
-			ecs::PlayerRuntime::GetSectree(victimEntity)->ForEachAround(f);
+		if (ecs::SpatialService::Owner(g_registry, victimEntity))
+			ecs::ForEachAround(g_registry, victimEntity, f);
 		else
 		{
 			f(victimEntity);
@@ -3560,8 +3560,8 @@ int SkillSystem::ComputeSkill(entt::entity e, uint32_t dwVnum, entt::entity vict
 			FuncSplashDamage f(ecs::PlayerRuntime::GetX(victimEntity), ecs::PlayerRuntime::GetY(victimEntity), pkSk, e, iAmount, iAG, pkSk->lMaxHit, SkillSystem::IsCooltimeDisabled(e), SkillSystem::GetSkillPower(character, dwVnum, bSkillLevel));
 			if (IS_SET(pkSk->dwFlag, SKILL_FLAG_SPLASH))
 			{
-				if (ecs::PlayerRuntime::GetSectree(victimEntity))
-					ecs::PlayerRuntime::GetSectree(victimEntity)->ForEachAround(f);
+				if (ecs::SpatialService::Owner(g_registry, victimEntity))
+					ecs::ForEachAround(g_registry, victimEntity, f);
 			}
 			else
 			{
@@ -3592,10 +3592,10 @@ int SkillSystem::ComputeSkill(entt::entity e, uint32_t dwVnum, entt::entity vict
 					AffectSystem::AddAffect(victimEntity, pkSk->dwVnum, pkSk->bPointOn, iAmount, pkSk->dwAffectFlag, iDur, 0, true);
 				else
 				{
-					if (ecs::PlayerRuntime::GetSectree(victimEntity))
+					if (ecs::SpatialService::Owner(g_registry, victimEntity))
 					{
 						FuncSplashAffect f(character, ecs::PlayerRuntime::GetX(victimEntity), ecs::PlayerRuntime::GetY(victimEntity), pkSk->iSplashRange, pkSk->dwVnum, pkSk->bPointOn, iAmount, pkSk->dwAffectFlag, iDur, 0, true, pkSk->lMaxHit);
-						ecs::PlayerRuntime::GetSectree(victimEntity)->ForEachAround(f);
+						ecs::ForEachAround(g_registry, victimEntity, f);
 					}
 				}
 				bAdded = true;
@@ -3615,10 +3615,10 @@ int SkillSystem::ComputeSkill(entt::entity e, uint32_t dwVnum, entt::entity vict
 					AffectSystem::AddAffect(victimEntity, pkSk->dwVnum, pkSk->bPointOn2, iAmount2, pkSk->dwAffectFlag2, iDur, 0, !bAdded);
 				else
 				{
-					if (ecs::PlayerRuntime::GetSectree(victimEntity))
+					if (ecs::SpatialService::Owner(g_registry, victimEntity))
 					{
 						FuncSplashAffect f(character, ecs::PlayerRuntime::GetX(victimEntity), ecs::PlayerRuntime::GetY(victimEntity), pkSk->iSplashRange, pkSk->dwVnum, pkSk->bPointOn2, iAmount2, pkSk->dwAffectFlag2, iDur, 0, !bAdded, pkSk->lMaxHit);
-						ecs::PlayerRuntime::GetSectree(victimEntity)->ForEachAround(f);
+						ecs::ForEachAround(g_registry, victimEntity, f);
 					}
 				}
 
@@ -3645,10 +3645,10 @@ int SkillSystem::ComputeSkill(entt::entity e, uint32_t dwVnum, entt::entity vict
 					AffectSystem::AddAffect(victimEntity, pkSk->dwVnum, pkSk->bPointOn3, iAmount3, /*pkSk->dwAffectFlag3*/ 0, iDur, 0, !bAdded);
 				else
 				{
-					if (ecs::PlayerRuntime::GetSectree(victimEntity))
+					if (ecs::SpatialService::Owner(g_registry, victimEntity))
 					{
 						FuncSplashAffect f(character, ecs::PlayerRuntime::GetX(victimEntity), ecs::PlayerRuntime::GetY(victimEntity), pkSk->iSplashRange, pkSk->dwVnum, pkSk->bPointOn3, iAmount3, /*pkSk->dwAffectFlag3*/ 0, iDur, 0, !bAdded, pkSk->lMaxHit);
-						ecs::PlayerRuntime::GetSectree(victimEntity)->ForEachAround(f);
+						ecs::ForEachAround(g_registry, victimEntity, f);
 					}
 				}
 
@@ -3790,10 +3790,10 @@ int SkillSystem::ComputeSkill(entt::entity e, uint32_t dwVnum, entt::entity vict
 					AffectSystem::AddAffect(victimEntity, pkSk->dwVnum, pkSk->bPointOn3, iAmount3, /*pkSk->dwAffectFlag3*/ 0, iDur, 0, !bAdded);
 				else
 				{
-					if (ecs::PlayerRuntime::GetSectree(victimEntity))
+					if (ecs::SpatialService::Owner(g_registry, victimEntity))
 					{
 						FuncSplashAffect f(character, ecs::PlayerRuntime::GetX(victimEntity), ecs::PlayerRuntime::GetY(victimEntity), pkSk->iSplashRange, pkSk->dwVnum, pkSk->bPointOn3, iAmount3, /*pkSk->dwAffectFlag3*/ 0, iDur, 0, !bAdded, pkSk->lMaxHit);
-						ecs::PlayerRuntime::GetSectree(victimEntity)->ForEachAround(f);
+						ecs::ForEachAround(g_registry, victimEntity, f);
 					}
 				}
 
@@ -3809,8 +3809,8 @@ int SkillSystem::ComputeSkill(entt::entity e, uint32_t dwVnum, entt::entity vict
 		if (pkSk->bPointOn2 == POINT_NONE && iAmount2 > 0 && dwVnum == SKILL_GYEONGGONG)
 		{
 			FuncSplashDamage f(ecs::PlayerRuntime::GetX(victimEntity), ecs::PlayerRuntime::GetY(victimEntity), pkSk, e, -iAmount2, 0, pkSk->lMaxHit, SkillSystem::IsCooltimeDisabled(e), SkillSystem::GetSkillPower(character, dwVnum, bSkillLevel));
-			if (ecs::PlayerRuntime::GetSectree(victimEntity))
-				ecs::PlayerRuntime::GetSectree(victimEntity)->ForEachAround(f);
+			if (ecs::SpatialService::Owner(g_registry, victimEntity))
+				ecs::ForEachAround(g_registry, victimEntity, f);
 
 			else
 			{
@@ -4186,9 +4186,9 @@ EVENTFUNC(skill_muyoung_event)
 
 	// 1. Find Victim
 	FFindNearVictim f(character, character);
-	if (ecs::PlayerRuntime::GetSectree(character))
+	if (ecs::SpatialService::Owner(g_registry, character))
 	{
-		ecs::PlayerRuntime::GetSectree(character)->ForEachAround(f);
+		ecs::ForEachAround(g_registry, character, f);
 		// 2. Shoot!
 		if (f.GetVictim() != entt::null)
 		{

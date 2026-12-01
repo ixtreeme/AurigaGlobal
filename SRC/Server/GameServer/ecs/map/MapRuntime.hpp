@@ -48,6 +48,8 @@ public:
     Runtime();
     Runtime(const Runtime&) = delete;
     Runtime& operator=(const Runtime&) = delete;
+    // Validate before a query reads the separate actor registry.
+    void RequireOwner() const { Owner(); }
 
     MapHandle Publish(int32_t index, int32_t sourceIndex, Geometry geometry,
         SECTREE_MAP* facade, std::span<const SectorBinding> sectors, MapAllocation* allocation = nullptr);
@@ -71,6 +73,7 @@ public:
     SectorRead ReadSector(SectorHandle sector) const;
     const SectorMembers* ReadMembers(SectorHandle sector) const;
     const SectorTerrain* ReadTerrain(SectorHandle sector) const;
+    const SectorLifecycle* ReadLifecycle(SectorHandle sector) const;
     SectorSnapshot CaptureSector(SectorHandle sector) const;
     bool Current(const SectorSnapshot& snapshot) const;
     std::vector<SECTREE*> Sectors(MapHandle map) const;

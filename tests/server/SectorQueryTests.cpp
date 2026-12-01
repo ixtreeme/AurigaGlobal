@@ -148,8 +148,36 @@ void ReuseDuringCallback() {
         w.actors.destroy(first); w.actors.destroy(second);
     }
 }
+void ActorOwnership() {
+    World w;
+    const auto actor = w.Add(w.a);
+    Check(q::Owner(w.runtime, w.actors, actor) == w.a, "ECS owner required a native facade");
+    Check(!q::Owner(w.runtime, w.actors, entt::null), "null actor has a sector owner");
+    auto& placement = w.actors.get<ecs::SectorPlacement>(actor);
+    placement.mapIndex = 99; placement.sectorX = 99999;
+    Check(q::Owner(w.runtime, w.actors, actor) == w.a, "ownership followed uncommitted position instead of membership");
+    placement.owner = w.b;
+    Check(!q::Owner(w.runtime, w.actors, actor), "owner accepted a placement without matching membership");
+    placement.owner = {w.a.entity, w.a.world + 1};
+    Check(!q::Owner(w.runtime, w.actors, actor), "owner crossed runtime identity");
+    placement.owner = {};
+    Check(!q::Owner(w.runtime, w.actors, actor), "coordinates revived a missing owner");
+    placement.owner = w.a;
+    Check(std::async(std::launch::async, [&] {
+        try { q::Owner(w.runtime, w.actors, entt::null); }
+        catch (const std::logic_error&) { return true; } return false;
+    }).get(), "missing owner bypassed worker-thread rejection");
+    Check(w.runtime.BeginDrain(w.map) && q::Owner(w.runtime, w.actors, actor) == w.a,
+        "draining map hid membership before cleanup callbacks");
+    Check(w.runtime.ReadLifecycle(w.a)->closed, "ECS lifecycle lost sector closure");
+    Check(w.runtime.Retire(w.map) && !q::Owner(w.runtime, w.actors, actor) && !w.runtime.ReadLifecycle(w.a),
+        "retired map left a readable owner or lifecycle");
+    SectorBinding binding{1, Opaque<SECTREE>(16)};
+    const auto replacement = w.runtime.Publish(1, 1, {}, Opaque<SECTREE_MAP>(64), std::span(&binding, 1));
+    Check(replacement != w.map && !q::Owner(w.runtime, w.actors, actor), "map/address reuse revived an owner");
+}
 }
 int main() {
-    try { OrderingAndIsolation(); MutatingCallbacks(); OwnerAndReadScope(); ReuseDuringCallback(); std::cout << "SECTOR_QUERIES_PASSED checks=" << checks << '\n'; return 0; }
+    try { OrderingAndIsolation(); MutatingCallbacks(); OwnerAndReadScope(); ReuseDuringCallback(); ActorOwnership(); std::cout << "SECTOR_QUERIES_PASSED checks=" << checks << '\n'; return 0; }
     catch (const std::exception& e) { std::cerr << "SECTOR_QUERIES_FAILED " << e.what() << '\n'; return 1; }
 }

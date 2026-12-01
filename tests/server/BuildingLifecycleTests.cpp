@@ -168,7 +168,7 @@ void UpdateSectree(entt::registry&, entt::entity e) {
     Check(g_registry.get<ecs::BuildingState>(e).attributesApplied, "published before collision attributes installed");
     if (onPublish) { auto callback = onPublish; callback(e); }
 }
-LPSECTREE GetSectree(entt::registry&, entt::entity e) { return placed.contains(e) ? activeTree : nullptr; }
+ecs::map::SectorHandle Owner(const entt::registry&, entt::entity e) { return placed.contains(e) ? ecs::map::SectorHandle{entt::entity{1}, 1} : ecs::map::SectorHandle{}; }
 }
 
 namespace {

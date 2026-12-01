@@ -74,7 +74,7 @@ struct World {
     std::vector<entt::entity> actors,sources;
     ~World(){Clear();}
     void Clear(){
-        for(auto e:actors)if(g_registry.valid(e))if(auto* tree=ecs::PlayerRuntime::GetSectree(e))tree->RemoveEntity(e);
+        for(auto e:actors)if(g_registry.valid(e))ecs::RemoveFromSector(g_registry,e);
         g_registry.clear();actors.clear();sources.clear();
     }
     entt::entity Add(int map,int x,int y,bool monster,uint32_t flags=0)
@@ -175,7 +175,7 @@ void NativeChecks()
     auto snapshot=Capture(world.sources,5000);g_registry.get<ecs::Position>(nearest).x+=1;Require(!Current(snapshot),"moved candidate accepted by snapshot validation");g_registry.get<ecs::Position>(nearest).x-=1;
     snapshot=Capture(world.sources,5000);g_registry.get<ecs::LevelComponent>(distant).value+=1;Require(!Current(snapshot),"changed nonselected candidate accepted");
     snapshot=Capture(world.sources,5000);auto newcomer=world.Add(9001,1001,1000,false);Require(!Current(snapshot),"new neighborhood member was not detected");Differential(world);
-    snapshot=Capture(world.sources,5000);auto* tree=ecs::PlayerRuntime::GetSectree(newcomer);tree->RemoveEntity(newcomer);g_registry.destroy(newcomer);
+    snapshot=Capture(world.sources,5000);ecs::RemoveFromSector(g_registry,newcomer);g_registry.destroy(newcomer);
     auto replacement=world.Add(9001,1001,1000,false);Require(replacement!=newcomer && !Current(snapshot),"recycled entity accepted by snapshot validation");Differential(world);
     auto building=world.Add(9001,6100,1000,false);g_registry.get<ecs::CharacterType>(building).value=CHAR_TYPE_BUILDING;
     g_registry.remove<ecs::TagPC>(building);g_registry.emplace<ecs::TagNPC>(building);
@@ -260,7 +260,7 @@ void RuntimeChecks()
     g_registry.emplace<ecs::LevelComponent>(other,previousLevel);
     Require(!frame->TryGet(self,5000,result),"component storage reuse accepted stale input pointers");
     frame=std::make_unique<ecs::ai_runtime::SearchFrame>(requests,nullptr,0);
-    auto* tree=ecs::PlayerRuntime::GetSectree(target);tree->RemoveEntity(target);g_registry.destroy(target);
+    ecs::RemoveFromSector(g_registry,target);g_registry.destroy(target);
     const auto reused=world.Add(9001,1100,1000,false);
     Require(reused!=target && !frame->TryGet(self,5000,result),"recycled target accepted by runtime");
     for(unsigned count:{0,2,4,8}) {

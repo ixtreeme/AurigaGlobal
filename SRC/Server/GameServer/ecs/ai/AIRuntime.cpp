@@ -46,11 +46,12 @@ void Prepare(std::span<const entt::entity> due) {
     // At low AI frequencies, a global batch can contain a few searches from
     // many unrelated sectors. Capturing their union costs more than the native
     // early-exit scans. Only coalesce sectors with enough simultaneous users.
-    std::unordered_map<const SECTREE*,size_t> sharing;
-    for(const auto& request:requests)++sharing[ecs::PlayerRuntime::GetSectree(request.self)];
+    // Owner validates the world; the full EnTT entity includes its generation.
+    std::unordered_map<entt::entity,size_t> sharing;
+    for(const auto& request:requests)++sharing[ecs::SpatialService::Owner(g_registry, request.self).entity];
     std::erase_if(requests,[&](const auto& request) {
-        const auto* tree=ecs::PlayerRuntime::GetSectree(request.self);
-        return !tree || sharing[tree]<8;
+        const auto sector=ecs::SpatialService::Owner(g_registry, request.self);
+        return !sector || sharing[sector.entity]<8;
     });
     if(requests.size()>=8)active=std::make_unique<SearchFrame>(requests,workers.get());
 }

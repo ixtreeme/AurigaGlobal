@@ -368,7 +368,6 @@ entt::entity ecs::SocialSystem::GetDungeon(entt::entity e) { return Recovery(e).
 // MovementSystem asks for the party on a sector change now that CHARACTER
 // has no getter of its own.
 entt::entity ecs::SocialSystem::GetParty(entt::entity) { Unexpected(); }
-SECTREE* ecs::PlayerRuntime::GetSectree(entt::entity e) { CheckShow(e); return ecs::SectorOf(g_registry, e); }
 float ecs::PlayerRuntime::GetRotation(entt::entity e) {
     const auto* runtime = g_registry.try_get<ecs::CharacterRuntimeFlagsComponent>(e);
     return runtime ? runtime->rotation : 0.0f;
@@ -529,7 +528,7 @@ void MembershipAndSnapshots() {
     Reset(); MapFixture map, privateMap(10001);
     const auto a = Entity(), b = Entity();
     Check(Spawn(a) && Spawn(b, 1, 6500), "native item insertion failed");
-    Check(ecs::SpatialService::GetSectree(g_registry, a) == map.At(), "native sector lookup failed");
+    Check(ecs::SpatialService::Owner(g_registry, a) == map.At()->RuntimeHandle(), "ECS sector owner lookup failed");
     std::vector<entt::entity> nearby;
     auto collect = [&](entt::entity e) { nearby.push_back(e); };
     map.At()->ForEachAround(collect);

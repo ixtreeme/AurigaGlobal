@@ -1,4 +1,5 @@
 #include "stdafx.h"
+#include "../ecs/services/SpatialService.hpp"
 #include "../item/TypedEquipment.hpp"
 #include "../ecs/components/status_components.hpp"
 #include "../story/SpyQuestSystem.hpp"
@@ -116,16 +117,14 @@ bool battle_is_attackable(entt::entity character, entt::entity victim)
 #endif
 
 	{
-		SECTREE* sectree = nullptr;
-
-		sectree = ecs::PlayerRuntime::GetSectree(character);
-		if (sectree && sectree->IsAttr(ecs::PlayerRuntime::GetX(character), ecs::PlayerRuntime::GetY(character), ATTR_BANPK))
+		const auto own = ecs::SpatialService::Owner(g_registry, character);
+		if (own && (SECTREE_MANAGER::instance().TerrainOps().Get(own, ecs::PlayerRuntime::GetX(character), ecs::PlayerRuntime::GetY(character)) & ATTR_BANPK))
 		{
 			return false;
 		}
 
-		sectree = ecs::PlayerRuntime::GetSectree(victim);
-		if (sectree && sectree->IsAttr(ecs::PlayerRuntime::GetX(victim), ecs::PlayerRuntime::GetY(victim), ATTR_BANPK))
+		const auto theirs = ecs::SpatialService::Owner(g_registry, victim);
+		if (theirs && (SECTREE_MANAGER::instance().TerrainOps().Get(theirs, ecs::PlayerRuntime::GetX(victim), ecs::PlayerRuntime::GetY(victim)) & ATTR_BANPK))
 		{
 			return false;
 		}

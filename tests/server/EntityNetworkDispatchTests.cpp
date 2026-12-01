@@ -63,6 +63,30 @@ template<class T> T Packet(const DESC& desc, size_t index, uint8_t header) {
     std::memcpy(&result, bytes.data(), sizeof(result));
     return result;
 }
+struct UpdateWorld {
+    ecs::map::MapHandle map;
+    ecs::map::SectorHandle sector;
+    explicit UpdateWorld(SECTREE& tree) {
+        updateSector=&tree;
+        auto& world=SECTREE_MANAGER::instance().MapRuntime();
+        ecs::map::SectorBinding binding{0,&tree};
+        map=world.Publish(3,3,{},reinterpret_cast<SECTREE_MAP*>(16),std::span(&binding,1));
+        sector=world.Sector(map,0);
+        Check(bool(sector),"packet fixture failed ECS publication");
+    }
+    void Link() {
+        auto& members=SECTREE_MANAGER::instance().MapRuntime().Access(sector).members->values;
+        for(auto e:updateMembers) {
+            g_registry.get<ecs::SectorPlacement>(e).owner=sector;
+            members.emplace(e,false);
+        }
+    }
+    ~UpdateWorld() {
+        auto& world=SECTREE_MANAGER::instance().MapRuntime();
+        world.BeginDrain(map);
+        world.Retire(map);
+    }
+};
 entt::entity Character(uint32_t vid, bool pc, DESC* desc = nullptr) {
     const auto e = g_registry.create();
     g_registry.emplace<ecs::TagCharacter>(e);
@@ -263,7 +287,7 @@ void ExpiredAndMissingSession() {
 void UpdateAfterVisibilityRemoval() {
     DESC ownerDesc, observerDesc;
     SECTREE tree;
-    updateSector = &tree;
+    UpdateWorld world(tree);
     const auto owner = Character(800, true, &ownerDesc);
     const auto observer = Character(801, true, &observerDesc);
     const auto follower = Character(802, false);
@@ -272,6 +296,7 @@ void UpdateAfterVisibilityRemoval() {
         g_registry.emplace<ecs::SectorPlacement>(entity, 3, 6200u, 100u);
         g_registry.emplace<ecs::ViewActiveTag>(entity);
     }
+    world.Link();
     // Actual insert packets precede actual UpdatePacket, not a replacement
     // implementation of either production builder or transport selection.
     for (const auto viewer : {owner, observer})
@@ -322,7 +347,7 @@ size_t DriftLines(spdlog::sinks::ringbuffer_sink_mt& sink) {
 void RetiredSourceBroadcasts() {
     DESC viewerDesc, sourceDesc;
     SECTREE tree;
-    updateSector = &tree;
+    UpdateWorld world(tree);
     const auto viewer = Character(1100, true, &viewerDesc);
     const auto source = Character(1101, true, &sourceDesc);
     const auto npc = Character(1102, false);
@@ -331,6 +356,7 @@ void RetiredSourceBroadcasts() {
         g_registry.emplace<ecs::SectorPlacement>(entity, 3, 6200u, 100u);
         g_registry.emplace<ecs::ViewActiveTag>(entity);
     }
+    world.Link();
     auto sink = std::make_shared<spdlog::sinks::ringbuffer_sink_mt>(16);
     logging::GetLogger()->sinks().push_back(sink);
     struct SinkGuard {
@@ -377,7 +403,7 @@ void RetiredSourceBroadcasts() {
 void NativeMoveBroadcastRouting() {
     DESC ownerDesc, observerDesc, sourceDesc;
     SECTREE tree;
-    updateSector = &tree;
+    UpdateWorld world(tree);
     const auto owner = Character(900, true, &ownerDesc);
     const auto observer = Character(901, true, &observerDesc);
     const auto follower = Character(902, false);
@@ -387,6 +413,7 @@ void NativeMoveBroadcastRouting() {
         g_registry.emplace<ecs::ViewActiveTag>(entity);
         g_registry.emplace<ecs::SpatialRevision>(entity, 1u);
     }
+    world.Link();
     // Exercise entity.cpp's real PacketView and visibility recipient selection.
     // This is a transport/routing fixture; MovementSystem's actual MOVE encoder
     // is exercised separately by SpatialLifecycleTests.
@@ -426,13 +453,15 @@ void NativeMoveBroadcastRouting() {
     // A transport callback can remove/reposition a source. Remaining recipients
     // from the old snapshot must not receive its now-stale MOVE packet.
     wire.clear();
-    onWire = [follower, &ownerDesc](const DESC* recipient) {
-        Check(recipient == &ownerDesc, "revision test did not send to first viewer first");
+    const DESC* firstRecipient = nullptr;
+    onWire = [follower, &ownerDesc, &observerDesc, &firstRecipient](const DESC* recipient) {
+        Check(recipient == &ownerDesc || recipient == &observerDesc, "revision test reached an unrelated viewer");
+        firstRecipient = recipient;
         ++g_registry.get<ecs::SpatialRevision>(follower).value;
     };
     ecs::ViewSystem::PacketView(follower, &move, sizeof(move), follower);
     onWire = {};
-    Check(wire.size() == 1 && wire.at(&ownerDesc).size() == 1, "spatial revision change leaked stale MOVE to later viewer");
+    Check(wire.size() == 1 && firstRecipient && wire.at(firstRecipient).size() == 1, "spatial revision change leaked stale MOVE to later viewer");
 
     wire.clear();
     g_registry.remove<ecs::SectorPlacement>(follower);
@@ -446,7 +475,7 @@ void NativeMoveBroadcastRouting() {
 void CommittedStatePublication() {
     DESC ownerDesc, observerDesc, distantDesc;
     SECTREE tree;
-    updateSector = &tree;
+    UpdateWorld world(tree);
     const auto owner = Character(1000, true, &ownerDesc);
     const auto observer = Character(1001, true, &observerDesc);
     const auto distant = Character(1002, true, &distantDesc);
@@ -456,6 +485,7 @@ void CommittedStatePublication() {
         g_registry.emplace<ecs::SectorPlacement>(e, 3, 6200u, 100u);
         g_registry.emplace<ecs::SpatialRevision>(e, 1u);
     }
+    world.Link();
     auto& parts = g_registry.emplace<ecs::AppearancePartsComponent>(owner);
     for (size_t i = 0; i < PART_MAX_NUM; ++i) parts.parts[i] = uint16_t(100 + i);
     auto& affects = g_registry.emplace<ecs::AffectList>(owner);
@@ -524,10 +554,15 @@ void CommittedStatePublication() {
     Check(g_registry.all_of<ecs::DirtyTag>(owner), "points publication consumed generic mutation state");
 
     wire.clear();
-    onWire = [owner](const DESC*) { ++g_registry.get<ecs::SpatialRevision>(owner).value; };
+    const DESC* firstRecipient = nullptr;
+    onWire = [owner, &ownerDesc, &observerDesc, &firstRecipient](const DESC* recipient) {
+        Check(recipient == &ownerDesc || recipient == &observerDesc, "appearance revision test reached an unrelated viewer");
+        firstRecipient = recipient;
+        ++g_registry.get<ecs::SpatialRevision>(owner).value;
+    };
     NetworkSyncSystem::UpdatePacket(owner);
     onWire = {};
-    Check(wire.size() == 1 && wire.at(&ownerDesc).size() == 1,
+    Check(wire.size() == 1 && firstRecipient && wire.at(firstRecipient).size() == 1,
         "appearance update reached a later viewer after source revision changed");
     wire.clear();
     g_registry.get<ecs::NetworkSession>(owner).desc = nullptr;
@@ -541,6 +576,7 @@ void CommittedStatePublication() {
 }
 }
 
+ecs::map::SectorHandle ecs::SpatialService::Owner(const entt::registry& reg,entt::entity e) { return ecs::map::queries::Owner(SECTREE_MANAGER::instance().MapRuntime(),reg,e); }
 uint32_t get_dword_time() { return now; }
 std::shared_ptr<spdlog::logger> logging::GetLogger() {
     static auto logger = std::make_shared<spdlog::logger>("entity-wire-test"); return logger;
@@ -650,25 +686,14 @@ int VIEW_RANGE = 5000, VIEW_BONUS_RANGE = 500;
 void ecs::ViewSystem::ViewCleanup(entt::entity) { Unexpected(); }
 SECTREE::SECTREE() = default;
 SECTREE::~SECTREE() = default;
-bool SECTREE::Contains(entt::entity e) const {
-    return this == updateSector && g_registry.valid(e) && g_registry.all_of<ecs::SectorPlacement>(e) &&
-        std::find(updateMembers.begin(), updateMembers.end(), e) != updateMembers.end();
-}
-bool SectreeMember(entt::entity e, const SECTREE* tree, ecs::map::SectorHandle) { return tree && tree->Contains(e); }
-FCollectEntity SECTREE::SnapshotAround(int) const {
-    Check(this == updateSector, "unexpected update broadcast sector");
-    FCollectEntity result;
-    for (const auto e : updateMembers) result.Add(e, this);
-    return result;
-}
-void SECTREE::VisitAround(void (*visit)(void*, entt::entity), void* context) const {
-    Check(this == updateSector, "unexpected update broadcast sector");
-    for (const auto e : updateMembers)
-        if (SectreeMember(e, this)) visit(context, e);
-}
+// ECS fixtures must fail if packet dispatch returns to the native fallback.
+bool SECTREE::Contains(entt::entity) const { Unexpected(); }
+bool SectreeMember(entt::entity, const SECTREE*, ecs::map::SectorHandle) { Unexpected(); }
+FCollectEntity SECTREE::SnapshotAround(int) const { Unexpected(); }
+void SECTREE::VisitAround(void (*)(void*, entt::entity), void*) const { Unexpected(); }
 SECTREE_MANAGER::SECTREE_MANAGER() = default;
 SECTREE_MANAGER::~SECTREE_MANAGER() = default;
-SECTREE* SECTREE_MANAGER::Get(int32_t map, int32_t, int32_t) { return map == 3 ? updateSector : nullptr; }
+SECTREE* SECTREE_MANAGER::Get(int32_t, int32_t, int32_t) { Unexpected(); }
 int MINMAX(int, int, int) { Unexpected(); }
 float get_float_time() { Unexpected(); }
 namespace ecs::PlayerRuntime {
@@ -678,7 +703,7 @@ uint32_t GetAIFlag(entt::entity) { Unexpected(); }
 void SetLastSyncTime(entt::entity, const timeval&) { Unexpected(); }
 int32_t GetX(entt::entity) { Unexpected(); }
 int32_t GetY(entt::entity) { Unexpected(); }
-LPSECTREE GetSectree(entt::entity e) { return ecs::SectorOf(g_registry, e); }
+
 bool IsNPC(entt::entity) { Unexpected(); }
 bool IsStone(entt::entity) { Unexpected(); }
 bool IsMonster(entt::entity) { Unexpected(); }

@@ -238,7 +238,7 @@ bool Show(entt::entity object, int32_t mapIndex, int32_t x, int32_t y)
     const TObjectProto prototype = *proto;
     RemoveAttributes(object);
     ecs::SpatialService::RemoveEntity(g_registry, object);
-    if (!IsValid(object) || ecs::SpatialService::GetSectree(g_registry, object))
+    if (!IsValid(object) || ecs::SpatialService::Owner(g_registry, object))
         return false;
     if (const auto* land = GetLand(object))
         g_registry.get<ecs::BuildingState>(object).guildId = land->GetOwner();
@@ -257,7 +257,7 @@ bool Show(entt::entity object, int32_t mapIndex, int32_t x, int32_t y)
         static_cast<int32_t>(rotation), ATTR_OBJECT, ATTR_REGION_MODE_SET);
     g_registry.get<ecs::BuildingState>(object).attributesApplied = true;
     ecs::SpatialService::UpdateSectree(g_registry, object);
-    return IsValid(object) && ecs::SpatialService::GetSectree(g_registry, object) != nullptr;
+    return IsValid(object) && bool(ecs::SpatialService::Owner(g_registry, object));
 }
 
 void Reconstruct(entt::entity object, uint32_t vnum)

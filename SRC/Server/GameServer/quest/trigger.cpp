@@ -2,6 +2,7 @@
 #include "TypedShop.hpp"
 #include "TypedPrivateShops.hpp"
 #include "stdafx.h"
+#include "../ecs/SpatialHelpers.hpp"
 #include "../ecs/ai/AIRuntimeHooks.hpp"
 #include "../mission/TypedMissionRuntime.hpp"
 #include "../item/TypedStoneExchange.hpp"
@@ -528,12 +529,11 @@ entt::entity FindVictim(entt::entity self, int maxDistance)
     if (self == entt::null || !g_registry.valid(self) || maxDistance < 0)
         return entt::null;
 
-    LPSECTREE sectree = ecs::PlayerRuntime::GetSectree(self);
-    if (!sectree)
+    if (!ecs::SpatialService::Owner(g_registry, self))
         return entt::null;
 
     FindMobVictim finder(self, maxDistance);
-    sectree->ForEachAround(finder);
+    ecs::ForEachAround(g_registry, self, finder);
     return finder.Result();
 }
 

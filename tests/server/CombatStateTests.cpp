@@ -649,7 +649,7 @@ void AffectSystem::ApplyBleeding(entt::entity e,entt::entity a) { AssertActor(e)
 bool MountSystem::IsRiding(entt::entity e) { AssertActor(e); return g_registry.get<BattleFixture>(e).riding; }
 
 entt::entity ecs::SocialSystem::GetMyShop(entt::entity e) { AssertActor(e); return entt::null; }
-SECTREE* ecs::PlayerRuntime::GetSectree(entt::entity e) { AssertActor(e); return nullptr; }
+ecs::map::SectorHandle ecs::SpatialService::Owner(const entt::registry&, entt::entity e) { AssertActor(e); return {}; }
 void ecs::PlayerRuntime::SetMaxSP(entt::entity, uint64_t) {}
 void ecs::MovementSystem::SetRotation(entt::entity e,float
 #ifdef ENABLE_ANCIENT_PYRAMID

@@ -573,10 +573,6 @@ float GetRotation(entt::entity e)
 	return 0.0f;
 }
 
-LPSECTREE GetSectree(entt::entity e)
-{
-	return ecs::SpatialService::GetSectree(g_registry, e);
-}
 
 bool IsValid(entt::entity e)
 {
@@ -2377,7 +2373,7 @@ void DestroyCharacterStatePre(entt::entity character)
 void DestroyCharacterStatePost(entt::entity character)
 {
     const entt::entity e = character;
-    if (ecs::PlayerRuntime::GetSectree(e))
+    if (ecs::SpatialService::Owner(g_registry, e))
         ecs::RemoveFromSector(g_registry, e);
     if (e != entt::null && g_registry.valid(e))
     {
@@ -2792,7 +2788,7 @@ bool ecs::MovementSystem::SwitchChannel(entt::entity e, int32_t newAddr, uint16_
     ecs::MovementSystem::Stop(e);
     ecs::SessionSystem::Save(e);
 
-    if (ecs::PlayerRuntime::GetSectree(e))
+    if (ecs::SpatialService::Owner(g_registry, e))
     {
         ecs::RemoveFromSector(g_registry, e);
         if (e != entt::null && g_registry.valid(e))

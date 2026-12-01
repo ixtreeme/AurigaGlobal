@@ -29,9 +29,10 @@ bool InsertEntityImpl(entt::registry& reg, entt::entity e, uint32_t mapIndex, in
 {
     if (!reg.valid(e) || reg.all_of<ecs::SpatialRetiring>(e) || mapIndex == 0 || mapIndex > INT32_MAX ||
         ecs::VisibilitySystem::IsRemoving(reg, e)) return false;
-    auto* tree = ecs::SectorAt(int32_t(mapIndex), x, y);
-    if (!tree || tree->IsDestroying() || ecs::SectorOf(reg, e)) return false;
-    const auto target = tree->RuntimeHandle();
+    auto& runtime = SECTREE_MANAGER::instance().MapRuntime();
+    const auto target = ecs::SectorHandleAt(int32_t(mapIndex), x, y);
+    const auto* lifecycle = runtime.ReadLifecycle(target);
+    if (!lifecycle || lifecycle->closed || lifecycle->destroying || Owner(reg, e)) return false;
     const auto* initialVersion = reg.try_get<ecs::SpatialRevision>(e);
     const uint64_t revision = initialVersion ? initialVersion->value : 0;
     const bool hadSpatial = reg.all_of<ecs::SpatialEntity>(e);
@@ -41,7 +42,7 @@ bool InsertEntityImpl(entt::registry& reg, entt::entity e, uint32_t mapIndex, in
     bool committed = false;
     const auto rollback = [&] {
         const auto ours = [&] {
-            if (committed || !reg.valid(e) || ecs::SectorOf(reg, e)) return false;
+            if (committed || !reg.valid(e) || Owner(reg, e)) return false;
             const auto* version = reg.try_get<ecs::SpatialRevision>(e);
             return (version ? version->value : 0) == revision;
         };
@@ -55,7 +56,7 @@ bool InsertEntityImpl(entt::registry& reg, entt::entity e, uint32_t mapIndex, in
         ~Rollback() { fn(); }
     } undo {rollback};
     const auto eligible = [&] {
-        if (!reg.valid(e) || reg.all_of<ecs::SpatialRetiring>(e) || ecs::SectorOf(reg, e)) return false;
+        if (!reg.valid(e) || reg.all_of<ecs::SpatialRetiring>(e) || Owner(reg, e)) return false;
         const auto* version = reg.try_get<ecs::SpatialRevision>(e);
         if ((version ? version->value : 0) != revision) return false;
 
@@ -87,11 +88,9 @@ bool InsertEntityImpl(entt::registry& reg, entt::entity e, uint32_t mapIndex, in
     reg.get<ecs::Position>(e) = {x, y, z};
     reg.get<ecs::PositionZ>(e).z = z;
     reg.get<ecs::MapIndex>(e).value = int32_t(mapIndex);
-    // Preparation can retire the destination facade. Published insertion uses
+    // Preparation can retire the destination. Published insertion uses
     // the generation captured before any construct observers ran.
-    if (target) {
-        if (!SECTREE_MANAGER::instance().MembershipOps().Insert(target, e)) return false;
-    } else if (!tree->InsertEntity(e)) return false;
+    if (!SECTREE_MANAGER::instance().MembershipOps().Insert(target, e)) return false;
     committed = true;
     // Membership is committed. The caller publishes with UpdateSectree after
     // installing its timers/state; insertion itself sends no network packets.
@@ -108,7 +107,7 @@ void RemoveEntity(entt::registry& reg, entt::entity e)
 {
     if (!reg.valid(e)) return;
     ecs::RemoveFromSector(reg, e);
-    if (!reg.valid(e) || ecs::SectorOf(reg, e)) return;
+    if (!reg.valid(e) || Owner(reg, e)) return;
     // Visibility state is detached before packets; a callback may reinsert.
     ecs::VisibilitySystem::Remove(reg, e);
 }
@@ -123,14 +122,14 @@ void ForEachAround(entt::registry& reg, entt::entity source, int32_t range, cons
     if (!callback || !reg.valid(source)) return;
     const auto* position = reg.try_get<ecs::Position>(source);
     const auto* map = reg.try_get<ecs::MapIndex>(source);
-    auto* tree = ecs::SectorOf(reg, source);
-    if (!position || !map || !tree) return;
+    const auto sector = Owner(reg, source);
+    if (!position || !map || !sector) return;
     const auto origin = *position;
     const auto mapIndex = map->value;
     const auto* version = reg.try_get<ecs::SpatialRevision>(source);
     const uint64_t revision = version ? version->value : 0;
     auto visit = [&](entt::entity e) {
-        if (!reg.valid(source) || ecs::SectorOf(reg, source) != tree ||
+        if (!reg.valid(source) || Owner(reg, source) != sector ||
             !reg.all_of<ecs::SpatialEntity>(e)) return;
         const auto* now = reg.try_get<ecs::Position>(source);
         const auto* current = reg.try_get<ecs::SpatialRevision>(source);
@@ -146,9 +145,9 @@ void ForEachAround(entt::registry& reg, entt::entity source, int32_t range, cons
     ecs::ForEachAround(reg, source, visit);
 }
 
-LPSECTREE GetSectree(entt::registry& reg, entt::entity e)
+map::SectorHandle Owner(const entt::registry& reg, entt::entity e)
 {
-    return ecs::SectorOf(reg, e);
+    return map::queries::Owner(SECTREE_MANAGER::instance().MapRuntime(), reg, e);
 }
 
 void ForEachInMap(entt::registry& reg, uint32_t mapIndex, const std::function<void(entt::entity)>& callback)
@@ -156,14 +155,15 @@ void ForEachInMap(entt::registry& reg, uint32_t mapIndex, const std::function<vo
     if (!callback)
         return;
 
+    SECTREE_MANAGER::instance().MapRuntime().RequireOwner();
+    // Keep this service's actor-registry order and allow callbacks to relocate
+    // a later actor within the same map. Validate current ECS membership afresh.
     std::vector<entt::entity> entities;
     for (auto e : reg.view<ecs::SpatialEntity, ecs::MapIndex>())
-        if (reg.get<ecs::MapIndex>(e).value == static_cast<int32_t>(mapIndex) &&
-            SectreeMember(e, ecs::SectorOf(reg, e))) entities.push_back(e);
+        if (reg.get<ecs::MapIndex>(e).value == int32_t(mapIndex) && Owner(reg, e)) entities.push_back(e);
     for (auto e : entities) {
         if (!reg.valid(e) || !reg.all_of<ecs::SpatialEntity, ecs::MapIndex>(e)) continue;
-        if (reg.get<ecs::MapIndex>(e).value == static_cast<int32_t>(mapIndex) &&
-            SectreeMember(e, ecs::SectorOf(reg, e))) callback(e);
+        if (reg.get<ecs::MapIndex>(e).value == int32_t(mapIndex) && Owner(reg, e)) callback(e);
     }
 }
 
