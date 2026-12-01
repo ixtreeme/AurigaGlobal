@@ -76,7 +76,6 @@ void PumpTypedItemGrants(entt::entity) { ++pumps; }
 int64_t get_global_time() { Unexpected(); }
 const char* one_argument(const char*, char*, size_t) { Unexpected(); }
 const char* two_arguments(const char*, char*, size_t, char*, size_t) { Unexpected(); }
-void SECTREE::VisitAround(void (*)(void*, entt::entity), void*) const { Unexpected(); }
 LPSECTREE SECTREE_MANAGER::Get(int32_t, int32_t, int32_t) { Unexpected(); }
 uint8_t ecs::PlayerRuntime::GetGMLevel(entt::entity) { Unexpected(); }
 uint32_t ecs::PlayerRuntime::GetRaceNum(entt::entity) { Unexpected(); }

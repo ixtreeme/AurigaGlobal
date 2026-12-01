@@ -262,8 +262,9 @@ namespace
                 MovementValues(reg.get<ecs::MovementState>(entity)) != MovementValues(state) ||
                 (moving ? !dest || dest->x != destination.x || dest->y != destination.y : dest != nullptr))
                 return false;
-            auto* tree = ecs::SectorOf(reg, entity);
-            return tree && !tree->IsDestroying() && tree->Contains(entity);
+            auto& runtime = SECTREE_MANAGER::instance().MapRuntime();
+            const auto* lifecycle = runtime.ReadLifecycle(ecs::map::queries::Owner(runtime, reg, entity));
+            return lifecycle && !lifecycle->destroying && !lifecycle->closed;
         }
     };
 
@@ -1320,11 +1321,11 @@ void MovementSystem_Update(entt::registry& reg, uint32_t tick)
         if (!arrived && position.x == oldPosition.x && position.y == oldPosition.y)
             continue;
 
-        auto* target = ecs::SectorAt(frame.mapIndex, position.x, position.y);
-        if (!target || target->IsDestroying())
+        const auto targetSector = ecs::SectorHandleAt(frame.mapIndex, position.x, position.y);
+        const auto* lifecycle = SECTREE_MANAGER::instance().MapRuntime().ReadLifecycle(targetSector);
+        if (!lifecycle || lifecycle->destroying || lifecycle->closed)
             continue; // Never commit coordinates without a live destination sector.
 
-        const auto targetSector = target->RuntimeHandle();
         if (!reg.all_of<ecs::DirtyTag>(entity))
             reg.insert<ecs::DirtyTag>(&entity, &entity + 1);
         if (!frame.Current(reg))
@@ -1345,8 +1346,8 @@ void MovementSystem_Update(entt::registry& reg, uint32_t tick)
         reg.get<ecs::Position>(entity) = position;
         reg.get<ecs::MovementState>(entity) = frame.state;
 
-        if (ecs::SectorOf(reg, entity) != target) {
-            const bool inserted = targetSector ? SECTREE_MANAGER::instance().MembershipOps().Insert(targetSector, entity) : target->InsertEntity(entity);
+        if (ecs::SpatialService::Owner(reg, entity) != targetSector) {
+            const bool inserted = SECTREE_MANAGER::instance().MembershipOps().Insert(targetSector, entity);
             if (!inserted) {
                 // Only roll back our own unpublished write. A callback's
                 // replacement, despawn or new movement always takes precedence.

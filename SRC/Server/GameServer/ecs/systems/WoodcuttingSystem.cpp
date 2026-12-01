@@ -28,7 +28,7 @@
 #include "../../core/utils.h"
 #include "../../entity/char_manager.h"
 #include "../../entity/mob_manager.h"
-#include "../../world/sectree_manager.h"
+#include "../SpatialHelpers.hpp"
 #include "../../command/cmd.h"
 #include <algorithm>
 #include <cmath>
@@ -132,8 +132,8 @@ void HitMotion(entt::entity tree, entt::entity worker) {
 }
 
 bool GoodLocation(int32_t map, int32_t x, int32_t y) {
-    auto* sector = SECTREE_MANAGER::instance().Get(map, x, y);
-    if (!sector || (sector->GetAttribute(x, y) & (ATTR_BLOCK | ATTR_OBJECT | ATTR_BANPK))) return false;
+    const auto sector = ecs::SectorHandleAt(map, x, y);
+    if (!sector || (SECTREE_MANAGER::instance().TerrainOps().Get(sector, x, y) & (ATTR_BLOCK | ATTR_OBJECT | ATTR_BANPK))) return false;
     bool clear = true;
     auto inspect = [&](entt::entity entity) {
         const auto* position = g_registry.try_get<ecs::Position>(entity);
@@ -143,7 +143,7 @@ bool GoodLocation(int32_t map, int32_t x, int32_t y) {
         const auto dy = static_cast<int64_t>(position->y) - y;
         if (dx * dx + dy * dy < 600LL * 600) clear = false;
     };
-    sector->ForEachAround(inspect);
+    ecs::map::queries::ForEachAround(SECTREE_MANAGER::instance().MapRuntime(), g_registry, sector, inspect);
     return clear;
 }
 

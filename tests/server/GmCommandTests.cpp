@@ -825,7 +825,6 @@ unsigned int PartySystem::GetNearMemberCount(entt::entity) { Unexpected(); }
 unsigned int SECTREE::GetAttribute(int,int) { Unexpected(); }
 bool SectreeMember(entt::entity, const SECTREE*, ecs::map::SectorHandle) { Unexpected(); }
 void SECTREE::Collect(FCollectEntity&) const { Unexpected(); }
-FCollectEntity SECTREE::SnapshotAround(int) const { Unexpected(); }
 SECTREE_MAP * SECTREE_MANAGER::GetMap(int) { Unexpected(); }
 std::vector<LPSECTREE> SECTREE_MAP::Sectors() const { Unexpected(); }
 SECTREE * SECTREE_MANAGER::Get(int,int,int) { Unexpected(); }

@@ -660,7 +660,6 @@ SECTREE_MANAGER::SECTREE_MANAGER() = default;
 SECTREE_MANAGER::~SECTREE_MANAGER() = default;
 // Published ECS queries must never reach the standalone native fallback.
 bool SectreeMember(entt::entity, const SECTREE*, ecs::map::SectorHandle) { Unexpected(); }
-FCollectEntity SECTREE::SnapshotAround(int) const { Unexpected(); }
 SECTREE* SECTREE_MANAGER::Get(int32_t,int32_t,int32_t) { Unexpected(); }
 COrcsDungeon& COrcsDungeon::instance() {Unexpected();}
 bool COrcsDungeon::OnClickNpc(entt::entity) {Unexpected();}

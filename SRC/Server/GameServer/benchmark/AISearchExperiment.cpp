@@ -611,7 +611,7 @@ int RunMapRuntimeExperiment(const std::string& fixtureRoot)
         g_registry.emplace<ecs::Position>(unplaced, ecs::Position{100, 100, 0});
         g_registry.emplace<ecs::MapIndex>(unplaced, index);
         bool cloneBlocked = false, insertBlocked = false;
-        target->VisitAround([&](entt::entity) {
+        ecs::map::queries::VisitAround(runtime, g_registry, targetHandle, [&](entt::entity) {
             try { maps.CreatePrivateMap(9001); } catch (const std::logic_error&) { cloneBlocked = true; }
             try { target->InsertEntity(unplaced); } catch (const std::logic_error&) { insertBlocked = true; }
         });
@@ -619,9 +619,9 @@ int RunMapRuntimeExperiment(const std::string& fixtureRoot)
             !g_registry.any_of<ecs::SectorPlacement, ecs::SpatialEntity, ecs::ViewActiveTag>(unplaced),
             "read-only query changed membership or leaked a private-map construction");
         const auto directMembers = ecs::map::queries::Around(runtime, g_registry, targetHandle);
-        const auto compatibility = target->SnapshotAround();
-        Require(compatibility.world == &runtime && compatibility.result.empty() &&
-            compatibility.members.values.size() == directMembers.values.size(), "published query retained native-address records");
+        static_assert(sizeof(ecs::map::queries::Member) == 16);
+        Require(directMembers.values.size() == 1 && directMembers.values[0].entity == member &&
+            directMembers.values[0].Owner() == targetHandle, "published query lost ECS identity");
         auto directDetach = actors.Add(index, 150, 150, true);
         const auto beforeDetach = runtime.CaptureSector(targetHandle);
         const auto detachEpoch = ecs::ai_runtime::spatialEpoch;
@@ -694,12 +694,12 @@ int RunMapRuntimeExperiment(const std::string& fixtureRoot)
         g_registry.get<ecs::Position>(member) = {100, 100, 0};
         g_registry.get<ecs::MapIndex>(member).value = 9001;
         Require(source->InsertEntity(member), "generation test reinsert failed");
-        FCollectEntity stale;
-        stale.Add(member, source, targetHandle);
+        ecs::map::queries::Members stale;
+        stale.values.push_back({member, targetHandle.entity, targetHandle.world});
         int staleVisits = 0;
         auto visitStale = [&](entt::entity) { ++staleVisits; };
-        stale.ForEach(visitStale);
-        Require(staleVisits == 0 && SectreeMember(member, source), "retired snapshot visited a replacement sector");
+        stale.ForEach(runtime, g_registry, visitStale);
+        Require(staleVisits == 0 && ecs::map::queries::Owner(runtime, g_registry, member) == source->RuntimeHandle(), "retired snapshot visited a replacement sector");
         for (int n = 0; n < 128; ++n) {
             const int next = maps.CreatePrivateMap(9001);
             Require(next >= 10000, "repeated clone failed");

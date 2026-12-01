@@ -73,18 +73,6 @@ void SECTREE::Collect(FCollectEntity& out) const {
     out.world = &SECTREE_MANAGER::instance().MapRuntime();
     ecs::map::queries::Append(out.members, *out.world, g_registry, owner_);
 }
-FCollectEntity SECTREE::SnapshotAround(int rings) const {
-    FCollectEntity result;
-    if (owner_) {
-        result.world = &SECTREE_MANAGER::instance().MapRuntime();
-        result.members = ecs::map::queries::Around(*result.world, g_registry, owner_, rings);
-    }
-    return result;
-}
-void SECTREE::VisitAround(void (*visit)(void*, entt::entity), void* context) const {
-    if (owner_)
-        ecs::map::queries::VisitAround(SECTREE_MANAGER::instance().MapRuntime(), g_registry, owner_, visit, context);
-}
 void SECTREE::Destroy() {
     if (owner_) {
         // Drain callbacks may delete the facade. The domain service uses only

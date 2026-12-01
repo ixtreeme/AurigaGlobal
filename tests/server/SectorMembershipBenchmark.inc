@@ -26,7 +26,7 @@ void BenchmarkSectorMembership(bool measure) {
             const auto start = std::chrono::steady_clock::now();
             for (int step = 0; step < steps; ++step) {
                 const auto e = movingPC ? player : npcs[size_t(step) % npcs.size()];
-                if (scenario == "npc_detach") ecs::SectorOf(g_registry,e)->RemoveEntity(e);
+                if (scenario == "npc_detach") ecs::RemoveFromSector(g_registry,e);
                 auto& position = g_registry.get<ecs::Position>(e);
                 const int targetX = scenario == "pc_overlap" ? SECTREE_SIZE + 100 : 3 * SECTREE_SIZE + 100;
                 position.x = position.x == 100 ? targetX : 100;
@@ -37,7 +37,7 @@ void BenchmarkSectorMembership(bool measure) {
             const auto mix = [&](uint64_t value) { checksum = (checksum ^ value) * 1099511628211ull; };
             auto all = npcs; if (player != entt::null) all.push_back(player);
             for (const auto e : all) {
-                Check(SectreeMember(e,ecs::SectorOf(g_registry,e)), "membership benchmark lost owner");
+                Check(bool(ecs::SpatialService::Owner(g_registry,e)), "membership benchmark lost owner");
                 const auto p = g_registry.get<ecs::Position>(e);
                 mix(uint32_t(p.x)); mix(uint32_t(p.y)); mix(g_registry.get<ecs::SpatialRevision>(e).value);
                 mix(awake.contains(e));

@@ -222,7 +222,7 @@ bool ResolveReservedTypedLoot(std::uint32_t vid, bool committed)
     if (it == Loot().end() || !it->second.reservedClaimMs)
         return false;
     auto& entry = it->second;
-    if (!committed || !g_registry.valid(entry.entity) || !ecs::SectorOf(g_registry, entry.entity))
+    if (!committed || !g_registry.valid(entry.entity) || !ecs::SpatialService::Owner(g_registry, entry.entity))
     {
         Retire(vid);
         return false;
@@ -381,7 +381,7 @@ void TickTypedLoot()
 	for (auto& [vid, entry] : all)
 	{
 		// Expired, or its map region is gone (a closed dungeon instance).
-		const bool placed = g_registry.valid(entry.entity) && ecs::SectorOf(g_registry, entry.entity);
+		const bool placed = g_registry.valid(entry.entity) && ecs::SpatialService::Owner(g_registry, entry.entity);
 		if (!placed || items::GroundLootExpired(entry.loot, now))
 		{
 			if (!entry.pending) { if(entry.ownedId) ExpireOwned(vid); else gone.push_back(vid); }
@@ -594,7 +594,7 @@ void RequestTypedItemDrop(entt::entity character,std::uint64_t itemId,std::uint3
 		if(!outcome.write){Retire(vid);if(auto e=Online(pid);e!=entt::null)Tell(e,"A tárgy eldobása nem sikerült.");return;}
 		auto found=Loot().find(vid);if(found==Loot().end())return;
 		auto& entry=found->second;entry.pending=false;entry.loot.expiresMs=NowMs()+items::GroundLifetimeMs;
-		if(!g_registry.valid(entry.entity) || !ecs::SectorOf(g_registry,entry.entity)){ExpireOwned(vid);return;}
+		if(!g_registry.valid(entry.entity) || !ecs::SpatialService::Owner(g_registry,entry.entity)){ExpireOwned(vid);return;}
 		g_registry.emplace<ecs::TypedLootView>(entry.entity,vid,std::move(entry.reservedView),std::string{});
 		ecs::SpatialService::UpdateSectree(g_registry,entry.entity);
 	});
@@ -621,7 +621,7 @@ bool ReserveTypedCurrencyDrop(const items::CurrencyDropIntent& intent){
 void PublishTypedCurrencyDrop(const items::CurrencyDropIntent& intent){
     auto vid=CurrencyDropVid(intent);if(!vid){if(!ReserveTypedCurrencyDrop(intent))return;vid=CurrencyDropVid(intent);}
     auto it=Loot().find(vid);if(it==Loot().end())return;auto& e=it->second;
-    if(CurrencyUtc()>=intent.expiresAtMs || !g_registry.valid(e.entity) || !ecs::SectorOf(g_registry,e.entity)){Retire(vid);return;}
+    if(CurrencyUtc()>=intent.expiresAtMs || !g_registry.valid(e.entity) || !ecs::SpatialService::Owner(g_registry,e.entity)){Retire(vid);return;}
     if(g_registry.all_of<ecs::TypedLootView>(e.entity))return;
     e.pending=false;g_registry.emplace<ecs::TypedLootView>(e.entity,vid,std::move(e.reservedView),std::string{});ecs::SpatialService::UpdateSectree(g_registry,e.entity);
 }

@@ -254,7 +254,7 @@ std::vector<entt::entity> HopTargets(entt::entity e,int32_t x,int32_t y,int radi
 {
     std::vector<entt::entity> result;
     auto collect=[&](entt::entity target){if(TargetFrom(e,target,x,y,radius))result.push_back(target);};
-    if(auto *sector=ecs::SectorAt(ecs::PlayerRuntime::GetMapIndex(e),x,y))sector->ForEachAround(collect);
+    if(const auto sector=ecs::SectorHandleAt(ecs::PlayerRuntime::GetMapIndex(e),x,y))ecs::map::queries::ForEachAround(SECTREE_MANAGER::instance().MapRuntime(),g_registry,sector,collect);
     std::sort(result.begin(),result.end(),[&](entt::entity a,entt::entity b){
         auto da=Distance(x,y,ecs::PlayerRuntime::GetX(a),ecs::PlayerRuntime::GetY(a));
         auto db=Distance(x,y,ecs::PlayerRuntime::GetX(b),ecs::PlayerRuntime::GetY(b));
@@ -286,7 +286,7 @@ void Bolt(entt::entity e,uint32_t id,entt::entity target,int32_t x,int32_t y,int
             ecs::PlayerRuntime::GetX(target),ecs::PlayerRuntime::GetY(target),x,y,travel);
     };
     emit(e);
-    if(auto *sector=ecs::SectorAt(ecs::PlayerRuntime::GetMapIndex(e),x,y))sector->ForEachAround(emit);
+    if(const auto sector=ecs::SectorHandleAt(ecs::PlayerRuntime::GetMapIndex(e),x,y))ecs::map::queries::ForEachAround(SECTREE_MANAGER::instance().MapRuntime(),g_registry,sector,emit);
     ecs::ForEachAround(g_registry,target,emit);
 }
 EVENTINFO(CastEvent)

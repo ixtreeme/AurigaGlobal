@@ -531,16 +531,16 @@ void MembershipAndSnapshots() {
     Check(ecs::SpatialService::Owner(g_registry, a) == map.At()->RuntimeHandle(), "ECS sector owner lookup failed");
     std::vector<entt::entity> nearby;
     auto collect = [&](entt::entity e) { nearby.push_back(e); };
-    map.At()->ForEachAround(collect);
+    ecs::ForEachAround(g_registry, a, collect);
     Check(nearby.size() == 2, "neighbor snapshot omitted typed ground loot");
-    const auto snapshot = map.At()->SnapshotAround();
+    const auto snapshot = ecs::map::queries::Around(SECTREE_MANAGER::instance().MapRuntime(), g_registry, map.At()->RuntimeHandle());
     ecs::SpatialService::RemoveEntity(g_registry, b);
     Check(Spawn(b, 10001, 6500), "private-map relocation failed");
-    nearby.clear(); auto saved = snapshot; saved.ForEach(collect);
+    nearby.clear(); auto saved = snapshot; saved.ForEach(SECTREE_MANAGER::instance().MapRuntime(), g_registry, collect);
     Check(nearby.size() == 1 && nearby[0] == a, "snapshot visited moved member");
     const auto stale = a; ecs::SpatialService::RemoveEntity(g_registry, a); g_registry.destroy(a);
     const auto recycled = Entity(); Check(Spawn(recycled), "recycled insertion failed");
-    nearby.clear(); saved.ForEach(collect);
+    nearby.clear(); saved.ForEach(SECTREE_MANAGER::instance().MapRuntime(), g_registry, collect);
     Check(nearby.empty() && stale != recycled, "snapshot visited recycled generation");
     Check(!Spawn(recycled) && !Spawn(Entity(), 99), "duplicate/missing-map insertion accepted");
 }
@@ -733,7 +733,7 @@ void RemovalCallbacksAndTeardown() {
     // The typed loot service owns durable escrow settlement. Sector teardown
     // detaches visibility/membership and must leave pending entries for its tick.
     Check(g_registry.valid(item) && g_registry.valid(second) &&
-        !ecs::SectorOf(g_registry,item) && !ecs::SectorOf(g_registry,second) &&
+        !ecs::SpatialService::Owner(g_registry,item) && !ecs::SpatialService::Owner(g_registry,second) &&
         !Visible(item,player) && !Visible(second,player),
         "sector teardown did not detach typed loot or destroyed pending escrow");
 
@@ -767,10 +767,10 @@ struct MovementProbe {
         movedConnection(g_dispatcher.sink<ecs::EvEntityMoved>().connect<&MovementProbe::Moved>(*this)) {}
     void Position(const ecs::PositionChangedEvent& event) {
         Check(g_registry.valid(event.entity), "position event has stale identity");
-        const auto* tree = ecs::SectorOf(g_registry, event.entity);
-        Check(tree && tree->Contains(event.entity) &&
-            tree == ecs::SectorAt(event.newMapIndex, event.newX, event.newY),
-            "position event preceded native sector commit");
+        const auto sector = ecs::SpatialService::Owner(g_registry, event.entity);
+        Check(sector &&
+            sector == ecs::SectorHandleAt(event.newMapIndex, event.newX, event.newY),
+            "position event preceded ECS sector commit");
         positions.push_back(event);
         if (onPosition) onPosition(event);
     }
@@ -981,7 +981,7 @@ void MovementVisibilityAndBounds() {
     Check(g_registry.get<ecs::Position>(diagonal).x == 560 &&
         g_registry.get<ecs::Position>(diagonal).y == 580, "diagonal interpolation changed");
     Check(g_registry.get<ecs::Position>(zeroSpeed).x == 101, "nonpositive speed did not clamp");
-    Check(g_registry.get<ecs::Position>(detached).x == 100 && !ecs::SectorOf(g_registry, detached),
+    Check(g_registry.get<ecs::Position>(detached).x == 100 && !ecs::SpatialService::Owner(g_registry, detached),
         "tick respawned detached entity");
     Check(g_registry.get<ecs::Position>(dead).x == 100 && g_registry.all_of<ecs::DeadTag>(dead),
         "tick moved or revived dead character");
@@ -1575,7 +1575,7 @@ void ShownMountFollowAndRemoval() {
         }
         Check(!g_registry.all_of<ecs::SectorPlacement>(e), "factory fixture already placed");
         Check(ecs::MovementSystem::Show(e, 3, x, 100, 0), "real Show rejected factory-shaped actor");
-        Check(SectreeMember(e, map.At(x, 100)), "Show did not commit native membership");
+        Check(ecs::SpatialService::Owner(g_registry, e) == ecs::SectorHandleAt(3, x, 100), "Show did not commit native membership");
         return e;
     };
     const auto owner = character(true, 7000), observer = character(true, 6800);
@@ -1608,7 +1608,7 @@ void ShownMountFollowAndRemoval() {
             "follow move lost destination or duration");
         MovementSystem_Update(g_registry, 124123);
         Check(g_registry.get<ecs::Position>(follower).x == 6400 &&
-            SectreeMember(follower, map.At(6400, 100)), "shown follower did not advance across sector");
+            ecs::SpatialService::Owner(g_registry, follower) == ecs::SectorHandleAt(3, 6400, 100), "shown follower did not advance across sector");
         MovementSystem_Update(g_registry, 124790);
         MovementSystem_Update(g_registry, 125456);
         Check(g_registry.get<ecs::Position>(follower).x == 6800 &&
@@ -1875,8 +1875,8 @@ std::vector<entt::entity> SnapshotEntitiesInRange(entt::entity source, int32_t r
     std::vector<entt::entity> result;
     const auto* sourcePos = g_registry.try_get<ecs::Position>(source);
     const auto* sourceMap = g_registry.try_get<ecs::MapIndex>(source);
-    auto* tree = sourcePos && sourceMap ? ecs::SectorAt(sourceMap->value, sourcePos->x, sourcePos->y) : nullptr;
-    if (!tree) return result;
+    const auto sector = sourcePos && sourceMap ? ecs::SectorHandleAt(sourceMap->value, sourcePos->x, sourcePos->y) : ecs::map::SectorHandle{};
+    if (!sector) return result;
     auto collect = [&](entt::entity e) {
         const auto* kind = g_registry.try_get<ecs::SpatialKindTag>(e);
         const auto* pos = g_registry.try_get<ecs::Position>(e);
@@ -1886,7 +1886,7 @@ std::vector<entt::entity> SnapshotEntitiesInRange(entt::entity source, int32_t r
         if (e != source && std::max(dx, dy) + std::min(dx, dy) / 2 > range) return;
         if (SpyQuest::CanView(g_registry, source, e)) ecs::VisibilityService::PushUnique(result, e);
     };
-    tree->ForEachAround(collect);
+    ecs::map::queries::ForEachAround(SECTREE_MANAGER::instance().MapRuntime(), g_registry, sector, collect);
     ecs::VisibilityService::PushUnique(result, source);
     return result;
 }
@@ -1932,9 +1932,9 @@ void RangeQueryMatchesTheSnapshotScan() {
     for (int x = 0; x < 4; ++x) for (int y = 0; y < 2; ++y) {
         auto* tree = map.At(x * SECTREE_SIZE + 1, y * SECTREE_SIZE + 1);
         std::vector<entt::entity> walked, snapshot;
-        tree->VisitAround([&](entt::entity e) { walked.push_back(e); });
+        ecs::map::queries::VisitAround(SECTREE_MANAGER::instance().MapRuntime(), g_registry, tree->RuntimeHandle(), [&](entt::entity e) { walked.push_back(e); });
         auto record = [&](entt::entity e) { snapshot.push_back(e); };
-        tree->ForEachAround(record);
+        ecs::map::queries::ForEachAround(SECTREE_MANAGER::instance().MapRuntime(), g_registry, tree->RuntimeHandle(), record);
         Check(!walked.empty() && walked == snapshot, "sector walk differs from the snapshot");
     }
     for (const auto e : sources) {
@@ -1952,8 +1952,8 @@ void RangeQueryMatchesTheSnapshotScan() {
 // The way movement commits a step: position first, then the sector change.
 void Place(entt::entity e, int x, int y) {
     g_registry.get<ecs::Position>(e) = {x, y, 0};
-    auto* target = ecs::SectorAt(1, x, y);
-    if (ecs::SectorOf(g_registry, e) != target) Check(target->InsertEntity(e), "refresh fixture move");
+    const auto target = ecs::SectorHandleAt(1, x, y);
+    if (ecs::SpatialService::Owner(g_registry, e) != target) Check(SECTREE_MANAGER::instance().MembershipOps().Insert(target, e), "refresh fixture move");
     ecs::SpatialService::UpdateSectree(g_registry, e);
 }
 void ReservedTypedLootPublication() {

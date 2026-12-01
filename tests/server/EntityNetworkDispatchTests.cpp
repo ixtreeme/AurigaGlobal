@@ -689,8 +689,6 @@ SECTREE::~SECTREE() = default;
 // ECS fixtures must fail if packet dispatch returns to the native fallback.
 bool SECTREE::Contains(entt::entity) const { Unexpected(); }
 bool SectreeMember(entt::entity, const SECTREE*, ecs::map::SectorHandle) { Unexpected(); }
-FCollectEntity SECTREE::SnapshotAround(int) const { Unexpected(); }
-void SECTREE::VisitAround(void (*)(void*, entt::entity), void*) const { Unexpected(); }
 SECTREE_MANAGER::SECTREE_MANAGER() = default;
 SECTREE_MANAGER::~SECTREE_MANAGER() = default;
 SECTREE* SECTREE_MANAGER::Get(int32_t, int32_t, int32_t) { Unexpected(); }

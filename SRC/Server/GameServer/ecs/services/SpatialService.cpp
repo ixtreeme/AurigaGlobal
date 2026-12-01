@@ -142,7 +142,7 @@ void ForEachAround(entt::registry& reg, entt::entity source, int32_t range, cons
         if (range > 0 && std::max(dx, dy) + std::min(dx, dy) / 2 > range) return;
         callback(e);
     };
-    ecs::ForEachAround(reg, source, visit);
+    map::queries::ForEachAround(SECTREE_MANAGER::instance().MapRuntime(), reg, sector, visit);
 }
 
 map::SectorHandle Owner(const entt::registry& reg, entt::entity e)

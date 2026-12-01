@@ -101,8 +101,8 @@ bool TryUseTypedWorldUtility(entt::entity e,const item::PersistentItem& source,c
     std::shared_ptr<PreparedCampfire> fire;
     const auto* entry=catalog.Find(source.key);const auto* quest=entry ? std::get_if<item::ItemQuestRow>(&entry->category) : nullptr;
     if(quest && quest->groupCode=="utility.campfire"){
-        float dx=0,dy=0;GetDeltaByDegree(P::GetRotation(e),100.0f,&dx,&dy);const auto x=static_cast<std::int32_t>(facts.position.x+dx),y=static_cast<std::int32_t>(facts.position.y+dy);auto* sector=ecs::SectorAt(facts.position.map,x,y);
-        facts.campfireSpotAllowed=sector && !sector->IsAttr(x,y,ATTR_WATER);
+        float dx=0,dy=0;GetDeltaByDegree(P::GetRotation(e),100.0f,&dx,&dy);const auto x=static_cast<std::int32_t>(facts.position.x+dx),y=static_cast<std::int32_t>(facts.position.y+dy);const auto sector=ecs::SectorHandleAt(facts.position.map,x,y);
+        facts.campfireSpotAllowed=sector && !(SECTREE_MANAGER::instance().TerrainOps().Get(sector,x,y)&ATTR_WATER);
         const auto quote=item::QuoteWorldUtility(catalog,state.fence.owner,source,state.recovery,facts,now);if(!quote){Tell(e,"Itt még nem állítható tábortűz (hely vagy újrahasználati idő).");return true;}
         fire=std::make_shared<PreparedCampfire>();fire->map=facts.position.map;fire->x=x;fire->y=y;
         fire->entity=CHARACTER_MANAGER::instance().SpawnMobEntity(fishing::CAMPFIRE_MOB,fire->map,x,y,0,false,number(0,359),false);facts.campfirePrepared=g_registry.valid(fire->entity);

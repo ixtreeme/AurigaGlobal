@@ -4,7 +4,6 @@
 #include "../../story/CaravanQuestSystem.hpp"
 #include "ViewSystem.hpp"
 #include "../../core/config.h"
-#include "../../world/sectree.h"
 #include "../EventDispatcher.hpp"
 #include "../Registry.hpp"
 #include "../SpatialHelpers.hpp"
@@ -37,8 +36,9 @@ template<class T> bool Prepare(entt::registry& reg, entt::entity e) {
 }
 bool Active(entt::registry& reg, entt::entity e) {
     if (!reg.valid(e) || !reg.all_of<SpatialEntity, SpatialKindTag, Position, MapIndex>(e)) return false;
-    auto* tree = SectorOf(reg, e);
-    return tree && tree->Contains(e) && !tree->IsDestroying();
+    auto& runtime = SECTREE_MANAGER::instance().MapRuntime();
+    const auto* lifecycle = runtime.ReadLifecycle(map::queries::Owner(runtime, reg, e));
+    return lifecycle && !lifecycle->destroying && !lifecycle->closed;
 }
 int64_t Distance(const Position& a, const Position& b) {
     const auto dx = std::abs(int64_t(a.x) - b.x), dy = std::abs(int64_t(a.y) - b.y);
@@ -69,8 +69,8 @@ bool CanSee(entt::registry& reg, entt::entity source, entt::entity viewer) {
     const auto a = reg.get<Position>(source), b = reg.get<Position>(viewer);
     // Buildings have the historical whole-neighbor-sector visibility exception.
     if (reg.get<SpatialKindTag>(source).kind == SpatialKind::Building)
-        return std::abs(int64_t(a.x / SECTREE_SIZE) - b.x / SECTREE_SIZE) <= 1 &&
-            std::abs(int64_t(a.y / SECTREE_SIZE) - b.y / SECTREE_SIZE) <= 1;
+        return std::abs(int64_t(a.x / map::SectorSize) - b.x / map::SectorSize) <= 1 &&
+            std::abs(int64_t(a.y / map::SectorSize) - b.y / map::SectorSize) <= 1;
     return Distance(a, b) <= PairReach(reg, source, viewer);
 }
 // True when the pair has no view edge in either direction and CanSee is
@@ -156,7 +156,8 @@ void Refresh(entt::registry& reg, entt::entity e) {
     auto collect = [&](entt::entity other) {
         if (other != e && (building || !OutOfReach(reg, e, snapshot.pos, view, viewers, other))) candidates.insert(other);
     };
-    ecs::VisitAround(reg, SectorOf(reg, e), collect);
+    auto& runtime = SECTREE_MANAGER::instance().MapRuntime();
+    map::queries::VisitAround(runtime, reg, map::queries::Owner(runtime, reg, e), collect);
     // Explicitly include the private pair even across a sector-neighbour seam.
     if(const auto* actor=reg.try_get<SpyQuest::Actor>(e))collect(PlayerRuntime::FindByPlayerID(actor->owner));
     if(const auto* id=reg.try_get<PlayerID>(e))for(auto actor:reg.view<SpyQuest::Actor>())if(reg.get<SpyQuest::Actor>(actor).owner==id->pid)collect(actor);
@@ -186,7 +187,7 @@ void Remove(entt::registry& reg, entt::entity e) {
     if (!reg.all_of<SpatialEntity>(e)) return;
     Removal action(reg, e);
     if (!action.entered) return;
-    const auto* initialTree = SectorOf(reg, e);
+    const auto initialSector = map::queries::Owner(SECTREE_MANAGER::instance().MapRuntime(), reg, e);
     std::unordered_set<entt::entity> recipients;
     if (auto* viewers = reg.try_get<ViewerMap>(e)) recipients.insert(viewers->viewers.begin(), viewers->viewers.end());
     for (auto viewer : VisibilityService::GetEntitiesInRange(reg, e, VIEW_RANGE + VIEW_BONUS_RANGE))
@@ -195,7 +196,7 @@ void Remove(entt::registry& reg, entt::entity e) {
     if (version) ++version->value;
     const uint64_t revision = version ? version->value : 0;
     const auto detached = [&] {
-        if (!reg.valid(e) || SectorOf(reg, e) != initialTree) return false;
+        if (!reg.valid(e) || map::queries::Owner(SECTREE_MANAGER::instance().MapRuntime(), reg, e) != initialSector) return false;
         const auto* current = reg.try_get<SpatialRevision>(e);
         return (current ? current->value : 0) == revision;
     };

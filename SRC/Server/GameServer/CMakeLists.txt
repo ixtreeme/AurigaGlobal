@@ -98,6 +98,10 @@ set_tests_properties(published_terrain_native PROPERTIES ENVIRONMENT "AURIGA_PUB
 add_executable(MapAtlasTests EXCLUDE_FROM_ALL ${CMAKE_SOURCE_DIR}/tests/server/MapAtlasTests.cpp world/MapAtlasCodec.cpp)
 target_link_libraries(MapAtlasTests PRIVATE SERVER S_Core AurigaMapRuntime)
 add_test(NAME map_atlas COMMAND MapAtlasTests)
+add_executable(SpatialHelperTests EXCLUDE_FROM_ALL ${CMAKE_SOURCE_DIR}/tests/server/SpatialHelperTests.cpp)
+target_link_libraries(SpatialHelperTests PRIVATE SERVER S_Core AurigaMapRuntime)
+add_test(NAME spatial_helpers COMMAND SpatialHelperTests)
+set_tests_properties(spatial_helpers PROPERTIES LABELS "server;map" TIMEOUT 60)
 
 add_test(NAME map_runtime_native COMMAND GameServer --test-map-runtime ${CMAKE_BINARY_DIR}/map-runtime-native-fixture)
 set_tests_properties(map_runtime map_runtime_native PROPERTIES LABELS "server;map" TIMEOUT 120)
@@ -1082,9 +1086,8 @@ endif()
 
 get_property(_server_test_targets DIRECTORY PROPERTY BUILDSYSTEM_TARGETS)
 list(FILTER _server_test_targets INCLUDE REGEX "Tests$")
-# SectorOf is a header-side ECS boundary shared by isolated server fixtures.
-# Its versioned-handle path needs the world runtime even when a fixture only
-# exercises coordinate-backed sectors. Unused static objects are not linked.
+# Header-side spatial helpers use published ECS generations in server fixtures.
+# Unused static objects are not linked.
 foreach(_map_runtime_fixture IN LISTS _server_test_targets)
     target_link_libraries(${_map_runtime_fixture} PRIVATE AurigaMapRuntime)
 endforeach()

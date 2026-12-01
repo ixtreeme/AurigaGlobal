@@ -423,6 +423,38 @@ special-map lifecycles must retain their teardown contracts throughout that work
 See [the retirement report](../reports/map_ecs_sector_api_retirement_2026-12-01.md)
 for the checks and measured limits of this checkpoint.
 
+## Eleventh checkpoint: remove sector-pointer helpers and neighborhood adapters
+
+`ecs::SectorOf`, `ecs::SectorAt` and the pointer-taking `ecs::VisitAround`
+adapter are deleted. Actor neighborhood enumeration now validates published ECS
+membership; removal accepts only the captured ECS owner and never resolves a
+missing owner through coordinates. Both helper entry points check owner-thread
+access before reading the actor registry, even for an empty actor.
+
+Movement tick validation, destination commit/rollback and visibility state use
+sector generations and ECS lifecycle reads. Loot, fishing/campfire terrain checks,
+warrior hop/projectile enumeration and woodcutting/herbalism spawn inspection
+use handles, terrain services and direct ECS queries. Their filters, radii,
+ordering rules and callback guards are retained.
+
+The native `SECTREE::ForEachAround`, `ForEachAroundPlus`, `SnapshotAround` and
+`VisitAround` API is removed with its callers/doubles. Snapshot and read-only
+enumeration are explicit ECS operations; no pointer-returning replacement was
+introduced. `SpatialService` reuses its already captured sector for its guarded
+range walk instead of resolving ownership through a second helper.
+
+`SpatialHelperTests` exercises the real header helpers over real ECS membership
+with poisoned native addresses, invalid/missing owners, worker rejection,
+callback removal, draining and map/address reuse. Existing map and movement
+fixtures use generation handles; native integration tests retain their stale
+generation checks without the removed neighborhood snapshot envelope.
+
+Whole-map `SECTREE_MAP::for_each`, its unpublished-fixture `FCollectEntity`
+fallback and `SECTREE::Collect` remain. These, direct manager callers, native
+bootstrap/I/O and private-map APIs are later removal units. The channel/zone
+direction and owner-thread world mutation are unchanged. See
+[the helper retirement report](../reports/map_ecs_helper_retirement_2026-12-01.md).
+
 ## Alternatives and next checkpoints
 
 Keeping an ECS mirror beside the native map index would allow the two to drift.
