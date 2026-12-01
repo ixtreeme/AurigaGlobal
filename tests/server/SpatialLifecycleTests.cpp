@@ -135,7 +135,7 @@ struct MapFixture {
         // Drain while lookup and every neighbor are live. ECS owns deletion.
         auto drain = [&](entt::entity e) { ecs::SpatialService::RemoveEntity(g_registry, e); };
         auto& world = SECTREE_MANAGER::instance().MapRuntime();
-        if (world.Valid(handle)) map->for_each(drain);
+        if (world.Valid(handle)) ecs::map::queries::ForEachInMap(world, g_registry, handle, drain);
         if (world.Valid(handle)) {
             ecs::map::lifecycle::Drain(world, SECTREE_MANAGER::instance().MembershipOps(), handle);
             world.Retire(handle);

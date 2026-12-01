@@ -1,4 +1,5 @@
 #include "stdafx.h"
+#include "../ecs/SpatialHelpers.hpp"
 #include "../ecs/AIHelpers.hpp"
 #include "../ecs/systems/PlayerRuntimeSystem.hpp"
 #include "../ecs/systems/MovementSystem.hpp"
@@ -126,7 +127,7 @@ EVENTFUNC(battle_arena_event)
 #endif
 					LPSECTREE_MAP sectree = SECTREE_MANAGER::instance().GetMap(pInfo->nMapIndex);
 
-					if ( sectree != nullptr)
+					if (sectree)
 					{
 						std::string strMap = LocaleService_GetMapPath();
 						if ( pInfo->nEmpire > 0 )
@@ -179,12 +180,12 @@ EVENTFUNC(battle_arena_event)
 
 			case 5 :
 				{
-					LPSECTREE_MAP sectree = SECTREE_MANAGER::instance().GetMap(pInfo->nMapIndex);
+					const auto sectree = ecs::MapHandleForIndex(pInfo->nMapIndex);
 
-					if ( sectree != nullptr)
+					if (sectree)
 					{
 						struct FWarpToHome f;
-						sectree->for_each( f );
+						ecs::ForEachInMap(g_registry, sectree, f);
 					}
 
 					CBattleArena::instance().End();

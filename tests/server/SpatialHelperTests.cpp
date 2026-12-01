@@ -100,8 +100,59 @@ void CallbackAndReuse() {
     Check(w.Walk(staleActor) == 0, "retired actor generation entered the query");
     g_registry.clear();
 }
+void WholeMapQueries() {
+    World w;
+    const auto a = w.Add(w.a), b = w.Add(w.b);
+    Check(ecs::MapHandleForIndex(3) == w.map && !ecs::MapHandleForIndex(99), "map lookup did not use ECS identity");
+    const SectorBinding binding{0, Opaque<SECTREE>(64)};
+    const auto otherMap = w.runtime.Publish(99, 99, {}, Opaque<SECTREE_MAP>(80), std::span(&binding, 1));
+    const auto foreign = g_registry.create();
+    g_registry.emplace<ecs::Position>(foreign, 100, 100, 0); g_registry.emplace<ecs::MapIndex>(foreign, 99);
+    Check(w.manager.MembershipOps().Insert(w.runtime.Sector(otherMap, 0), foreign), "second map fixture insertion failed");
+    std::vector<entt::entity> found;
+    ecs::ForEachInMap(g_registry, w.map, [&](entt::entity e) { found.push_back(e); });
+    Check(found.size() == 2 && std::find(found.begin(), found.end(), foreign) == found.end(), "whole-map query crossed map boundaries");
+    size_t invalidVisits{};
+    ecs::ForEachInMap(g_registry, {w.map.entity, w.map.world + 1}, [&](entt::entity) { ++invalidVisits; });
+    ecs::ForEachInMap(g_registry, {}, [&](entt::entity) { ++invalidVisits; });
+    Check(invalidVisits == 0, "empty/foreign map queried actor members");
+    Check(std::async(std::launch::async, [&] {
+        try { ecs::MapHandleForIndex(3); } catch (const std::logic_error&) { return true; } return false;
+    }).get(), "worker entered map-index lookup");
+    Check(std::async(std::launch::async, [&] {
+        try { ecs::ForEachInMap(g_registry, {}, [](entt::entity) {}); }
+        catch (const std::logic_error&) { return true; } return false;
+    }).get(), "empty map bypassed worker rejection");
+
+    size_t movedVisits{};
+    ecs::ForEachInMap(g_registry, w.map, [&](entt::entity current) {
+        ++movedVisits;
+        const auto later = current == a ? b : a;
+        const auto target = q::Owner(w.runtime, g_registry, current);
+        g_registry.get<ecs::Position>(later).x = target == w.a ? 100 : 6500;
+        Check(w.manager.MembershipOps().Insert(target, later), "callback relocation failed");
+    });
+    Check(movedVisits == 1, "whole-map snapshot visited a relocated captured sector member");
+    size_t spawnVisits{};
+    ecs::ForEachInMap(g_registry, w.map, [&](entt::entity) { if (++spawnVisits == 1) w.Add(w.a); });
+    Check(spawnVisits == 2, "new actor joined a running whole-map snapshot");
+
+    const auto retired = w.map;
+    size_t retirementVisits{};
+    ecs::ForEachInMap(g_registry, retired, [&](entt::entity) {
+        ++retirementVisits;
+        Check(w.runtime.BeginDrain(retired) && w.runtime.Retire(retired), "callback retirement failed");
+        w.Publish(); w.Add(w.a);
+    });
+    Check(retirementVisits == 1 && retired != w.map, "callback queried a replacement map generation");
+    size_t staleVisits{};
+    ecs::ForEachInMap(g_registry, retired, [&](entt::entity) { ++staleVisits; });
+    Check(staleVisits == 0, "retired map handle recovered through index/address reuse");
+    Check(q::Owner(w.runtime, g_registry, foreign) == w.runtime.Sector(otherMap, 0), "map retirement detached a foreign member");
+    g_registry.clear();
+}
 }
 int main() {
-    try { PublishedOwnership(); CallbackAndReuse(); std::cout << "SPATIAL_HELPERS_PASSED checks=" << checks << '\n'; return 0; }
+    try { PublishedOwnership(); CallbackAndReuse(); WholeMapQueries(); std::cout << "SPATIAL_HELPERS_PASSED checks=" << checks << '\n'; return 0; }
     catch (const std::exception& error) { std::cerr << "SPATIAL_HELPERS_FAILED " << error.what() << '\n'; return 1; }
 }

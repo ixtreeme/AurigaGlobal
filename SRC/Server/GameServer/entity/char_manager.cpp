@@ -1,5 +1,6 @@
 #include "../item/TypedSoulClock.hpp"
 #include "stdafx.h"
+#include "../ecs/SpatialHelpers.hpp"
 #include "../ecs/ai/AIRuntimeHooks.hpp"
 #include "../ecs/AIHelpers.hpp"
 #include "../ecs/systems/ViewSystem.hpp"
@@ -1444,9 +1445,9 @@ int CHARACTER_MANAGER::GetUserDamageRate(entt::entity character)
 
 void CHARACTER_MANAGER::SendScriptToMap(int32_t lMapIndex, std::string_view s)
 {
-	LPSECTREE_MAP pSecMap = SECTREE_MANAGER::instance().GetMap(lMapIndex);
+	const auto pSecMap = ecs::MapHandleForIndex(lMapIndex);
 
-	if (nullptr == pSecMap)
+	if (!pSecMap)
 		return;
 
 	packet_script p;
@@ -1460,7 +1461,7 @@ void CHARACTER_MANAGER::SendScriptToMap(int32_t lMapIndex, std::string_view s)
 	f.buf.write(&p, sizeof(packet_script));
 	f.buf.write(s.data(), s.size());
 
-	pSecMap->for_each(f);
+	ecs::ForEachInMap(g_registry, pSecMap, f);
 }
 
 bool CHARACTER_MANAGER::BeginPendingDestroy()

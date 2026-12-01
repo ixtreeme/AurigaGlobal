@@ -34,17 +34,6 @@ ecs::map::MembershipHooks GameplayHooks() {
 }
 }
 
-bool SectreeMember(entt::entity e, const SECTREE* tree, ecs::map::SectorHandle expected) {
-    if (!tree || !g_registry.valid(e)) return false;
-    const auto* placement = g_registry.try_get<ecs::SectorPlacement>(e);
-    if (!placement || (expected && placement->owner != expected)) return false;
-    // Resolve the full generation before touching the captured facade. A prior
-    // callback may have deleted the map and reused the same native address.
-    auto* current = placement->owner ? SECTREE_MANAGER::instance().MapRuntime().Resolve(placement->owner) :
-        SECTREE_MANAGER::instance().Get(placement->mapIndex, int32_t(placement->sectorX), int32_t(placement->sectorY));
-    return current == tree && tree->Contains(e);
-}
-
 SECTREE::SECTREE() {
     if (auto* manager = SECTREE_MANAGER::instance_ptr()) manager->MembershipOps().Configure(GameplayHooks());
     Initialize();
@@ -68,11 +57,6 @@ void SECTREE::Initialize() {
     lifecycle_->destroying = false;
 }
 bool SECTREE::Contains(entt::entity e) const { return members_->values.contains(e); }
-void SECTREE::Collect(FCollectEntity& out) const {
-    if (!owner_) return; // Construction sectors have no published actors.
-    out.world = &SECTREE_MANAGER::instance().MapRuntime();
-    ecs::map::queries::Append(out.members, *out.world, g_registry, owner_);
-}
 void SECTREE::Destroy() {
     if (owner_) {
         // Drain callbacks may delete the facade. The domain service uses only

@@ -1,4 +1,5 @@
 #include "stdafx.h"
+#include "../ecs/SpatialHelpers.hpp"
 #include "../ecs/components/character_runtime_components.hpp"
 #include <Core/Logging.hpp>
 #include "../ecs/systems/AffectSystem.hpp"
@@ -177,7 +178,7 @@ namespace DungeonSystem
 		if (!state)
 			return false;
 
-		LPSECTREE_MAP map = SECTREE_MANAGER::instance().GetMap(state->mapIndex);
+		const auto map = ecs::MapHandleForIndex(state->mapIndex);
 		if (!map)
 			return false;
 
@@ -192,7 +193,7 @@ namespace DungeonSystem
 			}
 		} f;
 
-		map->for_each(f);
+		ecs::ForEachInMap(g_registry, map, f);
 		return f.found;
 	}
 
@@ -628,7 +629,7 @@ namespace DungeonSystem
 			return;
 
 		if (character == entt::null || !g_registry.valid(character) ||
-			SECTREE_MANAGER::instance().GetMap(state->mapIndex) == nullptr)
+			!ecs::MapHandleForIndex(state->mapIndex))
 		{
 			LOG_ERROR("CDungeon: invalid entity or missing SECTREE_MAP for #{}", state->mapIndex);
 			return;
@@ -648,7 +649,7 @@ namespace DungeonSystem
 		if (!state)
 			return;
 
-		if (SECTREE_MANAGER::instance().GetMap(state->mapIndex) == nullptr)
+		if (!ecs::MapHandleForIndex(state->mapIndex))
 		{
 			LOG_ERROR("CDungeon: SECTREE_MAP not found for #{}", state->mapIndex);
 			return;
@@ -672,20 +673,22 @@ namespace DungeonSystem
 		if (!state)
 			return;
 
-		LPSECTREE_MAP pkSectreeMap = SECTREE_MANAGER::instance().GetMap(state->mapIndex);
-		if (pkSectreeMap == nullptr) {
+		const auto mapIndex = state->mapIndex;
+		const auto* geometry = SECTREE_MANAGER::instance().MapRuntime().GeometryOf(mapIndex);
+		if (!geometry) {
 			LOG_ERROR("CDungeon: SECTREE_MAP not found for #{}", state->mapIndex);
 			return;
 		}
 
+		const auto spawnX = geometry->spawnX, spawnY = geometry->spawnY;
 		PartySystem::SetDungeon(pParty, dungeon); // @warme011 the begin of the nightmare
 
 		FWarpToDungeon f;
 		f.dungeon = dungeon;
 		f.party = pParty;
-		f.mapIndex = state->mapIndex;
-		f.x = pkSectreeMap->Geometry().spawnX;
-		f.y = pkSectreeMap->Geometry().spawnY;
+		f.mapIndex = mapIndex;
+		f.x = spawnX;
+		f.y = spawnY;
 
 		PartySystem::ForEachOnlineMember(pParty, f);
 	}
@@ -839,13 +842,13 @@ namespace DungeonSystem
 		if (!state)
 			return entt::null;
 
-		LPSECTREE_MAP map = SECTREE_MANAGER::instance().GetMap(state->mapIndex);
-		if (!map) {
+		const auto* geometry = SECTREE_MANAGER::instance().MapRuntime().GeometryOf(state->mapIndex);
+		if (!geometry) {
 			LOG_ERROR("cannot find map by index {}", state->mapIndex);
 			return entt::null;
 		}
 
-		const entt::entity mob = CHARACTER_MANAGER::instance().SpawnMobEntity(vnum, state->mapIndex, map->Geometry().baseX+x*100, map->Geometry().baseY+y*100, 0, false, dir == 0 ? -1 : dir);
+		const entt::entity mob = CHARACTER_MANAGER::instance().SpawnMobEntity(vnum, state->mapIndex, geometry->baseX+x*100, geometry->baseY+y*100, 0, false, dir == 0 ? -1 : dir);
 
 		if (mob != entt::null)
 		{
@@ -871,14 +874,14 @@ namespace DungeonSystem
 			return;
 		}
 
-		LPSECTREE_MAP map = SECTREE_MANAGER::instance().GetMap(state->mapIndex);
-		if (!map)
+		const auto* geometry = SECTREE_MANAGER::instance().MapRuntime().GeometryOf(state->mapIndex);
+		if (!geometry)
 		{
 			LOG_ERROR("CDungeon::SpawnRegen(filename={}, once={}) - m_lMapIndex[{}]", filename, once, state->mapIndex);
 			return;
 		}
 
-		regen_do(filename, state->mapIndex, map->Geometry().baseX, map->Geometry().baseY, dungeon, once);
+		regen_do(filename, state->mapIndex, geometry->baseX, geometry->baseY, dungeon, once);
 	}
 
 	void AddRegen(entt::entity dungeon, LPREGEN regen)
@@ -926,15 +929,15 @@ namespace DungeonSystem
 		if (!state)
 			return;
 
-		LPSECTREE_MAP map = SECTREE_MANAGER::instance().GetMap(state->mapIndex);
-		if (map == nullptr)
+		const auto map = ecs::MapHandleForIndex(state->mapIndex);
+		if (!map)
 		{
 			LOG_ERROR("CDungeon: SECTREE_MAP not found for #{}", state->mapIndex);
 			return;
 		}
 
 		FKillSectree f;
-		map->for_each(f);
+		ecs::ForEachInMap(g_registry, map, f);
 	}
 
 	void KillAllMonsters(entt::entity dungeon)
@@ -943,15 +946,15 @@ namespace DungeonSystem
 		if (!state)
 			return;
 
-		LPSECTREE_MAP map = SECTREE_MANAGER::instance().GetMap(state->mapIndex);
-		if (map == nullptr)
+		const auto map = ecs::MapHandleForIndex(state->mapIndex);
+		if (!map)
 		{
 			LOG_ERROR("CDungeon: SECTREE_MAP not found for #{}", state->mapIndex);
 			return;
 		}
 
 		FKillMonstersSectree f;
-		map->for_each(f);
+		ecs::ForEachInMap(g_registry, map, f);
 	}
 
 #ifdef __DEFENSE_WAVE__
@@ -961,15 +964,15 @@ namespace DungeonSystem
 		if (!state)
 			return;
 
-		LPSECTREE_MAP map = SECTREE_MANAGER::instance().GetMap(state->mapIndex);
-		if (map == nullptr)
+		const auto map = ecs::MapHandleForIndex(state->mapIndex);
+		if (!map)
 		{
 			LOG_ERROR("CDungeon: SECTREE_MAP not found for #{}", state->mapIndex);
 			return;
 		}
 
 		FKillMonstersHydraSectree f;
-		map->for_each(f);
+		ecs::ForEachInMap(g_registry, map, f);
 	}
 #endif
 
@@ -979,7 +982,7 @@ namespace DungeonSystem
 		if (!state)
 			return;
 
-		LPSECTREE_MAP map = SECTREE_MANAGER::instance().GetMap(state->mapIndex);
+		const auto map = ecs::MapHandleForIndex(state->mapIndex);
 		if (!map)
 		{
 			LOG_ERROR("cannot find map by index {}", state->mapIndex);
@@ -989,7 +992,7 @@ namespace DungeonSystem
 		FExitDungeonLobby f;
 		f.lobby = lobby;
 
-		map->for_each(f);
+		ecs::ForEachInMap(g_registry, map, f);
 		state->completed = true;
 	}
 
@@ -999,7 +1002,7 @@ namespace DungeonSystem
 		if (!state)
 			return;
 
-		LPSECTREE_MAP map = SECTREE_MANAGER::instance().GetMap(state->mapIndex);
+		const auto map = ecs::MapHandleForIndex(state->mapIndex);
 		if (!map)
 		{
 			LOG_ERROR("cannot find map by index {}", state->mapIndex);
@@ -1007,7 +1010,7 @@ namespace DungeonSystem
 		}
 
 		FCmdChat f(msg);
-		map->for_each(f);
+		ecs::ForEachInMap(g_registry, map, f);
 	}
 
 	void Notice(
@@ -1026,7 +1029,7 @@ namespace DungeonSystem
 			return;
 
 		LOG_INFO("XXX Dungeon Notice {} {}", static_cast<uint32_t>(dungeon), msg);
-		LPSECTREE_MAP pMap = SECTREE_MANAGER::instance().GetMap(state->mapIndex);
+		const auto pMap = ecs::MapHandleForIndex(state->mapIndex);
 		if (!pMap)
 		{
 			LOG_ERROR("cannot find map by index {}", state->mapIndex);
@@ -1038,7 +1041,7 @@ namespace DungeonSystem
 		idx, big,
 #endif
 		msg);
-		pMap->for_each(f);
+		ecs::ForEachInMap(g_registry, pMap, f);
 	}
 
 	void JumpAll(entt::entity dungeon, int32_t idx, int32_t x, int32_t y)
@@ -1046,7 +1049,7 @@ namespace DungeonSystem
 		x *= 100;
 		y *= 100;
 
-		LPSECTREE_MAP pMap = SECTREE_MANAGER::instance().GetMap(idx);
+		const auto pMap = ecs::MapHandleForIndex(idx);
 		if (!pMap)
 		{
 			LOG_ERROR("cannot find map by index {}", idx);
@@ -1055,7 +1058,7 @@ namespace DungeonSystem
 
 		FWarpToPosition f(idx, x, y);
 
-		pMap->for_each(f);
+		ecs::ForEachInMap(g_registry, pMap, f);
 	}
 
 #ifdef __DEFENSE_WAVE__
@@ -1097,7 +1100,7 @@ namespace DungeonSystem
 		if (!state)
 			return;
 
-		LPSECTREE_MAP map = SECTREE_MANAGER::instance().GetMap(state->mapIndex);
+		const auto map = ecs::MapHandleForIndex(state->mapIndex);
 		if (!map)
 		{
 			LOG_ERROR("cannot find map by index {}", state->mapIndex);
@@ -1108,7 +1111,7 @@ namespace DungeonSystem
 		if (ecs::PlayerRuntime::IsValid(mast))
 		{
 			SUpdateMastHp f(ecs::PlayerRuntime::GetHP(mast));
-			map->for_each(f);
+			ecs::ForEachInMap(g_registry, map, f);
 		}
 	}
 
@@ -1118,7 +1121,7 @@ namespace DungeonSystem
 		if (!state)
 			return;
 
-		LPSECTREE_MAP map = SECTREE_MANAGER::instance().GetMap(state->mapIndex);
+		const auto map = ecs::MapHandleForIndex(state->mapIndex);
 		if (!map)
 		{
 			LOG_ERROR("cannot find map by index {}", state->mapIndex);
@@ -1140,7 +1143,7 @@ namespace DungeonSystem
 			}
 
 			SUpdateMastHp f(ecs::PlayerRuntime::GetHP(mast));
-			map->for_each(f);
+			ecs::ForEachInMap(g_registry, map, f);
 		}
 	}
 #endif

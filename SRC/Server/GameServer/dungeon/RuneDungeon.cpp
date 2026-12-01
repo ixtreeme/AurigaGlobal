@@ -192,7 +192,7 @@ namespace
     template <typename F>
     void ForEachPcOnMap(int32_t mapIndex, F&& fn)
     {
-        LPSECTREE_MAP pMap = SECTREE_MANAGER::instance().GetMap(mapIndex);
+        const auto pMap = ecs::MapHandleForIndex(mapIndex);
         if (!pMap)
             return;
 
@@ -208,7 +208,7 @@ namespace
             }
         } each(fn);
 
-        pMap->for_each(each);
+        ecs::ForEachInMap(g_registry, pMap, each);
     }
 
     bool SetVidInvincible(uint32_t vid, bool inv)
@@ -1357,10 +1357,10 @@ bool CRuneDungeon::OnUseTypedKey(entt::entity character,const auriga::item::Pers
     const auto* quest=g_registry.try_get<ecs::QuestPCState>(character);auto* desc=P::GetDesc(character);
     facts.admitted=desc && desc->IsPhase(PHASE_GAME) && !CombatSystem::IsDead(character) && !P::IsWarping(character) && TypedGatheringAdmitted(character) && !TypedGatheringActive(character) && !g_registry.all_of<ecs::TypedItemBusy>(character) && quest && quest->pc && !quest->pc->IsRunning();
     entt::entity pedestal=entt::null;std::pair<double,std::uint32_t> nearest{501.0,UINT32_MAX};
-    if(floor==5 && type==6)if(auto* world=ecs::GetMap(map)){
+    if(floor==5 && type==6)if(const auto world=ecs::MapHandleForIndex(map)){
         auto find=[&](entt::entity npc){if(!ecs::IsCharacter(npc) || P::GetRaceNum(npc)!=kKeyNpcVnum || CombatSystem::IsDead(npc))return;
             const auto distance=std::hypot(double(P::GetX(npc))-P::GetX(character),double(P::GetY(npc))-P::GetY(character));const auto candidate=std::pair{distance,P::GetPacketVID(npc)};
-            if(distance<=500 && candidate<nearest){nearest=candidate;pedestal=npc;}};world->for_each(find);
+            if(distance<=500 && candidate<nearest){nearest=candidate;pedestal=npc;}};ecs::ForEachInMap(g_registry, world, find);
     }
     facts.pedestal=pedestal!=entt::null;
     const auto& state=g_registry.get<ecs::TypedItems>(character).state;const auto quote=item::QuoteRuneKey(catalog,source,state.fence.owner,facts);if(!quote)return refuse();

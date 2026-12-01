@@ -1,4 +1,5 @@
 #include "stdafx.h"
+#include "../ecs/SpatialHelpers.hpp"
 #include "../item/TypedDungeonEntry.hpp"
 #include "../mission_pass/MissionPassEvents.hpp"
 #include "../ecs/systems/PointSystem.hpp"
@@ -127,11 +128,11 @@ namespace
 
     inline void ForEachPcOnMap(int32_t mapIndex, const std::function<void(entt::entity)>& fn)
     {
-        LPSECTREE_MAP map = SECTREE_MANAGER::instance().GetMap(mapIndex);
+        const auto map = ecs::MapHandleForIndex(mapIndex);
         if (!map)
             return;
         FForEachPC f{ fn };
-        map->for_each(f);
+        ecs::ForEachInMap(g_registry, map, f);
     }
 
     inline void ChatToMap(int32_t mapIndex, const char* fmt, ...)
@@ -150,11 +151,11 @@ namespace
 
     inline bool GetMapBaseTiles(int32_t mapIndex, int32_t& baseX, int32_t& baseY)
     {
-        LPSECTREE_MAP map = SECTREE_MANAGER::instance().GetMap(mapIndex);
-        if (!map)
+        const auto* geometry = SECTREE_MANAGER::instance().MapRuntime().GeometryOf(mapIndex);
+        if (!geometry)
             return false;
-        baseX = map->Geometry().baseX / 100;
-        baseY = map->Geometry().baseY / 100;
+        baseX = geometry->baseX / 100;
+        baseY = geometry->baseY / 100;
         return true;
     }
 

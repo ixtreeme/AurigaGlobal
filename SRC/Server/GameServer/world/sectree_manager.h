@@ -28,21 +28,6 @@ class SECTREE_MAP
 
         const ecs::map::Geometry& Geometry() const { return *geometry_; }
 
-		template< typename Func >
-		void for_each( Func & rfunc )
-		{
-			if (runtime_) {
-				const auto members = ecs::map::queries::InMap(*runtime_, g_registry, runtimeHandle_);
-				members.ForEach(*runtime_, g_registry, rfunc);
-				return;
-			}
-            // Unpublished production facades have no sectors. Retain the
-            // snapshot envelope for isolated gameplay-service doubles only.
-            FCollectEntity collector;
-            for (auto* sector : Sectors()) sector->Collect(collector);
-            collector.ForEach(rfunc);
-		}
-
 		void DumpAllToSysErr() {
 			for (auto* tree : Sectors())
 			{
@@ -83,16 +68,6 @@ class SECTREE_MANAGER : public singleton<SECTREE_MANAGER>
         const ecs::map::Runtime& MapRuntime() const { return mapRuntime_; }
 		LPSECTREE 	Get(int32_t dwIndex, uint32_t package);
 		LPSECTREE 	Get(int32_t dwIndex, int32_t x, int32_t y);
-
-		template< typename Func >
-		void for_each(int32_t iMapIndex, Func & rfunc )
-		{
-			LPSECTREE_MAP pSecMap = SECTREE_MANAGER::instance().GetMap( iMapIndex );
-			if ( pSecMap )
-			{
-				pSecMap->for_each( rfunc );
-			}
-		}
 
 		int		LoadSettingFile(int32_t lIndex, const char * c_pszSettingFileName, ecs::map::MapSettings & r_setting);
 		bool		LoadMapRegion(const char * c_pszFileName, ecs::map::MapSettings & r_Setting, const char * c_pszMapName);

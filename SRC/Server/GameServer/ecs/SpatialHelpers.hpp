@@ -10,6 +10,17 @@
 
 namespace ecs {
 
+inline map::MapHandle MapHandleForIndex(int32_t mapIndex)
+{
+    return SECTREE_MANAGER::instance().MapRuntime().Find(mapIndex);
+}
+
+template <typename Func>
+inline void ForEachInMap(const entt::registry& reg, map::MapHandle owner, Func&& func)
+{
+    map::queries::ForEachInMap(SECTREE_MANAGER::instance().MapRuntime(), reg, owner, func);
+}
+
 // Coordinate lookup returns a full ECS generation, without resolving a facade.
 inline map::SectorHandle SectorHandleAt(int32_t mapIndex, int32_t x, int32_t y)
 {

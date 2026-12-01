@@ -46,9 +46,11 @@
 #include <stdexcept>
 #include <string>
 #include <vector>
+#include "../../SRC/Server/GameServer/ecs/SpatialHelpers.hpp"
+#include "../../SRC/Server/GameServer/ecs/components/transform_components.hpp"
 
-// Real dungeon.cpp with entity-only fixtures. The private map, the character
-// services, the party relation, packets and the event scheduler are doubles.
+// Real dungeon/controller code with published ECS maps and membership. Character
+// services, native allocation/I/O, party, packets and scheduling remain doubles.
 entt::registry g_registry;
 int passes_per_sec = 25;
 uint8_t g_bChannel = 1;
@@ -75,7 +77,9 @@ std::vector<entt::entity> warped;
 std::vector<entt::entity> destroyedCharacters;
 std::vector<std::pair<entt::entity, entt::entity>> partyDungeonSets;
 std::vector<entt::entity> affected;
-std::vector<entt::entity> collectedEntities;
+std::vector<ecs::map::MapHandle> fixtureMaps; // Cleanup only; queries use Runtime.
+std::function<void(entt::entity)> onChat;
+std::vector<entt::entity> chatRecipients;
 LPEVENT scheduled;
 std::vector<LPEVENT> retainedEvents;
 std::vector<entt::entity> spawned;
@@ -135,10 +139,41 @@ entt::entity Monster(uint32_t vid) {
 
 ecs::DungeonState& State(entt::entity dungeon) { return g_registry.get<ecs::DungeonState>(dungeon); }
 
+ecs::map::MapHandle PublishMap(int32_t index, int32_t source) {
+    auto& runtime = SECTREE_MANAGER::instance().MapRuntime();
+    const ecs::map::SectorBinding binding{0, reinterpret_cast<SECTREE*>(16)};
+    const auto map = runtime.Publish(index, source, {}, reinterpret_cast<SECTREE_MAP*>(32), std::span(&binding, 1));
+    Check(bool(map), "dungeon fixture ECS map publication failed");
+    fixtureMaps.push_back(map);
+    return map;
+}
+void PlaceOnMap(entt::entity entity, int32_t index) {
+    auto& manager = SECTREE_MANAGER::instance();
+    const auto target = manager.MapRuntime().Locate(index, 0);
+    Check(bool(target) && g_registry.valid(entity), "dungeon fixture placement has no live map/actor");
+    if (ecs::map::queries::Owner(manager.MapRuntime(), g_registry, entity) == target) return;
+    g_registry.get<Actor>(entity).mapIndex = index;
+    g_registry.emplace_or_replace<ecs::Position>(entity, 100, 100, 0);
+    g_registry.emplace_or_replace<ecs::MapIndex>(entity, index);
+    if (g_registry.get<Actor>(entity).pc) g_registry.get_or_emplace<ecs::TagPC>(entity);
+    Check(manager.MembershipOps().Insert(target, entity), "dungeon fixture membership insertion failed");
+}
+void RetireMap(ecs::map::MapHandle map) {
+    auto& manager = SECTREE_MANAGER::instance();
+    auto& runtime = manager.MapRuntime();
+    if (!runtime.Valid(map)) return;
+    runtime.BeginDrain(map);
+    auto detach = [&](entt::entity entity) { ecs::RemoveFromSector(g_registry, entity); };
+    ecs::map::queries::ForEachInMap(runtime, g_registry, map, detach);
+    Check(runtime.Retire(map), "dungeon fixture map retirement failed");
+}
+
 void Reset() {
     std::vector<uint32_t> ids;
     for (auto e:g_registry.view<ecs::DungeonState>()) ids.push_back(State(e).id);
     for (auto id:ids) CDungeonManager::instance().Destroy(id);
+    for (auto map : fixtureMaps) RetireMap(map);
+    fixtureMaps.clear();
     g_registry.clear();
     scheduled.reset();
     retainedEvents.clear();
@@ -148,7 +183,7 @@ void Reset() {
     destroyedCharacters.clear();
     partyDungeonSets.clear();
     affected.clear();
-    collectedEntities.clear();
+    onChat={};chatRecipients.clear();
     spawned.clear(); notices.clear(); eventFlags.clear(); regensLoaded = 0;
     itemDeliverySucceeds=false;rewardDeliveries=0;
     warpTargets.clear(); warpResult = true;
@@ -158,11 +193,6 @@ void Reset() {
     nextSpawnVid = 100000;
 }
 
-// A fake private map: for_each asks each registered tree for its entities and
-// the test decides who is standing there.
-SECTREE_MAP testMap;
-int fakeTreeMarker = 0;
-const SECTREE* FakeTree() { return reinterpret_cast<const SECTREE*>(&fakeTreeMarker); }
 
 }
 
@@ -209,38 +239,25 @@ quest::CQuestManager::~CQuestManager() = default;
 quest::PC::~PC() = default;
 quest::NPC::~NPC() = default;
 
-SECTREE_MAP::SECTREE_MAP() {
-    static const ecs::map::Geometry geometry{};
-    geometry_ = &geometry;
-}
-std::vector<LPSECTREE> SECTREE_MAP::Sectors() const {
-    return {reinterpret_cast<LPSECTREE>(&fakeTreeMarker)};
-}
-SECTREE_MAP::~SECTREE_MAP() = default;
-
-void SECTREE::Collect(FCollectEntity& out) const {
-    for (const auto entity : collectedEntities)
-        out.Add(entity, this);
-}
-bool SectreeMember(entt::entity entity, const SECTREE*, ecs::map::SectorHandle) {
-    return entity != entt::null && g_registry.valid(entity);
-}
-
-int32_t SECTREE_MANAGER::CreatePrivateMap(int32_t) {
+int32_t SECTREE_MANAGER::CreatePrivateMap(int32_t source) {
     ++privateMapsCreated;
     CDungeonManager::instance().FindByMapIndex(nextPrivateMap); // prune a retired fixture index
-    return nextPrivateMap++;
+    const auto index = nextPrivateMap++;
+    if (index > 0) PublishMap(index, source);
+    return index;
 }
 void SECTREE_MANAGER::DestroyPrivateMap(int32_t index) {
     ++privateMapsDestroyed;
     destroyedPrivateMaps.push_back(index);
+    RetireMap(MapRuntime().Find(index));
 }
-LPSECTREE_MAP SECTREE_MANAGER::GetMap(int32_t) { return &testMap; }
+LPSECTREE_MAP SECTREE_MANAGER::GetMap(int32_t) { throw std::runtime_error("unexpected native map lookup in ECS dungeon fixture"); }
 
 entt::entity CHARACTER_MANAGER::SpawnMobEntity(uint32_t vnum, int32_t mapIndex, int32_t, int32_t, int32_t, bool, int, bool) {
     const auto mob = Monster(vnum);
     g_registry.get<Actor>(mob).mapIndex = mapIndex;
     g_registry.get<Actor>(mob).vid = nextSpawnVid++;
+    PlaceOnMap(mob, mapIndex);
     spawned.push_back(mob);
     return mob;
 }
@@ -297,7 +314,7 @@ entt::entity FindByVID(uint32_t vid) {
 }
 
 namespace ecs {
-void ChatSystem::Send(entt::entity, uint8_t, const char* text, ...) { notices.push_back(text); }
+void ChatSystem::Send(entt::entity e, uint8_t, const char* text, ...) { notices.push_back(text);chatRecipients.push_back(e);if(onChat){auto callback=onChat;callback(e);} }
 void ChatSystem::SendNew(entt::entity, uint8_t, uint32_t, const char*, ...) {}
 }
 
@@ -464,6 +481,48 @@ bool PartyHandleClearedTo(entt::entity party) {
 // ---------------------------------------------------------------------------
 // Manager create / find / destroy
 // ---------------------------------------------------------------------------
+void WholeMapIsolationAndCallbackLifetime() {
+    Reset();
+    const auto dungeon = CDungeonManager::instance().Create(101);
+    const auto otherDungeon = CDungeonManager::instance().Create(102);
+    const int32_t sourceIndex = State(dungeon).mapIndex, otherIndex = State(otherDungeon).mapIndex;
+    const auto a = Player(901), b = Player(902), foreign = Player(903), detached = Player(904);
+    PlaceOnMap(a, sourceIndex); PlaceOnMap(b, sourceIndex); PlaceOnMap(foreign, otherIndex);
+    PlaceOnMap(detached, sourceIndex); ecs::RemoveFromSector(g_registry, detached);
+    Check(DungeonSystem::HasLivePlayers(dungeon), "published dungeon lost its PCs");
+    DungeonSystem::CmdChat(dungeon, "map-isolation");
+    Check(chatRecipients.size() == 2 && std::find(chatRecipients.begin(), chatRecipients.end(), foreign) == chatRecipients.end() &&
+        std::find(chatRecipients.begin(), chatRecipients.end(), detached) == chatRecipients.end(), "map query included foreign/detached PC");
+    chatRecipients.clear();
+    onChat = [&](entt::entity current) { PlaceOnMap(current == a ? b : a, otherIndex); };
+    DungeonSystem::CmdChat(dungeon, "move-during-query");
+    onChat = {};
+    Check(chatRecipients.size() == 1, "map query visited a later PC after transfer");
+
+    PlaceOnMap(a, sourceIndex); PlaceOnMap(b, sourceIndex);
+    chatRecipients.clear();
+    const auto sourceHandle = ecs::MapHandleForIndex(sourceIndex);
+    const auto sourceId = State(dungeon).id;
+    entt::entity replacement = entt::null;
+    onChat = [&](entt::entity) {
+        CDungeonManager::instance().Destroy(sourceId);
+        nextPrivateMap = sourceIndex;
+        const auto recreated = CDungeonManager::instance().Create(101);
+        replacement = Player(905); PlaceOnMap(replacement, State(recreated).mapIndex);
+    };
+    DungeonSystem::CmdChat(dungeon, "retire-during-query");
+    onChat = {};
+    Check(chatRecipients.size() == 1 && chatRecipients.front() != replacement,
+        "retired map query visited old members or its replacement");
+    Check(!SECTREE_MANAGER::instance().MapRuntime().Valid(sourceHandle) && ecs::MapHandleForIndex(sourceIndex) != sourceHandle,
+        "reused map index revived the original generation");
+    size_t staleVisits{};
+    ecs::ForEachInMap(g_registry, sourceHandle, [&](entt::entity) { ++staleVisits; });
+    Check(staleVisits == 0, "stale map handle recovered through its index");
+    Check(DungeonSystem::IsValid(otherDungeon) && ecs::map::queries::Owner(SECTREE_MANAGER::instance().MapRuntime(), g_registry, foreign),
+        "callback teardown affected a different private map");
+}
+
 void CreateFindDestroy() {
     Reset();
     const entt::entity first = CDungeonManager::instance().Create(101);
@@ -523,14 +582,14 @@ void MembershipAndDeadEvent() {
     Check(event != nullptr && liveEvents >= 1, "dead event was not armed");
 
     // A live player on the map blocks the teardown and the callback re-arms.
-    collectedEntities.push_back(Player(12));
+    const auto blocker = Player(12); PlaceOnMap(blocker, mapIndex);
     Check(DungeonSystem::HasLivePlayers(dungeon), "live player was not found on the map");
     Check(event->func(event, 0) == PASSES_PER_SEC(3), "teardown ran under a live player");
     Check(DungeonSystem::IsValid(dungeon), "dungeon was destroyed under a live player");
     Check(State(dungeon).deadEvent == event, "re-armed lease was replaced");
 
     // When the map is empty the callback retires the instance.
-    collectedEntities.clear();
+    ecs::RemoveFromSector(g_registry, blocker);
     Check(!DungeonSystem::HasLivePlayers(dungeon), "empty map reported a player");
     const uint32_t id = State(dungeon).id;
     Check(event->func(event, 0) == 0, "teardown did not finish");
@@ -635,7 +694,7 @@ void PyramidEntryAndProgression() {
     // The network transfer can take several seconds. Starting on the NPC click
     // sends the one-shot notice to an empty map and marks it already started.
     Check(!scheduled && spawned.empty(), "pyramid prepared before the player arrived");
-    g_registry.get<Actor>(player).mapIndex = 3570000; collectedEntities = {player};
+    g_registry.get<Actor>(player).mapIndex = 3570000; PlaceOnMap(player, g_registry.get<Actor>(player).mapIndex);
     pyramid.OnPlayerLogin(player);
     Check(DungeonSystem::GetMemberDungeon(player) == dungeon, "pyramid arrival did not attach the player");
     Check(scheduled && liveEvents == 1, "pyramid arrival did not schedule preparation");
@@ -683,7 +742,7 @@ void PyramidFirstPartyArrivalAndMissingInstance() {
     // The leader may load later than another member. The first valid arrival
     // must start exactly once, even when that arrival is not the leader.
     g_registry.get<Actor>(player).party = g_registry.create();
-    collectedEntities = {player};
+    PlaceOnMap(player, g_registry.get<Actor>(player).mapIndex);
     pyramid.OnPlayerLogin(player);
     Check(scheduled && DungeonSystem::GetFlag(dungeon, "floor") == 2,
         "non-leader first arrival left pyramid uninitialized");
@@ -756,7 +815,7 @@ void PrototypeCountAndProtectedCleanup() {
     Check(DungeonSystem::CountMonster(dungeon,5121)==1 && DungeonSystem::CountMonster(dungeon,5122)==1,"prototype filter includes other objectives");
     g_registry.get<Actor>(first).dead=true;
     Check(DungeonSystem::CountMonster(dungeon,5121)==0 && DungeonSystem::CountMonster(dungeon)==2,"dead corpse held wave counter");
-    CombatSystem::SetInvincible(boss,true);collectedEntities={second,boss};
+    CombatSystem::SetInvincible(boss,true);
     DungeonSystem::KillAll(dungeon);
     Check(CombatSystem::IsDead(boss) && DungeonSystem::CountMonster(dungeon)==0,"cleanup left protected boss in counter");
     Check(IS_SET(g_registry.get<ecs::CharacterRuntimeFlagsComponent>(boss).instantFlag,INSTANT_FLAG_NO_REWARD),"cleanup retained quest reward credit");
@@ -772,7 +831,7 @@ void DelayedControllerStartupAndCorpseCounters() {
         const auto dungeon=CDungeonManager::instance().FindByMapIndex(c.base*10000);
         Check(entered && dungeon!=entt::null,"controller entrance failed");
         Check(!scheduled && spawned.empty(),"controller prepared before client arrival");
-        g_registry.get<Actor>(player).mapIndex=c.base*10000;collectedEntities={player};
+        g_registry.get<Actor>(player).mapIndex=c.base*10000;PlaceOnMap(player, g_registry.get<Actor>(player).mapIndex);
         c.login(player);auto prepare=scheduled;Check(prepare!=nullptr,"arrival did not schedule controller startup");
         prepare->func(prepare,0);
         Check(spawned.size()==(index==0?5:index==1?36:11),"controller did not create initial objectives");
@@ -788,8 +847,8 @@ void DelayedControllerStartupAndCorpseCounters() {
             transition->func(transition,0);
             auto wave=std::vector<entt::entity>(spawned.begin()+11,spawned.end());
             Check(wave.size()==17,"floor two objectives missing");
-            collectedEntities={player};
-            for(auto mob:wave){DungeonSystem::RemoveMonster(mob);g_registry.get<Actor>(mob).dead=true;collectedEntities.push_back(mob);c.kill(player,mob);}
+            PlaceOnMap(player, g_registry.get<Actor>(player).mapIndex);
+            for(auto mob:wave){DungeonSystem::RemoveMonster(mob);g_registry.get<Actor>(mob).dead=true;c.kill(player,mob);}
             auto settle=scheduled;settle->func(settle,0);
             Check(DungeonSystem::GetFlag(dungeon,c.floor)==3,"dead corpses prevented floor two boss spawn");
             c.kill(player,spawned.back());auto exit=scheduled;exit->func(exit,0);
@@ -832,7 +891,7 @@ void RuneAndNightmareProgression() {
         const auto dungeon=CDungeonManager::instance().Create(base),player=Player(72);
         g_registry.get<Actor>(player).mapIndex=base*10000+12;
         g_registry.get<Actor>(player).party=g_registry.create();
-        collectedEntities={player};
+        PlaceOnMap(player, g_registry.get<Actor>(player).mapIndex);
         auto login=[&]{if(base==218)CRuneDungeon::instance().OnPlayerLogin(player);else CNightmareDungeonRazor93::instance().OnPlayerLogin(player);};
         auto kill=[&](auto victim){DungeonSystem::RemoveMonster(victim);g_registry.get<Actor>(victim).dead=true;if(base==218)CRuneDungeon::instance().OnMobKilled(player,victim);else CNightmareDungeonRazor93::instance().OnMobKilled(player,victim);};
         login();auto prepare=retainedEvents.front();
@@ -881,7 +940,7 @@ void DungeonChestDelivery() {
     Reset();nextPrivateMap=1610016;
     const auto dungeon=CDungeonManager::instance().Create(161),player=Player(74),boss=Monster(4584);
     g_registry.get<Actor>(player).mapIndex=1610016;g_registry.get<Actor>(boss).mapIndex=1610016;
-    collectedEntities={player};
+    PlaceOnMap(player, g_registry.get<Actor>(player).mapIndex);
     DungeonSystem::SetFlag(dungeon,"hw22_floor",2);DungeonSystem::SetFlag(dungeon,"hw22_f2_final_boss",1);
     CHalloween2022Dungeon::instance().OnMobKilled(player,boss);
     bool chest=false;for(auto e:spawned)chest|=ecs::PlayerRuntime::GetRaceNum(e)==9484;
@@ -910,6 +969,7 @@ void CastleLayoutGeometry()
 
 int main() {
     try {
+        WholeMapIsolationAndCallbackLifetime();
         CreateFindDestroy();
         CastleLayoutGeometry();
         MembershipAndDeadEvent();

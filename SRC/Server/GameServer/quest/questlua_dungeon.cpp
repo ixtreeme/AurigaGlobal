@@ -1038,7 +1038,7 @@ ALUA(dungeon_update_rank)
 		const auto player = quest.GetCurrentPCEntity();
 		const auto mapIndex = ecs::PlayerRuntime::GetMapIndex(player);
 		const auto dungeon = CDungeonManager::instance().FindByMapIndex(mapIndex);
-		auto* map = g_registry.valid(dungeon) ? ecs::GetMap(mapIndex) : nullptr;
+		const auto map = g_registry.valid(dungeon) ? ecs::MapHandleForIndex(mapIndex) : ecs::map::MapHandle{};
 		if (!map || !state || state->co != L || !state->typedItemUse.id || quest.IsInOtherPCBlock() ||
 			race <= 0 || race > UINT32_MAX || vid < 0 || vid > UINT32_MAX)
 		{
@@ -1064,7 +1064,7 @@ ALUA(dungeon_update_rank)
 				target = npc;
 			}
 		};
-		map->for_each(findTarget);
+		ecs::ForEachInMap(g_registry, map, findTarget);
 		if (target == entt::null)
 			ecs::ChatSystem::Send(player, CHAT_TYPE_INFO, "Állj a megfelelő kazamataobjektum mellé.");
 		if (!ecs::PlayerRuntime::SetQuestNPC(player, target) || target == entt::null)

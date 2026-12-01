@@ -64,4 +64,11 @@ template<class F> void ForEachAround(const Runtime& runtime, const entt::registr
     const auto members = Around(runtime, actors, origin, rings);
     members.ForEach(runtime, actors, visit);
 }
+// Capture the map generation and member set once. Each callback revalidates the
+// actor's captured sector generation; relocation/replacement cannot join the walk.
+template<class F> void ForEachInMap(const Runtime& runtime, const entt::registry& actors,
+    MapHandle map, F& visit) {
+    const auto members = InMap(runtime, actors, map);
+    members.ForEach(runtime, actors, visit);
+}
 }

@@ -88,7 +88,7 @@ item::WorldUtilityFacts Facts(entt::entity e,const item::PersistentItem& source)
 #endif
     PIXEL_POSITION town{};if(ecs::GetRecallPosition(f.position.map,f.empire,town)){item::RecallPosition p{ecs::MapIndexAt(town.x,town.y),town.x,town.y};if(Route(p,e))f.town=p;}
     if(source.recall && source.recall->destination)f.savedDestinationAvailable=Route(*source.recall->destination,e);
-    if(source.tool){std::map<std::uint32_t,entt::entity> stones;auto collect=[&](entt::entity stone){if(ecs::IsCharacter(stone) && P::IsStone(stone))stones.emplace(P::GetPacketVID(stone),stone);};if(auto* map=ecs::GetMap(f.position.map))map->for_each(collect);
+    if(source.tool){std::map<std::uint32_t,entt::entity> stones;auto collect=[&](entt::entity stone){if(ecs::IsCharacter(stone) && P::IsStone(stone))stones.emplace(P::GetPacketVID(stone),stone);};if(const auto map=ecs::MapHandleForIndex(f.position.map))ecs::ForEachInMap(g_registry, map, collect);
         std::uint64_t nearest=UINT64_MAX;entt::entity target=entt::null;for(const auto& [vid,stone]:stones){const auto dx=std::int64_t(f.position.x)-P::GetX(stone),dy=std::int64_t(f.position.y)-P::GetY(stone);const auto distance=static_cast<std::uint64_t>(std::hypot(double(dx),double(dy)));if(distance && distance<nearest){nearest=distance;target=stone;f.stoneVid=vid;}}
         if(target!=entt::null){f.stoneRange=nearest<10000 ? 2 : nearest<70000 ? 1 : 3;f.stoneBearing=static_cast<std::uint16_t>(static_cast<int>(GetDegreeFromPositionXY(f.position.x,P::GetY(target),P::GetX(target),f.position.y))%360);}}
     return f;

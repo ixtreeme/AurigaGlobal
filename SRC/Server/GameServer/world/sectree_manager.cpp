@@ -1,4 +1,5 @@
 #include "stdafx.h"
+#include "../ecs/SpatialHelpers.hpp"
 #include "../ecs/ai/AIRuntimeHooks.hpp"
 #include "../mission_pass/MissionPassEvents.hpp"
 #include "../ecs/systems/PlayerRuntimeSystem.hpp"
@@ -824,13 +825,13 @@ struct FPurgeMonsters
 
 void SECTREE_MANAGER::PurgeMonstersInMap(int32_t lMapIndex)
 {
-	LPSECTREE_MAP sectree = SECTREE_MANAGER::instance().GetMap(lMapIndex);
+	const auto sectree = ecs::MapHandleForIndex(lMapIndex);
 
-	if ( sectree != nullptr)
+	if (sectree)
 	{
 		struct FPurgeMonsters f;
 
-		sectree->for_each( f );
+		ecs::ForEachInMap(g_registry, sectree, f);
 	}
 }
 
@@ -850,13 +851,13 @@ struct FPurgeStones
 
 void SECTREE_MANAGER::PurgeStonesInMap(int32_t lMapIndex)
 {
-	LPSECTREE_MAP sectree = SECTREE_MANAGER::instance().GetMap(lMapIndex);
+	const auto sectree = ecs::MapHandleForIndex(lMapIndex);
 
-	if ( sectree != nullptr)
+	if (sectree)
 	{
 		struct FPurgeStones f;
 
-		sectree->for_each( f );
+		ecs::ForEachInMap(g_registry, sectree, f);
 	}
 }
 
@@ -881,13 +882,13 @@ struct FPurgeNPCs
 
 void SECTREE_MANAGER::PurgeNPCsInMap(int32_t lMapIndex)
 {
-	LPSECTREE_MAP sectree = SECTREE_MANAGER::instance().GetMap(lMapIndex);
+	const auto sectree = ecs::MapHandleForIndex(lMapIndex);
 
-	if ( sectree != nullptr)
+	if (sectree)
 	{
 		struct FPurgeNPCs f;
 
-		sectree->for_each( f );
+		ecs::ForEachInMap(g_registry, sectree, f);
 	}
 }
 
@@ -911,13 +912,13 @@ struct FCountMonsters
 
 size_t SECTREE_MANAGER::GetMonsterCountInMap(int32_t lMapIndex)
 {
-	LPSECTREE_MAP sectree = SECTREE_MANAGER::instance().GetMap(lMapIndex);
+	const auto sectree = ecs::MapHandleForIndex(lMapIndex);
 
-	if ( sectree != nullptr)
+	if (sectree)
 	{
 		struct FCountMonsters f;
 
-		sectree->for_each( f );
+		ecs::ForEachInMap(g_registry, sectree, f);
 
 		return f.m_map_Monsters.size();
 	}
@@ -951,12 +952,12 @@ struct FCountSpecifiedMonster
 
 size_t SECTREE_MANAGER::GetMonsterCountInMap(int32_t lMapIndex, uint32_t dwVnum)
 {
-	LPSECTREE_MAP sectree = SECTREE_MANAGER::instance().GetMap(lMapIndex);
+	const auto sectree = ecs::MapHandleForIndex(lMapIndex);
 
-	if (nullptr != sectree)
+	if (sectree)
 	{
 		struct FCountSpecifiedMonster f(dwVnum);
-		sectree->for_each( f );
+		ecs::ForEachInMap(g_registry, sectree, f);
 		return f.cnt;
 	}
 

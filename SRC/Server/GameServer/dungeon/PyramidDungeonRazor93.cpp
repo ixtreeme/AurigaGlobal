@@ -1,4 +1,5 @@
 #include "stdafx.h"
+#include "../ecs/SpatialHelpers.hpp"
 #include "../item/TypedDungeonEntry.hpp"
 #include "../mission_pass/MissionPassEvents.hpp"
 #include "../ecs/systems/PointSystem.hpp"
@@ -99,35 +100,13 @@ namespace
     // Iterate all PCs on a specific map (used to replace Lua d.notice/syschat).
     static void ForEachPcOnMap(int32_t mapIndex, const std::function<void(entt::entity)>& fn)
     {
-        LPSECTREE_MAP map = SECTREE_MANAGER::instance().GetMap(mapIndex);
+        const auto map = ecs::MapHandleForIndex(mapIndex);
         if (!map)
             return;
 
-        // Don't depend on core-specific FCollectEntity helpers.
-        // Collect entities via a local functor, then filter PC characters.
-        struct FEntityCollector
-        {
-            typedef std::vector<entt::entity> ListType;
-            ListType list;
-            void operator()(entt::entity ent)
-            {
-                if (ent != entt::null)
-                    list.push_back(ent);
-            }
-        };
-
-        FEntityCollector collector;
-        map->for_each(collector);
-
-        const FEntityCollector::ListType& entities = collector.list;
-        for (FEntityCollector::ListType::const_iterator it = entities.begin(); it != entities.end(); ++it)
-        {
-            const entt::entity c = *it;
-            if (!ecs::IsCharacter(c) || !ecs::PlayerRuntime::IsPC(c))
-                continue;
-
-            fn(c);
-        }
+        ecs::ForEachInMap(g_registry, map, [&](entt::entity c) {
+            if (ecs::IsCharacter(c) && ecs::PlayerRuntime::IsPC(c)) fn(c);
+        });
     }
 
     // Forward-declare the event callback used by event_create.

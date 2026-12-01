@@ -455,6 +455,42 @@ bootstrap/I/O and private-map APIs are later removal units. The channel/zone
 direction and owner-thread world mutation are unchanged. See
 [the helper retirement report](../reports/map_ecs_helper_retirement_2026-12-01.md).
 
+## Twelfth checkpoint: remove the whole-map collection adapter
+
+`FCollectEntity`, `SectreeMember`, `SECTREE::Collect`,
+`SECTREE_MAP::for_each` and `SECTREE_MANAGER::for_each` are removed. All 39
+production map-enumeration call sites now capture a full ECS map handle through
+`MapHandleForIndex` and invoke `ForEachInMap`. The pure query captures sector and
+actor generations once, then revalidates each callback. It never retries an old
+handle through its index or a native facade.
+
+This retains the published map walk's sector/member order and frozen membership
+semantics: actors entering after capture are excluded, and a captured actor
+relocated to another sector is skipped even within the same map. The separate
+`SpatialService::ForEachInMap` keeps its existing actor-registry-order contract.
+Pyramid PC enumeration no longer copies raw actor identities to an unvalidated
+second loop; it filters PCs inside the guarded ECS walk.
+
+Dungeon/controller, quest/Lua, script/GM, purge/count, building, battle-arena and
+item scans use the value API. Dungeon/core and Easter/Valentine geometry reads
+used by the fixture also use ECS geometry. Party entry copies spawn coordinates
+before callback-bearing relation changes. Packet layouts, SQL and Unity actions,
+tick scheduling and adaptive worker algorithms are unchanged.
+
+The dungeon fixture now publishes independent ECS maps and inserts spawned mobs
+and explicitly arriving players through real `Membership`. Its global fake
+collection list and native map/tree doubles are gone; native map lookup throws
+if reached. Map retirement detaches actual membership. Character/party/network/
+scheduler and native allocation/I/O remain controlled test boundaries.
+New cases cover map isolation, transfer during callbacks, map retirement and
+index/address reuse. The focused header-helper test adds whole-map, empty/foreign
+handle and worker-rejection coverage.
+
+Native facades, private-map creation/destruction and remaining manager/geometry/
+terrain/bootstrap/platform-I/O callers are still later removal units. CH/zone
+ownership and parallel world mutation remain deferred. See
+[the whole-map retirement report](../reports/map_ecs_map_enumeration_retirement_2026-12-01.md).
+
 ## Alternatives and next checkpoints
 
 Keeping an ECS mirror beside the native map index would allow the two to drift.

@@ -3376,15 +3376,15 @@ struct FMobCounter
 
 ACMD(do_get_mob_count)
 {
-	LPSECTREE_MAP pSectree = SECTREE_MANAGER::instance().GetMap(ecs::PlayerRuntime::GetMapIndex(character));
+	const auto pSectree = ecs::MapHandleForIndex(ecs::PlayerRuntime::GetMapIndex(character));
 
-	if (pSectree == nullptr)
+	if (!pSectree)
 		return;
 
 	FMobCounter f;
 	f.nCount = 0;
 
-	pSectree->for_each(f);
+	ecs::ForEachInMap(g_registry, pSectree, f);
 
 	ecs::ChatSystem::Send(character, CHAT_TYPE_INFO, "MapIndex: %d MobCount %d", ecs::PlayerRuntime::GetMapIndex(character), f.nCount);
 }

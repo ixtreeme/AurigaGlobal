@@ -1,4 +1,5 @@
 #include "stdafx.h"
+#include "../ecs/SpatialHelpers.hpp"
 #include "../item/TypedDungeonEntry.hpp"
 #include "../item/TypedDungeonActions.hpp"
 #include "../item/TypedDrops.hpp"
@@ -175,7 +176,7 @@ namespace
     template <typename F>
     void ForEachPcOnMap(int32_t mapIndex, F&& fn)
     {
-        LPSECTREE_MAP pMap = SECTREE_MANAGER::instance().GetMap(mapIndex);
+        const auto pMap = ecs::MapHandleForIndex(mapIndex);
         if (!pMap)
             return;
 
@@ -191,7 +192,7 @@ namespace
             }
         } each(fn);
 
-        pMap->for_each(each);
+        ecs::ForEachInMap(g_registry, pMap, each);
     }
 
     void NoticeMap(int32_t mapIndex, const char* fmt, ...)

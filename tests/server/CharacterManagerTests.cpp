@@ -377,8 +377,6 @@ entt::entity CPartyManager::CreateParty(entt::entity) { Unexpected(); }
 void PartySystem::Join(entt::entity, uint32_t) { Unexpected(); }
 void PartySystem::Link(entt::entity, entt::entity) { Unexpected(); }
 uint32_t SECTREE::GetAttribute(int32_t, int32_t) { Unexpected(); }
-bool SectreeMember(entt::entity, const SECTREE*, ecs::map::SectorHandle) { Unexpected(); }
-void SECTREE::Collect(FCollectEntity&) const { Unexpected(); }
 LPSECTREE SECTREE_MAP::Find(uint32_t, uint32_t) { Unexpected(); }
 std::vector<LPSECTREE> SECTREE_MAP::Sectors() const { Unexpected(); }
 LPSECTREE_MAP SECTREE_MANAGER::GetMap(int32_t) { Unexpected(); }

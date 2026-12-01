@@ -1,4 +1,5 @@
 #include "stdafx.h"
+#include "../ecs/SpatialHelpers.hpp"
 #include "../ecs/services/SpatialService.hpp"
 #include <Core/Logging.hpp>
 #include <Core/Time.h>
@@ -1028,12 +1029,12 @@ namespace quest
 			return 0;
 		}
 
-		LPSECTREE_MAP pSecMap = SECTREE_MANAGER::instance().GetMap( info->dwWarpMapIndex );
+		const auto pSecMap = ecs::MapHandleForIndex( info->dwWarpMapIndex );
 
-		if (nullptr != pSecMap)
+		if (pSecMap)
 		{
 			FWarpAllToVillage f;
-			pSecMap->for_each( f );
+			ecs::ForEachInMap(g_registry, pSecMap, f);
 		}
 
 		return 0;
@@ -1092,11 +1093,11 @@ namespace quest
 		f.buf.write(&packet_script, sizeof(struct packet_script));
 		f.buf.write(&Script[0], Script.size());
 
-		LPSECTREE_MAP pSecMap = SECTREE_MANAGER::instance().GetMap( iMapIndex );
+		const auto pSecMap = ecs::MapHandleForIndex( iMapIndex );
 
 		if ( pSecMap )
 		{
-			pSecMap->for_each( f );
+			ecs::ForEachInMap(g_registry, pSecMap, f);
 		}
 
 		return 0;
@@ -1122,12 +1123,12 @@ namespace quest
 	{
 		// migrated from CHARACTER::kill_all_in_map
 		// DUAL-PATH: legacy only during migration window
-		LPSECTREE_MAP pSecMap = SECTREE_MANAGER::instance().GetMap( lua_tonumber(L,1) );
+		const auto pSecMap = ecs::MapHandleForIndex( lua_tonumber(L,1) );
 
-		if (nullptr != pSecMap)
+		if (pSecMap)
 		{
 			FKillSectree2 f;
-			pSecMap->for_each( f );
+			ecs::ForEachInMap(g_registry, pSecMap, f);
 		}
 
 		return 0;
@@ -1178,7 +1179,7 @@ namespace quest
 			return 0;
 		}
 
-		LPSECTREE_MAP pSecMap = SECTREE_MANAGER::instance().GetMap( info->m_lMapIndexFrom );
+		const auto pSecMap = ecs::MapHandleForIndex( info->m_lMapIndexFrom );
 
 		if (pSecMap)
 		{
@@ -1189,7 +1190,7 @@ namespace quest
 			f.m_y			= info->m_y;
 			f.m_bEmpire		= info->m_bEmpire;
 
-			pSecMap->for_each(f);
+			ecs::ForEachInMap(g_registry, pSecMap, f);
 		}
 
 		return 0;
@@ -1486,13 +1487,13 @@ namespace quest
 			return 1;
 		}
 
-		LPSECTREE_MAP pSectree = SECTREE_MANAGER::instance().GetMap(mapIndex);
+		const auto pSectree = ecs::MapHandleForIndex(mapIndex);
 
-		if (nullptr != pSectree)
+		if (pSectree)
 		{
 			FWarpAllInAreaToArea func(from_x1, from_y1, from_x2, from_y2, to_x1, to_y1, to_x2, to_y2);
 
-			pSectree->for_each(func);
+			ecs::ForEachInMap(g_registry, pSectree, func);
 
 			lua_pushnumber(L, func.warpCount);
 			LOG_INFO("_warp_all_in_area_to_area: {} character warp", func.warpCount);

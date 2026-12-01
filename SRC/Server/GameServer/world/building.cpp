@@ -1,4 +1,5 @@
 #include "stdafx.h"
+#include "../ecs/SpatialHelpers.hpp"
 #include "../ecs/systems/ViewSystem.hpp"
 #include "../ecs/systems/PlayerRuntimeSystem.hpp"
 #include "../ecs/systems/SocialSystem.hpp"
@@ -638,10 +639,10 @@ std::optional<TPacketGDCreateObject> CLand::PrepareCreateObject(uint32_t dwVnum,
 			return {};
 		}
 		FIsIn f (osx, osy, oex, oey);
-		auto* map = rkSecTreeMgr.GetMap(lMapIndex);
+		const auto map = ecs::MapHandleForIndex(lMapIndex);
 		if (!map)
 			return {};
-		map->for_each(f);
+		ecs::ForEachInMap(g_registry, map, f);
 
 		if (f.bIn)
 		{
