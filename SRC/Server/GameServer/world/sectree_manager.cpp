@@ -6,7 +6,6 @@
 #include "../ecs/AIHelpers.hpp"
 #include <sstream>
 #include <Base/targa.h>
-#include <Base/attribute.h>
 #include "config.h"
 #include "utils.h"
 #include "sectree_manager.h"
@@ -60,13 +59,16 @@ std::vector<LPSECTREE> SECTREE_MAP::Sectors() const
 
 void SECTREE_MAP::DrainEntities()
 {
-    if (m_draining) return;
+    if (runtime_) {
+        ecs::map::lifecycle::Drain(*runtime_, SECTREE_MANAGER::instance().MembershipOps(), runtimeHandle_);
+        return;
+    }
+    if (stagingClosed_) return;
     ecs::map::queries::RequireMutable();
     // Allocate before changing phase, so allocation failure cannot leave a
     // half-closed map. Lookups remain valid throughout teardown callbacks.
     const auto sectors = Sectors();
-    m_draining = true;
-    if (runtime_) runtime_->BeginDrain(runtimeHandle_);
+    stagingClosed_ = true;
     for (auto* tree : sectors) tree->lifecycle_->closed = true;
     for (auto* tree : sectors) tree->Destroy();
 }
@@ -369,7 +371,7 @@ bool SECTREE_MANAGER::LoadAttribute(LPSECTREE_MAP pkMapSectree, const char * c_p
             SECTREEID id;id.coord.x=r_setting.geometry.baseX/SECTREE_SIZE+sx;id.coord.y=r_setting.geometry.baseY/SECTREE_SIZE+sy;
             auto* tree=pkMapSectree->Find(id.package);if(!tree)return false;
             for(int y=0;y<side;y++)for(int x=0;x<side;x++)page[y*side+x]=grid[(sy*side+y)*width+sx*side+x]?ATTR_BLOCK:0;
-            tree->BindAttribute(new CAttribute(page.data(),side,side));
+            tree->BindTerrain(page);
         }
         LOG_INFO("ECLIPSE_ATTRIBUTE_OK {}x{}",width,height);return true;
     }
@@ -381,10 +383,9 @@ bool SECTREE_MANAGER::LoadAttribute(LPSECTREE_MAP pkMapSectree, const char * c_p
 		return false;
 	}
 
-	int iWidth, iHeight;
-
-	fread(&iWidth, sizeof(int), 1, fp.get());
-	fread(&iHeight, sizeof(int), 1, fp.get());
+    int iWidth{}, iHeight{};
+    if (fread(&iWidth, sizeof(int), 1, fp.get()) != 1 ||
+        fread(&iHeight, sizeof(int), 1, fp.get()) != 1 || iWidth < 0 || iHeight < 0) return false;
 
 	const size_t maxMemSize = LZOManager::instance().GetMaxCompressedSize(sizeof(uint32_t) * (SECTREE_SIZE / CELL_SIZE) * (SECTREE_SIZE / CELL_SIZE));
 
@@ -423,12 +424,12 @@ bool SECTREE_MANAGER::LoadAttribute(LPSECTREE_MAP pkMapSectree, const char * c_p
 				return false;
 			}
 
-			fread(&uiSize, sizeof(int), 1, fp.get());
-			fread(abComp.data(), sizeof(char), uiSize, fp.get());
+            if (fread(&uiSize, sizeof(uiSize), 1, fp.get()) != 1 || !uiSize || uiSize > abComp.size() ||
+                fread(abComp.data(), 1, uiSize, fp.get()) != uiSize) return false;
 
 			//LZOManager::instance().Decompress(abComp, uiSize, (uint8_t *) tree->GetAttributePointer(), &uiDestSize);
 			uiDestSize = sizeof(uint32_t) * attr.size();
-			LZOManager::instance().Decompress(abComp.data(), uiSize, reinterpret_cast<uint8_t*>(attr.data()), &uiDestSize);
+            if (!LZOManager::instance().Decompress(abComp.data(), uiSize, reinterpret_cast<uint8_t*>(attr.data()), &uiDestSize)) return false;
 
 			if (uiDestSize != sizeof(uint32_t) * (SECTREE_SIZE / CELL_SIZE) * (SECTREE_SIZE / CELL_SIZE))
 			{
@@ -436,7 +437,7 @@ bool SECTREE_MANAGER::LoadAttribute(LPSECTREE_MAP pkMapSectree, const char * c_p
 				return false;
 			}
 
-			tree->BindAttribute(new CAttribute(attr.data(), SECTREE_SIZE / CELL_SIZE, SECTREE_SIZE / CELL_SIZE));
+            tree->BindTerrain(attr);
 		}
 
 	return true;
@@ -536,12 +537,7 @@ int SECTREE_MANAGER::Build(const char * c_pszListFileName, const char* c_pszMapB
 
 bool SECTREE_MANAGER::IsMovablePosition(int32_t lMapIndex, int32_t x, int32_t y)
 {
-	LPSECTREE tree = SECTREE_MANAGER::instance().Get(lMapIndex, x, y);
-
-	if (!tree)
-		return false;
-
-	return (!tree->IsAttr(x, y, ATTR_BLOCK | ATTR_OBJECT));
+    return TerrainOps().Movable(lMapIndex, x, y, ATTR_BLOCK | ATTR_OBJECT);
 }
 
 bool SECTREE_MANAGER::GetMovablePosition(int32_t lMapIndex, int32_t x, int32_t y, PIXEL_POSITION & pos)
@@ -1053,7 +1049,8 @@ bool SECTREE_MANAGER::SaveAttributeToImage(int32_t lMapIndex, const char * c_psz
 					continue;
 				}
 
-				pSec->terrain_->attributes->CopyRow(y2, pdwLine);
+                const auto* page = pSec->GetAttributePtr();
+                if (!page || !page->CopyRow(y2, {pdwLine, SECTREE_SIZE / CELL_SIZE})) continue;
 
 				if (!pdwLine)
 				{

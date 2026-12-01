@@ -64,12 +64,14 @@ public:
     SectorAccess Access(SectorHandle sector);
     SectorRead ReadSector(SectorHandle sector) const;
     const SectorMembers* ReadMembers(SectorHandle sector) const;
+    const SectorTerrain* ReadTerrain(SectorHandle sector) const;
     SectorSnapshot CaptureSector(SectorHandle sector) const;
     bool Current(const SectorSnapshot& snapshot) const;
     std::vector<SECTREE*> Sectors(MapHandle map) const;
     Snapshot Capture(MapHandle map) const;
     bool Current(const Snapshot& snapshot) const;
     bool BeginDrain(MapHandle map);
+    bool IsDraining(MapHandle map) const;
     bool Retire(MapHandle map);
     size_t MapCount() const;
     size_t SectorCount() const;

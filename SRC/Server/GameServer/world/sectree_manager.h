@@ -6,6 +6,7 @@
 #include <Core/Logging.hpp>
 #include "../ecs/map/MapRuntime.hpp"
 #include "../ecs/map/SectorMembership.hpp"
+#include "../ecs/map/MapLifecycle.hpp"
 #include <optional>
 
 class SECTREE_MAP
@@ -17,10 +18,10 @@ class SECTREE_MAP
 		SECTREE_MAP(SECTREE_MAP & r);
 		virtual ~SECTREE_MAP();
 		void DrainEntities();
-		bool IsDraining() const { return m_draining; }
+        bool IsDraining() const { return runtime_ ? runtime_->IsDraining(runtimeHandle_) : stagingClosed_; }
 
 		bool Add(uint32_t key, LPSECTREE sectree) {
-			if (m_draining || runtime_) return false;
+			if (stagingClosed_ || runtime_) return false;
 			return map_.insert(MapType::value_type(key, sectree)).second;
 		}
 		std::vector<LPSECTREE> Sectors() const;
@@ -64,7 +65,7 @@ class SECTREE_MAP
 		// Construction staging only. Publication moves ownership of the index
 		// into ECS; a published map never retains a parallel native index.
 		MapType map_;
-		bool m_draining = false;
+        bool stagingClosed_ = false;
 		ecs::map::Runtime* runtime_ = nullptr;
 		ecs::map::MapHandle runtimeHandle_{};
 		SECTREE_MAP& operator=(const SECTREE_MAP&) = delete;
@@ -85,6 +86,7 @@ class SECTREE_MANAGER : public singleton<SECTREE_MANAGER>
 
 		LPSECTREE_MAP GetMap(int32_t lMapIndex);
 		ecs::map::Runtime& MapRuntime() { return mapRuntime_; }
+        ecs::map::Terrain TerrainOps() { return ecs::map::Terrain{mapRuntime_}; }
         ecs::map::Membership& MembershipOps() {
             if (!membership_) membership_ = std::make_unique<ecs::map::Membership>(mapRuntime_, g_registry);
             return *membership_;

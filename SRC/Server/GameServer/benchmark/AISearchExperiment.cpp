@@ -37,7 +37,6 @@
 #include <random>
 #include <unordered_map>
 #include <stdexcept>
-#include <Base/attribute.h>
 
 namespace nexoria::benchmark {
 namespace {
@@ -466,8 +465,44 @@ int RunMapRuntimeExperiment(const std::string& fixtureRoot)
             Require(actual == expected, "activation bootstrap changed historical callback order");
         }
         const auto sectorCount = base->Sectors().size();
+        // Exercise the real compressed terrain loader, independently of the
+        // empty grids deliberately retained by the AI timing fixture.
+        const auto terrainFile = root / "terrain-server_attr";
+        {
+            std::ofstream file(terrainFile, std::ios::binary);
+            const int side = 2;
+            file.write(reinterpret_cast<const char*>(&side), 4); file.write(reinterpret_cast<const char*>(&side), 4);
+            std::vector<uint32_t> cells(ecs::map::TerrainPage::Cells);
+            std::vector<uint8_t> compressed(compression.GetMaxCompressedSize(cells.size() * sizeof(uint32_t)));
+            for (int page = 0; page < 4; ++page) {
+                for (uint32_t i = 0; i < cells.size(); ++i)
+                    cells[i] = page == 0 ? 2 : 2 | ((i % 2) ? (page == 1 ? 128 : page == 2 ? 256 : 65536) : 0);
+                lzo_uint size = compressed.size();
+                Require(compression.Compress(reinterpret_cast<const uint8_t*>(cells.data()), cells.size() * sizeof(uint32_t), compressed.data(), &size), "terrain fixture compression failed");
+                const uint32_t bytes = uint32_t(size);
+                file.write(reinterpret_cast<const char*>(&bytes), 4); file.write(reinterpret_cast<const char*>(compressed.data()), bytes);
+            }
+        }
+        ecs::map::MapSettings terrainSettings{9001, base->Geometry()};
+        Require(maps.LoadAttribute(base, terrainFile.string().c_str(), terrainSettings), "compressed terrain loading failed");
+        for (int page = 0; page < 4; ++page) {
+            auto* loaded = base->Find((page % 2) * SECTREE_SIZE + 50, (page / 2) * SECTREE_SIZE);
+            const size_t bytes = page == 0 ? 4 : ecs::map::TerrainPage::Cells * (page == 1 ? 1 : page == 2 ? 2 : 4);
+            Require(loaded && loaded->GetAttributePtr() && loaded->GetAttributePtr()->DataBytes() == bytes, "loaded terrain encoding differs");
+            const auto flags = page == 0 ? 2 : 2 | (page == 1 ? 128 : page == 2 ? 256 : 65536);
+            Require(loaded->GetAttribute(50, 0) == flags, "loaded terrain flags differ");
+        }
+        const auto validTerrain = maps.TerrainOps().Capture(base->Find(0, 0)->RuntimeHandle());
+        const auto malformedTerrain = root / "terrain-malformed";
+        {
+            std::ofstream file(malformedTerrain, std::ios::binary);
+            const uint32_t words[]{1, 1, UINT32_MAX};
+            file.write(reinterpret_cast<const char*>(words), sizeof(words));
+        }
+        Require(!maps.LoadAttribute(base, malformedTerrain.string().c_str(), terrainSettings) && maps.TerrainOps().Current(validTerrain),
+            "malformed compressed length accepted or changed terrain");
         auto* source = base->Find(100, 100);
-        source->BindAttribute(new CAttribute(SECTREE_SIZE / CELL_SIZE, SECTREE_SIZE / CELL_SIZE));
+        source->BindTerrain(std::vector<uint32_t>(ecs::map::TerrainPage::Cells));
         source->SetAttribute(100 / CELL_SIZE, 100 / CELL_SIZE, ATTR_WATER);
         const int index = maps.CreatePrivateMap(9001);
         Require(index >= 10000, "private-map clone failed");
@@ -496,6 +531,16 @@ int RunMapRuntimeExperiment(const std::string& fixtureRoot)
         target->SetAttribute(100 / CELL_SIZE, 100 / CELL_SIZE, ATTR_BLOCK);
         Require(target->GetAttributePtr() != source->GetAttributePtr() && !source->IsAttr(100, 100, ATTR_BLOCK),
             "terrain copy-on-write changed origin");
+        const auto terrainView = maps.TerrainOps().Capture(targetHandle);
+        target->SetAttribute(2, 2, 0x80000000u);
+        Require(target->GetAttribute(100, 100) == (0x80000000u | ATTR_BLOCK | ATTR_WATER) &&
+            target->GetEventAttribute(100, 100) == 0x800000 &&
+            terrainView.Get(100, 100) == (ATTR_BLOCK | ATTR_WATER) && !maps.TerrainOps().Current(terrainView),
+            "native compact terrain lost high flags or changed saved page");
+        target->RemoveAttribute(2, 2, 0x80000000u);
+        target->SetAttribute(128, 2, ATTR_BLOCK);
+        Require(target->GetAttribute(100, 100) == (ATTR_BLOCK | ATTR_WATER) && source->GetAttribute(100, 100) == ATTR_WATER,
+            "native terrain removal/bounds changed source");
         auto extra = std::make_unique<SECTREE>();
         Require(!clone->Add(0x7fffffff, extra.get()), "published topology accepted an untracked sector");
 
@@ -578,6 +623,11 @@ int RunMapRuntimeExperiment(const std::string& fixtureRoot)
                 Require(ecs::ai_runtime::spatialEpoch != aiSnapshot.spatialEpoch, "map teardown did not invalidate AI epoch");
                 Require(!ecs::ai_search::live::CurrentQuery(aiSnapshot, 0), "AI snapshot stayed current in map teardown");
                 Require(maps.Get(index, 100, 100) == target, "lookup retired before callback finished");
+                for (auto sector : snapshot.sectors)
+                    Require(maps.MapRuntime().Access(sector).lifecycle->closed, "callback saw a partly open map");
+                const auto before = target->GetAttribute(100, 100);
+                target->SetAttribute(2, 2, ATTR_OBJECT);
+                Require(target->GetAttribute(100, 100) == before, "draining map accepted terrain mutation");
                 Require(!target->InsertEntity(outsider), "callback entered a draining map");
                 maps.DestroyPrivateMap(index); // reentrant destroy must be a no-op
             }
@@ -634,7 +684,7 @@ int RunMapRuntimeExperiment(const std::string& fixtureRoot)
         leavingSector->RemoveEntity(leavingPlayer);
         Require(!maps.GetMap(leavingMap) && !g_registry.all_of<ecs::SectorPlacement>(leavingPlayer),
             "player detach callback did not safely retire the map");
-        std::cout << "MAP_RUNTIME_NATIVE_PASSED clones=131 reentrant_teardown=1 terrain_cow=1 sector_ecs=1 generations=1 retire_on_player_detach=1 catalog=1 remote_definition=1 instance_metadata_cleanup=1 geometry_borrow=1 ecs_queries=1 readonly_mutation_guard=1 membership_ecs=1 activation_order=1 retire_during_prepare=1\n";
+        std::cout << "MAP_RUNTIME_NATIVE_PASSED clones=131 reentrant_teardown=1 terrain_cow=1 sector_ecs=1 generations=1 retire_on_player_detach=1 catalog=1 remote_definition=1 instance_metadata_cleanup=1 geometry_borrow=1 ecs_queries=1 readonly_mutation_guard=1 membership_ecs=1 activation_order=1 retire_during_prepare=1 terrain_ecs=1 terrain_flags=1 map_drain_ecs=1\n";
         return 0;
     } catch (const std::exception& error) {
         std::cerr << "MAP_RUNTIME_NATIVE_FAILED " << error.what() << '\n'; return 1;

@@ -186,16 +186,16 @@ void AttributeSharing() {
     constexpr auto side = SECTREE_SIZE / CELL_SIZE;
     auto* origin = new SECTREE;
     auto* clone = new SECTREE;
-    origin->BindAttribute(new CAttribute(side, side));
+    origin->BindTerrain(std::vector<uint32_t>(side * side));
     clone->CloneAttribute(origin);
-    CAttribute* shared = origin->GetAttributePtr();
+    const auto* shared = origin->GetAttributePtr();
     Check(shared && clone->GetAttributePtr() == shared, "private-map clone did not share the attribute");
     delete origin;
     Check(clone->GetAttributePtr() == shared, "attribute died with the origin sector");
     delete clone;
 
     SECTREE base, first, second;
-    base.BindAttribute(new CAttribute(side, side));
+    base.BindTerrain(std::vector<uint32_t>(side * side));
     base.SetAttribute(2, 3, ATTR_WATER);
     first.CloneAttribute(&base);
     second.CloneAttribute(&base);
@@ -235,9 +235,11 @@ std::vector<LPSECTREE> SECTREE_MAP::Sectors() const {
 }
 SECTREE_MAP::~SECTREE_MAP() {
     const auto trees = Sectors();
-    if (runtime_) runtime_->BeginDrain(runtimeHandle_);
-    for (auto* tree : trees) tree->lifecycle_->closed = true;
-    for (auto* tree : trees) tree->Destroy();
+    if (runtime_) ecs::map::lifecycle::Drain(*runtime_, SECTREE_MANAGER::instance().MembershipOps(), runtimeHandle_);
+    else {
+        for (auto* tree : trees) tree->lifecycle_->closed = true;
+        for (auto* tree : trees) tree->Destroy();
+    }
     for (auto* tree : trees) delete tree;
     if (runtime_) runtime_->Retire(runtimeHandle_);
 }
@@ -2062,6 +2064,7 @@ void RefreshKeepsEveryPairExact() {
 }
 }
 #include "SectorMembershipBenchmark.inc"
+#include "SectorTerrainBenchmark.inc"
 int main(int argc, char** argv) {
     try {
         if (argc == 2 && std::string_view(argv[1]) == "--attribute-sharing") {
@@ -2071,6 +2074,10 @@ int main(int argc, char** argv) {
         SECTREE_MANAGER maps; CHARACTER_MANAGER characters; DESC_MANAGER descriptors; CMotionManager motionManager;
         ecs::VisibilitySystem::Init(g_registry);
         auto recoveryConnection = entt::scoped_connection(g_dispatcher.sink<ecs::EvRecovery>().connect<&Recovered>());
+        if (argc == 2 && (std::string_view(argv[1]) == "--benchmark-terrain" || std::string_view(argv[1]) == "--verify-terrain")) {
+            BenchmarkSectorTerrain(std::string_view(argv[1]) == "--benchmark-terrain");
+            ecs::VisibilitySystem::Shutdown(g_registry); return 0;
+        }
         if (argc == 2 && (std::string_view(argv[1]) == "--benchmark-membership" || std::string_view(argv[1]) == "--verify-membership")) {
             BenchmarkSectorMembership(std::string_view(argv[1]) == "--benchmark-membership");
             ecs::VisibilitySystem::Shutdown(g_registry); return 0;

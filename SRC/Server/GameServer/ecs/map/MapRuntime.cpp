@@ -112,6 +112,9 @@ SectorRead Runtime::ReadSector(SectorHandle sector) const {
 const SectorMembers* Runtime::ReadMembers(SectorHandle sector) const {
     Owner(); return sector.world == world_ && sectorMembers_->contains(sector.entity) ? &sectorMembers_->get(sector.entity) : nullptr;
 }
+const SectorTerrain* Runtime::ReadTerrain(SectorHandle sector) const {
+    Owner(); return sector.world == world_ && sectorTerrains_->contains(sector.entity) ? &sectorTerrains_->get(sector.entity) : nullptr;
+}
 SectorHandle Runtime::Locate(int32_t index, uint32_t package) const {
     Owner();
     const auto map = index_.find(index); if (map == index_.end()) return {};
@@ -217,7 +220,14 @@ bool Runtime::BeginDrain(MapHandle map) {
     auto& life = registry_.get<Lifecycle>(map.entity);
     if (life.phase != Phase::Active) return false;
     life.phase = Phase::Draining; ++life.revision;
+    for (const auto& [package, sector] : registry_.get<SectorIndex>(map.entity).values)
+        sectorLifecycles_->get(sector.entity).closed = true;
     ai_runtime::SpatialChanged(); return true;
+}
+bool Runtime::IsDraining(MapHandle map) const {
+    Owner();
+    const auto* life = map.world == world_ ? registry_.try_get<Lifecycle>(map.entity) : nullptr;
+    return life && life->phase == Phase::Draining;
 }
 bool Runtime::Retire(MapHandle map) {
     queries::RequireMutable();

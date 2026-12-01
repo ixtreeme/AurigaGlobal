@@ -5,9 +5,9 @@
 #include <vector>
 
 class SECTREE;
-class CAttribute;
 
 namespace ecs::map {
+class TerrainPage;
 // Facades borrow component addresses on the owner thread. EnTT must not move
 // another live sector's component when an unrelated sector is retired.
 struct SectorMembers {
@@ -34,7 +34,8 @@ struct SectorActivation {
 };
 struct SectorTerrain {
     static constexpr bool in_place_delete = true;
-    std::shared_ptr<CAttribute> attributes;
+    std::shared_ptr<TerrainPage> attributes;
+    uint64_t revision{1};
     bool clone{};
 };
 struct SectorLifecycle {

@@ -1,8 +1,8 @@
 # Map system to ECS
 
 Date: 2026-12-01. Branch: `map-system-to-ecs`.
-Status: directory, sector storage, map catalog, queries and membership/activation
-checkpoints are implemented. Terrain behavior, native facade/bootstrap ownership
+Status: directory, sector storage, map catalog, queries, membership/activation,
+terrain behavior and map draining are implemented. Native facade/bootstrap ownership
 and later CH/zone management still need migration. This is not a completed release.
 
 ## Baseline and workspace
@@ -233,6 +233,53 @@ Native terrain/COW behavior and facade/bootstrap lifetime remain. No new world-w
 threads, zone split/merge or consolidated CH processes are introduced. The retained
 tick, transport, deadline and adaptive worker algorithms/configuration are unchanged.
 
+## Sixth checkpoint: ECS terrain and map draining
+
+`ecs/map/SectorTerrain` replaces `CAttribute` in map components, loading and private
+clones. Fixed 128x128 `TerrainPage` values use uniform, byte, word or dword storage.
+Only the terrain service writes their cells. Copy-on-write copies the encoded page
+instead of expanding it through 16,384 individual native `Set` calls; unchanged
+writes/removals do not detach it. Promotion preserves every 32-bit flag, including
+event attributes added after loading a byte/word page. Uniform pages can now have
+individual flags removed. Cell coordinates equal to 128 and negative world positions
+are rejected, correcting the old upper-bound and signed-index behavior.
+
+Terrain components own their page and revision. Native attribute methods delegate
+to the same implementation for construction staging and published state. Handle
+access validates the world/entity generation; native facades retain their existing
+owner-only borrow of in-place ECS rows for exactly the facade's lifetime. Terrain
+operations emit no callbacks. Writes reject closed sectors. A coordinate-query
+cache retains a sector handle keyed by spatial/lifetime epoch, and revalidates the
+complete generation even on a hit; it never caches a native sector address.
+`GetAttributePtr` exposes a const page for older diagnostics, not a mutable native
+attribute store. Map loading binds decoded cell values directly, and terrain-image
+export reads const ECS page rows. `IsMovablePosition` and `IsAttrAt` read the ECS
+service without resolving a native sector first. No terrain packet layout changes.
+
+`TerrainSnapshot` owns a const page, so workers may read it after the owner edits
+or retires the sector. Subsequent owner writes detach while any clone or snapshot
+shares the page. Resolving/validating a live snapshot still requires the owner
+thread. Its `Current` check covers page content/lifetime; future command application
+must also validate the active map/zone phase. This supplies immutable terrain inputs
+for later zone work; it does not
+introduce parallel world mutation or change the current AI worker algorithm.
+
+`ecs/map/MapLifecycle` drains a saved list of sector generations. `BeginDrain`
+closes every sector before the first gameplay callback; ECS map phase replaces the
+facade's duplicate published draining flag. Lookups remain available during effects,
+recursive draining is a no-op, and later sector work uses handles rather than native
+pointers. Native map draining delegates to this service. Construction staging,
+native allocation/deletion, topology construction and platform file/decompression
+adapters remain a separate bootstrap/ownership checkpoint. The process-lifetime
+base-map shutdown policy is retained.
+
+Pure tests use invalid native addresses and cover compact page formats, promotion,
+bounds, no-op writes, clone/snapshot isolation, stale/cross-world handles, read-scope
+and worker rejection, randomized edits and callback-time all-sector closure. The
+native fixture and map CLI exercise the published service and real facades. Paired
+terrain measurements use a common benchmark source compiled against the unchanged
+parent production code before migration and against this checkpoint.
+
 ## Alternatives and next checkpoints
 
 Keeping an ECS mirror beside the native map index would allow the two to drift.
@@ -246,7 +293,7 @@ The following checkpoints separate those risks:
    runtime. It is an architectural change, not a promised speedup.
 2. **Sector storage and queries:** sector state and map/region/spawn/atlas metadata
    are now in ECS, with separate callback-safe and read-only query paths. Remaining
-   work includes moving native terrain and facade/bootstrap ownership into ECS services and profiling
+   work includes moving native facade/bootstrap ownership into ECS services and profiling
    visibility/movement in a live Unity flow. Keep callback-safe enumeration separate
    from immutable worker snapshots.
 3. **Zone ownership:** introduce one authoritative writer for each simulation
@@ -280,5 +327,6 @@ First-checkpoint logs are under `E:/AurigaBuilds/map-ecs-20261201`; second-check
 logs are under `E:/AurigaBuilds/sector-ecs-20261201`; catalog-checkpoint logs are under
 `E:/AurigaBuilds/map-catalog-20261201`; query-checkpoint logs are under
 `E:/AurigaBuilds/sector-queries-20261201`; membership-checkpoint logs are under
-`E:/AurigaBuilds/sector-membership-20261201`. Server deployment is separate from these
+`E:/AurigaBuilds/sector-membership-20261201`; terrain/draining-checkpoint logs are under
+`E:/AurigaBuilds/sector-terrain-20261201`. Server deployment is separate from these
 architecture checkpoints.

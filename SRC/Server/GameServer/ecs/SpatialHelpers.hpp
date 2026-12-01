@@ -77,15 +77,10 @@ inline bool IsMovablePosition(int32_t mapIndex, int32_t x, int32_t y)
     return SECTREE_MANAGER::instance().IsMovablePosition(mapIndex, x, y);
 }
 
-// ECS-side wrapper for attribute flag check at position.
-// Delegates to legacy SECTREE::IsAttr.
+// Published terrain queries use the ECS page service without a native facade.
 inline bool IsAttrAt(int32_t mapIndex, int32_t x, int32_t y, uint32_t dwFlag)
 {
-    LPSECTREE tree = SectorAt(mapIndex, x, y);
-    if (!tree)
-        return false;
-
-    return tree->IsAttr(x, y, dwFlag);
+    return (SECTREE_MANAGER::instance().TerrainOps().At(mapIndex, x, y) & dwFlag) != 0;
 }
 
 // Empire lookup by map index.

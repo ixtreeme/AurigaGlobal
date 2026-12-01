@@ -7,6 +7,7 @@
 #include "../ecs/map/SectorComponents.hpp"
 #include "../ecs/map/SectorQueries.hpp"
 #include "../ecs/map/SectorCoordinates.hpp"
+#include "../ecs/map/SectorTerrain.hpp"
 #include <memory>
 #include <unordered_map>
 #include <type_traits>
@@ -67,8 +68,6 @@ struct FCollectEntity {
     }
 };
 
-class CAttribute;
-
 class SECTREE
 {
 	public:
@@ -123,9 +122,8 @@ class SECTREE
 		void				SetRegenEvent(LPEVENT event);
 		bool				Regen();
 
-		void				BindAttribute(CAttribute * pkAttribute);
-
-		CAttribute *			GetAttributePtr() { return terrain_->attributes.get(); }
+        void BindTerrain(std::span<const uint32_t> cells);
+        const ecs::map::TerrainPage* GetAttributePtr() const;
 
 		uint32_t				GetAttribute(int32_t x, int32_t y);
 		bool				IsAttr(int32_t x, int32_t y, uint32_t dwFlag);

@@ -2,9 +2,7 @@
 #include "../ecs/ai/AIRuntimeHooks.hpp"
 #include <Core/Logging.hpp>
 #include <algorithm>
-#include <array>
 #include "../ecs/systems/PlayerRuntimeSystem.hpp"
-#include <Base/attribute.h>
 #include "sectree_manager.h"
 #include "char_manager.h"
 #include "../ecs/SpatialHelpers.hpp"
@@ -66,6 +64,7 @@ void SECTREE::PublishState(ecs::map::SectorHandle owner, ecs::map::SectorAccess 
     std::swap(activation_->nearbyPlayers, state.activation->nearbyPlayers);
     std::swap(activation_->revision, state.activation->revision);
     terrain_->attributes.swap(state.terrain->attributes);
+    std::swap(terrain_->revision, state.terrain->revision);
     std::swap(terrain_->clone, state.terrain->clone);
     std::swap(lifecycle_->destroying, state.lifecycle->destroying);
     std::swap(lifecycle_->closed, state.lifecycle->closed);
@@ -114,58 +113,32 @@ void SECTREE::RemoveEntity(entt::entity entity) {
     if (owner_) SECTREE_MANAGER::instance().MembershipOps().Remove(owner_, entity);
 }
 
-void SECTREE::BindAttribute(CAttribute * pkAttribute)
-{
-    terrain_->attributes = std::shared_ptr<CAttribute>(pkAttribute, [](CAttribute* attr) { delete attr; });
-    terrain_->clone = false;
+void SECTREE::BindTerrain(std::span<const uint32_t> cells) {
+    if (owner_) SECTREE_MANAGER::instance().TerrainOps().Bind(owner_, cells);
+    else ecs::map::Terrain::Bind(*terrain_, cells);
 }
-
-void SECTREE::CloneAttribute(LPSECTREE tree)
-{
-    // A private-map sector shares the origin sector's attribute. The shared
-    // pointer keeps it alive independently of map teardown order.
-    terrain_->attributes = tree->terrain_->attributes;
-    terrain_->clone = true;
+const ecs::map::TerrainPage* SECTREE::GetAttributePtr() const {
+    return terrain_->attributes.get();
 }
-
-namespace
-{
-void DetachAttributesForWrite(std::shared_ptr<CAttribute>& attributes)
-{
-    if (attributes.use_count() == 1)
-        return;
-    constexpr std::uint32_t side = SECTREE_SIZE / CELL_SIZE;
-    auto copy = std::make_shared<CAttribute>(side, side);
-    std::array<std::uint32_t, side> row;
-    for (std::uint32_t y = 0; y < side; ++y)
-    {
-        attributes->CopyRow(y, row.data());
-        for (std::uint32_t x = 0; x < side; ++x)
-            if (row[x])
-                copy->Set(x, y, row[x]);
-    }
-    attributes = std::move(copy);
+void SECTREE::CloneAttribute(LPSECTREE tree) {
+    const auto* source = tree->owner_ ? SECTREE_MANAGER::instance().MapRuntime().ReadTerrain(tree->owner_) : tree->terrain_;
+    if (!source) return;
+    if (owner_) {
+        const auto state = SECTREE_MANAGER::instance().MapRuntime().Access(owner_);
+        if (state && !state.lifecycle->closed && !state.lifecycle->destroying) ecs::map::Terrain::Share(*state.terrain, *source);
+    } else ecs::map::Terrain::Share(*terrain_, *source);
 }
+void SECTREE::SetAttribute(uint32_t x, uint32_t y, uint32_t flags) {
+    if (!lifecycle_->closed && !lifecycle_->destroying) ecs::map::Terrain::Write(*terrain_, x, y, flags, false);
 }
-
-void SECTREE::SetAttribute(uint32_t x, uint32_t y, uint32_t dwAttr)
-{
-	assert(terrain_->attributes);
-	DetachAttributesForWrite(terrain_->attributes);
-	terrain_->attributes->Set(x, y, dwAttr);
+void SECTREE::RemoveAttribute(uint32_t x, uint32_t y, uint32_t flags) {
+    if (!lifecycle_->closed && !lifecycle_->destroying) ecs::map::Terrain::Write(*terrain_, x, y, flags, true);
 }
-
-void SECTREE::RemoveAttribute(uint32_t x, uint32_t y, uint32_t dwAttr)
-{
-	assert(terrain_->attributes);
-	DetachAttributesForWrite(terrain_->attributes);
-	terrain_->attributes->Remove(x, y, dwAttr);
-}
-
-uint32_t SECTREE::GetAttribute(int32_t x, int32_t y)
-{
-	assert(terrain_->attributes);
-	return terrain_->attributes->Get((x % SECTREE_SIZE) / CELL_SIZE, (y % SECTREE_SIZE) / CELL_SIZE);
+uint32_t SECTREE::GetAttribute(int32_t x, int32_t y) {
+    // Like Contains/IsDestroying, the owner-only native facade already borrows
+    // its in-place ECS row for exactly its own lifetime. No callbacks run in a
+    // terrain read, so a second handle lookup cannot add lifetime safety here.
+    return ecs::map::Terrain::Get(*terrain_, x, y);
 }
 
 bool SECTREE::IsAttr(int32_t x, int32_t y, uint32_t dwFlag)

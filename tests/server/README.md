@@ -2335,10 +2335,14 @@ pointer. CMobManager::Initialize repoints every existing mob relation at the
 freshly loaded table without rerunning spawn initialization; the previous rebind
 loop only walked PCs and did nothing.
 
-Private-map sector attributes are shared ownership now: SECTREE holds a
-shared_ptr<CAttribute>, a clone copies it and either map can go first without
-leaving the other on freed memory. Attribute writes still reach the origin
-map's cells exactly as before; only the ownership changed.
+The original shared-ownership change let either map go first without leaving the
+other on freed memory. The 2026-12-01 map ECS migration supersedes that storage:
+`SectorTerrain` owns encoded `TerrainPage` values, private clones share them, and
+writes detach from both sibling instances and immutable worker snapshots.
+`sector_terrain` tests promotion, bounds, uniform removal, generations, concurrent
+snapshot reads and map draining; `sector_terrain_native` verifies the published
+native fixture. `SpatialLifecycleTests --benchmark-terrain` measures production
+terrain reads/writes and clone detachment with recording gameplay leaves.
 
 CombatStateTests covers the manager-backed prototype read and stale-pointer
 rejection; SpatialLifecycleTests covers clone sharing, origin-first destruction
