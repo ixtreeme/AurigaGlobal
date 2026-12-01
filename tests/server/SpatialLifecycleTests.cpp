@@ -226,6 +226,11 @@ bool SECTREE_MANAGER::IsMovablePosition(int32_t map, int32_t x, int32_t y) {
 }
 // Grid loading is a fixture, not a second production spatial implementation.
 SECTREE_MAP::SECTREE_MAP() { m_setting = {}; }
+std::vector<LPSECTREE> SECTREE_MAP::Sectors() const {
+    std::vector<LPSECTREE> result;
+    for (const auto& [id, tree] : map_) result.push_back(tree);
+    return result;
+}
 SECTREE_MAP::~SECTREE_MAP() {
     for (auto [id, tree] : map_) tree->Destroy();
     for (auto [id, tree] : map_) delete tree;

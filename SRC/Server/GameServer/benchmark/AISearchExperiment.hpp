@@ -5,4 +5,5 @@ namespace nexoria::benchmark {
 int RunAISearchExperiment(const std::string& fixtureRoot,bool measure,bool mobHeavyOnly=false);
 void AllowAISearchExperimentMaps();
 int RunAIRuntimeExperiment(const std::string& fixtureRoot,bool measure);
+int RunMapRuntimeExperiment(const std::string& fixtureRoot);
 }

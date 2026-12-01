@@ -215,6 +215,11 @@ quest::PC::~PC() = default;
 quest::NPC::~NPC() = default;
 
 SECTREE_MAP::SECTREE_MAP() = default;
+std::vector<LPSECTREE> SECTREE_MAP::Sectors() const {
+    std::vector<LPSECTREE> result;
+    for (const auto& [id, tree] : map_) result.push_back(tree);
+    return result;
+}
 SECTREE_MAP::~SECTREE_MAP() = default;
 SECTREE_MAP::SECTREE_MAP(SECTREE_MAP&) = default;
 

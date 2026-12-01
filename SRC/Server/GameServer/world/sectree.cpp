@@ -62,6 +62,9 @@ void SECTREE::OnPlacementDestroyed(entt::registry& reg, entt::entity e) {
     auto it = tree->m_entities.find(e);
     if (it == tree->m_entities.end()) return;
     AssertNotWalking();
+    // Direct component removal must invalidate cached AI neighbourhoods too.
+    // RemoveEntity already erased its index entry before publishing this signal.
+    ecs::ai_runtime::SpatialChanged();
     const bool pc = it->second;
     tree->m_entities.erase(it);
     if (pc) tree->DecreasePC();

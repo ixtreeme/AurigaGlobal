@@ -4,6 +4,7 @@
 #include <common/service.h>
 #include "sectree.h"
 #include <Core/Logging.hpp>
+#include "../ecs/map/MapRuntime.hpp"
 
 typedef struct SMapRegion
 {
@@ -95,9 +96,11 @@ class SECTREE_MAP
 		bool IsDraining() const { return m_draining; }
 
 		bool Add(uint32_t key, LPSECTREE sectree) {
-			if (m_draining) return false;
+			if (m_draining || runtime_) return false;
 			return map_.insert(MapType::value_type(key, sectree)).second;
 		}
+		std::vector<LPSECTREE> Sectors() const;
+		ecs::map::MapHandle RuntimeHandle() const { return runtimeHandle_; }
 
 		LPSECTREE	Find(uint32_t dwPackage);
 		LPSECTREE	Find(uint32_t x, uint32_t y);
@@ -110,24 +113,30 @@ class SECTREE_MAP
 		{
 			// <Factor> Using snapshot copy to avoid side-effects
 			FCollectEntity collector;
-			for (auto it = map_.begin(); it != map_.end(); ++it)
+			for (auto* sectree : Sectors())
 			{
-				LPSECTREE sectree = it->second;
 				sectree->Collect(collector);
 			}
 			collector.ForEach(rfunc);
 		}
 
 		void DumpAllToSysErr() {
-			for (auto i = map_.begin(); i != map_.end(); ++i)
+			for (auto* tree : Sectors())
 			{
-				LOG_ERROR("SECTREE {:x}({}, {})", i->first, i->first & 0xffff, i->first >> 16);
+				const auto id = tree->GetID().package;
+				LOG_ERROR("SECTREE {:x}({}, {})", id, id & 0xffff, id >> 16);
 			}
 		}
 
 	private:
+		friend class SECTREE_MANAGER;
+		// Construction staging only. Publication moves ownership of the index
+		// into ECS; a published map never retains a parallel native index.
 		MapType map_;
 		bool m_draining = false;
+		ecs::map::Runtime* runtime_ = nullptr;
+		ecs::map::MapHandle runtimeHandle_{};
+		SECTREE_MAP& operator=(const SECTREE_MAP&) = delete;
 };
 
 enum EAttrRegionMode
@@ -144,6 +153,7 @@ class SECTREE_MANAGER : public singleton<SECTREE_MANAGER>
 		virtual ~SECTREE_MANAGER();
 
 		LPSECTREE_MAP GetMap(int32_t lMapIndex);
+		const ecs::map::Runtime& MapRuntime() const { return mapRuntime_; }
 		LPSECTREE 	Get(int32_t dwIndex, uint32_t package);
 		LPSECTREE 	Get(int32_t dwIndex, int32_t x, int32_t y);
 
@@ -226,7 +236,8 @@ class SECTREE_MANAGER : public singleton<SECTREE_MANAGER>
 		bool		ForAttrRegionCell(int32_t lMapIndex, int32_t lCX, int32_t lCY, uint32_t dwAttr, EAttrRegionMode mode );
 
 		static uint16_t			current_sectree_version;
-		std::map<uint32_t, LPSECTREE_MAP>	m_map_pkSectree;
+		bool PublishMap(int32_t index, int32_t sourceIndex, LPSECTREE_MAP map);
+		ecs::map::Runtime mapRuntime_;
 		std::map<int, TAreaMap>	m_map_pkArea;
 		std::vector<TMapRegion>		m_vec_mapRegion;
 		std::map<uint32_t, std::vector<npc_info> > m_mapNPCPosition;

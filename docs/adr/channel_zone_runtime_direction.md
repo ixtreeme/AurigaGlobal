@@ -4,6 +4,11 @@ Dátum: 2026-11-16.
 Állapot: a felhasználóval egyeztetett célirány, későbbre eltéve.
 Ez nem megvalósított funkció és nem most indítandó fejlesztési feladat.
 
+2026-12-01-i pontosítás: a felhasználó kérésére a maprendszer ECS-átállása
+elindult a meglévő tick- és multithreading-munkára építve. Ennek aktuális
+határai a [map ECS átállás leírásában](map_system_ecs_migration.md) szerepelnek.
+A teljes CH-folyamatösszevonás és dinamikus zónaszimuláció továbbra is későbbi lépés.
+
 ## A felhasználó által pontosított cél
 
 A régi map–core felosztás helyett a térképek a CH-hoz tartozzanak.

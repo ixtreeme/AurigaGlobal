@@ -1,0 +1,159 @@
+#include "MapRuntime.hpp"
+#include "../ai/AIRuntimeHooks.hpp"
+#include <atomic>
+#include <stdexcept>
+#include <unordered_set>
+
+namespace ecs::map {
+namespace { std::atomic<uint64_t> nextWorld{1}; }
+Runtime::Runtime()
+    : sectorIndices_(&registry_.storage<SectorIndex>()),
+      sectorFacades_(&registry_.storage<SectorFacade>()),
+      owner_(std::this_thread::get_id()), world_(nextWorld.fetch_add(1)) {}
+void Runtime::Owner() const {
+    if (std::this_thread::get_id() != owner_)
+        throw std::logic_error("map runtime accessed outside its owner thread");
+}
+bool Runtime::HasMap(MapHandle map) const {
+    return map.world == world_ && registry_.valid(map.entity) &&
+        registry_.all_of<Identity, Geometry, Lifecycle, MapFacade, SectorIndex>(map.entity);
+}
+bool Runtime::HasSector(SectorHandle sector) const {
+    return sector.world == world_ && registry_.valid(sector.entity) &&
+        registry_.all_of<SectorIdentity, SectorFacade>(sector.entity);
+}
+MapHandle Runtime::Publish(int32_t index, int32_t sourceIndex, Geometry geometry,
+    SECTREE_MAP* facade, std::span<const SectorBinding> sectors) {
+    Owner();
+    if (index <= 0 || sourceIndex <= 0 || !facade || index_.contains(index)) return {};
+    // Validate before allocating any ECS state; a failed publication is invisible.
+    std::unordered_set<uint32_t> packages;
+    std::unordered_set<SECTREE*> pointers;
+    for (const auto& sector : sectors)
+        if (!sector.facade || !packages.insert(sector.package).second ||
+            !pointers.insert(sector.facade).second) return {};
+    MapHandle map{registry_.create(), world_};
+    std::vector<entt::entity> created;
+    try {
+        registry_.emplace<Identity>(map.entity, index, sourceIndex);
+        registry_.emplace<Geometry>(map.entity, geometry);
+        registry_.emplace<Lifecycle>(map.entity);
+        registry_.emplace<MapFacade>(map.entity, facade);
+        auto& table = registry_.emplace<SectorIndex>(map.entity).values;
+        created.reserve(sectors.size());
+        for (const auto& binding : sectors) {
+            auto entity = registry_.create();
+            created.push_back(entity);
+            registry_.emplace<SectorIdentity>(entity, map, binding.package);
+            registry_.emplace<SectorFacade>(entity, binding.facade);
+            table.emplace(binding.package, SectorHandle{entity, world_});
+        }
+        index_.emplace(index, map);
+    } catch (...) {
+        for (auto entity : created) registry_.destroy(entity);
+        registry_.destroy(map.entity);
+        throw;
+    }
+    ai_runtime::SpatialChanged();
+    return map;
+}
+MapHandle Runtime::Find(int32_t index) const {
+    Owner(); auto it = index_.find(index); return it == index_.end() ? MapHandle{} : it->second;
+}
+bool Runtime::Valid(MapHandle map) const { Owner(); return HasMap(map); }
+bool Runtime::Valid(SectorHandle sector) const { Owner(); return HasSector(sector); }
+SECTREE_MAP* Runtime::Resolve(MapHandle map) const {
+    Owner();
+    if (map.world != world_) return nullptr;
+    // EnTT try_get checks the complete generation. The private registry only
+    // exposes fully published maps; checking every metadata pool again in each
+    // spatial lookup repeats work for every actor in the neighbourhood.
+    const auto* facade = registry_.try_get<MapFacade>(map.entity);
+    return facade ? facade->value : nullptr;
+}
+SECTREE* Runtime::Resolve(SectorHandle sector) const {
+    Owner();
+    if (sector.world != world_) return nullptr;
+    const auto* facade = registry_.try_get<SectorFacade>(sector.entity);
+    return facade ? facade->value : nullptr;
+}
+SectorHandle Runtime::Sector(MapHandle map, uint32_t package) const {
+    Owner(); if (map.world != world_) return {};
+    const auto* sectors = registry_.try_get<SectorIndex>(map.entity);
+    if (!sectors) return {};
+    const auto& values = sectors->values;
+    auto it = values.find(package); return it == values.end() ? SectorHandle{} : it->second;
+}
+SECTREE* Runtime::Lookup(int32_t index, uint32_t package) const {
+    Owner();
+    // Neighbourhood walks resolve many consecutive members of the same sector.
+    // This one-entry read cache borrows the ECS facade, keyed by world and the
+    // existing AI/spatial epoch. Every publication, drain and retirement bumps
+    // that epoch, so neither index reuse nor allocator address reuse can revive
+    // an old facade. Live registry access remains owner-only, even on a hit.
+    struct LastLookup {
+        uint64_t world{}, epoch{};
+        int32_t index{};
+        uint32_t package{};
+        SECTREE* facade{};
+    };
+    static thread_local LastLookup last;
+    if (last.world == world_ && last.epoch == ai_runtime::spatialEpoch &&
+        last.index == index && last.package == package) return last.facade;
+    const auto map = index_.find(index);
+    SECTREE* result = nullptr;
+    // Both indexes are private to this owner. Publication is atomic and retire
+    // has no external callbacks, so their handles always reference live ECS
+    // components, including throughout the callback-bearing draining phase.
+    if (map != index_.end()) {
+        const auto& sectors = sectorIndices_->get(map->second.entity).values;
+        const auto sector = sectors.find(package);
+        if (sector != sectors.end()) result = sectorFacades_->get(sector->second.entity).value;
+    }
+    last = {world_, ai_runtime::spatialEpoch, index, package, result};
+    return result;
+}
+std::vector<SECTREE*> Runtime::Sectors(MapHandle map) const {
+    Owner(); std::vector<SECTREE*> result;
+    if (!HasMap(map)) return result;
+    const auto& values = registry_.get<SectorIndex>(map.entity).values;
+    result.reserve(values.size());
+    for (const auto& [key, sector] : values) result.push_back(Resolve(sector));
+    return result;
+}
+Snapshot Runtime::Capture(MapHandle map) const {
+    Owner(); Snapshot result{};
+    if (!HasMap(map)) return result;
+    result.map = map;
+    result.identity = registry_.get<Identity>(map.entity);
+    result.geometry = registry_.get<Geometry>(map.entity);
+    result.lifecycle = registry_.get<Lifecycle>(map.entity);
+    const auto& values = registry_.get<SectorIndex>(map.entity).values;
+    result.sectors.reserve(values.size());
+    for (const auto& [key, sector] : values) result.sectors.push_back(sector);
+    return result;
+}
+bool Runtime::Current(const Snapshot& snapshot) const {
+    Owner(); return HasMap(snapshot.map) && snapshot.lifecycle.phase == Phase::Active &&
+        registry_.get<Lifecycle>(snapshot.map.entity).phase == Phase::Active &&
+        registry_.get<Lifecycle>(snapshot.map.entity).revision == snapshot.lifecycle.revision;
+}
+bool Runtime::BeginDrain(MapHandle map) {
+    Owner(); if (!HasMap(map)) return false;
+    auto& life = registry_.get<Lifecycle>(map.entity);
+    if (life.phase != Phase::Active) return false;
+    life.phase = Phase::Draining; ++life.revision;
+    ai_runtime::SpatialChanged(); return true;
+}
+bool Runtime::Retire(MapHandle map) {
+    Owner(); if (!HasMap(map) || registry_.get<Lifecycle>(map.entity).phase != Phase::Draining) return false;
+    const auto index = registry_.get<Identity>(map.entity).index;
+    const auto& sectors = registry_.get<SectorIndex>(map.entity).values;
+    for (const auto& [key, sector] : sectors) registry_.destroy(sector.entity);
+    index_.erase(index);
+    registry_.destroy(map.entity);
+    ai_runtime::SpatialChanged(); return true;
+}
+size_t Runtime::MapCount() const { Owner(); return index_.size(); }
+size_t Runtime::SectorCount() const { Owner(); return registry_.view<SectorIdentity>().size(); }
+}

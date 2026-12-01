@@ -42,49 +42,55 @@ SECTREE_MAP::SECTREE_MAP()
 
 SECTREE_MAP::~SECTREE_MAP()
 {
-	DrainEntities();
-	MapType::iterator it = map_.begin();
+    DrainEntities();
+    const auto sectors = Sectors();
+    for (auto* tree : sectors) delete tree;
+    if (runtime_) runtime_->Retire(runtimeHandle_);
+    map_.clear();
+}
 
-	while (it != map_.end()) {
-		LPSECTREE sectree = (it++)->second;
-		delete sectree;
-	}
-
-	map_.clear();
+std::vector<LPSECTREE> SECTREE_MAP::Sectors() const
+{
+    if (runtime_) return runtime_->Sectors(runtimeHandle_);
+    std::vector<LPSECTREE> result;
+    result.reserve(map_.size());
+    for (const auto& [id, tree] : map_) result.push_back(tree);
+    return result;
 }
 
 void SECTREE_MAP::DrainEntities()
 {
-	if (m_draining) return;
-	m_draining = true;
-	// Close every sector before callbacks can move entities between them.
-	for (const auto& [id, tree] : map_) tree->m_closed = true;
-	// Keep map lookup and neighbors alive until all memberships are retired.
-	for (const auto& [id, tree] : map_) tree->Destroy();
+    if (m_draining) return;
+    // Allocate before changing phase, so allocation failure cannot leave a
+    // half-closed map. Lookups remain valid throughout teardown callbacks.
+    const auto sectors = Sectors();
+    m_draining = true;
+    if (runtime_) runtime_->BeginDrain(runtimeHandle_);
+    for (auto* tree : sectors) tree->m_closed = true;
+    for (auto* tree : sectors) tree->Destroy();
 }
 
 SECTREE_MAP::SECTREE_MAP(SECTREE_MAP & r)
 {
-	m_setting = r.m_setting;
-
-	MapType::iterator it = r.map_.begin();
-
-	while (it != r.map_.end())
-	{
-		LPSECTREE tree = new SECTREE;
-
-		tree->m_id.coord = it->second->m_id.coord;
-		tree->CloneAttribute(it->second);
-
-		map_.insert(MapType::value_type(it->first, tree));
-		++it;
-	}
-
-	Build();
+    m_setting = r.m_setting;
+    try {
+        for (auto* original : r.Sectors()) {
+            auto tree = std::make_unique<SECTREE>();
+            tree->m_id.coord = original->m_id.coord;
+            tree->CloneAttribute(original);
+            map_.emplace(tree->m_id.package, tree.get());
+            tree.release();
+        }
+        Build();
+    } catch (...) {
+        for (auto [id, tree] : map_) delete tree;
+        throw;
+    }
 }
 
 LPSECTREE SECTREE_MAP::Find(uint32_t dwPackage)
 {
+    if (runtime_) return runtime_->Resolve(runtime_->Sector(runtimeHandle_, dwPackage));
 	MapType::iterator it = map_.find(dwPackage);
 
 	if (it == map_.end())
@@ -121,11 +127,8 @@ void SECTREE_MAP::Build()
 
 	//
 	//
-	MapType::iterator it = map_.begin();
-
-	while (it != map_.end())
+    for (auto* tree : Sectors())
 	{
-		LPSECTREE tree = it->second;
 		tree->m_neighbor_list.clear();
 
 		tree->m_neighbor_list.push_back(tree);
@@ -146,7 +149,6 @@ void SECTREE_MAP::Build()
 			}
 		}
 
-		++it;
 	}
 }
 
@@ -156,35 +158,38 @@ SECTREE_MANAGER::SECTREE_MANAGER()
 
 SECTREE_MANAGER::~SECTREE_MANAGER()
 {
-	/*
-	   std::map<uint32_t, LPSECTREE_MAP>::iterator it = m_map_pkSectree.begin();
+    // Base map facades retain the existing process-lifetime shutdown policy.
+    // Private maps are retired explicitly while gameplay services are alive.
+}
 
-	   while (it != m_map_pkSectree.end())
-	   {
-	   delete it->second;
-	   ++it;
-	   }
-	 */
+bool SECTREE_MANAGER::PublishMap(int32_t index, int32_t sourceIndex, LPSECTREE_MAP map)
+{
+    if (!map || map->runtime_ || map->IsDraining()) return false;
+    const auto& s = map->m_setting;
+    ecs::map::Geometry geometry{s.iBaseX, s.iBaseY, s.iWidth, s.iHeight, s.iCellScale,
+        s.posSpawn.x, s.posSpawn.y, s.posSpawn.z};
+    std::vector<ecs::map::SectorBinding> sectors;
+    sectors.reserve(map->map_.size());
+    for (const auto& [package, tree] : map->map_) sectors.push_back({package, tree});
+    auto handle = mapRuntime_.Publish(index, sourceIndex, geometry, map, sectors);
+    if (!handle) return false;
+    map->m_setting.iIndex = index;
+    map->runtimeHandle_ = handle;
+    map->runtime_ = &mapRuntime_;
+    map->map_.clear();
+    return true;
 }
 
 LPSECTREE_MAP SECTREE_MANAGER::GetMap(int32_t lMapIndex)
 {
-	const auto it = m_map_pkSectree.find(lMapIndex);
-
-	if (it == m_map_pkSectree.end())
-		return nullptr;
-
-	return it->second;
+    return mapRuntime_.Resolve(mapRuntime_.Find(lMapIndex));
 }
 
 LPSECTREE SECTREE_MANAGER::Get(int32_t dwIndex, uint32_t package)
 {
-	LPSECTREE_MAP pkSectreeMap = GetMap(dwIndex);
-
-	if (!pkSectreeMap)
-		return nullptr;
-
-	return pkSectreeMap->Find(package);
+    // Resolve the sector directly. The compatibility map facade is not needed
+    // for the hot character-membership path.
+    return mapRuntime_.Lookup(dwIndex, package);
 }
 
 LPSECTREE SECTREE_MANAGER::Get(int32_t dwIndex, int32_t x, int32_t y)
@@ -361,7 +366,7 @@ bool SECTREE_MANAGER::LoadMapRegion(const char * c_pszFileName, TMapSetting & r_
 		LOG_TRACE("LoadMapRegion no empire specific start point");
 	}
 
-	TMapRegion region;
+	TMapRegion region{};
 
 	region.index = r_setting.iIndex;
 	region.sx = r_setting.iBaseX;
@@ -747,7 +752,11 @@ int SECTREE_MANAGER::Build(const char * c_pszListFileName, const char* c_pszMapB
 		{
 			LPSECTREE_MAP pkMapSectree = BuildSectreeFromSetting(setting);
 			LOG_INFO("[BUILD] Build {} {} [w/h {} {}, base {} {}]", c_pszListFileName, c_pszMapBasePath, setting.iWidth, setting.iHeight, setting.iBaseX, setting.iBaseY);
-			m_map_pkSectree.insert(std::map<uint32_t, LPSECTREE_MAP>::value_type(iIndex, pkMapSectree));
+            if (!PublishMap(iIndex, iIndex, pkMapSectree)) {
+                delete pkMapSectree;
+                LOG_ERROR("Duplicate or invalid map index {}", iIndex);
+                return 0;
+            }
 
 			snprintf(szFilename, sizeof(szFilename), "%s/%s/server_attr", c_pszMapBasePath, szMapName);
 			LoadAttribute(pkMapSectree, szFilename, setting);
@@ -1020,8 +1029,10 @@ int32_t SECTREE_MANAGER::CreatePrivateMap(int32_t lMapIndex)
 	int32_t lNewMapIndex = lMapIndex * 10000 + i;
 	*/
 
-	pkMapSectree = new SECTREE_MAP(*pkMapSectree);
-	m_map_pkSectree.insert(std::map<uint32_t, LPSECTREE_MAP>::value_type(lNewMapIndex, pkMapSectree));
+    if (pkMapSectree->IsDraining()) return 0;
+    auto clone = std::make_unique<SECTREE_MAP>(*pkMapSectree);
+    if (!PublishMap(lNewMapIndex, lMapIndex, clone.get())) return 0;
+    pkMapSectree = clone.release();
 
 	LOG_INFO("PRIVATE_MAP: {} created (original {})", lNewMapIndex, lMapIndex);
 	AurigaMissionPass::Events::Reset(lNewMapIndex);
@@ -1042,7 +1053,6 @@ void SECTREE_MANAGER::DestroyPrivateMap(int32_t lMapIndex)
 	pkMapSectree->DrainEntities();
 	AurigaMissionPass::Events::Reset(lMapIndex);
 
-	m_map_pkSectree.erase(lMapIndex);
 
 
 #ifdef ENABLE_DUNGEON_BUGFIXES

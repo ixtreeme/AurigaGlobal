@@ -90,6 +90,7 @@ std::shared_ptr<spdlog::logger> logging::GetLogger() {
 std::shared_ptr<spdlog::logger> logging::GetErrorLogger() { return logging::GetLogger(); }
 SECTREE::SECTREE() = default;
 SECTREE::~SECTREE() = default;
+std::vector<LPSECTREE> SECTREE_MAP::Sectors() const { Unexpected(); }
 SECTREE_MANAGER::SECTREE_MANAGER() = default;
 SECTREE_MANAGER::~SECTREE_MANAGER() = default;
 SECTREE* SECTREE_MANAGER::Get(int32_t map, int32_t, int32_t) { return map == 1 ? activeTree : nullptr; }

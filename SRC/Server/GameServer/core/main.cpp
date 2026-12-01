@@ -375,6 +375,9 @@ int main(int argc, char **argv)
 	// event behind, because the async syslog queue dies with the process.
 	InstallCrashReporter();
 
+    if (argc == 3 && std::string(argv[1]) == "--test-map-runtime")
+        return nexoria::benchmark::RunMapRuntimeExperiment(argv[2]);
+
     if(argc==3 && (std::string(argv[1])=="--benchmark-ai-runtime" || std::string(argv[1])=="--test-ai-runtime"))
         return nexoria::benchmark::RunAIRuntimeExperiment(argv[2],std::string(argv[1])=="--benchmark-ai-runtime");
 

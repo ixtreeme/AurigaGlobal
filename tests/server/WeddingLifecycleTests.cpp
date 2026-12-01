@@ -106,6 +106,11 @@ void event_cancel(LPEVENT* event) {
 void CLIENT_DESC::DBPacket(uint8_t, uint32_t, const void*, uint32_t) { ++dbPackets; }
 
 SECTREE_MAP::SECTREE_MAP() = default;
+std::vector<LPSECTREE> SECTREE_MAP::Sectors() const {
+    std::vector<LPSECTREE> result;
+    for (const auto& [id, tree] : map_) result.push_back(tree);
+    return result;
+}
 SECTREE_MAP::~SECTREE_MAP() = default;
 SECTREE_MAP::SECTREE_MAP(SECTREE_MAP&) = default;
 SECTREE_MANAGER::SECTREE_MANAGER() = default;
