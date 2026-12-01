@@ -22,6 +22,9 @@ struct SectorNeighbor {
 struct SectorNeighborhood {
     static constexpr bool in_place_delete = true;
     std::vector<SectorNeighbor> values;
+    // Indices into values, frozen at topology bootstrap to preserve the
+    // historical activation callback order without gameplay pointer hashing.
+    std::vector<uint32_t> activationOrder;
     uint64_t revision{1};
 };
 struct SectorActivation {

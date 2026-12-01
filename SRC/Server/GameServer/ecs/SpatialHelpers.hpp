@@ -60,6 +60,16 @@ inline LPSECTREE SectorAt(int32_t mapIndex, int32_t x, int32_t y)
     return SECTREE_MANAGER::instance().Get(mapIndex, x, y);
 }
 
+inline void RemoveFromSector(entt::registry& reg, entt::entity entity)
+{
+    const auto* placement = reg.valid(entity) ? reg.try_get<ecs::SectorPlacement>(entity) : nullptr;
+    if (placement && placement->owner) {
+        SECTREE_MANAGER::instance().MembershipOps().Remove(placement->owner, entity);
+        return;
+    }
+    if (auto* tree = SectorOf(reg, entity)) tree->RemoveEntity(entity);
+}
+
 // ECS-side wrapper for movable-position check.
 // Delegates to legacy SECTREE_MANAGER::IsMovablePosition.
 inline bool IsMovablePosition(int32_t mapIndex, int32_t x, int32_t y)

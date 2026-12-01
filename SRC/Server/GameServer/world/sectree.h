@@ -6,6 +6,7 @@
 #include "../ecs/Registry.hpp"
 #include "../ecs/map/SectorComponents.hpp"
 #include "../ecs/map/SectorQueries.hpp"
+#include "../ecs/map/SectorCoordinates.hpp"
 #include <memory>
 #include <unordered_map>
 #include <type_traits>
@@ -13,9 +14,9 @@
 
 enum ESectree
 {
-	SECTREE_SIZE	= 6400,
-	SECTREE_HALF_SIZE	= 3200,
-	CELL_SIZE		= 50
+	SECTREE_SIZE	= ecs::map::SectorSize,
+	SECTREE_HALF_SIZE	= ecs::map::SectorSize / 2,
+	CELL_SIZE		= ecs::map::CellSize
 };
 
 typedef struct sectree_coord
@@ -83,8 +84,8 @@ class SECTREE
         // Read-only walk: the same members, in the same order, as ForEachAround,
         // without the snapshot copy and the per-member SectreeMember() lookups.
         // No revalidation is needed: a member always resolves to the sector that
-        // lists it, because InsertEntityImpl moves the listing and the placement
-        // together and only an item commit callback runs in between. The callback
+        // lists it, because Membership commits the listing and placement together.
+        // The callback
         // must not insert, move, remove or destroy any sector member, since that
         // would invalidate the walk (asserted). Use ForEachAround for callbacks
         // that can.
@@ -113,8 +114,6 @@ class SECTREE
 		SECTREEID			GetID();
 
         bool InsertEntity(entt::entity entity);
-        // Item-only companion: no services/allocation/callbacks; false leaves
-        // state unchanged, true installs detached GROUND item metadata.
         void RemoveEntity(entt::entity entity);
         bool Contains(entt::entity entity) const;
         bool IsDestroying() const { return lifecycle_->destroying || lifecycle_->closed; }
@@ -123,9 +122,6 @@ class SECTREE
 
 		void				SetRegenEvent(LPEVENT event);
 		bool				Regen();
-
-		void				IncreasePC();
-		void				DecreasePC();
 
 		void				BindAttribute(CAttribute * pkAttribute);
 
@@ -142,8 +138,6 @@ class SECTREE
 		void				RemoveAttribute(uint32_t x, uint32_t y, uint32_t dwAttr);
 
 	private:
-		bool InsertEntityImpl(entt::entity entity);
-		static void OnPlacementDestroyed(entt::registry& registry, entt::entity entity);
         void PublishState(ecs::map::SectorHandle owner, ecs::map::SectorAccess state) noexcept;
         SECTREEID m_id{}; // immutable coordinate cache after publication
         ecs::map::SectorHandle owner_{};

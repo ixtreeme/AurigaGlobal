@@ -10,6 +10,12 @@ namespace { std::atomic<uint64_t> nextWorld{1}; }
 Runtime::Runtime()
     : sectorIndices_(&registry_.storage<SectorIndex>()),
       sectorFacades_(&registry_.storage<SectorFacade>()),
+      sectorIdentities_(&registry_.storage<SectorIdentity>()),
+      sectorMembers_(&registry_.storage<SectorMembers>()),
+      sectorNeighborhoods_(&registry_.storage<SectorNeighborhood>()),
+      sectorActivations_(&registry_.storage<SectorActivation>()),
+      sectorTerrains_(&registry_.storage<SectorTerrain>()),
+      sectorLifecycles_(&registry_.storage<SectorLifecycle>()),
       owner_(std::this_thread::get_id()), world_(nextWorld.fetch_add(1)) {}
 void Runtime::Owner() const {
     if (std::this_thread::get_id() != owner_)
@@ -89,21 +95,29 @@ SECTREE* Runtime::Resolve(SectorHandle sector) const {
 }
 SectorAccess Runtime::Access(SectorHandle sector) {
     queries::RequireMutable();
-    Owner(); if (!HasSector(sector)) return {};
-    return {&registry_.get<SectorMembers>(sector.entity), &registry_.get<SectorNeighborhood>(sector.entity),
-        &registry_.get<SectorActivation>(sector.entity), &registry_.get<SectorTerrain>(sector.entity),
-        &registry_.get<SectorLifecycle>(sector.entity)};
+    Owner(); if (sector.world != world_ || !sectorMembers_->contains(sector.entity)) return {};
+    // Publication/retirement are private and have no callbacks: a visible
+    // member component implies the complete sector. Pool addresses are stable;
+    // validate the full generation once, then borrow their in-place rows.
+    return {&sectorMembers_->get(sector.entity), &sectorNeighborhoods_->get(sector.entity),
+        &sectorActivations_->get(sector.entity), &sectorTerrains_->get(sector.entity),
+        &sectorLifecycles_->get(sector.entity)};
 }
 SectorRead Runtime::ReadSector(SectorHandle sector) const {
     Owner();
-    if (sector.world != world_) return {};
-    const auto* identity = registry_.try_get<SectorIdentity>(sector.entity);
-    if (!identity) return {};
-    return {identity->map, registry_.try_get<SectorMembers>(sector.entity),
-        registry_.try_get<SectorNeighborhood>(sector.entity)};
+    if (sector.world != world_ || !sectorIdentities_->contains(sector.entity)) return {};
+    return {sectorIdentities_->get(sector.entity).map, &sectorMembers_->get(sector.entity),
+        &sectorNeighborhoods_->get(sector.entity)};
 }
 const SectorMembers* Runtime::ReadMembers(SectorHandle sector) const {
-    Owner(); return sector.world == world_ ? registry_.try_get<SectorMembers>(sector.entity) : nullptr;
+    Owner(); return sector.world == world_ && sectorMembers_->contains(sector.entity) ? &sectorMembers_->get(sector.entity) : nullptr;
+}
+SectorHandle Runtime::Locate(int32_t index, uint32_t package) const {
+    Owner();
+    const auto map = index_.find(index); if (map == index_.end()) return {};
+    const auto& sectors = sectorIndices_->get(map->second.entity).values;
+    const auto sector = sectors.find(package);
+    return sector == sectors.end() ? SectorHandle{} : sector->second;
 }
 SectorSnapshot Runtime::CaptureSector(SectorHandle sector) const {
     Owner(); SectorSnapshot result;

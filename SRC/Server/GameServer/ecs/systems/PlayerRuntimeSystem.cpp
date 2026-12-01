@@ -2378,7 +2378,7 @@ void DestroyCharacterStatePost(entt::entity character)
 {
     const entt::entity e = character;
     if (ecs::PlayerRuntime::GetSectree(e))
-        ecs::PlayerRuntime::GetSectree(e)->RemoveEntity(e);
+        ecs::RemoveFromSector(g_registry, e);
     if (e != entt::null && g_registry.valid(e))
     {
         g_registry.remove<ecs::SectorPlacement>(e);
@@ -2794,7 +2794,7 @@ bool ecs::MovementSystem::SwitchChannel(entt::entity e, int32_t newAddr, uint16_
 
     if (ecs::PlayerRuntime::GetSectree(e))
     {
-        ecs::PlayerRuntime::GetSectree(e)->RemoveEntity(e);
+        ecs::RemoveFromSector(g_registry, e);
         if (e != entt::null && g_registry.valid(e))
         {
             g_registry.remove<ecs::SectorPlacement>(e);

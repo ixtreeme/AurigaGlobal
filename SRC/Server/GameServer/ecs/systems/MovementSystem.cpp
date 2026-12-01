@@ -470,6 +470,7 @@ bool Show(entt::entity e, int32_t lMapIndex, int32_t x, int32_t y, int32_t z, bo
         LOG_INFO("cannot find sectree by {}x{} mapindex {}", x, y, lMapIndex);
         return false;
     }
+    const auto destinationSector = sectree->RuntimeHandle();
     // Commit membership changes only after a real destination was accepted.
     AurigaMissionPass::Events::Enter(e,lMapIndex);
     // Saving an exit location must leave pc.in_dungeon() true during the run.
@@ -485,7 +486,7 @@ bool Show(entt::entity e, int32_t lMapIndex, int32_t x, int32_t y, int32_t z, bo
     {
         if (ecs::PlayerRuntime::GetSectree(e))
         {
-            ecs::PlayerRuntime::GetSectree(e)->RemoveEntity(e);
+            ecs::RemoveFromSector(g_registry, e);
             const entt::entity oldEntity = e;
             if (oldEntity != entt::null && g_registry.valid(oldEntity))
             {
@@ -557,7 +558,8 @@ bool Show(entt::entity e, int32_t lMapIndex, int32_t x, int32_t y, int32_t z, bo
         // the packet only does anything for an entity with a descriptor - which
         // is a PC, so it came through CreatePC.
         ecs::EntityNetworkDispatch::SendInsert(g_registry, e, e);
-        sectree->InsertEntity(e);
+        if (destinationSector) SECTREE_MANAGER::instance().MembershipOps().Insert(destinationSector, e);
+        else sectree->InsertEntity(e);
 
         if (e != entt::null && g_registry.valid(e))
             g_registry.emplace_or_replace<ecs::ViewActiveTag>(e);
@@ -762,7 +764,7 @@ static bool WarpSetImpl(entt::entity e, int32_t x, int32_t y, int32_t lPrivateMa
 
     if (ecs::PlayerRuntime::GetSectree(e))
     {
-        ecs::PlayerRuntime::GetSectree(e)->RemoveEntity(e);
+        ecs::RemoveFromSector(g_registry, e);
         if (g_registry.valid(e))
         {
             g_registry.remove<ecs::SectorPlacement>(e);
@@ -1324,6 +1326,7 @@ void MovementSystem_Update(entt::registry& reg, uint32_t tick)
         if (!target || target->IsDestroying())
             continue; // Never commit coordinates without a live destination sector.
 
+        const auto targetSector = target->RuntimeHandle();
         if (!reg.all_of<ecs::DirtyTag>(entity))
             reg.insert<ecs::DirtyTag>(&entity, &entity + 1);
         if (!frame.Current(reg))
@@ -1345,7 +1348,8 @@ void MovementSystem_Update(entt::registry& reg, uint32_t tick)
         reg.get<ecs::MovementState>(entity) = frame.state;
 
         if (ecs::SectorOf(reg, entity) != target) {
-            if (!target->InsertEntity(entity)) {
+            const bool inserted = targetSector ? SECTREE_MANAGER::instance().MembershipOps().Insert(targetSector, entity) : target->InsertEntity(entity);
+            if (!inserted) {
                 // Only roll back our own unpublished write. A callback's
                 // replacement, despawn or new movement always takes precedence.
                 if (frame.Current(reg)) {
@@ -1576,6 +1580,7 @@ bool ecs::MovementSystem::Sync(entt::entity e, int32_t x, int32_t y)
 		return false;
 	}
 
+    const auto destinationSector = new_tree->RuntimeHandle();
 	ecs::MovementSystem::SetRotationToXY(e, x, y);
 	// Phase C.1: legacy m_pos write removed - SyncPositionComponents below
 	// emplaces ECS Position as the sole source of truth.
@@ -1622,6 +1627,8 @@ bool ecs::MovementSystem::Sync(entt::entity e, int32_t x, int32_t y)
         }
 	}
 
+    if (destinationSector && !SECTREE_MANAGER::instance().MapRuntime().Valid(destinationSector)) return false;
+    if (!ecs::PlayerRuntime::GetSectree(e)) return false;
 	if (ecs::PlayerRuntime::GetSectree(e) != new_tree)
 	{
 		if (!ecs::PlayerRuntime::IsNPC(e))
@@ -1637,7 +1644,8 @@ bool ecs::MovementSystem::Sync(entt::entity e, int32_t x, int32_t y)
 			LOG_INFO("SECTREE DIFFER: {} {}x{} was {}x{} dist {:.1f}m", ecs::PlayerRuntime::GetName(e), newX, newY, oldX, oldY, fDist);
 		}
 
-		new_tree->InsertEntity(e);
+        if (destinationSector) SECTREE_MANAGER::instance().MembershipOps().Insert(destinationSector, e);
+        else new_tree->InsertEntity(e);
 		if (e != entt::null && g_registry.valid(e))
 			g_registry.emplace_or_replace<ecs::ViewActiveTag>(e);
 		ecs::VisibilitySystem::Refresh(g_registry, e);

@@ -1,9 +1,9 @@
 # Map system to ECS
 
 Date: 2026-12-01. Branch: `map-system-to-ecs`.
-Status: directory, sector storage, map catalog and sector query checkpoints are
-implemented. Membership mutation, activation and terrain behavior still need
-migration. This is not the completed map migration or a released CH/zone scheduler.
+Status: directory, sector storage, map catalog, queries and membership/activation
+checkpoints are implemented. Terrain behavior, native facade/bootstrap ownership
+and later CH/zone management still need migration. This is not a completed release.
 
 ## Baseline and workspace
 
@@ -190,6 +190,49 @@ Native membership insertion/removal, player activation, terrain behavior and fac
 lifetime still remain to migrate. Parallel world mutation and CH/zone scheduling are
 not introduced by this query checkpoint.
 
+## Fifth checkpoint: ECS membership and activation
+
+`ecs/map/SectorMembership` now owns insertion, cross-sector transfer, removal,
+direct placement-destruction handling, player activation counts and member draining.
+The service operates on runtime/actor registries and generation-scoped handles;
+its pure test uses invalid native facade addresses. The manager owns the service
+and its scoped registry connection, disconnecting it before the runtime is destroyed.
+Gameplay hooks supply the existing AI wake/stop, visibility and character/descriptor
+disposal effects on the owner thread. The former native placement observer,
+relocation guard and `IncreasePC`/`DecreasePC` implementations are removed.
+
+The membership/placement commit precedes effect callbacks. All neighbor counters
+are updated before emitting wake/stop callbacks, so reentrant removal or retirement
+cannot leave the later neighbors half-activated. Pending sector member lists are
+captured before emission: newly spawned NPCs wake through their own insertion.
+Each callback rechecks actor/sector lifetime and current activation state. A draining
+map can detach an actor whose insertion is still emitting callbacks; ordinary
+same-actor recursive insertion/removal remains blocked. Tests retire/recreate a map
+from activation and preparation observers, including an in-flight player insertion.
+
+Bootstrap freezes the historical pointer-hash activation order as neighbor-vector
+indices. Gameplay consumes those indices and handles rather than native pointers;
+the native CLI compares the stored order with the former traversal rule. Counted-PC
+membership remains the insertion-time flag, including the existing AI fixture's
+post-insertion type-tag behavior.
+
+Spawn/interpolation/sync capture destination generations before preparation callbacks.
+The spatial service no longer calls a destination facade after preparation; movement
+and runtime removal enter the ECS service directly for published actors. Compatibility
+sector methods are thin delegates. A failed preparation removes its newly prepared
+unowned placement without overwriting a callback's committed membership.
+
+Measured mutation overhead led to caching the registry-owned sector storage objects,
+as already done for the directory/facade pools. The registry remains private and
+publication/retirement callback-free, so validating a visible member component's full
+generation admits the complete published sector. Component values are still owned by
+ECS. A prepared-actor fast path avoids construction checks/signals when all required
+components already exist; callback-bearing preparation retains full revalidation.
+
+Native terrain/COW behavior and facade/bootstrap lifetime remain. No new world-writer
+threads, zone split/merge or consolidated CH processes are introduced. The retained
+tick, transport, deadline and adaptive worker algorithms/configuration are unchanged.
+
 ## Alternatives and next checkpoints
 
 Keeping an ECS mirror beside the native map index would allow the two to drift.
@@ -203,7 +246,7 @@ The following checkpoints separate those risks:
    runtime. It is an architectural change, not a promised speedup.
 2. **Sector storage and queries:** sector state and map/region/spawn/atlas metadata
    are now in ECS, with separate callback-safe and read-only query paths. Remaining
-   work includes moving native mutation/activation/terrain behavior into ECS services and profiling
+   work includes moving native terrain and facade/bootstrap ownership into ECS services and profiling
    visibility/movement in a live Unity flow. Keep callback-safe enumeration separate
    from immutable worker snapshots.
 3. **Zone ownership:** introduce one authoritative writer for each simulation
@@ -236,5 +279,6 @@ future work; this checkpoint does not implement them.
 First-checkpoint logs are under `E:/AurigaBuilds/map-ecs-20261201`; second-checkpoint
 logs are under `E:/AurigaBuilds/sector-ecs-20261201`; catalog-checkpoint logs are under
 `E:/AurigaBuilds/map-catalog-20261201`; query-checkpoint logs are under
-`E:/AurigaBuilds/sector-queries-20261201`. Server deployment is separate from these
+`E:/AurigaBuilds/sector-queries-20261201`; membership-checkpoint logs are under
+`E:/AurigaBuilds/sector-membership-20261201`. Server deployment is separate from these
 architecture checkpoints.

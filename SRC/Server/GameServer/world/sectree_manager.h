@@ -5,6 +5,7 @@
 #include "sectree.h"
 #include <Core/Logging.hpp>
 #include "../ecs/map/MapRuntime.hpp"
+#include "../ecs/map/SectorMembership.hpp"
 #include <optional>
 
 class SECTREE_MAP
@@ -84,6 +85,10 @@ class SECTREE_MANAGER : public singleton<SECTREE_MANAGER>
 
 		LPSECTREE_MAP GetMap(int32_t lMapIndex);
 		ecs::map::Runtime& MapRuntime() { return mapRuntime_; }
+        ecs::map::Membership& MembershipOps() {
+            if (!membership_) membership_ = std::make_unique<ecs::map::Membership>(mapRuntime_, g_registry);
+            return *membership_;
+        }
         const ecs::map::Runtime& MapRuntime() const { return mapRuntime_; }
 		LPSECTREE 	Get(int32_t dwIndex, uint32_t package);
 		LPSECTREE 	Get(int32_t dwIndex, int32_t x, int32_t y);
@@ -134,6 +139,7 @@ class SECTREE_MANAGER : public singleton<SECTREE_MANAGER>
 		static uint16_t			current_sectree_version;
 		bool PublishMap(int32_t index, int32_t sourceIndex, LPSECTREE_MAP map);
 		ecs::map::Runtime mapRuntime_;
+        std::unique_ptr<ecs::map::Membership> membership_;
 		// <Factor> Circular private map indexing
 		typedef std::unordered_map<int32_t, int> PrivateIndexMapType;
 		PrivateIndexMapType next_private_index_map_;

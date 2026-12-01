@@ -150,7 +150,19 @@ void SECTREE_MAP::Build()
 				tree->neighborhood_->values.push_back({tree2, tree2->RuntimeHandle()});
 			}
 		}
-
+        // Freeze the old pointer-hash traversal order once; gameplay activation
+        // consumes component indices and never hashes/dereferences facades.
+        auto& neighbors = tree->neighborhood_->values;
+        auto& order = tree->neighborhood_->activationOrder;
+        std::unordered_set<SECTREE*> unique;
+        for (const auto& neighbor : neighbors) unique.insert(neighbor.facade);
+        unique.insert(tree);
+        order.clear(); order.reserve(unique.size());
+        for (auto* neighbor : unique) {
+            const auto found = std::find_if(neighbors.begin(), neighbors.end(),
+                [neighbor](const auto& value) { return value.facade == neighbor; });
+            if (found != neighbors.end()) order.push_back(uint32_t(found - neighbors.begin()));
+        }
 	}
 }
 

@@ -31,6 +31,7 @@ bool InsertEntityImpl(entt::registry& reg, entt::entity e, uint32_t mapIndex, in
         ecs::VisibilitySystem::IsRemoving(reg, e)) return false;
     auto* tree = ecs::SectorAt(int32_t(mapIndex), x, y);
     if (!tree || tree->IsDestroying() || ecs::SectorOf(reg, e)) return false;
+    const auto target = tree->RuntimeHandle();
     const auto* initialVersion = reg.try_get<ecs::SpatialRevision>(e);
     const uint64_t revision = initialVersion ? initialVersion->value : 0;
     const bool hadSpatial = reg.all_of<ecs::SpatialEntity>(e);
@@ -86,7 +87,11 @@ bool InsertEntityImpl(entt::registry& reg, entt::entity e, uint32_t mapIndex, in
     reg.get<ecs::Position>(e) = {x, y, z};
     reg.get<ecs::PositionZ>(e).z = z;
     reg.get<ecs::MapIndex>(e).value = int32_t(mapIndex);
-    if (!tree->InsertEntity(e)) return false;
+    // Preparation can retire the destination facade. Published insertion uses
+    // the generation captured before any construct observers ran.
+    if (target) {
+        if (!SECTREE_MANAGER::instance().MembershipOps().Insert(target, e)) return false;
+    } else if (!tree->InsertEntity(e)) return false;
     committed = true;
     // Membership is committed. The caller publishes with UpdateSectree after
     // installing its timers/state; insertion itself sends no network packets.
@@ -102,8 +107,7 @@ bool InsertEntity(entt::registry& reg, entt::entity e, uint32_t mapIndex, int32_
 void RemoveEntity(entt::registry& reg, entt::entity e)
 {
     if (!reg.valid(e)) return;
-    auto* tree = ecs::SectorOf(reg, e);
-    if (tree) tree->RemoveEntity(e);
+    ecs::RemoveFromSector(reg, e);
     if (!reg.valid(e) || ecs::SectorOf(reg, e)) return;
     // Visibility state is detached before packets; a callback may reinsert.
     ecs::VisibilitySystem::Remove(reg, e);

@@ -59,6 +59,7 @@ public:
     SECTREE_MAP* Resolve(MapHandle map) const;
     SECTREE* Resolve(SectorHandle sector) const;
     SectorHandle Sector(MapHandle map, uint32_t package) const;
+    SectorHandle Locate(int32_t index, uint32_t package) const;
     SECTREE* Lookup(int32_t index, uint32_t package) const;
     SectorAccess Access(SectorHandle sector);
     SectorRead ReadSector(SectorHandle sector) const;
@@ -82,6 +83,12 @@ private:
     // non-movable runtime's lifetime; no component values are mirrored here.
     entt::storage<SectorIndex>* sectorIndices_;
     entt::storage<SectorFacade>* sectorFacades_;
+    entt::storage<SectorIdentity>* sectorIdentities_;
+    entt::storage<SectorMembers>* sectorMembers_;
+    entt::storage<SectorNeighborhood>* sectorNeighborhoods_;
+    entt::storage<SectorActivation>* sectorActivations_;
+    entt::storage<SectorTerrain>* sectorTerrains_;
+    entt::storage<SectorLifecycle>* sectorLifecycles_;
     std::unordered_map<int32_t, MapHandle> index_;
     std::thread::id owner_;
     uint64_t world_;

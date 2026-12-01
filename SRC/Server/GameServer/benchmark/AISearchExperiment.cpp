@@ -13,6 +13,7 @@
 #include "../ecs/ai/AISearchBatch.hpp"
 #include "../ecs/AIHelpers.hpp"
 #include "../ecs/SpatialHelpers.hpp"
+#include "../ecs/services/SpatialService.hpp"
 #include "../ecs/Registry.hpp"
 #include "../ecs/components/ai_components.hpp"
 #include "../ecs/components/identity_components.hpp"
@@ -20,6 +21,7 @@
 #include "../ecs/components/vital_components.hpp"
 #include "../ecs/components/combat_components.hpp"
 #include "../ecs/components/transform_components.hpp"
+#include "../ecs/components/visibility_components.hpp"
 #include "../ecs/systems/AffectSystem.hpp"
 #include "../ecs/systems/CombatSystem.hpp"
 #include "../ecs/systems/PointSystem.hpp"
@@ -453,6 +455,16 @@ int RunMapRuntimeExperiment(const std::string& fixtureRoot)
         catalog.AddNpc(9001, 1, uint32_t(20001), 100, 200);
         Require(runtime.MapCount() == 2, "wrong initial map count");
         const auto initialSectors = runtime.SectorCount();
+        for (auto handle : baseSnapshot.sectors) {
+            const auto state = runtime.ReadSector(handle);
+            std::unordered_set<SECTREE*> historical;
+            for (const auto& neighbor : state.neighborhood->values) historical.insert(neighbor.facade);
+            historical.insert(runtime.Resolve(handle));
+            std::vector<ecs::map::SectorHandle> expected, actual;
+            for (auto* tree : historical) expected.push_back(tree->RuntimeHandle());
+            for (auto index : state.neighborhood->activationOrder) actual.push_back(state.neighborhood->values.at(index).sector);
+            Require(actual == expected, "activation bootstrap changed historical callback order");
+        }
         const auto sectorCount = base->Sectors().size();
         auto* source = base->Find(100, 100);
         source->BindAttribute(new CAttribute(SECTREE_SIZE / CELL_SIZE, SECTREE_SIZE / CELL_SIZE));
@@ -488,6 +500,20 @@ int RunMapRuntimeExperiment(const std::string& fixtureRoot)
         Require(!clone->Add(0x7fffffff, extra.get()), "published topology accepted an untracked sector");
 
         World actors;
+        const auto interruptedMap = maps.CreatePrivateMap(9001);
+        const auto interruptedSector = maps.Get(interruptedMap, 100, 100)->RuntimeHandle();
+        const auto preparingActor = g_registry.create(); actors.actors.push_back(preparingActor);
+        g_registry.emplace<ecs::SpatialKindTag>(preparingActor, ecs::SpatialKind::Building);
+        struct RetireDuringPreparation {
+            SECTREE_MANAGER& maps; int index; entt::entity actor;
+            void Constructed(entt::registry&, entt::entity entity) { if (entity == actor) maps.DestroyPrivateMap(index); }
+        } interrupt{maps, interruptedMap, preparingActor};
+        {
+            entt::scoped_connection observer{g_registry.on_construct<ecs::VisibilityDirty>().connect<&RetireDuringPreparation::Constructed>(interrupt)};
+            Require(!ecs::SpatialService::InsertEntity(g_registry, preparingActor, interruptedMap, 100, 100, 0) &&
+                !runtime.Valid(interruptedSector) && !g_registry.any_of<ecs::SectorPlacement, ecs::SpatialEntity, ecs::ViewActiveTag>(preparingActor),
+                "spatial insertion used a facade retired by preparation");
+        }
         auto member = actors.Add(index, 100, 100, true);
         Require(g_registry.get<ecs::SectorPlacement>(member).owner == targetHandle &&
             runtime.CaptureSector(targetHandle).members == std::vector{member}, "membership is not ECS-backed");
@@ -608,7 +634,7 @@ int RunMapRuntimeExperiment(const std::string& fixtureRoot)
         leavingSector->RemoveEntity(leavingPlayer);
         Require(!maps.GetMap(leavingMap) && !g_registry.all_of<ecs::SectorPlacement>(leavingPlayer),
             "player detach callback did not safely retire the map");
-        std::cout << "MAP_RUNTIME_NATIVE_PASSED clones=130 reentrant_teardown=1 terrain_cow=1 sector_ecs=1 generations=1 retire_on_player_detach=1 catalog=1 remote_definition=1 instance_metadata_cleanup=1 geometry_borrow=1 ecs_queries=1 readonly_mutation_guard=1\n";
+        std::cout << "MAP_RUNTIME_NATIVE_PASSED clones=131 reentrant_teardown=1 terrain_cow=1 sector_ecs=1 generations=1 retire_on_player_detach=1 catalog=1 remote_definition=1 instance_metadata_cleanup=1 geometry_borrow=1 ecs_queries=1 readonly_mutation_guard=1 membership_ecs=1 activation_order=1 retire_during_prepare=1\n";
         return 0;
     } catch (const std::exception& error) {
         std::cerr << "MAP_RUNTIME_NATIVE_FAILED " << error.what() << '\n'; return 1;

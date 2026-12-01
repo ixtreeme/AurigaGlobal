@@ -251,6 +251,16 @@ void SECTREE_MAP::Build() {
                 std::abs(tree->m_id.coord.y - other->m_id.coord.y) <= 1)
                 tree->neighborhood_->values.push_back({other, {}});
     }
+    for (auto [id, tree] : map_) {
+        std::unordered_set<SECTREE*> unique;
+        for (const auto& neighbor : tree->neighborhood_->values) unique.insert(neighbor.facade);
+        unique.insert(tree);
+        for (auto* neighbor : unique) {
+            auto& values = tree->neighborhood_->values;
+            const auto found = std::find_if(values.begin(), values.end(), [neighbor](const auto& n) { return n.facade == neighbor; });
+            tree->neighborhood_->activationOrder.push_back(uint32_t(found - values.begin()));
+        }
+    }
     int index = 0;
     for (const auto& [key, tree] : sectors)
         if (tree == map_.begin()->second) { index = std::get<0>(key); break; }
@@ -2051,6 +2061,7 @@ void RefreshKeepsEveryPairExact() {
         "the half edge came down without its REMOVE");
 }
 }
+#include "SectorMembershipBenchmark.inc"
 int main(int argc, char** argv) {
     try {
         if (argc == 2 && std::string_view(argv[1]) == "--attribute-sharing") {
@@ -2060,6 +2071,10 @@ int main(int argc, char** argv) {
         SECTREE_MANAGER maps; CHARACTER_MANAGER characters; DESC_MANAGER descriptors; CMotionManager motionManager;
         ecs::VisibilitySystem::Init(g_registry);
         auto recoveryConnection = entt::scoped_connection(g_dispatcher.sink<ecs::EvRecovery>().connect<&Recovered>());
+        if (argc == 2 && (std::string_view(argv[1]) == "--benchmark-membership" || std::string_view(argv[1]) == "--verify-membership")) {
+            BenchmarkSectorMembership(std::string_view(argv[1]) == "--benchmark-membership");
+            ecs::VisibilitySystem::Shutdown(g_registry); return 0;
+        }
         AttributeSharing();
 
         MembershipAndSnapshots(); VisibilityRoundTrip(); ViewCallbacks(); PreparationAndPCs();
