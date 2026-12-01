@@ -413,6 +413,7 @@ void RunMatrix(bool mobHeavyOnly)
 }
 
 #include "../../../../tests/server/MapLifecycleBenchmark.inc"
+#include "../../../../tests/server/PublishedTerrainBenchmark.inc"
 int RunNativeBootstrapChecks(const std::string& fixtureRoot) {
     const auto root = std::filesystem::absolute(fixtureRoot);
     Require(!std::filesystem::exists(root) || std::filesystem::is_empty(root) ||
@@ -461,6 +462,7 @@ int RunMapRuntimeExperiment(const std::string& fixtureRoot)
         test_server = false;
         LZOManager compression; SECTREE_MANAGER maps; CHARACTER_MANAGER characters;
         PrepareMaps(std::filesystem::absolute(fixtureRoot), maps);
+        if (const auto* mode = std::getenv("AURIGA_PUBLISHED_TERRAIN_BENCHMARK")) return BenchmarkPublishedTerrain(maps, std::string_view(mode) != "verify");
         if (std::getenv("AURIGA_MAP_LIFECYCLE_BENCHMARK")) return BenchmarkMapLifecycle(maps);
         auto& runtime = maps.MapRuntime();
         auto& catalog = runtime.Metadata();

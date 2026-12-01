@@ -332,6 +332,38 @@ for the paired lifecycle results and the unresolved standalone terrain-copy
 allocation/page-residency regression. Live integration and target-VPS profiling
 remain release gates.
 
+## Eighth checkpoint: bounded terrain copy-on-write
+
+The bootstrap checkpoint's allocation regression was investigated on the real
+published-private-map path, not only the standalone sector harness. A shared
+dword page used to copy 64 KiB before changing one cell; repeated map-wide first
+writes produced substantial Windows page-fault counts in the measured workload.
+
+`TerrainPage` now shares eight encoded blocks of 2,048 cells. Editing a shared page
+copies its descriptor and only the affected block: 2 KiB for byte, 4 KiB for word,
+or 8 KiB for dword storage. Later writes to already private blocks run in place;
+no-op writes do not detach. Full representation promotion builds all new blocks
+before replacing the old encoding. Width conversion dispatches once per block.
+Uniform pages retain a small fast-read header and allocate no payload blocks until
+they become nonuniform. The spatial sector size and packet formats do not change.
+
+Snapshots and sibling maps keep immutable references to their original blocks.
+Exclusive-owner checks include acquire ordering before in-place mutation after
+a worker releases its last view. Tests cover descriptor/block sharing, every block
+boundary, promotion, sibling isolation, copied/released worker views and retirement.
+This changes terrain storage, not world-writer scheduling or the actor registry.
+
+The payload encodings remain 4 bytes / 16 KiB / 32 KiB / 64 KiB per page. Metadata
+does grow: measured MSVC `sizeof(TerrainPage)` is 32 → 144 bytes; nonuniform pages
+also have eight shared block allocations instead of one flat vector. Frequent
+reads and dense writes therefore have separately reported tradeoffs. There is no
+custom allocator, page pool, compression change or platform-specific runtime path.
+Windows memory counters are used only by the opt-in benchmark.
+
+See [the terrain COW report](../reports/map_ecs_terrain_cow_2026-12-01.md) for paired
+published-map, standalone, read/write and lifecycle results, including unfavorable
+cases. Target-VPS allocator behavior and live Unity flows still require validation.
+
 ## Alternatives and next checkpoints
 
 Keeping an ECS mirror beside the native map index would allow the two to drift.
@@ -381,5 +413,6 @@ logs are under `E:/AurigaBuilds/sector-ecs-20261201`; catalog-checkpoint logs ar
 `E:/AurigaBuilds/sector-queries-20261201`; membership-checkpoint logs are under
 `E:/AurigaBuilds/sector-membership-20261201`; terrain/draining-checkpoint logs are under
 `E:/AurigaBuilds/sector-terrain-20261201`; bootstrap/ownership-checkpoint logs are under
-`E:/AurigaBuilds/map-bootstrap-20261201`. Server deployment is separate from these
+`E:/AurigaBuilds/map-bootstrap-20261201`; terrain COW follow-up logs are under
+`E:/AurigaBuilds/terrain-cow-20261201`. Server deployment is separate from these
 architecture checkpoints.

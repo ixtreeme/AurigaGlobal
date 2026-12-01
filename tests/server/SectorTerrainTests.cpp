@@ -155,6 +155,53 @@ void RandomEdits() {
         }
     }
 }
+void BlockCopyOnWrite() {
+    for (uint32_t high : {0u, 0x100u, 0x10000u}) {
+        World w;
+        std::vector<uint32_t> reference(TerrainPage::Cells);
+        for (uint32_t i = 0; i < reference.size(); ++i) reference[i] = (i % 127) | high;
+        Check(w.terrain.Bind(w.a, reference), "block source bind failed");
+        Terrain::Share(*w.runtime.Access(w.b).terrain, *w.runtime.ReadTerrain(w.a));
+        const auto source = w.terrain.Capture(w.a);
+        const auto bytesPerBlock = source.page->DataBytes() / TerrainPage::BlockCount;
+        const auto set = [&](uint32_t offset, uint32_t flags) {
+            reference[offset] |= flags;
+            Check(w.terrain.Set(w.b, offset % 128, offset / 128, flags), "block edit failed");
+        };
+        set(0, 128);
+        const auto* descriptor = w.runtime.ReadTerrain(w.b)->attributes.get();
+        Check(descriptor != source.page.get() && descriptor->SharedDataBytes(*source.page) == bytesPerBlock * (TerrainPage::BlockCount - 1),
+            "single edit copied more than one block or reused the shared descriptor");
+        set(1, 128);
+        Check(w.runtime.ReadTerrain(w.b)->attributes.get() == descriptor && descriptor->SharedDataBytes(*source.page) == bytesPerBlock * (TerrainPage::BlockCount - 1),
+            "private block edit replaced a descriptor or copied another block");
+        set(TerrainPage::BlockCells, 128);
+        Check(w.runtime.ReadTerrain(w.b)->attributes.get() == descriptor && descriptor->SharedDataBytes(*source.page) == bytesPerBlock * (TerrainPage::BlockCount - 2),
+            "unique descriptor wrote through a shared second block");
+        {
+            const auto before = w.terrain.Capture(w.b);
+            Check(!w.terrain.Set(w.b, 0, 32, 0) && w.terrain.Current(before), "no-op detached a still-shared block");
+        }
+        for (uint32_t block = 2; block < TerrainPage::BlockCount; ++block) set(block * TerrainPage::BlockCells, 128);
+        Check(descriptor->SharedDataBytes(*source.page) == 0, "all-block edit left writable sharing");
+        const auto saved = w.terrain.Capture(w.b);
+        auto worker = std::async(std::launch::async, [saved, reference] {
+            for (int pass = 0; pass < 8; ++pass) for (uint32_t i = 0; i < reference.size(); ++i)
+                if (saved.page->Get(i % 128, i / 128) != reference[i]) return false;
+            return true;
+        });
+        for (uint32_t block = 0; block < TerrainPage::BlockCount; ++block) {
+            const auto offset = block * TerrainPage::BlockCells + TerrainPage::BlockCells - 1;
+            w.terrain.Set(w.b, offset % 128, offset / 128, 0x80000000u);
+        }
+        for (uint32_t i = 0; i < reference.size(); ++i) {
+            Check(saved.page->Get(i % 128, i / 128) == reference[i], "snapshot changed at a block boundary");
+            Check(source.page->Get(i % 128, i / 128) == ((i % 127) | high), "block writes changed source contents");
+        }
+        Check(w.runtime.BeginDrain(w.map) && w.runtime.Retire(w.map) && worker.get(), "concurrent block snapshot changed or failed retirement");
+        Check(saved.page->Get(127, 127) == reference.back(), "block snapshot did not survive retirement");
+    }
+}
 void MapDrain() {
     World w;
     entt::registry actors;
@@ -190,10 +237,31 @@ void MapDrain() {
     Check(!lifecycle::Drain(w.runtime, membership, w.map) && effects == 2, "drain is not idempotent");
     Check(w.runtime.Retire(w.map) && !lifecycle::Drain(w.runtime, membership, w.map), "stale map drained");
 }
+void ReleasedWorkerViews() {
+    for (int round = 0; round < 8; ++round) {
+        World w;
+        std::vector<uint32_t> cells(TerrainPage::Cells);
+        for (uint32_t i = 0; i < cells.size(); ++i) cells[i] = 0x10000 | (i % 127);
+        Check(w.terrain.Bind(w.a, cells), "released-view bind failed");
+        auto captured = w.terrain.Capture(w.a);
+        auto worker = std::async(std::launch::async, [page = std::move(captured.page), cells]() mutable {
+            TerrainPage retained(*page);
+            page.reset(); // Release the owner's descriptor, retain block refs.
+            for (int pass = 0; pass < 8; ++pass) for (uint32_t i = 0; i < cells.size(); ++i)
+                if (retained.Get(i % 128, i / 128) != cells[i]) return false;
+            return true;
+        });
+        for (uint32_t i = 0; i < 2 * TerrainPage::Cells; ++i)
+            w.terrain.Set(w.a, i % 128, (i / 128) % 128, 128);
+        Check(worker.get(), "released/copied worker view changed through owner writes");
+        for (uint32_t i = 0; i < cells.size(); ++i)
+            Check(w.terrain.Get(w.a, (i % 128) * CellSize, (i / 128) * CellSize) == (cells[i] | 128), "owner lost a block edit after worker release");
+    }
+}
 }
 int main() {
     try {
-        PagesAndBounds(); PromotionAndCopyOnWrite(); GenerationsAndWorkers(); RandomEdits(); MapDrain();
+        PagesAndBounds(); PromotionAndCopyOnWrite(); GenerationsAndWorkers(); RandomEdits(); BlockCopyOnWrite(); MapDrain(); ReleasedWorkerViews();
         std::cout << "SECTOR_TERRAIN_PASSED checks=" << checks << '\n'; return 0;
     } catch (const std::exception& e) { std::cerr << e.what() << '\n'; return 1; }
 }

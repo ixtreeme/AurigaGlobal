@@ -3,9 +3,17 @@
 #include "../ai/AIRuntimeHooks.hpp"
 #include <algorithm>
 #include <stdexcept>
+#include <atomic>
 
 namespace ecs::map {
 namespace {
+template<class T> bool Exclusive(const std::shared_ptr<T>& value) {
+    const bool exclusive = value.use_count() == 1;
+    // A worker may have just released its last immutable view. Order subsequent
+    // in-place writes after that release (including block refs in copied views).
+    if (exclusive) std::atomic_thread_fence(std::memory_order_acquire);
+    return exclusive;
+}
 const SectorTerrain* TerrainAt(Runtime& runtime, int32_t index, int32_t x, int32_t y) {
     struct Last {
         const Runtime* runtime{};
@@ -26,22 +34,58 @@ const SectorTerrain* TerrainAt(Runtime& runtime, int32_t index, int32_t x, int32
     return runtime.ReadTerrain(sector);
 }
 }
+template<class T> TerrainPage::Blocks<T> TerrainPage::Load(std::span<const uint32_t> cells) {
+    Blocks<T> blocks;
+    for (uint32_t i = 0; i < BlockCount; ++i) {
+        blocks[i] = std::make_shared_for_overwrite<Block<T>>();
+        const auto first = cells.begin() + i * BlockCells;
+        std::transform(first, first + BlockCells, blocks[i]->begin(), [](uint32_t value) { return T(value); });
+    }
+    return blocks;
+}
+template<class T> TerrainPage::Blocks<T> TerrainPage::Expand() const {
+    Blocks<T> blocks;
+    for (uint32_t i = 0; i < BlockCount; ++i) {
+        blocks[i] = std::make_shared_for_overwrite<Block<T>>();
+        if (uniform_) blocks[i]->fill(T(*uniform_));
+        else {
+            const auto convert = [&](const auto& source) {
+                std::transform(source[i]->begin(), source[i]->end(), blocks[i]->begin(), [](auto value) { return T(value); });
+            };
+            switch (cells_.index()) {
+                case 0: convert(std::get<0>(cells_)); break;
+                case 1: convert(std::get<1>(cells_)); break;
+                default: convert(std::get<2>(cells_)); break;
+            }
+        }
+    }
+    return blocks;
+}
+template<class T> void TerrainPage::Store(Blocks<T>& blocks, uint32_t offset, uint32_t value) {
+    auto& block = blocks[offset / BlockCells];
+    if (!Exclusive(block)) {
+        auto copy = std::make_shared<Block<T>>(*block);
+        (*copy)[offset % BlockCells] = T(value); block = std::move(copy);
+    } else (*block)[offset % BlockCells] = T(value);
+}
 TerrainPage::TerrainPage(std::span<const uint32_t> cells) {
     if (cells.size() != Cells) throw std::invalid_argument("terrain page must contain 128x128 cells");
     if (std::all_of(cells.begin(), cells.end(), [&](uint32_t value) { return value == cells.front(); })) {
-        cells_ = cells.front(); return;
+        uniform_ = cells.front(); return;
     }
     uint32_t bits = 0; for (auto value : cells) bits |= value;
-    if (bits <= UINT8_MAX) cells_ = std::vector<uint8_t>(cells.begin(), cells.end());
-    else if (bits <= UINT16_MAX) cells_ = std::vector<uint16_t>(cells.begin(), cells.end());
-    else cells_ = std::vector<uint32_t>(cells.begin(), cells.end());
+    if (bits <= UINT8_MAX) cells_ = Load<uint8_t>(cells);
+    else if (bits <= UINT16_MAX) cells_ = Load<uint16_t>(cells);
+    else cells_ = Load<uint32_t>(cells);
+    uniform_.reset();
 }
 uint32_t TerrainPage::Read(uint32_t offset) const {
+    if (uniform_) return *uniform_;
+    const auto block = offset / BlockCells, cell = offset % BlockCells;
     switch (cells_.index()) {
-        case 0: return std::get<0>(cells_);
-        case 1: return std::get<1>(cells_)[offset];
-        case 2: return std::get<2>(cells_)[offset];
-        default: return std::get<3>(cells_)[offset];
+        case 0: return (*std::get<0>(cells_)[block])[cell];
+        case 1: return (*std::get<1>(cells_)[block])[cell];
+        default: return (*std::get<2>(cells_)[block])[cell];
     }
 }
 uint32_t TerrainPage::Get(uint32_t x, uint32_t y) const {
@@ -49,41 +93,51 @@ uint32_t TerrainPage::Get(uint32_t x, uint32_t y) const {
 }
 bool TerrainPage::CopyRow(uint32_t y, std::span<uint32_t> row) const {
     if (y >= Side || row.size() < Side) return false;
-    for (uint32_t x = 0; x < Side; ++x) row[x] = Read(y * Side + x);
+    if (uniform_) { std::fill_n(row.begin(), Side, *uniform_); return true; }
+    const auto offset = y * Side;
+    const auto copy = [&](const auto& blocks) { std::copy_n(blocks[offset / BlockCells]->begin() + offset % BlockCells, Side, row.begin()); };
+    switch (cells_.index()) {
+        case 0: copy(std::get<0>(cells_)); break;
+        case 1: copy(std::get<1>(cells_)); break;
+        default: copy(std::get<2>(cells_)); break;
+    }
     return true;
 }
 size_t TerrainPage::DataBytes() const {
+    if (uniform_) return sizeof(uint32_t);
     switch (cells_.index()) {
-        case 0: return sizeof(uint32_t);
-        case 1: return Cells * sizeof(uint8_t);
-        case 2: return Cells * sizeof(uint16_t);
+        case 0: return Cells * sizeof(uint8_t);
+        case 1: return Cells * sizeof(uint16_t);
         default: return Cells * sizeof(uint32_t);
     }
 }
+size_t TerrainPage::SharedDataBytes(const TerrainPage& other) const {
+    if (this == &other) return DataBytes();
+    if (uniform_ || other.uniform_ || cells_.index() != other.cells_.index()) return 0;
+    const auto count = [](const auto& a, const auto& b, size_t bytes) {
+        size_t result = 0; for (size_t i = 0; i < BlockCount; ++i) if (a[i] == b[i]) result += bytes; return result;
+    };
+    switch (cells_.index()) {
+        case 0: return count(std::get<0>(cells_), std::get<0>(other.cells_), BlockCells * sizeof(uint8_t));
+        case 1: return count(std::get<1>(cells_), std::get<1>(other.cells_), BlockCells * sizeof(uint16_t));
+        default: return count(std::get<2>(cells_), std::get<2>(other.cells_), BlockCells * sizeof(uint32_t));
+    }
+}
 void TerrainPage::Write(uint32_t offset, uint32_t value) {
-    const uint32_t bits = value | (cells_.index() == 0 ? std::get<0>(cells_) : 0);
-    const size_t required = bits <= UINT8_MAX ? 1 : bits <= UINT16_MAX ? 2 : 3;
-    if (cells_.index() < required || cells_.index() == 0) {
-        // Build before replacing the old representation. Promotion cannot lose
-        // flags in neighboring cells and allocation failure leaves it intact.
-        if (required == 1) {
-            std::vector<uint8_t> copy(Cells);
-            for (uint32_t i = 0; i < Cells; ++i) copy[i] = uint8_t(Read(i));
-            cells_ = std::move(copy);
-        } else if (required == 2) {
-            std::vector<uint16_t> copy(Cells);
-            for (uint32_t i = 0; i < Cells; ++i) copy[i] = uint16_t(Read(i));
-            cells_ = std::move(copy);
-        } else {
-            std::vector<uint32_t> copy(Cells);
-            for (uint32_t i = 0; i < Cells; ++i) copy[i] = Read(i);
-            cells_ = std::move(copy);
-        }
+    const uint32_t bits = value | uniform_.value_or(0);
+    const size_t required = bits <= UINT8_MAX ? 0 : bits <= UINT16_MAX ? 1 : 2;
+    if (uniform_ || cells_.index() < required) {
+        // Construct every new block before replacing the old representation.
+        // Failed allocation leaves the old page/snapshots intact.
+        if (required == 0) cells_ = Expand<uint8_t>();
+        else if (required == 1) cells_ = Expand<uint16_t>();
+        else cells_ = Expand<uint32_t>();
+        uniform_.reset();
     }
     switch (cells_.index()) {
-        case 1: std::get<1>(cells_)[offset] = uint8_t(value); break;
-        case 2: std::get<2>(cells_)[offset] = uint16_t(value); break;
-        default: std::get<3>(cells_)[offset] = value; break;
+        case 0: Store(std::get<0>(cells_), offset, value); break;
+        case 1: Store(std::get<1>(cells_), offset, value); break;
+        default: Store(std::get<2>(cells_), offset, value); break;
     }
 }
 uint32_t TerrainSnapshot::Get(int32_t x, int32_t y) const {
@@ -91,17 +145,14 @@ uint32_t TerrainSnapshot::Get(int32_t x, int32_t y) const {
 }
 uint32_t Terrain::Get(const SectorTerrain& state, int32_t x, int32_t y) {
     if (!state.attributes || x < 0 || y < 0) return 0;
-    // Uniform pages need no cell-coordinate calculation or representation walk.
-    const auto& cells = state.attributes->cells_;
-    const auto encoding = cells.index();
-    if (encoding == 0) return std::get<0>(cells);
-    // Nonnegative world coordinates wrap strictly inside the fixed page. Read
-    // its encoded cell directly, avoiding a second bounds/representation walk.
+    if (state.attributes->uniform_) return *state.attributes->uniform_;
     const uint32_t offset = ((y % SectorSize) / CellSize) * TerrainPage::Side + (x % SectorSize) / CellSize;
-    switch (encoding) {
-        case 1: return std::get<1>(cells)[offset];
-        case 2: return std::get<2>(cells)[offset];
-        default: return std::get<3>(cells)[offset];
+    const auto block = offset / TerrainPage::BlockCells, cell = offset % TerrainPage::BlockCells;
+    const auto& cells = state.attributes->cells_;
+    switch (cells.index()) {
+        case 0: return (*std::get<0>(cells)[block])[cell];
+        case 1: return (*std::get<1>(cells)[block])[cell];
+        default: return (*std::get<2>(cells)[block])[cell];
     }
 }
 uint32_t Terrain::Get(SectorHandle sector, int32_t x, int32_t y) const {
@@ -142,23 +193,25 @@ bool Terrain::Write(SectorTerrain& state, uint32_t x, uint32_t y, uint32_t flags
     queries::RequireMutable();
     if (!state.attributes || x >= TerrainPage::Side || y >= TerrainPage::Side) return false;
     const uint32_t offset = y * TerrainPage::Side + x;
-    if (state.attributes.use_count() == 1) {
-        // The common case needs neither a copy nor representation promotion.
-        // Edit the typed cell once instead of reading and dispatching it twice.
-        const auto edit = [&](auto& cell) {
-            const uint32_t previous = cell, value = remove ? previous & ~flags : previous | flags;
+    if (Exclusive(state.attributes) && !state.attributes->uniform_) {
+        const auto edit = [&](auto& blocks) {
+            auto& block = blocks[offset / TerrainPage::BlockCells];
+            const uint32_t previous = (*block)[offset % TerrainPage::BlockCells];
+            const uint32_t value = remove ? previous & ~flags : previous | flags;
             if (value == previous) return false;
-            cell = std::remove_reference_t<decltype(cell)>(value); ++state.revision; return true;
+            if (!Exclusive(block)) TerrainPage::Store(blocks, offset, value);
+            else (*block)[offset % TerrainPage::BlockCells] = std::remove_reference_t<decltype((*block)[0])>(value);
+            ++state.revision; return true;
         };
         auto& cells = state.attributes->cells_;
-        if (auto* bytes = std::get_if<1>(&cells); bytes && (remove || flags <= UINT8_MAX)) return edit((*bytes)[offset]);
-        if (auto* words = std::get_if<2>(&cells); words && (remove || flags <= UINT16_MAX)) return edit((*words)[offset]);
-        if (auto* dwords = std::get_if<3>(&cells)) return edit((*dwords)[offset]);
+        if (auto* bytes = std::get_if<0>(&cells); bytes && (remove || flags <= UINT8_MAX)) return edit(*bytes);
+        if (auto* words = std::get_if<1>(&cells); words && (remove || flags <= UINT16_MAX)) return edit(*words);
+        if (auto* dwords = std::get_if<2>(&cells)) return edit(*dwords);
     }
     const auto previous = state.attributes->Get(x, y);
     const auto value = remove ? previous & ~flags : previous | flags;
     if (value == previous) return false;
-    if (state.attributes.use_count() > 1) {
+    if (!Exclusive(state.attributes)) {
         auto copy = std::make_shared<TerrainPage>(*state.attributes);
         copy->Write(offset, value);
         state.attributes = std::move(copy);

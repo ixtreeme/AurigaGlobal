@@ -2,6 +2,8 @@
 #include "MapRuntime.hpp"
 #include "SectorCoordinates.hpp"
 #include <variant>
+#include <array>
+#include <optional>
 
 namespace ecs::map {
 // Fixed sector page. Only Terrain may write; worker snapshots retain a const
@@ -11,16 +13,28 @@ class TerrainPage {
 public:
     static constexpr uint32_t Side = SectorSize / CellSize;
     static constexpr uint32_t Cells = Side * Side;
-    explicit TerrainPage(uint32_t uniform = 0) : cells_(uniform) {}
+    static constexpr uint32_t BlockCells = 2048, BlockCount = Cells / BlockCells;
+    static_assert(BlockCells % Side == 0 && BlockCount * BlockCells == Cells);
+    explicit TerrainPage(uint32_t uniform = 0) : uniform_(uniform) {}
     explicit TerrainPage(std::span<const uint32_t> cells);
     uint32_t Get(uint32_t x, uint32_t y) const;
     bool CopyRow(uint32_t y, std::span<uint32_t> row) const;
     size_t DataBytes() const;
+    // Payload still shared between two immutable views; excludes metadata.
+    size_t SharedDataBytes(const TerrainPage& other) const;
 private:
     friend class Terrain;
+    template<class T> using Block = std::array<T, BlockCells>;
+    template<class T> using Blocks = std::array<std::shared_ptr<Block<T>>, BlockCount>;
+    template<class T> static Blocks<T> Load(std::span<const uint32_t> cells);
+    template<class T> Blocks<T> Expand() const;
+    template<class T> static void Store(Blocks<T>& blocks, uint32_t offset, uint32_t value);
     uint32_t Read(uint32_t offset) const;
     void Write(uint32_t offset, uint32_t value);
-    std::variant<uint32_t, std::vector<uint8_t>, std::vector<uint16_t>, std::vector<uint32_t>> cells_;
+    // Keep uniform reads in the small front header. Dense pages share blocks;
+    // a descriptor copy does not allocate/copy all 64 KiB before a single edit.
+    std::optional<uint32_t> uniform_{0};
+    std::variant<Blocks<uint8_t>, Blocks<uint16_t>, Blocks<uint32_t>> cells_;
 };
 struct TerrainSnapshot {
     SectorHandle sector;
