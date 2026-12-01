@@ -156,7 +156,7 @@ void Refresh(entt::registry& reg, entt::entity e) {
     auto collect = [&](entt::entity other) {
         if (other != e && (building || !OutOfReach(reg, e, snapshot.pos, view, viewers, other))) candidates.insert(other);
     };
-    SectorOf(reg, e)->VisitAround(collect);
+    ecs::VisitAround(reg, SectorOf(reg, e), collect);
     // Explicitly include the private pair even across a sector-neighbour seam.
     if(const auto* actor=reg.try_get<SpyQuest::Actor>(e))collect(PlayerRuntime::FindByPlayerID(actor->owner));
     if(const auto* id=reg.try_get<PlayerID>(e))for(auto actor:reg.view<SpyQuest::Actor>())if(reg.get<SpyQuest::Actor>(actor).owner==id->pid)collect(actor);

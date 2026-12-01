@@ -1,4 +1,5 @@
 #include "MapRuntime.hpp"
+#include "SectorQueries.hpp"
 #include "../ai/AIRuntimeHooks.hpp"
 #include <atomic>
 #include <stdexcept>
@@ -25,6 +26,7 @@ bool Runtime::HasSector(SectorHandle sector) const {
 MapHandle Runtime::Publish(int32_t index, int32_t sourceIndex, Geometry geometry,
     SECTREE_MAP* facade, std::span<const SectorBinding> sectors) {
     Owner();
+    queries::RequireMutable();
     if (index <= 0 || sourceIndex <= 0 || !facade || index_.contains(index)) return {};
     // Validate before allocating any ECS state; a failed publication is invisible.
     std::unordered_set<uint32_t> packages;
@@ -86,10 +88,22 @@ SECTREE* Runtime::Resolve(SectorHandle sector) const {
     return sectorFacades_->get(sector.entity).value;
 }
 SectorAccess Runtime::Access(SectorHandle sector) {
+    queries::RequireMutable();
     Owner(); if (!HasSector(sector)) return {};
     return {&registry_.get<SectorMembers>(sector.entity), &registry_.get<SectorNeighborhood>(sector.entity),
         &registry_.get<SectorActivation>(sector.entity), &registry_.get<SectorTerrain>(sector.entity),
         &registry_.get<SectorLifecycle>(sector.entity)};
+}
+SectorRead Runtime::ReadSector(SectorHandle sector) const {
+    Owner();
+    if (sector.world != world_) return {};
+    const auto* identity = registry_.try_get<SectorIdentity>(sector.entity);
+    if (!identity) return {};
+    return {identity->map, registry_.try_get<SectorMembers>(sector.entity),
+        registry_.try_get<SectorNeighborhood>(sector.entity)};
+}
+const SectorMembers* Runtime::ReadMembers(SectorHandle sector) const {
+    Owner(); return sector.world == world_ ? registry_.try_get<SectorMembers>(sector.entity) : nullptr;
 }
 SectorSnapshot Runtime::CaptureSector(SectorHandle sector) const {
     Owner(); SectorSnapshot result;
@@ -184,6 +198,7 @@ bool Runtime::Current(const Snapshot& snapshot) const {
         registry_.get<Lifecycle>(snapshot.map.entity).revision == snapshot.lifecycle.revision;
 }
 bool Runtime::BeginDrain(MapHandle map) {
+    queries::RequireMutable();
     Owner(); if (!HasMap(map)) return false;
     auto& life = registry_.get<Lifecycle>(map.entity);
     if (life.phase != Phase::Active) return false;
@@ -191,6 +206,7 @@ bool Runtime::BeginDrain(MapHandle map) {
     ai_runtime::SpatialChanged(); return true;
 }
 bool Runtime::Retire(MapHandle map) {
+    queries::RequireMutable();
     Owner(); if (!HasMap(map) || registry_.get<Lifecycle>(map.entity).phase != Phase::Draining) return false;
     const auto index = registry_.get<Identity>(map.entity).index;
     const auto& sectors = registry_.get<SectorIndex>(map.entity).values;

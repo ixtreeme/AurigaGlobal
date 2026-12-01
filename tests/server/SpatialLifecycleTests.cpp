@@ -121,7 +121,8 @@ struct MapFixture {
     explicit MapFixture(int id = 1) : index(id) {
         for (int x = 0; x < 4; ++x) for (int y = 0; y < 2; ++y) {
             auto* tree = new SECTREE;
-            map.Add(uint32_t(x + y * 4), tree);
+            SECTREEID package{}; package.coord.x = x; package.coord.y = y;
+            map.Add(package.package, tree);
             sectors[{id, x, y}] = tree;
         }
         map.Build();
@@ -227,23 +228,46 @@ bool SECTREE_MANAGER::IsMovablePosition(int32_t map, int32_t x, int32_t y) {
 // Grid loading is a fixture, not a second production spatial implementation.
 SECTREE_MAP::SECTREE_MAP() = default;
 std::vector<LPSECTREE> SECTREE_MAP::Sectors() const {
+    if (runtime_) return runtime_->Sectors(runtimeHandle_);
     std::vector<LPSECTREE> result;
     for (const auto& [id, tree] : map_) result.push_back(tree);
     return result;
 }
 SECTREE_MAP::~SECTREE_MAP() {
-    for (auto [id, tree] : map_) tree->Destroy();
-    for (auto [id, tree] : map_) delete tree;
+    const auto trees = Sectors();
+    if (runtime_) runtime_->BeginDrain(runtimeHandle_);
+    for (auto* tree : trees) tree->lifecycle_->closed = true;
+    for (auto* tree : trees) tree->Destroy();
+    for (auto* tree : trees) delete tree;
+    if (runtime_) runtime_->Retire(runtimeHandle_);
 }
 void SECTREE_MAP::Build() {
+    for (auto [id, tree] : map_) tree->m_id.package = id;
     for (auto [id, tree] : map_) {
         tree->neighborhood_->values.clear();
         ++tree->neighborhood_->revision;
         for (auto [otherID, other] : map_)
-            if (std::abs(int(id % 4) - int(otherID % 4)) <= 1 &&
-                std::abs(int(id / 4) - int(otherID / 4)) <= 1)
+            if (std::abs(tree->m_id.coord.x - other->m_id.coord.x) <= 1 &&
+                std::abs(tree->m_id.coord.y - other->m_id.coord.y) <= 1)
                 tree->neighborhood_->values.push_back({other, {}});
     }
+    int index = 0;
+    for (const auto& [key, tree] : sectors)
+        if (tree == map_.begin()->second) { index = std::get<0>(key); break; }
+    auto& runtime = SECTREE_MANAGER::instance().MapRuntime();
+    std::vector<ecs::map::SectorBinding> bindings;
+    for (const auto& [id, tree] : map_) bindings.push_back({id, tree});
+    const auto handle = runtime.Publish(index, ecs::map::Catalog::TemplateIndex(index), {}, this, bindings);
+    Check(bool(handle), "spatial fixture ECS publication failed");
+    for (const auto& binding : bindings) {
+        const auto sector = runtime.Sector(handle, binding.package);
+        binding.facade->PublishState(sector, runtime.Access(sector));
+    }
+    for (const auto& binding : bindings)
+        for (auto& neighbor : binding.facade->neighborhood_->values)
+            neighbor.sector = neighbor.facade->RuntimeHandle();
+    runtime_ = &runtime; runtimeHandle_ = handle;
+    geometry_ = runtime.GeometryOf(handle); stagedGeometry_.reset(); map_.clear();
 }
 CHARACTER_MANAGER::CHARACTER_MANAGER() {}
 CHARACTER_MANAGER::~CHARACTER_MANAGER() {}

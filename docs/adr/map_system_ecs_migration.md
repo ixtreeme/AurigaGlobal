@@ -1,9 +1,9 @@
 # Map system to ECS
 
 Date: 2026-12-01. Branch: `map-system-to-ecs`.
-Status: migration continues with sector storage and queries after the first
-map/sector directory checkpoint. This is not the completed map migration or a
-released CH/zone scheduler.
+Status: directory, sector storage, map catalog and sector query checkpoints are
+implemented. Membership mutation, activation and terrain behavior still need
+migration. This is not the completed map migration or a released CH/zone scheduler.
 
 ## Baseline and workspace
 
@@ -145,6 +145,51 @@ This checkpoint removes metadata bridges; native `SECTREE`/`SECTREE_MAP` behavio
 terrain loading and callback-bearing spatial operations still exist. It does not
 introduce parallel world mutation, zone split/merge or consolidated CH processes.
 
+## Fourth checkpoint: ECS sector queries
+
+`ecs/map/SectorQueries` now implements neighborhood snapshots, read-only walks,
+whole-map enumeration and membership validation directly against the private map
+registry and the actor registry. Its records contain complete actor/sector/world
+generations, without native addresses. The pure query test uses deliberately
+invalid native facade caches; successful traversal cannot depend on those caches.
+AI acquisition groups and owner-side group identities also use sector generations.
+The worker-facing values, selection algorithm, pool, deadlines and thresholds are
+unchanged.
+
+Callback snapshots use 16-byte member records. The common one-ring capture avoids
+the old visited-set/frontier allocations and reserves its member vector once.
+The cursor caches the current sector's stable member component, resolving it again
+after a spatial/lifetime epoch change before dereferencing it. Actor validity,
+placement ownership and current membership are still checked per callback. Map
+retirement and same-index/native-address reuse cannot revive an earlier record.
+Callbacks may move or destroy actors/maps; the next entry is revalidated.
+
+Read-only walks use the same component/neighbor order without copying members.
+Duplicate, stale, cross-world and cross-map neighbor handles are excluded. Mutable
+runtime access, map publication/draining/retirement and native membership boundaries
+reject mutation during these walks in Release as well. Native insertion and private
+map creation check before component preparation or clone allocation. This avoids
+partial insertion/exceptional clone teardown when a forbidden callback is attempted.
+The read scope is released even when a visitor throws.
+
+Combat and spatial callbacks, visibility, range broadcasts and AI acquisition use
+the ECS queries. Whole-map facade enumeration delegates to the same service. The
+production `SECTREE` no longer contains a separate neighborhood-walk algorithm;
+before publication its query result is empty and it cannot accept actors. Legacy
+method signatures/`FCollectEntity` remain compatibility envelopes for older callers
+and isolated test doubles. Published envelopes contain only the ECS records.
+
+The spatial lifecycle fixture now publishes its grids into the actual map runtime,
+using the production component-publication and generation APIs. Its movement,
+visibility, packet callback and despawn tests therefore exercise the published ECS
+query path. The native map CLI also checks read-only rejection before actor/component
+or clone changes, and dispatch from a retired query. Pure sanitizer tests cover 512
+same-index/address replacements from within the first callback of a saved query.
+
+Native membership insertion/removal, player activation, terrain behavior and facade
+lifetime still remain to migrate. Parallel world mutation and CH/zone scheduling are
+not introduced by this query checkpoint.
+
 ## Alternatives and next checkpoints
 
 Keeping an ECS mirror beside the native map index would allow the two to drift.
@@ -158,7 +203,7 @@ The following checkpoints separate those risks:
    runtime. It is an architectural change, not a promised speedup.
 2. **Sector storage and queries:** sector state and map/region/spawn/atlas metadata
    are now in ECS, with separate callback-safe and read-only query paths. Remaining
-   work includes moving native sector behavior into ECS services and profiling
+   work includes moving native mutation/activation/terrain behavior into ECS services and profiling
    visibility/movement in a live Unity flow. Keep callback-safe enumeration separate
    from immutable worker snapshots.
 3. **Zone ownership:** introduce one authoritative writer for each simulation
@@ -190,5 +235,6 @@ future work; this checkpoint does not implement them.
 
 First-checkpoint logs are under `E:/AurigaBuilds/map-ecs-20261201`; second-checkpoint
 logs are under `E:/AurigaBuilds/sector-ecs-20261201`; catalog-checkpoint logs are under
-`E:/AurigaBuilds/map-catalog-20261201`. Server deployment is separate from these
+`E:/AurigaBuilds/map-catalog-20261201`; query-checkpoint logs are under
+`E:/AurigaBuilds/sector-queries-20261201`. Server deployment is separate from these
 architecture checkpoints.

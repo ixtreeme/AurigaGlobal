@@ -56,7 +56,7 @@ inline std::vector<entt::entity> GetEntitiesInRange(entt::registry& reg, entt::e
     bool sourceListed = false;
     // A sector lists each member once and every member resolves to exactly one
     // sector (SECTREE::VisitAround), so the walk cannot repeat an entity.
-    sectree->VisitAround([&](entt::entity e) {
+    ecs::VisitAround(reg, sectree, [&](entt::entity e) {
         if (!kinds.contains(e) || kinds.get(e).kind != ecs::SpatialKind::Character) return;
         if (!positions.contains(e) || !maps.contains(e) || maps.get(e).value != mapIndex) return;
         const auto& pos = positions.get(e);

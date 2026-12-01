@@ -139,7 +139,7 @@ void ForEachAround(entt::registry& reg, entt::entity source, int32_t range, cons
         if (range > 0 && std::max(dx, dy) + std::min(dx, dy) / 2 > range) return;
         callback(e);
     };
-    tree->ForEachAround(visit);
+    ecs::ForEachAround(reg, source, visit);
 }
 
 LPSECTREE GetSectree(entt::registry& reg, entt::entity e)

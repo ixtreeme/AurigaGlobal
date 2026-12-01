@@ -492,6 +492,21 @@ int RunMapRuntimeExperiment(const std::string& fixtureRoot)
         Require(g_registry.get<ecs::SectorPlacement>(member).owner == targetHandle &&
             runtime.CaptureSector(targetHandle).members == std::vector{member}, "membership is not ECS-backed");
         auto outsider = actors.Add(9001, 200, 200, true);
+        const auto unplaced = g_registry.create(); actors.actors.push_back(unplaced);
+        g_registry.emplace<ecs::Position>(unplaced, ecs::Position{100, 100, 0});
+        g_registry.emplace<ecs::MapIndex>(unplaced, index);
+        bool cloneBlocked = false, insertBlocked = false;
+        target->VisitAround([&](entt::entity) {
+            try { maps.CreatePrivateMap(9001); } catch (const std::logic_error&) { cloneBlocked = true; }
+            try { target->InsertEntity(unplaced); } catch (const std::logic_error&) { insertBlocked = true; }
+        });
+        Require(cloneBlocked && insertBlocked && runtime.MapCount() == 3 &&
+            !g_registry.any_of<ecs::SectorPlacement, ecs::SpatialEntity, ecs::ViewActiveTag>(unplaced),
+            "read-only query changed membership or leaked a private-map construction");
+        const auto directMembers = ecs::map::queries::Around(runtime, g_registry, targetHandle);
+        const auto compatibility = target->SnapshotAround();
+        Require(compatibility.world == &runtime && compatibility.result.empty() &&
+            compatibility.members.values.size() == directMembers.values.size(), "published query retained native-address records");
         auto directDetach = actors.Add(index, 150, 150, true);
         const auto beforeDetach = runtime.CaptureSector(targetHandle);
         const auto detachEpoch = ecs::ai_runtime::spatialEpoch;
@@ -546,6 +561,10 @@ int RunMapRuntimeExperiment(const std::string& fixtureRoot)
         Require(probe.callbacks == 1, "native detach callback did not run exactly once");
         Require(!maps.GetMap(index) && !runtime.Valid(cloneHandle) && !runtime.Valid(targetHandle), "private map survived teardown");
         Require(!runtime.Current(cloneSnapshot) && runtime.Current(baseSnapshot), "wrong map snapshot invalidated");
+        int retiredVisits = 0;
+        auto countRetired = [&](entt::entity) { ++retiredVisits; };
+        directMembers.ForEach(runtime, g_registry, countRetired);
+        Require(retiredVisits == 0, "ECS query visited a retired private map");
         Require(runtime.MapCount() == 2 && runtime.SectorCount() == initialSectors, "private teardown leaked ECS state");
         Require(catalog.Npcs(index).empty() && catalog.Bosses(index).empty() && catalog.Areas(index).empty() &&
             catalog.Npcs(9001).size() == 1 && catalog.RecordCount() == 3, "native retirement leaked/crossed metadata");
@@ -589,7 +608,7 @@ int RunMapRuntimeExperiment(const std::string& fixtureRoot)
         leavingSector->RemoveEntity(leavingPlayer);
         Require(!maps.GetMap(leavingMap) && !g_registry.all_of<ecs::SectorPlacement>(leavingPlayer),
             "player detach callback did not safely retire the map");
-        std::cout << "MAP_RUNTIME_NATIVE_PASSED clones=130 reentrant_teardown=1 terrain_cow=1 sector_ecs=1 generations=1 retire_on_player_detach=1 catalog=1 remote_definition=1 instance_metadata_cleanup=1 geometry_borrow=1\n";
+        std::cout << "MAP_RUNTIME_NATIVE_PASSED clones=130 reentrant_teardown=1 terrain_cow=1 sector_ecs=1 generations=1 retire_on_player_detach=1 catalog=1 remote_definition=1 instance_metadata_cleanup=1 geometry_borrow=1 ecs_queries=1 readonly_mutation_guard=1\n";
         return 0;
     } catch (const std::exception& error) {
         std::cerr << "MAP_RUNTIME_NATIVE_FAILED " << error.what() << '\n'; return 1;

@@ -34,6 +34,11 @@ class SECTREE_MAP
 		template< typename Func >
 		void for_each( Func & rfunc )
 		{
+			if (runtime_) {
+				const auto members = ecs::map::queries::InMap(*runtime_, g_registry, runtimeHandle_);
+				members.ForEach(*runtime_, g_registry, rfunc);
+				return;
+			}
 			// <Factor> Using snapshot copy to avoid side-effects
 			FCollectEntity collector;
 			for (auto* sectree : Sectors())

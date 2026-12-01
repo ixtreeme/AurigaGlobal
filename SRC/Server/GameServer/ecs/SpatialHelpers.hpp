@@ -31,11 +31,27 @@ inline LPSECTREE SectorOf(entt::registry& reg, entt::entity e)
 template <typename Func>
 inline void ForEachAround(entt::registry& reg, entt::entity e, Func&& func)
 {
+    const auto* placement = reg.valid(e) ? reg.try_get<ecs::SectorPlacement>(e) : nullptr;
+    if (placement && placement->owner) {
+        map::queries::ForEachAround(SECTREE_MANAGER::instance().MapRuntime(), reg, placement->owner, func);
+        return;
+    }
     LPSECTREE tree = SectorOf(reg, e);
     if (!tree)
         return;
-
     tree->ForEachAround(func);
+}
+
+// Published gameplay/AI queries resolve ECS components directly. The native
+// fallback is only for standalone construction and isolated service doubles.
+template<class F> inline void VisitAround(entt::registry& reg, const SECTREE* tree, F&& visit)
+{
+    if (!tree) return;
+    if (const auto owner = tree->RuntimeHandle()) {
+        map::queries::VisitAround(SECTREE_MANAGER::instance().MapRuntime(), reg, owner, std::forward<F>(visit));
+        return;
+    }
+    tree->VisitAround(std::forward<F>(visit));
 }
 
 // Resolve LPSECTREE directly from map coordinates.

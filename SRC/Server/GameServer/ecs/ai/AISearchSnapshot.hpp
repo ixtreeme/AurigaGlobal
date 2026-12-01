@@ -1,12 +1,15 @@
 #pragma once
 #include "AISearchBatch.hpp"
+#include "../map/MapHandles.hpp"
 #include <span>
 #include <thread>
 #include <memory>
-class SECTREE;
 namespace ecs::ai_search::live {
 struct Request { entt::entity self; int radius; };
-struct GroupIdentity { int32_t map,x,y; const SECTREE* tree; };
+struct GroupIdentity {
+    int32_t map,x,y;
+    ecs::map::SectorHandle sector;
+};
 struct FastInputs;
 struct Captured {
     Snapshot values;

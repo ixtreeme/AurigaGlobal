@@ -24,6 +24,12 @@ struct SectorIdentity { MapHandle map; uint32_t package{}; };
 struct SectorFacade { SECTREE* value{}; };
 struct SectorIndex { std::map<uint32_t, SectorHandle> values; };
 struct SectorBinding { uint32_t package; SECTREE* facade; };
+struct SectorRead {
+    MapHandle map;
+    const SectorMembers* members{};
+    const SectorNeighborhood* neighborhood{};
+    explicit operator bool() const { return members != nullptr; }
+};
 
 // Value-only metadata may be passed to workers. Resolution and all mutations
 // stay on the owner. Future zone ownership must use the same lifetime token.
@@ -55,6 +61,8 @@ public:
     SectorHandle Sector(MapHandle map, uint32_t package) const;
     SECTREE* Lookup(int32_t index, uint32_t package) const;
     SectorAccess Access(SectorHandle sector);
+    SectorRead ReadSector(SectorHandle sector) const;
+    const SectorMembers* ReadMembers(SectorHandle sector) const;
     SectorSnapshot CaptureSector(SectorHandle sector) const;
     bool Current(const SectorSnapshot& snapshot) const;
     std::vector<SECTREE*> Sectors(MapHandle map) const;

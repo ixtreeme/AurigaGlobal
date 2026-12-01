@@ -61,6 +61,7 @@ std::vector<LPSECTREE> SECTREE_MAP::Sectors() const
 void SECTREE_MAP::DrainEntities()
 {
     if (m_draining) return;
+    ecs::map::queries::RequireMutable();
     // Allocate before changing phase, so allocation failure cannot leave a
     // half-closed map. Lookups remain valid throughout teardown callbacks.
     const auto sectors = Sectors();
@@ -431,6 +432,7 @@ bool SECTREE_MANAGER::LoadAttribute(LPSECTREE_MAP pkMapSectree, const char * c_p
 
 int SECTREE_MANAGER::Build(const char * c_pszListFileName, const char* c_pszMapBasePath)
 {
+    ecs::map::queries::RequireMutable();
 	if (true == test_server)
 	{
 		LOG_INFO("[BUILD] Build {} {} ", c_pszListFileName, c_pszMapBasePath);
@@ -661,6 +663,7 @@ bool SECTREE_MANAGER::GetRandomLocation(int32_t lMapIndex, PIXEL_POSITION & r_po
 
 int32_t SECTREE_MANAGER::CreatePrivateMap(int32_t lMapIndex)
 {
+    ecs::map::queries::RequireMutable();
 	if (lMapIndex >= 10000)
 		return 0;
 

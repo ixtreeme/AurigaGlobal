@@ -153,25 +153,26 @@ Captured Capture(std::span<const Request> requests)
 {
     Captured out;
     out.values.actors.reserve(g_registry.storage<ecs::Position>().size());out.values.queries.reserve(requests.size());
-    std::unordered_map<entt::entity,uint32_t> actors;std::unordered_map<const SECTREE*,uint32_t> groups;
+    std::unordered_map<entt::entity,uint32_t> actors, groups;
+    auto& runtime = SECTREE_MANAGER::instance().MapRuntime();
     for(const auto& request:requests) {
         const auto self=request.self;const int radius=request.radius;
         uint32_t group=UINT32_MAX;
-        auto* tree=g_registry.valid(self) && radius>=0 ? ecs::PlayerRuntime::GetSectree(self) : nullptr;
-        if(tree) {
-            auto [entry,fresh]=groups.emplace(tree,static_cast<uint32_t>(out.values.neighborhoods.size()));group=entry->second;
+        const auto* placement = g_registry.valid(self) && radius >= 0 ? g_registry.try_get<ecs::SectorPlacement>(self) : nullptr;
+        const auto sector = placement ? placement->owner : ecs::map::SectorHandle{};
+        if (sector && runtime.ReadMembers(sector)) {
+            const auto candidate = static_cast<uint32_t>(out.values.neighborhoods.size());
+            const auto [entry,fresh] = groups.emplace(sector.entity,candidate); group=entry->second;
             if(fresh) {
-                out.identities.push_back({ecs::PlayerRuntime::GetMapIndex(self),ecs::PlayerRuntime::GetX(self),ecs::PlayerRuntime::GetY(self),tree});
+                out.identities.push_back({ecs::PlayerRuntime::GetMapIndex(self),ecs::PlayerRuntime::GetX(self),ecs::PlayerRuntime::GetY(self),sector});
                 auto& neighborhood=out.values.neighborhoods.emplace_back();
-                // This capture only reads owner-thread component values. Walk
-                // the ECS-backed members directly, preserving native order;
-                // callback-bearing gameplay still uses versioned snapshots.
-                tree->VisitAround([&](entt::entity member) {
+                auto read = [&](entt::entity member) {
                     auto [actor,newActor]=actors.emplace(member,static_cast<uint32_t>(out.values.actors.size()));
                     if(newActor)out.values.actors.push_back(ReadActor(member));
                     neighborhood.members.push_back(actor->second);
                     neighborhood.serialOnly|=(out.values.actors[actor->second].flags&ai::SerialOnly)!=0;
-                });
+                };
+                ecs::map::queries::VisitAround(runtime,g_registry,sector,read);
             }
         }
         auto q=ReadQuery(self,radius,group);q.serialOnly=group<out.values.neighborhoods.size() && out.values.neighborhoods[group].serialOnly;
@@ -189,13 +190,23 @@ bool Current(const Captured& snapshot)
     // newly spawned/moved/changed candidate could otherwise be silently missed.
     for(const auto& actor:snapshot.values.actors)if(ReadActor(actor.entity)!=actor)return false;
     for(size_t i=0;i<snapshot.identities.size();++i) {
-        const auto& id=snapshot.identities[i];auto* tree=SECTREE_MANAGER::instance().Get(id.map,id.x,id.y);
-        if(tree!=id.tree)return false;auto members=tree->SnapshotAround();size_t index=0;
-        for(const auto& member:members.result) {
-            if(!SectreeMember(member.entity,member.tree,member.Owner()))continue;
-            const auto& expected=snapshot.values.neighborhoods[i].members;
-            if(index>=expected.size() || member.entity!=snapshot.values.actors[expected[index++]].entity)return false;
+        const auto& id=snapshot.identities[i];size_t index=0;
+        bool same = true;
+        auto compare = [&](entt::entity entity) {
+            const auto& expected = snapshot.values.neighborhoods[i].members;
+            if (index >= expected.size() || entity != snapshot.values.actors[expected[index]].entity) same = false;
+            ++index;
+        };
+        auto& runtime = SECTREE_MANAGER::instance().MapRuntime();
+        {
+            SECTREEID coordinate{};
+            coordinate.coord.x = id.x / SECTREE_SIZE; coordinate.coord.y = id.y / SECTREE_SIZE;
+            if (runtime.Sector(runtime.Find(id.map), coordinate.package) != id.sector) return false;
+            if (!runtime.ReadMembers(id.sector)) return false;
+            const auto members = ecs::map::queries::Around(runtime,g_registry,id.sector);
+            members.ForEach(runtime,g_registry,compare);
         }
+        if (!same) return false;
         if(index!=snapshot.values.neighborhoods[i].members.size())return false;
     }
     for(const auto& q:snapshot.values.queries) {

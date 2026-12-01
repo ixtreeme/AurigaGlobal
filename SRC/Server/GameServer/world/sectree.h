@@ -5,6 +5,7 @@
 #include <Core/Logging.hpp>
 #include "../ecs/Registry.hpp"
 #include "../ecs/map/SectorComponents.hpp"
+#include "../ecs/map/SectorQueries.hpp"
 #include <memory>
 #include <unordered_map>
 #include <type_traits>
@@ -48,10 +49,15 @@ struct FCollectEntity {
         ecs::map::SectorHandle Owner() const { return {sector, world}; }
     };
     std::vector<Entry> result;
+    // Compatibility envelope for unmigrated callers. Published records contain
+    // only ECS handles; the native-address list is staging/test compatibility.
+    const ecs::map::Runtime* world{};
+    ecs::map::queries::Members members;
     void Add(entt::entity entity, const SECTREE* tree, ecs::map::SectorHandle owner = {}) {
         result.push_back({entity, owner.entity, owner.world, tree});
     }
     template<typename F> void ForEach(F& f) {
+        if (world) members.ForEach(*world, g_registry, f);
         for (const auto& entry : result) {
             if (!SectreeMember(entry.entity, entry.tree, entry.Owner())) continue;
             if constexpr (std::is_invocable_v<F&, entt::entity>)

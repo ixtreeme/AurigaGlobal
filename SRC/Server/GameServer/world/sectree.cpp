@@ -36,9 +36,8 @@ void Wake(entt::entity e) {
 }
 // Open SECTREE::VisitAround walks. They iterate member maps in place, so
 // no membership may change until they return.
-int readOnlyWalks = 0;
 void AssertNotWalking() {
-    assert(readOnlyWalks == 0 && "sector membership changed inside SECTREE::VisitAround");
+    ecs::map::queries::RequireMutable();
 }
 }
 
@@ -106,39 +105,21 @@ void SECTREE::Initialize() {
 }
 bool SECTREE::Contains(entt::entity e) const { return members_->values.contains(e); }
 void SECTREE::Collect(FCollectEntity& out) const {
-    for (const auto& [e, pc] : members_->values)
-        if (g_registry.valid(e)) out.Add(e, this, owner_);
+    if (!owner_) return; // Construction sectors have no published actors.
+    out.world = &SECTREE_MANAGER::instance().MapRuntime();
+    ecs::map::queries::Append(out.members, *out.world, g_registry, owner_);
 }
 FCollectEntity SECTREE::SnapshotAround(int rings) const {
     FCollectEntity result;
-    std::unordered_set<const SECTREE*> visited {this};
-    std::vector<const SECTREE*> current {this}, next;
-    for (int ring = 0; ring <= rings && !current.empty(); ++ring) {
-        next.clear();
-        for (const auto* tree : current) {
-            tree->Collect(result);
-            for (const auto& neighbor : tree->neighborhood_->values)
-                if (neighbor.facade && visited.insert(neighbor.facade).second) next.push_back(neighbor.facade);
-        }
-        current.swap(next);
+    if (owner_) {
+        result.world = &SECTREE_MANAGER::instance().MapRuntime();
+        result.members = ecs::map::queries::Around(*result.world, g_registry, owner_, rings);
     }
     return result;
 }
 void SECTREE::VisitAround(void (*visit)(void*, entt::entity), void* context) const {
-    ++readOnlyWalks;
-    struct Close { ~Close() { --readOnlyWalks; } } close;
-    const auto members = [&](const SECTREE* tree) {
-        for (const auto& [e, pc] : tree->members_->values)
-            if (g_registry.valid(e)) visit(context, e);
-    };
-    // SnapshotAround(1) order: this sector, then each distinct neighbour.
-    members(this);
-    for (auto it = neighborhood_->values.begin(); it != neighborhood_->values.end(); ++it) {
-        const SECTREE* neighbor = it->facade;
-        if (neighbor && neighbor != this && std::find_if(neighborhood_->values.begin(), it,
-                [neighbor](const auto& value) { return value.facade == neighbor; }) == it)
-            members(neighbor);
-    }
+    if (owner_)
+        ecs::map::queries::VisitAround(SECTREE_MANAGER::instance().MapRuntime(), g_registry, owner_, visit, context);
 }
 void SECTREE::Destroy() {
     if (lifecycle_->destroying) return;
@@ -200,7 +181,8 @@ bool SECTREE::InsertEntity(entt::entity e) {
 }
 
 bool SECTREE::InsertEntityImpl(entt::entity e) {
-    if (IsDestroying() || !g_registry.valid(e) || g_registry.all_of<ecs::SpatialRetiring>(e) ||
+    AssertNotWalking();
+    if (!owner_ || IsDestroying() || !g_registry.valid(e) || g_registry.all_of<ecs::SpatialRetiring>(e) ||
         ecs::VisibilitySystem::IsRemoving(g_registry, e)) return false;
     Relocation action(e);
     if (!action.entered) return false;
