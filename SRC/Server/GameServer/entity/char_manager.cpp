@@ -235,7 +235,7 @@ namespace
 	static int32_t Map1Wave_SpawnWave(CHARACTER_MANAGER& mgr, TMap1WaveEventState& st, const TEventManagerData* ev)
 	{
 		PIXEL_POSITION base;
-		if (!SECTREE_MANAGER::instance().GetMapBasePositionByMapIndex(st.mapIndex, base))
+		if (!SECTREE_MANAGER::instance().MapRuntime().Metadata().Base(st.mapIndex, base))
 		{
 			LOG_ERROR("Map1Wave_SpawnWave: cannot find base position for map {}", st.mapIndex);
 			return 0;
@@ -640,8 +640,8 @@ entt::entity CHARACTER_MANAGER::SpawnMobRandomPosition(uint32_t dwVnum, int32_t 
 	int32_t x, y;
 	for (i = 0; i < 2000; i++)
 	{
-		x = number(1, pkSectreeMap->m_setting.iWidth / 100 - 1) * 100 + pkSectreeMap->m_setting.iBaseX;
-		y = number(1, pkSectreeMap->m_setting.iHeight / 100 - 1) * 100 + pkSectreeMap->m_setting.iBaseY;
+		x = number(1, pkSectreeMap->Geometry().width / 100 - 1) * 100 + pkSectreeMap->Geometry().baseX;
+		y = number(1, pkSectreeMap->Geometry().height / 100 - 1) * 100 + pkSectreeMap->Geometry().baseY;
 		//LPSECTREE tree = SECTREE_MANAGER::instance().Get(lMapIndex, x, y);
 		LPSECTREE tree = pkSectreeMap->Find(x, y);
 
@@ -692,7 +692,7 @@ entt::entity CHARACTER_MANAGER::SpawnMobRandomPosition(uint32_t dwVnum, int32_t 
 	// if mob is npc with no empire assigned, assign to empire of map
 	if (pkMob->m_table.bType == CHAR_TYPE_NPC)
 		if (ecs::PlayerRuntime::GetEmpire(character) == 0)
-			ecs::PlayerRuntime::SetEmpire(character, SECTREE_MANAGER::instance().GetEmpireFromMapIndex(lMapIndex));
+			ecs::PlayerRuntime::SetEmpire(character, SECTREE_MANAGER::instance().MapRuntime().Metadata().Empire(lMapIndex));
 
 	ecs::MovementSystem::SetRotation(character, number(0, 360));
 
@@ -807,7 +807,7 @@ entt::entity CHARACTER_MANAGER::SpawnMobEntity(uint32_t dwVnum, int32_t lMapInde
 	// if mob is npc with no empire assigned, assign to empire of map
 	if (pkMob->m_table.bType == CHAR_TYPE_NPC)
 		if (ecs::PlayerRuntime::GetEmpire(character) == 0)
-			ecs::PlayerRuntime::SetEmpire(character, SECTREE_MANAGER::instance().GetEmpireFromMapIndex(lMapIndex));
+			ecs::PlayerRuntime::SetEmpire(character, SECTREE_MANAGER::instance().MapRuntime().Metadata().Empire(lMapIndex));
 
 #ifdef ENABLE_ANCIENT_PYRAMID
 	ecs::MovementSystem::SetRotation(character, iRot, true);

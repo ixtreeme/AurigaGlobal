@@ -9,6 +9,7 @@
 #include <vector>
 #include "MapHandles.hpp"
 #include "SectorComponents.hpp"
+#include "MapCatalog.hpp"
 
 class SECTREE;
 class SECTREE_MAP;
@@ -17,11 +18,6 @@ namespace ecs::map {
 
 enum class Phase : uint8_t { Active, Draining };
 struct Identity { int32_t index{}, sourceIndex{}; };
-struct Geometry {
-    int32_t baseX{}, baseY{}, width{}, height{}, cellScale{};
-    int32_t spawnX{}, spawnY{}, spawnZ{};
-    bool operator==(const Geometry&) const = default;
-};
 struct Lifecycle { Phase phase{Phase::Active}; uint64_t revision{1}; };
 struct MapFacade { SECTREE_MAP* value{}; };
 struct SectorIdentity { MapHandle map; uint32_t package{}; };
@@ -50,6 +46,10 @@ public:
     MapHandle Find(int32_t index) const;
     bool Valid(MapHandle map) const;
     bool Valid(SectorHandle sector) const;
+    Catalog& Metadata() { Owner(); return metadata_; }
+    const Catalog& Metadata() const { Owner(); return metadata_; }
+    const Geometry* GeometryOf(MapHandle map) const;
+    const Geometry* GeometryOf(int32_t index) const;
     SECTREE_MAP* Resolve(MapHandle map) const;
     SECTREE* Resolve(SectorHandle sector) const;
     SectorHandle Sector(MapHandle map, uint32_t package) const;
@@ -77,5 +77,6 @@ private:
     std::unordered_map<int32_t, MapHandle> index_;
     std::thread::id owner_;
     uint64_t world_;
+    Catalog metadata_;
 };
 }

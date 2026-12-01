@@ -138,8 +138,8 @@ namespace
         LPSECTREE_MAP map = SECTREE_MANAGER::instance().GetMap(mapIndex);
         if (!map)
             return false;
-        baseX = map->m_setting.iBaseX / 100;
-        baseY = map->m_setting.iBaseY / 100;
+        baseX = map->Geometry().baseX / 100;
+        baseY = map->Geometry().baseY / 100;
         return true;
     }
 

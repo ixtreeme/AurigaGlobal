@@ -627,7 +627,7 @@ bool TryOpenTypedPrivateShop(entt::entity,entt::entity) {Unexpected();}
 bool HasTypedCostumeTransfer(entt::entity) {Unexpected();}
 void CloseTypedShop(entt::entity) {Unexpected();}
 bool map_allow_find(int32_t) {Unexpected();}
-bool SECTREE_MANAGER::GetMapBasePositionByMapIndex(int32_t,PIXEL_POSITION&) {Unexpected();}
+
 bool DropEvent_CharStone_SetValue(const std::string&,int) {Unexpected();}
 bool DropEvent_RefineBox_SetValue(const std::string&,int) {Unexpected();}
 void ContinueOnFatalError() {Unexpected();}

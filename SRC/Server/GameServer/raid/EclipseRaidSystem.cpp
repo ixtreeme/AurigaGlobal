@@ -88,8 +88,8 @@ void StatePacket(Run& r,bool force=false){auto now=get_dword_time();if(!force&&n
   ecs::ChatSystem::Send(p,CHAT_TYPE_COMMAND,"er_aura %d %u %d",int(m.aura),m.auraEnd&& !Due(now,m.auraEnd)?(m.auraEnd-now)/1000:0,m.stacks);
  }
 }
-void Return(entt::entity p){if(!Valid(p)||!P::GetDesc(p))return;ecs::ChatSystem::Send(p,CHAT_TYPE_COMMAND,"er_release 0");int map=P::GetQuestFlag(p,"eclipse.return_map"),x=P::GetQuestFlag(p,"eclipse.return_x"),y=P::GetQuestFlag(p,"eclipse.return_y");auto* region=SECTREE_MANAGER::instance().GetMapRegion(map);
- if(map>0&&map<10000&&!IsMap(map)&&region&&x>=region->sx&&x<region->ex&&y>=region->sy&&y<region->ey){if(M::WarpSet(p,x,y,map))return;}M::GoHome(p);
+void Return(entt::entity p){if(!Valid(p)||!P::GetDesc(p))return;ecs::ChatSystem::Send(p,CHAT_TYPE_COMMAND,"er_release 0");int map=P::GetQuestFlag(p,"eclipse.return_map"),x=P::GetQuestFlag(p,"eclipse.return_x"),y=P::GetQuestFlag(p,"eclipse.return_y");auto* region=SECTREE_MANAGER::instance().MapRuntime().Metadata().Region(map);
+ if(map>0&&map<10000&&!IsMap(map)&&region&&x>=region->MinX()&&x<region->MaxX()&&y>=region->MinY()&&y<region->MaxY()){if(M::WarpSet(p,x,y,map))return;}M::GoHome(p);
 }
 void DestroyActors(Run& r){r.countdownAt=0;r.countdownEncounter=0;r.source.reset();r.rooted.clear();Broadcast(r,"er_root 0");for(auto e:r.actors)Destroy(e);r.actors.clear();r.bosses.clear();r.dead.clear();r.scheduler.Reset();r.hazards.clear();r.completionPending=false;Broadcast(r,"er_clear "+std::to_string(r.id));for(auto& m:r.members){m.aura=Mechanic::Strike;m.auraEnd=m.object=0;m.stacks=0;}}
 void Retire(Run& r){DestroyActors(r);r.state=State::Retiring;for(auto& m:r.members){auto p=Player(m);if(Present(r,p))Return(p);}r.changed=get_dword_time();}

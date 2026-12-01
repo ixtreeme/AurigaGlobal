@@ -107,6 +107,44 @@ It also retires a private map from a counted player's placement-destroy callback
 Removal validates the captured sector handle before updating activation again, so
 the returning callback cannot access a freed facade/component.
 
+## Third checkpoint: map catalog and atlas data
+
+`Runtime::Metadata()` now owns a separate EnTT catalog of map definitions,
+dungeon areas, NPC/boss atlas markers and restart overrides. Definitions include
+unhosted maps: routing, spawn and recall queries cannot depend on whether this
+process simulates the destination. Ordered definition entities preserve the old
+first-match behavior for overlapping world-coordinate regions. Exact-index
+lookups use the catalog directory; coordinate/name queries traverse definition
+entities in bootstrap order.
+
+The legacy manager's region vector, area/atlas maps, restart global and metadata
+query APIs have been removed. Gameplay, quests, login, routing, gathering and
+story callers use the catalog directly. `TMapSetting` and `TMapRegion` are gone.
+Loaded map facades borrow their immutable `Geometry` from the runtime component;
+their construction-only optional geometry is discarded at publication. Geometry
+and definitions use in-place deletion so unrelated instance retirement cannot
+invalidate borrowed rows. The catalog and live runtime retain owner-thread access.
+
+Private-map metadata uses its exact instance index and is removed by runtime
+retirement. Retiring a simulation of a public template preserves its definition
+and metadata, since they remain useful for cross-process routing. Read-only atlas
+and area queries no longer insert empty entries. Restart overrides retain the
+existing map-scoped, first-insert behavior and cell-to-world conversion, including
+valid zero-z positions and the all-zero fallback. Partial-name search now accepts
+a prefix and rejects missing/empty strings; spawn/base lookup also normalizes the
+first private index (`10000`). Bootstrap rejects overflowing map dimensions.
+
+Atlas publication reads catalog components and uses a standalone packet encoder.
+The existing NPC/boss packet layouts and marker coordinate units are unchanged.
+Packet size/count limits are checked before encoding; excessive data is logged
+instead of sending a wrapped length. NPC empty lists still emit no frame; boss
+empty lists still emit a five-byte frame. A native exporter supplies real encoder
+output to a Unity Editor validator, in addition to the native wire-layout tests.
+
+This checkpoint removes metadata bridges; native `SECTREE`/`SECTREE_MAP` behavior,
+terrain loading and callback-bearing spatial operations still exist. It does not
+introduce parallel world mutation, zone split/merge or consolidated CH processes.
+
 ## Alternatives and next checkpoints
 
 Keeping an ECS mirror beside the native map index would allow the two to drift.
@@ -118,10 +156,11 @@ The following checkpoints separate those risks:
 1. **Map/sector identity and lifetime:** this checkpoint; native regression tests
    cover actual clone, terrain sharing, teardown callbacks and the retained AI
    runtime. It is an architectural change, not a promised speedup.
-2. **Sector storage and queries:** sector state is now in ECS, with separate
-   callback-safe and read-only query paths. Remaining work includes the map-setting,
-   region/spawn/atlas metadata adapters and profiling visibility/movement in a live
-   Unity flow. Keep callback-safe enumeration separate from immutable worker snapshots.
+2. **Sector storage and queries:** sector state and map/region/spawn/atlas metadata
+   are now in ECS, with separate callback-safe and read-only query paths. Remaining
+   work includes moving native sector behavior into ECS services and profiling
+   visibility/movement in a live Unity flow. Keep callback-safe enumeration separate
+   from immutable worker snapshots.
 3. **Zone ownership:** introduce one authoritative writer for each simulation
    zone, boundary read snapshots and validated command application. Define
    transfer barriers before allowing parallel mutation. Reuse the existing
@@ -150,5 +189,6 @@ future work; this checkpoint does not implement them.
   change. Native checks alone do not satisfy that integration gate.
 
 First-checkpoint logs are under `E:/AurigaBuilds/map-ecs-20261201`; second-checkpoint
-logs are under `E:/AurigaBuilds/sector-ecs-20261201`. Server deployment is separate
-from these architecture checkpoints.
+logs are under `E:/AurigaBuilds/sector-ecs-20261201`; catalog-checkpoint logs are under
+`E:/AurigaBuilds/map-catalog-20261201`. Server deployment is separate from these
+architecture checkpoints.

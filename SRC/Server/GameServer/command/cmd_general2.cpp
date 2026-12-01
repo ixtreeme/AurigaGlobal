@@ -808,8 +808,8 @@ ACMD(do_save_savepoint) {
 			return;
 		}
 
-		int x = (ecs::PlayerRuntime::GetX(character) - map->m_setting.iBaseX) / 100;
-		int y = (ecs::PlayerRuntime::GetY(character) - map->m_setting.iBaseY) / 100;
+		int x = (ecs::PlayerRuntime::GetX(character) - map->Geometry().baseX) / 100;
+		int y = (ecs::PlayerRuntime::GetY(character) - map->Geometry().baseY) / 100;
 		PIXEL_POSITION pos { ecs::PlayerRuntime::GetX(character), ecs::PlayerRuntime::GetY(character), ecs::PlayerRuntime::GetZ(character) };
 
 		DBManager::instance().QueryPrepared(

@@ -144,7 +144,6 @@ void ecs::SocialSystem::SendGuildName(entt::entity, CGuild*) { Unexpected(); }
 bool SectreeMember(entt::entity, const SECTREE*, ecs::map::SectorHandle) { Unexpected(); }
 void SECTREE::Collect(FCollectEntity&) const { Unexpected(); }
 LPSECTREE_MAP SECTREE_MANAGER::GetMap(int32_t) { Unexpected(); }
-const TMapRegion* SECTREE_MANAGER::GetMapRegion(int32_t) { Unexpected(); }
 
 bool CHARACTER_MANAGER::GetCharactersByRaceNum(uint32_t, std::vector<entt::entity>&) { Unexpected(); }
 void DESC::BufferedPacket(const void*, int) { Unexpected(); }

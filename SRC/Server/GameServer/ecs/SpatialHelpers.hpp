@@ -65,13 +65,13 @@ inline bool IsAttrAt(int32_t mapIndex, int32_t x, int32_t y, uint32_t dwFlag)
 // Empire lookup by map index.
 inline uint8_t GetEmpireFromMap(int32_t mapIndex)
 {
-    return SECTREE_MANAGER::instance().GetEmpireFromMapIndex(mapIndex);
+    return SECTREE_MANAGER::instance().MapRuntime().Metadata().Empire(mapIndex);
 }
 
 // Recall position lookup.
 inline bool GetRecallPosition(int32_t mapIndex, uint8_t empire, PIXEL_POSITION& outPos)
 {
-    return SECTREE_MANAGER::instance().GetRecallPositionByEmpire(mapIndex, empire, outPos);
+    return SECTREE_MANAGER::instance().MapRuntime().Metadata().Recall(mapIndex, empire, outPos);
 }
 
 // Map metadata lookup by map index.
@@ -83,7 +83,7 @@ inline LPSECTREE_MAP GetMap(int32_t mapIndex)
 // Map index from world coordinates.
 inline int32_t MapIndexAt(int32_t x, int32_t y)
 {
-    return SECTREE_MANAGER::instance().GetMapIndex(x, y);
+    return SECTREE_MANAGER::instance().MapRuntime().Metadata().IndexAt(x, y);
 }
 
 // Movable position search (complex path - wraps as-is).

@@ -47,7 +47,7 @@ void Load(){loaded=true;nlohmann::json d;
  LOG_INFO("SPY_QUEST_CONFIG enabled={}",enabled);
 }
 Cell Position(entt::entity e){return {P::GetX(e)/100,P::GetY(e)/100};}
-Cell Local(int map,Cell c){const auto* r=SECTREE_MANAGER::instance().GetMapRegion(map);return r?Cell{c.x-r->sx/100,c.y-r->sy/100}:Cell{-1,-1};}
+Cell Local(int map,Cell c){const auto* r=SECTREE_MANAGER::instance().MapRuntime().Metadata().Region(map);return r?Cell{c.x-r->MinX()/100,c.y-r->MinY()/100}:Cell{-1,-1};}
 bool Step(int map,Cell a,Cell b){return navigation.Step(Local(map,a),Local(map,b));}
 bool Walk(int map,Cell c,bool fight=false){
  if(!navigation.Walk(Local(map,c)))return false;
@@ -79,8 +79,8 @@ entt::entity Spawn(Run& r,uint32_t race,Cell c,uint8_t role){
  if(!M::Show(e,r.map,c.x*100+50,c.y*100+50,0,false)){Destroy(e);return entt::null;}return e;
 }
 bool Plan(Run& r,entt::entity p){
- const auto* region=SECTREE_MANAGER::instance().GetMapRegion(r.map);if(!region||region->strMapName!="metin2_map_main_razor93")return false;
- Cell start=Position(p);Cell low{region->sx/100+12,region->sy/100+12},high{region->ex/100-12,region->ey/100-12};
+ const auto* region=SECTREE_MANAGER::instance().MapRuntime().Metadata().Region(r.map);if(!region||region->name!="metin2_map_main_razor93")return false;
+ Cell start=Position(p);Cell low{region->MinX()/100+12,region->MinY()/100+12},high{region->MaxX()/100-12,region->MaxY()/100-12};
  std::vector<Cell> goals;
  // Prefer the closest map edge, with several reachable meeting spots along it.
  for(int inset:{0,15,30,50})for(int offset:{0,30,-30,60,-60,100,-100}){
@@ -112,7 +112,7 @@ void Fight(Run& r){auto p=Player(r);g_registry.remove<CinematicLock>(p);r.phase=
 bool Click(entt::entity p,entt::entity npc){
  if(!loaded)Load();if(!enabled||!g_registry.valid(npc)||P::GetRaceNum(npc)!=9006)return false;
  if(!P::IsPC(p)||CombatSystem::IsDead(p)||P::GetMapIndex(p)!=P::GetMapIndex(npc)||Distance(Position(p),Position(npc))>5)return true;
- auto* region=SECTREE_MANAGER::instance().GetMapRegion(P::GetMapIndex(p));if(!region||region->strMapName!="metin2_map_main_razor93"){Notice(p,"SPY_WRONG_MAP");return true;}
+ auto* region=SECTREE_MANAGER::instance().MapRuntime().Metadata().Region(P::GetMapIndex(p));if(!region||region->name!="metin2_map_main_razor93"){Notice(p,"SPY_WRONG_MAP");return true;}
  if(P::GetQuestFlag(p,"spy_exposure.status")==3){Notice(p,"SPY_ALREADY_DONE");return true;}
  auto pid=P::GetPlayerID(p);auto found=runs.find(pid);if(found!=runs.end()&&found->second.phase!=Phase::Offer&&found->second.phase!=Phase::Return){State(found->second);return true;}
  if(runs.size()>=16&&found==runs.end()){Notice(p,"SPY_BUSY");return true;}

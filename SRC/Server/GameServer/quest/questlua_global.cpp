@@ -1144,7 +1144,7 @@ namespace quest
 
 		if (pkMap != nullptr)
 		{
-			regen_load_in_file( szFilename.c_str(), iMapIndex, pkMap->m_setting.iBaseX ,pkMap->m_setting.iBaseY );
+			regen_load_in_file( szFilename.c_str(), iMapIndex, pkMap->Geometry().baseX ,pkMap->Geometry().baseY );
 		}
 
 		return 0;
@@ -1249,7 +1249,7 @@ namespace quest
 			lua_pushnumber(L, -3);
 			return 1;
 		}
-		const entt::entity mob = CHARACTER_MANAGER::instance().SpawnMobEntity(dwVnum, lMapIndex, pkSectreeMap->m_setting.iBaseX+dwX*100, pkSectreeMap->m_setting.iBaseY+dwY*100, 0, false, -1);
+		const entt::entity mob = CHARACTER_MANAGER::instance().SpawnMobEntity(dwVnum, lMapIndex, pkSectreeMap->Geometry().baseX+dwX*100, pkSectreeMap->Geometry().baseY+dwY*100, 0, false, -1);
 		lua_pushnumber(L, mob != entt::null ? ecs::PlayerRuntime::GetPacketVID(mob) : 0);
 		return 1;
 	}
@@ -1320,7 +1320,7 @@ namespace quest
 		LOG_INFO("QUEST _spawn_mob_in_map: VNUM({}) COUNT({}) isAggressive(%b) MapIndex({}) MapX({}) MapY({})", dwVnum, count, isAggressive, iMapIndex, iMapX, iMapY);
 
 		PIXEL_POSITION pos;
-		if (!SECTREE_MANAGER::instance().GetMapBasePositionByMapIndex(iMapIndex, pos))
+		if (!SECTREE_MANAGER::instance().MapRuntime().Metadata().Base(iMapIndex, pos))
 		{
 			sys_err("QUEST _spawn_mob_in_map: cannot find base position in this map {}", iMapIndex);
 			lua_pushnumber(L, 0);
@@ -1419,7 +1419,7 @@ namespace quest
 		int32_t x2 = (int32_t)lua_tonumber(L, 3);
 		int32_t y2 = (int32_t)lua_tonumber(L, 4);
 
-		const int32_t mapIndex = SECTREE_MANAGER::instance().GetMapIndex( x1, y1 );
+		const int32_t mapIndex = SECTREE_MANAGER::instance().MapRuntime().Metadata().IndexAt( x1, y1 );
 
 		if (0 == mapIndex)
 		{
@@ -1477,7 +1477,7 @@ namespace quest
 		int32_t to_x2 = (int32_t)lua_tonumber(L, 7);
 		int32_t to_y2 = (int32_t)lua_tonumber(L, 8);
 
-		const int32_t mapIndex = SECTREE_MANAGER::instance().GetMapIndex( from_x1, from_y1 );
+		const int32_t mapIndex = SECTREE_MANAGER::instance().MapRuntime().Metadata().IndexAt( from_x1, from_y1 );
 
 		if (0 == mapIndex)
 		{
@@ -1621,7 +1621,7 @@ namespace quest
 		int iX = (int)lua_tonumber(L, 3);
 		int iY = (int)lua_tonumber(L, 4);
 		int iZ = (int)lua_tonumber(L, 5);
-		SECTREE_MANAGER::instance().AddRestartCityPos(iMapIndex, iEmpire, iX, iY, iZ);
+		SECTREE_MANAGER::instance().MapRuntime().Metadata().SetRestart(iMapIndex, iEmpire, {iX, iY, iZ});
 		return 0;
 	}
 #endif

@@ -33,7 +33,7 @@ namespace quest
 
 		PIXEL_POSITION pos;
 
-		if (!SECTREE_MANAGER::instance().GetMapBasePositionByMapIndex(ecs::PlayerRuntime::GetMapIndex(chEntity), pos))
+		if (!SECTREE_MANAGER::instance().MapRuntime().Metadata().Base(ecs::PlayerRuntime::GetMapIndex(chEntity), pos))
 		{
 			sys_err("cannot find base position in this map {}", ecs::PlayerRuntime::GetMapIndex(chEntity));
 			return 0;

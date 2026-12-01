@@ -356,7 +356,7 @@ ACMD(do_goto)
 
 		PIXEL_POSITION p;
 
-		if (SECTREE_MANAGER::instance().GetMapBasePosition(ecs::PlayerRuntime::GetX(character), ecs::PlayerRuntime::GetY(character), p))
+		if (SECTREE_MANAGER::instance().MapRuntime().Metadata().BaseAt(ecs::PlayerRuntime::GetX(character), ecs::PlayerRuntime::GetY(character), p))
 		{
 			x += p.x / 100;
 			y += p.y / 100;
@@ -886,9 +886,9 @@ ACMD(do_state)
 	auto* map = SECTREE_MANAGER::instance().GetMap(ecs::PlayerRuntime::GetMapIndex(tch));
 	if (pSec && map)
 	{
-		const TMapSetting& map_setting = map->m_setting;
+		const auto& map_setting = map->Geometry();
 		snprintf(buf + len, sizeof(buf) - len, " MapIndex %d Attribute %08X Local Position (%d x %d)",
-			ecs::PlayerRuntime::GetMapIndex(tch), pSec->GetAttribute(ecs::PlayerRuntime::GetX(tch), ecs::PlayerRuntime::GetY(tch)), (ecs::PlayerRuntime::GetX(tch) - map_setting.iBaseX)/100, (ecs::PlayerRuntime::GetY(tch) - map_setting.iBaseY)/100);
+			ecs::PlayerRuntime::GetMapIndex(tch), pSec->GetAttribute(ecs::PlayerRuntime::GetX(tch), ecs::PlayerRuntime::GetY(tch)), (ecs::PlayerRuntime::GetX(tch) - map_setting.baseX)/100, (ecs::PlayerRuntime::GetY(tch) - map_setting.baseY)/100);
 	}
 
 	ecs::ChatSystem::Send(character, CHAT_TYPE_INFO, "%s", buf);
@@ -1748,7 +1748,7 @@ ACMD(do_private)
 		ecs::MovementSystem::SaveExitLocation(character);
 
 		LPSECTREE_MAP pkSectreeMap = SECTREE_MANAGER::instance().GetMap(lMapIndex);
-		ecs::MovementSystem::WarpSet(character, pkSectreeMap->m_setting.posSpawn.x, pkSectreeMap->m_setting.posSpawn.y, lMapIndex);
+		ecs::MovementSystem::WarpSet(character, pkSectreeMap->Geometry().spawnX, pkSectreeMap->Geometry().spawnY, lMapIndex);
 	}
 	else
 		ecs::ChatSystem::Send(character, CHAT_TYPE_INFO, "Can't find map by index %d", map_index);

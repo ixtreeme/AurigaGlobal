@@ -828,7 +828,7 @@ FCollectEntity SECTREE::SnapshotAround(int) const { Unexpected(); }
 SECTREE_MAP * SECTREE_MANAGER::GetMap(int) { Unexpected(); }
 std::vector<LPSECTREE> SECTREE_MAP::Sectors() const { Unexpected(); }
 SECTREE * SECTREE_MANAGER::Get(int,int,int) { Unexpected(); }
-bool SECTREE_MANAGER::GetMapBasePosition(int,int,pixel_position_s &) { Unexpected(); }
+
 int SECTREE_MANAGER::CreatePrivateMap(int) { Unexpected(); }
 bool SECTREE_MANAGER::SaveAttributeToImage(int,char const *,SECTREE_MAP *) { Unexpected(); }
 void MountSystem::SummonHorse(entt::entity,bool,bool,unsigned int,char const *) { Unexpected(); }
@@ -984,7 +984,7 @@ void ecs::PlayerRuntime::SetQuestFlag(entt::entity,std::string const &,int) { Un
 int ecs::PlayerRuntime::GetSkillPowerByLevel(entt::entity,int,bool) { Unexpected(); }
 
 entt::entity PartySystem::GetNextOwnership(entt::entity, entt::entity, int, int) { Unexpected(); }
-bool SECTREE_MANAGER::GetRecallPositionByEmpire(int,unsigned char,pixel_position_s &) { Unexpected(); }
+
 bool MountSystem::IsRiding(entt::entity) { Unexpected(); }
 unsigned int MountSystem::GetMountVnum(entt::entity) { Unexpected(); }
 void NetworkSyncSystem::BroadcastSyncPacket(entt::basic_registry<entt::entity,std::allocator<entt::entity> > &,entt::entity) { Unexpected(); }

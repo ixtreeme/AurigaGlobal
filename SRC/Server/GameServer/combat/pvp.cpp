@@ -871,7 +871,7 @@ bool CPVPManager::CanAttack(entt::entity character, entt::entity victim, bool bI
 		return false;
 
 	{
-		uint8_t bMapEmpire = SECTREE_MANAGER::instance().GetEmpireFromMapIndex(ecs::PlayerRuntime::GetMapIndex(character));
+		uint8_t bMapEmpire = SECTREE_MANAGER::instance().MapRuntime().Metadata().Empire(ecs::PlayerRuntime::GetMapIndex(character));
 
 		if ( ((CombatSystem::GetPKMode(character) == PK_MODE_PROTECT) && ((ecs::PlayerRuntime::GetEmpire(character)) == bMapEmpire)) ||
 				((CombatSystem::GetPKMode(victim) == PK_MODE_PROTECT) && ((ecs::PlayerRuntime::GetEmpire(victim)) == bMapEmpire)) )

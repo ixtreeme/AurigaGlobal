@@ -684,8 +684,8 @@ namespace DungeonSystem
 		f.dungeon = dungeon;
 		f.party = pParty;
 		f.mapIndex = state->mapIndex;
-		f.x = pkSectreeMap->m_setting.posSpawn.x;
-		f.y = pkSectreeMap->m_setting.posSpawn.y;
+		f.x = pkSectreeMap->Geometry().spawnX;
+		f.y = pkSectreeMap->Geometry().spawnY;
 
 		PartySystem::ForEachOnlineMember(pParty, f);
 	}
@@ -845,7 +845,7 @@ namespace DungeonSystem
 			return entt::null;
 		}
 
-		const entt::entity mob = CHARACTER_MANAGER::instance().SpawnMobEntity(vnum, state->mapIndex, map->m_setting.iBaseX+x*100, map->m_setting.iBaseY+y*100, 0, false, dir == 0 ? -1 : dir);
+		const entt::entity mob = CHARACTER_MANAGER::instance().SpawnMobEntity(vnum, state->mapIndex, map->Geometry().baseX+x*100, map->Geometry().baseY+y*100, 0, false, dir == 0 ? -1 : dir);
 
 		if (mob != entt::null)
 		{
@@ -878,7 +878,7 @@ namespace DungeonSystem
 			return;
 		}
 
-		regen_do(filename, state->mapIndex, map->m_setting.iBaseX, map->m_setting.iBaseY, dungeon, once);
+		regen_do(filename, state->mapIndex, map->Geometry().baseX, map->Geometry().baseY, dungeon, once);
 	}
 
 	void AddRegen(entt::entity dungeon, LPREGEN regen)

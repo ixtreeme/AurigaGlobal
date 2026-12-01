@@ -10,7 +10,7 @@ bool CMapLocation::Get(
 uint8_t channel, 
 #endif
 int32_t x, int32_t y, int32_t& lIndex, uint32_t& lAddr, uint16_t & wPort) {
-	lIndex = SECTREE_MANAGER::instance().GetMapIndex(x, y);
+	lIndex = SECTREE_MANAGER::instance().MapRuntime().Metadata().IndexAt(x, y);
 	return Get(
 #ifdef ENABLE_GENERAL_CH
 channel, 

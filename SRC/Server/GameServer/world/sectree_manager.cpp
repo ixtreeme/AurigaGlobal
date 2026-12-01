@@ -37,7 +37,7 @@ uint16_t SECTREE_MANAGER::current_sectree_version = MAKEWORD(0, 3);
 
 SECTREE_MAP::SECTREE_MAP()
 {
-	memset( &m_setting, 0, sizeof(m_setting) );
+
 }
 
 SECTREE_MAP::~SECTREE_MAP()
@@ -72,7 +72,7 @@ void SECTREE_MAP::DrainEntities()
 
 SECTREE_MAP::SECTREE_MAP(SECTREE_MAP & r)
 {
-    m_setting = r.m_setting;
+    *stagedGeometry_ = r.Geometry();
     try {
         for (auto* original : r.Sectors()) {
             auto tree = std::make_unique<SECTREE>();
@@ -166,9 +166,7 @@ SECTREE_MANAGER::~SECTREE_MANAGER()
 bool SECTREE_MANAGER::PublishMap(int32_t index, int32_t sourceIndex, LPSECTREE_MAP map)
 {
     if (!map || map->runtime_ || map->IsDraining()) return false;
-    const auto& s = map->m_setting;
-    ecs::map::Geometry geometry{s.iBaseX, s.iBaseY, s.iWidth, s.iHeight, s.iCellScale,
-        s.posSpawn.x, s.posSpawn.y, s.posSpawn.z};
+    const auto geometry = map->Geometry();
     std::vector<ecs::map::SectorBinding> sectors;
     sectors.reserve(map->map_.size());
     for (const auto& [package, tree] : map->map_) sectors.push_back({package, tree});
@@ -183,7 +181,8 @@ bool SECTREE_MANAGER::PublishMap(int32_t index, int32_t sourceIndex, LPSECTREE_M
     for (const auto& binding : sectors)
         for (auto& neighbor : binding.facade->neighborhood_->values)
             neighbor.sector = neighbor.facade->RuntimeHandle();
-    map->m_setting.iIndex = index;
+    map->geometry_ = mapRuntime_.GeometryOf(handle);
+    map->stagedGeometry_.reset();
     map->runtimeHandle_ = handle;
     map->runtime_ = &mapRuntime_;
     map->map_.clear();
@@ -212,58 +211,39 @@ LPSECTREE SECTREE_MANAGER::Get(int32_t dwIndex, int32_t x, int32_t y)
 
 // -----------------------------------------------------------------------------
 // -----------------------------------------------------------------------------
-int SECTREE_MANAGER::LoadSettingFile(int32_t lMapIndex, const char * c_pszSettingFileName, TMapSetting & r_setting)
+int SECTREE_MANAGER::LoadSettingFile(int32_t index, const char* filename, ecs::map::MapSettings& settings)
 {
-	memset(&r_setting, 0, sizeof(TMapSetting));
-
-	nlohmann::json doc;
-
-	if (!JsonFile::Load(c_pszSettingFileName, doc))
-	{
-		LOG_ERROR("cannot open file: {}", c_pszSettingFileName);
-		return 0;
-	}
-
-	int iWidth = 0, iHeight = 0;
-
-	if (doc.contains("map_size") && doc.at("map_size").is_array() && doc.at("map_size").size() >= 2)
-	{
-		iWidth = doc.at("map_size").at(0).get<int>();
-		iHeight = doc.at("map_size").at(1).get<int>();
-	}
-
-	if (doc.contains("base_position") && doc.at("base_position").is_array() && doc.at("base_position").size() >= 2)
-	{
-		r_setting.iBaseX = doc.at("base_position").at(0).get<int>();
-		r_setting.iBaseY = doc.at("base_position").at(1).get<int>();
-	}
-
-	r_setting.iCellScale = doc.value("cell_scale", 0);
-
-	if ((iWidth == 0 && iHeight == 0) || r_setting.iCellScale == 0)
-	{
-		LOG_ERROR("Invalid Settings file: {}", c_pszSettingFileName);
-		return 0;
-	}
-
-	r_setting.iIndex = lMapIndex;
-	r_setting.iWidth = (r_setting.iCellScale * 128 * iWidth);
-	r_setting.iHeight = (r_setting.iCellScale * 128 * iHeight);
-	return 1;
+    settings = {}; settings.index = index;
+    nlohmann::json doc;
+    if (!JsonFile::Load(filename, doc)) return 0;
+    if (!doc.contains("map_size") || !doc["map_size"].is_array() || doc["map_size"].size() < 2) return 0;
+    auto& g = settings.geometry;
+    g.cellScale = doc.value("cell_scale", 0);
+    if (doc.contains("base_position") && doc["base_position"].is_array() && doc["base_position"].size() >= 2) {
+        g.baseX = doc["base_position"][0].get<int32_t>(); g.baseY = doc["base_position"][1].get<int32_t>();
+    }
+    const int32_t cellsX = doc["map_size"][0].get<int32_t>();
+    const int32_t cellsY = doc["map_size"][1].get<int32_t>();
+    const int64_t unit = int64_t(g.cellScale) * 128;
+    if (unit <= 0 || cellsX <= 0 || cellsY <= 0 ||
+        cellsX > INT32_MAX / unit || cellsY > INT32_MAX / unit) return 0;
+    const int64_t width = unit * cellsX, height = unit * cellsY;
+    g.width = int32_t(width); g.height = int32_t(height);
+    return ecs::map::Catalog::ValidGeometry(g) ? 1 : 0;
 }
 
-LPSECTREE_MAP SECTREE_MANAGER::BuildSectreeFromSetting(TMapSetting & r_setting)
+LPSECTREE_MAP SECTREE_MANAGER::BuildSectreeFromSetting(ecs::map::MapSettings & r_setting)
 {
 	LPSECTREE_MAP pkMapSectree = new SECTREE_MAP;
 
-	pkMapSectree->m_setting = r_setting;
+	*pkMapSectree->stagedGeometry_ = r_setting.geometry;
 
 	int32_t x, y;
 	LPSECTREE tree;
 
-	for (x = r_setting.iBaseX; x < r_setting.iBaseX + r_setting.iWidth; x += SECTREE_SIZE)
+	for (x = r_setting.geometry.baseX; x < r_setting.geometry.baseX + r_setting.geometry.width; x += SECTREE_SIZE)
 	{
-		for (y = r_setting.iBaseY; y < r_setting.iBaseY + r_setting.iHeight; y += SECTREE_SIZE)
+		for (y = r_setting.geometry.baseY; y < r_setting.geometry.baseY + r_setting.geometry.height; y += SECTREE_SIZE)
 		{
 			tree = new SECTREE;
 			tree->m_id.coord.x = x / SECTREE_SIZE;
@@ -273,19 +253,19 @@ LPSECTREE_MAP SECTREE_MANAGER::BuildSectreeFromSetting(TMapSetting & r_setting)
 		}
 	}
 
-	if ((r_setting.iBaseX + r_setting.iWidth) % SECTREE_SIZE)
+	if ((r_setting.geometry.baseX + r_setting.geometry.width) % SECTREE_SIZE)
 	{
 		tree = new SECTREE;
-		tree->m_id.coord.x = ((r_setting.iBaseX + r_setting.iWidth) / SECTREE_SIZE) + 1;
-		tree->m_id.coord.y = ((r_setting.iBaseY + r_setting.iHeight) / SECTREE_SIZE);
+		tree->m_id.coord.x = ((r_setting.geometry.baseX + r_setting.geometry.width) / SECTREE_SIZE) + 1;
+		tree->m_id.coord.y = ((r_setting.geometry.baseY + r_setting.geometry.height) / SECTREE_SIZE);
 		pkMapSectree->Add(tree->m_id.package, tree);
 	}
 
-	if ((r_setting.iBaseY + r_setting.iHeight) % SECTREE_SIZE)
+	if ((r_setting.geometry.baseY + r_setting.geometry.height) % SECTREE_SIZE)
 	{
 		tree = new SECTREE;
-		tree->m_id.coord.x = ((r_setting.iBaseX + r_setting.iWidth) / SECTREE_SIZE);
-		tree->m_id.coord.y = ((r_setting.iBaseX + r_setting.iHeight) / SECTREE_SIZE) + 1;
+		tree->m_id.coord.x = ((r_setting.geometry.baseX + r_setting.geometry.width) / SECTREE_SIZE);
+		tree->m_id.coord.y = ((r_setting.geometry.baseX + r_setting.geometry.height) / SECTREE_SIZE) + 1;
 		pkMapSectree->Add(tree->m_id.package, tree);
 	}
 
@@ -320,7 +300,7 @@ void SECTREE_MANAGER::LoadDungeon(int iIndex, const char * c_pszFileName)
 		sx += x;
 		sy += y;
 
-		m_map_pkArea[iIndex].insert(std::make_pair(position_name, TAreaInfo(x, y, sx, sy, dir)));
+		mapRuntime_.Metadata().AddArea(iIndex, position_name, {x, y, sx, sy, dir});
 
 		count++;
 	}
@@ -328,97 +308,40 @@ void SECTREE_MANAGER::LoadDungeon(int iIndex, const char * c_pszFileName)
 	LOG_TRACE("Dungeon Position Load [{:3}]{} count {}", iIndex, c_pszFileName, count);
 }
 
-bool SECTREE_MANAGER::LoadMapRegion(const char * c_pszFileName, TMapSetting & r_setting, const char * c_pszMapName)
+bool SECTREE_MANAGER::LoadMapRegion(const char* filename, ecs::map::MapSettings& settings, const char* name)
 {
-	if ( test_server )
-		LOG_TRACE("[LoadMapRegion] file({})", c_pszFileName);
-
-	nlohmann::json doc;
-
-	if (!JsonFile::Load(c_pszFileName, doc))
-		return false;
-
-	int32_t iX=0, iY=0;
-	PIXEL_POSITION pos[3] = { {0,0,0}, {0,0,0}, {0,0,0} };
-	int iEmpirePositionCount = 0;
-
-	if (doc.contains("spawn") && doc.at("spawn").is_array() && doc.at("spawn").size() >= 2)
-	{
-		iX = doc.at("spawn").at(0).get<int32_t>();
-		iY = doc.at("spawn").at(1).get<int32_t>();
-	}
-
-	if (doc.contains("empire_spawn") && doc.at("empire_spawn").is_array() && doc.at("empire_spawn").size() >= 3)
-	{
-		for (int n = 0; n < 3; ++n)
-		{
-			const auto& spawn = doc.at("empire_spawn").at(n);
-
-			if (!spawn.is_array() || spawn.size() < 2)
-			{
-				iEmpirePositionCount = 0;
-				break;
-			}
-
-			pos[n].x = spawn.at(0).get<int32_t>();
-			pos[n].y = spawn.at(1).get<int32_t>();
-			iEmpirePositionCount += 2;
-		}
-	}
-
-	if( iEmpirePositionCount == 6 )
-	{
-		for ( int n = 0; n < 3; ++n )
-			LOG_TRACE("LoadMapRegion {} {} ", pos[n].x, pos[n].y);
-	}
-	else
-	{
-		LOG_TRACE("LoadMapRegion no empire specific start point");
-	}
-
-	TMapRegion region{};
-
-	region.index = r_setting.iIndex;
-	region.sx = r_setting.iBaseX;
-	region.sy = r_setting.iBaseY;
-	region.ex = r_setting.iBaseX + r_setting.iWidth;
-	region.ey = r_setting.iBaseY + r_setting.iHeight;
-
-	region.strMapName = c_pszMapName;
-
-	region.posSpawn.x = r_setting.iBaseX + (iX * 100);
-	region.posSpawn.y = r_setting.iBaseY + (iY * 100);
-
-	r_setting.posSpawn = region.posSpawn;
-
-	LOG_TRACE("LoadMapRegion {} x {} ~ {} y {} ~ {}, town {} {}", region.index, region.sx, region.ex, region.sy, region.ey, region.posSpawn.x, region.posSpawn.y);
-
-	if (iEmpirePositionCount == 6)
-	{
-		region.bEmpireSpawnDifferent = true;
-
-		for (int i = 0; i < 3; i++)
-		{
-			region.posEmpire[i].x = r_setting.iBaseX + (pos[i].x * 100);
-			region.posEmpire[i].y = r_setting.iBaseY + (pos[i].y * 100);
-		}
-	}
-	else
-	{
-		region.bEmpireSpawnDifferent = false;
-	}
-
-	m_vec_mapRegion.emplace_back(region);
-
-	LOG_TRACE("LoadMapRegion {} End", region.index);
-	return true;
+    nlohmann::json doc;
+    if (!JsonFile::Load(filename, doc)) return false;
+    ecs::map::Definition definition;
+    definition.index = settings.index; definition.name = name; definition.geometry = settings.geometry;
+    const auto world = [](int32_t base, int32_t cells) -> int32_t {
+        const int64_t value = int64_t(base) + int64_t(cells) * 100;
+        if (value < INT32_MIN || value > INT32_MAX) throw std::invalid_argument("map spawn outside coordinate range");
+        return int32_t(value);
+    };
+    int32_t x = 0, y = 0;
+    if (doc.contains("spawn") && doc["spawn"].is_array() && doc["spawn"].size() >= 2) {
+        x = doc["spawn"][0].get<int32_t>(); y = doc["spawn"][1].get<int32_t>();
+    }
+    auto& g = definition.geometry;
+    g.spawnX = world(g.baseX, x); g.spawnY = world(g.baseY, y); g.spawnZ = 0;
+    if (doc.contains("empire_spawn") && doc["empire_spawn"].is_array() && doc["empire_spawn"].size() >= 3) {
+        definition.separateEmpireSpawns = true;
+        for (size_t i = 0; i < 3; ++i) {
+            const auto& spawn = doc["empire_spawn"][i];
+            if (!spawn.is_array() || spawn.size() < 2) { definition.separateEmpireSpawns = false; break; }
+            definition.empireSpawns[i] = {world(g.baseX, spawn[0].get<int32_t>()), world(g.baseY, spawn[1].get<int32_t>()), 0};
+        }
+    }
+    settings.geometry = definition.geometry;
+    return mapRuntime_.Metadata().Define(std::move(definition));
 }
 
-bool SECTREE_MANAGER::LoadAttribute(LPSECTREE_MAP pkMapSectree, const char * c_pszFileName, TMapSetting & r_setting)
+bool SECTREE_MANAGER::LoadAttribute(LPSECTREE_MAP pkMapSectree, const char * c_pszFileName, ecs::map::MapSettings & r_setting)
 {
     // The raid exports the same blocked cells to Unity and the server. This
     // explicit little-endian byte grid avoids an editor dependency on LZO.
-    if (r_setting.iIndex == 430) {
+    if (r_setting.index == 430) {
         auto raw = auriga::OpenFile((std::string(c_pszFileName)+".raw").c_str(), "rb");
         char magic[4]{}; uint32_t width=0,height=0;
         if(!raw || fread(magic,1,4,raw.get())!=4 || memcmp(magic,"AER1",4)!=0 ||
@@ -430,7 +353,7 @@ bool SECTREE_MANAGER::LoadAttribute(LPSECTREE_MAP pkMapSectree, const char * c_p
         constexpr int side=SECTREE_SIZE/CELL_SIZE;
         std::vector<uint32_t> page(side*side);
         for(uint32_t sy=0;sy<height/side;sy++)for(uint32_t sx=0;sx<width/side;sx++){
-            SECTREEID id;id.coord.x=r_setting.iBaseX/SECTREE_SIZE+sx;id.coord.y=r_setting.iBaseY/SECTREE_SIZE+sy;
+            SECTREEID id;id.coord.x=r_setting.geometry.baseX/SECTREE_SIZE+sx;id.coord.y=r_setting.geometry.baseY/SECTREE_SIZE+sy;
             auto* tree=pkMapSectree->Find(id.package);if(!tree)return false;
             for(int y=0;y<side;y++)for(int x=0;x<side;x++)page[y*side+x]=grid[(sy*side+y)*width+sx*side+x]?ATTR_BLOCK:0;
             tree->BindAttribute(new CAttribute(page.data(),side,side));
@@ -462,15 +385,15 @@ bool SECTREE_MANAGER::LoadAttribute(LPSECTREE_MAP pkMapSectree, const char * c_p
 		for (int x = 0; x < iWidth; ++x)
 		{
 			SECTREEID id;
-			id.coord.x = (r_setting.iBaseX / SECTREE_SIZE) + x;
-			id.coord.y = (r_setting.iBaseY / SECTREE_SIZE) + y;
+			id.coord.x = (r_setting.geometry.baseX / SECTREE_SIZE) + x;
+			id.coord.y = (r_setting.geometry.baseY / SECTREE_SIZE) + y;
 
 			LPSECTREE tree = pkMapSectree->Find(id.package);
 
 			// SERVER_ATTR_LOAD_ERROR
 			if (tree == nullptr)
 			{
-				LOG_ERROR("FATAL ERROR! LoadAttribute({}) - cannot find sectree(package={:x}, coord=({}, {}), map_index={}, map_base=({}, {}))", c_pszFileName, static_cast<uint32_t>(id.package), static_cast<int32_t>(id.coord.x), static_cast<int32_t>(id.coord.y), r_setting.iIndex, r_setting.iBaseX, r_setting.iBaseY);
+				LOG_ERROR("FATAL ERROR! LoadAttribute({}) - cannot find sectree(package={:x}, coord=({}, {}), map_index={}, map_base=({}, {}))", c_pszFileName, static_cast<uint32_t>(id.package), static_cast<int32_t>(id.coord.x), static_cast<int32_t>(id.coord.y), r_setting.index, r_setting.geometry.baseX, r_setting.geometry.baseY);
 				LOG_ERROR("ERROR_ATTR_POS({}, {}) attr_size({}, {})", x, y, iWidth, iHeight);
 				LOG_ERROR("CHECK! 'Setting.txt' and 'server_attr' MAP_SIZE!!");
 
@@ -506,206 +429,6 @@ bool SECTREE_MANAGER::LoadAttribute(LPSECTREE_MAP pkMapSectree, const char * c_p
 	return true;
 }
 
-bool SECTREE_MANAGER::GetRecallPositionByEmpire(int32_t iMapIndex, uint8_t bEmpire, PIXEL_POSITION & r_pos)
-{
-	auto it = m_vec_mapRegion.begin();
-
-	if (iMapIndex >= 10000)
-	{
-		iMapIndex /= 10000;
-	}
-#ifdef __VERSION_162__
-	{
-		int32_t iTargetX = 0, iTargetY = 0, iTargetZ = 0;
-		GetRestartCityPos(iMapIndex, bEmpire, iTargetX, iTargetY, iTargetZ);
-		if ((iTargetX != 0) || (iTargetY != 0) || (iTargetZ != 0))
-		{
-			r_pos.x = iTargetX * 100;
-			r_pos.y = iTargetY * 100;
-			r_pos.z = iTargetZ * 100;
-			return true;
-		}
-	}
-#endif
-
-	while (it != m_vec_mapRegion.end())
-	{
-		TMapRegion & rRegion = *(it++);
-
-		if (rRegion.index == iMapIndex)
-		{
-			if (rRegion.bEmpireSpawnDifferent && bEmpire >= 1 && bEmpire <= 3)
-				r_pos = rRegion.posEmpire[bEmpire - 1];
-			else
-				r_pos = rRegion.posSpawn;
-
-			return true;
-		}
-	}
-
-	return false;
-}
-
-bool SECTREE_MANAGER::GetCenterPositionOfMap(int32_t lMapIndex, PIXEL_POSITION & r_pos)
-{
-	std::vector<TMapRegion>::iterator it = m_vec_mapRegion.begin();
-
-	while (it != m_vec_mapRegion.end())
-	{
-		TMapRegion & rRegion = *(it++);
-
-		if (rRegion.index == lMapIndex)
-		{
-			r_pos.x = rRegion.sx + (rRegion.ex - rRegion.sx) / 2;
-			r_pos.y = rRegion.sy + (rRegion.ey - rRegion.sy) / 2;
-			r_pos.z = 0;
-			return true;
-		}
-	}
-
-	return false;
-}
-
-bool SECTREE_MANAGER::GetSpawnPositionByMapIndex(int32_t lMapIndex, PIXEL_POSITION& r_pos)
-{
-	if (lMapIndex> 10000) lMapIndex /= 10000;
-	std::vector<TMapRegion>::iterator it = m_vec_mapRegion.begin();
-
-	while (it != m_vec_mapRegion.end())
-	{
-		TMapRegion & rRegion = *(it++);
-
-		if (lMapIndex == rRegion.index)
-		{
-			r_pos = rRegion.posSpawn;
-			return true;
-		}
-	}
-
-	return false;
-}
-
-bool SECTREE_MANAGER::GetSpawnPosition(int32_t x, int32_t y, PIXEL_POSITION & r_pos)
-{
-	std::vector<TMapRegion>::iterator it = m_vec_mapRegion.begin();
-
-	while (it != m_vec_mapRegion.end())
-	{
-		TMapRegion & rRegion = *(it++);
-
-		if (x >= rRegion.sx && y >= rRegion.sy && x < rRegion.ex && y < rRegion.ey)
-		{
-			r_pos = rRegion.posSpawn;
-			return true;
-		}
-	}
-
-	return false;
-}
-
-bool SECTREE_MANAGER::GetMapBasePositionByMapIndex(int32_t lMapIndex, PIXEL_POSITION & r_pos)
-{
-	if (lMapIndex> 10000) lMapIndex /= 10000;
-	std::vector<TMapRegion>::iterator it = m_vec_mapRegion.begin();
-
-	while (it != m_vec_mapRegion.end())
-	{
-		TMapRegion & rRegion = *(it++);
-
-		//if (x >= rRegion.sx && y >= rRegion.sy && x < rRegion.ex && y < rRegion.ey)
-		if (lMapIndex == rRegion.index)
-		{
-			r_pos.x = rRegion.sx;
-			r_pos.y = rRegion.sy;
-			r_pos.z = 0;
-			return true;
-		}
-	}
-
-	return false;
-}
-
-bool SECTREE_MANAGER::GetMapBasePosition(int32_t x, int32_t y, PIXEL_POSITION & r_pos)
-{
-	std::vector<TMapRegion>::iterator it = m_vec_mapRegion.begin();
-
-	while (it != m_vec_mapRegion.end())
-	{
-		TMapRegion & rRegion = *(it++);
-
-		if (x >= rRegion.sx && y >= rRegion.sy && x < rRegion.ex && y < rRegion.ey)
-		{
-			r_pos.x = rRegion.sx;
-			r_pos.y = rRegion.sy;
-			r_pos.z = 0;
-			return true;
-		}
-	}
-
-	return false;
-}
-
-const TMapRegion* SECTREE_MANAGER::FindRegionByExactName(const std::string& name) const
-{
-    for (const auto& region : m_vec_mapRegion)
-        if (region.strMapName == name) return &region;
-    return nullptr;
-}
-
-const TMapRegion * SECTREE_MANAGER::FindRegionByPartialName(const char* szMapName)
-{
-	std::vector<TMapRegion>::iterator it = m_vec_mapRegion.begin();
-
-	while (it != m_vec_mapRegion.end())
-	{
-		TMapRegion & rRegion = *(it++);
-
-		if (rRegion.strMapName.find(szMapName))
-			return &rRegion;
-	}
-
-	return nullptr;
-}
-
-const TMapRegion * SECTREE_MANAGER::GetMapRegion(int32_t lMapIndex)
-{
-	std::vector<TMapRegion>::iterator it = m_vec_mapRegion.begin();
-
-	while (it != m_vec_mapRegion.end())
-	{
-		TMapRegion & rRegion = *(it++);
-
-		if (rRegion.index == lMapIndex)
-			return &rRegion;
-	}
-
-	return nullptr;
-}
-
-int32_t SECTREE_MANAGER::GetMapIndex(int32_t x, int32_t y)
-{
-	std::vector<TMapRegion>::iterator it = m_vec_mapRegion.begin();
-
-	while (it != m_vec_mapRegion.end())
-	{
-		TMapRegion & rRegion = *(it++);
-
-		if (x >= rRegion.sx && y >= rRegion.sy && x < rRegion.ex && y < rRegion.ey)
-			return rRegion.index;
-	}
-
-	LOG_INFO("SECTREE_MANAGER::GetMapIndex({}, {})", x, y);
-
-	std::vector<TMapRegion>::iterator i;
-	for (i = m_vec_mapRegion.begin(); i !=m_vec_mapRegion.end(); ++i)
-	{
-		TMapRegion & rRegion = *i;
-		LOG_INFO("{}: ({}, {}) ~ ({}, {})", rRegion.index, rRegion.sx, rRegion.sy, rRegion.ex, rRegion.ey);
-	}
-
-	return 0;
-}
-
 int SECTREE_MANAGER::Build(const char * c_pszListFileName, const char* c_pszMapBasePath)
 {
 	if (true == test_server)
@@ -738,8 +461,8 @@ int SECTREE_MANAGER::Build(const char * c_pszListFileName, const char* c_pszMapB
 
 		snprintf(szFilename, sizeof(szFilename), "%s/%s/setting.json", c_pszMapBasePath, szMapName);
 
-		TMapSetting setting;
-		setting.iIndex = iIndex;
+		ecs::map::MapSettings setting;
+		setting.index = iIndex;
 
 		if (!LoadSettingFile(iIndex, szFilename, setting))
 		{
@@ -761,7 +484,7 @@ int SECTREE_MANAGER::Build(const char * c_pszListFileName, const char* c_pszMapB
 		if (map_allow_find(iIndex))
 		{
 			LPSECTREE_MAP pkMapSectree = BuildSectreeFromSetting(setting);
-			LOG_INFO("[BUILD] Build {} {} [w/h {} {}, base {} {}]", c_pszListFileName, c_pszMapBasePath, setting.iWidth, setting.iHeight, setting.iBaseX, setting.iBaseY);
+			LOG_INFO("[BUILD] Build {} {} [w/h {} {}, base {} {}]", c_pszListFileName, c_pszMapBasePath, setting.geometry.width, setting.geometry.height, setting.geometry.baseX, setting.geometry.baseY);
             if (!PublishMap(iIndex, iIndex, pkMapSectree)) {
                 delete pkMapSectree;
                 LOG_ERROR("Duplicate or invalid map index {}", iIndex);
@@ -772,20 +495,20 @@ int SECTREE_MANAGER::Build(const char * c_pszListFileName, const char* c_pszMapB
 			LoadAttribute(pkMapSectree, szFilename, setting);
 
 			snprintf(szFilename, sizeof(szFilename), "%s/%s/regen.json", c_pszMapBasePath, szMapName);
-			regen_load(szFilename, setting.iIndex, setting.iBaseX, setting.iBaseY);
+			regen_load(szFilename, setting.index, setting.geometry.baseX, setting.geometry.baseY);
 
 			snprintf(szFilename, sizeof(szFilename), "%s/%s/npc.json", c_pszMapBasePath, szMapName);
-			regen_load(szFilename, setting.iIndex, setting.iBaseX, setting.iBaseY);
+			regen_load(szFilename, setting.index, setting.geometry.baseX, setting.geometry.baseY);
 
 			snprintf(szFilename, sizeof(szFilename), "%s/%s/boss.json", c_pszMapBasePath, szMapName);
 #ifdef ENABLE_ATLAS_BOSS
-			regen_load(szFilename, setting.iIndex, setting.iBaseX, setting.iBaseY, true);
+			regen_load(szFilename, setting.index, setting.geometry.baseX, setting.geometry.baseY, true);
 #else
-			regen_load(szFilename, setting.iIndex, setting.iBaseX, setting.iBaseY);
+			regen_load(szFilename, setting.index, setting.geometry.baseX, setting.geometry.baseY);
 #endif
 
 			snprintf(szFilename, sizeof(szFilename), "%s/%s/stone.json", c_pszMapBasePath, szMapName);
-			regen_load(szFilename, setting.iIndex, setting.iBaseX, setting.iBaseY);
+			regen_load(szFilename, setting.index, setting.geometry.baseX, setting.geometry.baseY);
 
 			snprintf(szFilename, sizeof(szFilename), "%s/%s/dungeon.json", c_pszMapBasePath, szMapName);
 			LoadDungeon(iIndex, szFilename);
@@ -845,7 +568,7 @@ bool SECTREE_MANAGER::GetValidLocation(int32_t lMapIndex, int32_t x, int32_t y, 
 /*			int32_t m = lMapIndex / 10000;
 			if (m == 216)
 			{
-				if (GetRecallPositionByEmpire (m, empire, r_pos))
+				if (mapRuntime_.Metadata().Recall(m, empire, r_pos))
 				{
 					r_lValidMapIndex = m;
 					return true;
@@ -867,28 +590,10 @@ bool SECTREE_MANAGER::GetValidLocation(int32_t lMapIndex, int32_t x, int32_t y, 
 	if (lRealMapIndex >= 10000)
 		lRealMapIndex = lRealMapIndex / 10000;
 
-	std::vector<TMapRegion>::iterator it = m_vec_mapRegion.begin();
-
-	while (it != m_vec_mapRegion.end())
-	{
-		TMapRegion & rRegion = *(it++);
-
-		if (rRegion.index == lRealMapIndex)
-		{
-			LPSECTREE tree = pkSectreeMap->Find(x, y);
-
-			if (!tree)
-			{
-				LOG_ERROR("cannot find tree by {} {} (map index {})", x, y, lMapIndex);
-				return false;
-			}
-
-			r_lValidMapIndex = lMapIndex;
-			r_pos.x = x;
-			r_pos.y = y;
-			return true;
-		}
-	}
+    if (mapRuntime_.Metadata().Region(lRealMapIndex)) {
+        if (!pkSectreeMap->Find(x, y)) return false;
+        r_lValidMapIndex = lMapIndex; r_pos.x = x; r_pos.y = y; return true;
+    }
 
 	LOG_ERROR("invalid location (map index {} {} x {})", lRealMapIndex, x, y);
 	return false;
@@ -903,21 +608,14 @@ bool SECTREE_MANAGER::GetRandomLocation(int32_t lMapIndex, PIXEL_POSITION & r_po
 
 	uint32_t x, y;
 
-	std::vector<TMapRegion>::iterator it = m_vec_mapRegion.begin();
-
-	while (it != m_vec_mapRegion.end())
-	{
-		TMapRegion & rRegion = *(it++);
-
-		if (rRegion.index != lMapIndex)
-			continue;
-
+    const auto* region = mapRuntime_.Metadata().Region(lMapIndex);
+    if (region) {
 		int i = 0;
 
 		while (i++ < 100)
 		{
-			x = number(rRegion.sx + 50, rRegion.ex - 50);
-			y = number(rRegion.sy + 50, rRegion.ey - 50);
+			x = number(region->MinX() + 50, region->MaxX() - 50);
+			y = number(region->MinY() + 50, region->MaxY() - 50);
 
 			if (iMaxDistance != 0)
 			{
@@ -1080,164 +778,6 @@ void SECTREE_MANAGER::DestroyPrivateMap(int32_t lMapIndex)
 	LOG_INFO("PRIVATE_MAP: {} destroyed", lMapIndex);
 }
 
-TAreaMap& SECTREE_MANAGER::GetDungeonArea(int32_t lMapIndex)
-{
-	auto it = m_map_pkArea.find(lMapIndex);
-
-	if (it == m_map_pkArea.end())
-	{
-		return m_map_pkArea[-1];
-	}
-	return it->second;
-}
-
-void SECTREE_MANAGER::SendNPCPosition(entt::entity ch)
-{
-	LPDESC d = ecs::PlayerRuntime::GetDesc(ch);
-	if (!d)
-		return;
-
-	int32_t lMapIndex = ecs::PlayerRuntime::GetMapIndex(ch);
-
-	if (m_mapNPCPosition[lMapIndex].empty())
-		return;
-
-	TEMP_BUFFER buf;
-	TPacketGCNPCPosition p;
-	p.header = HEADER_GC_NPC_POSITION;
-	p.count = m_mapNPCPosition[lMapIndex].size();
-
-	TNPCPosition np = {};
-
-
-
-	for (auto it = m_mapNPCPosition[lMapIndex].begin(); it != m_mapNPCPosition[lMapIndex].end(); ++it)
-	{
-		np.bType = it->bType;
-#ifdef ENABLE_MULTI_NAMES
-		np.name = it->name;
-#else
-		strlcpy(np.name, it->name, sizeof(np.name));
-#endif
-
-		LOG_INFO("Name ID: {}", np.name);
-		LOG_INFO("X: {}", np.x);
-		LOG_INFO("Y: {}", np.y);
-
-		np.x = it->x;
-		np.y = it->y;
-		buf.write(&np, sizeof(np));
-	}
-	// checkoutban van egy commit
-
-	p.size = sizeof(p) + buf.size();
-
-	if (buf.size())
-	{
-		d->BufferedPacket(&p, sizeof(TPacketGCNPCPosition));
-		d->Packet(buf.read_peek(), buf.size());
-	}
-	else
-		d->Packet(&p, sizeof(TPacketGCNPCPosition));
-}
-
-void SECTREE_MANAGER::InsertNPCPosition(int32_t lMapIndex, uint8_t bType,
-#ifdef ENABLE_MULTI_NAMES
-uint32_t szName
-#else
-const char* szName
-#endif
-, int32_t x, int32_t y)
-{
-	m_mapNPCPosition[lMapIndex].emplace_back(bType, szName, x, y);
-}
-
-#ifdef ENABLE_ATLAS_BOSS
-void SECTREE_MANAGER::SendBossPosition(entt::entity ch)
-{
-	LPDESC d = ecs::PlayerRuntime::GetDesc(ch);
-	if (!d)
-		return;
-
-	int32_t lMapIndex = ecs::PlayerRuntime::GetMapIndex(ch);
-
-	TEMP_BUFFER buf;
-	TPacketGCBossPosition p;
-	p.bHeader = HEADER_GC_BOSS_POSITION;
-	p.wCount = m_mapBossPosition[lMapIndex].size();
-
-	TBossPosition bp;
-
-	for (auto it = m_mapBossPosition[lMapIndex].begin(); it != m_mapBossPosition[lMapIndex].end(); ++it)
-	{
-		bp.bType = it->bType;
-#ifdef ENABLE_MULTI_NAMES
-		bp.szName = it->szName;
-#else
-		strlcpy(bp.szName, it->szName, sizeof(bp.szName));
-#endif
-		bp.lX = it->lX;
-		bp.lY = it->lY;
-		bp.lTime = it->lTime;
-		buf.write(&bp, sizeof(bp));
-	}
-
-	p.wSize = sizeof(p) + buf.size();
-
-	if (buf.size())
-	{
-		d->BufferedPacket(&p, sizeof(TPacketGCBossPosition));
-		d->Packet(buf.read_peek(), buf.size());
-	}
-	else
-		d->Packet(&p, sizeof(TPacketGCBossPosition));
-}
-
-void SECTREE_MANAGER::InsertBossPosition(int32_t lMapIndex, uint8_t bType,
-#ifdef ENABLE_MULTI_NAMES
-uint32_t szName
-#else
-const char* szName
-#endif
-, int32_t lX, int32_t lY, int32_t lTime)
-{
-	m_mapBossPosition[lMapIndex].push_back(boss_info(bType, szName, lX, lY, lTime));
-}
-#endif
-
-uint8_t SECTREE_MANAGER::GetEmpireFromMapIndex(int32_t lMapIndex)
-{
-	if (lMapIndex >= 1 && lMapIndex <= 20)
-		return 1;
-
-	if (lMapIndex >= 21 && lMapIndex <= 40)
-		return 2;
-
-	if (lMapIndex >= 41 && lMapIndex <= 60)
-		return 3;
-
-	if ( lMapIndex == 184 || lMapIndex == 185 )
-		return 1;
-
-	if ( lMapIndex == 186 || lMapIndex == 187 )
-		return 2;
-
-	if ( lMapIndex == 188 || lMapIndex == 189 )
-		return 3;
-
-	switch ( lMapIndex )
-	{
-		case 190 :
-			return 1;
-		case 191 :
-			return 2;
-		case 192 :
-			return 3;
-	}
-
-	return 0;
-}
-
 class FRemoveIfAttr
 {
 	public:
@@ -1261,7 +801,7 @@ class FRemoveIfAttr
 				{
 					PIXEL_POSITION pos;
 
-					if (SECTREE_MANAGER::instance().GetRecallPositionByEmpire(ecs::PlayerRuntime::GetMapIndex(chEntity), ecs::PlayerRuntime::GetEmpire(chEntity), pos))
+					if (SECTREE_MANAGER::instance().MapRuntime().Metadata().Recall(ecs::PlayerRuntime::GetMapIndex(chEntity), ecs::PlayerRuntime::GetEmpire(chEntity), pos))
 						ecs::MovementSystem::WarpSet(chEntity, pos.x, pos.y);
 					else
 						ecs::MovementSystem::WarpSet(chEntity, EMPIRE_START_X(ecs::PlayerRuntime::GetEmpire(chEntity)), EMPIRE_START_Y(ecs::PlayerRuntime::GetEmpire(chEntity)));
@@ -1452,8 +992,8 @@ bool SECTREE_MANAGER::SaveAttributeToImage(int32_t lMapIndex, const char * c_psz
 		}
 	}
 
-	int iMapHeight = pMap->m_setting.iHeight / 128 / 200;
-	int iMapWidth = pMap->m_setting.iWidth / 128 / 200;
+	int iMapHeight = pMap->Geometry().height / 128 / 200;
+	int iMapWidth = pMap->Geometry().width / 128 / 200;
 
 	if (iMapHeight < 0 || iMapWidth < 0)
 	{
@@ -1487,14 +1027,14 @@ bool SECTREE_MANAGER::SaveAttributeToImage(int32_t lMapIndex, const char * c_psz
 			{
 				SECTREEID id;
 
-				id.coord.x = x + pMap->m_setting.iBaseX / SECTREE_SIZE;
-				id.coord.y = y + pMap->m_setting.iBaseY / SECTREE_SIZE;
+				id.coord.x = x + pMap->Geometry().baseX / SECTREE_SIZE;
+				id.coord.y = y + pMap->Geometry().baseY / SECTREE_SIZE;
 
 				LPSECTREE pSec = pMap->Find(id.package);
 
 				if (!pSec)
 				{
-					LOG_ERROR("cannot get sectree for {} {} {} {}", static_cast<int32_t>(id.coord.x), static_cast<int32_t>(id.coord.y), pMap->m_setting.iBaseX, pMap->m_setting.iBaseY);
+					LOG_ERROR("cannot get sectree for {} {} {} {}", static_cast<int32_t>(id.coord.x), static_cast<int32_t>(id.coord.y), pMap->Geometry().baseX, pMap->Geometry().baseY);
 					continue;
 				}
 
@@ -1645,45 +1185,7 @@ struct FCountMonsters
 	}
 };
 
-#ifdef __VERSION_162__
-struct SRestartCityPos
-{
-	SRestartCityPos(int i2Empire = 0, int i2X = 0, int i2Y = 0, int i2Z = 0) : iEmpire(i2Empire), iX(i2X), iY(i2Y), iZ(i2Z) {}
-	int iEmpire, iX, iY, iZ;
-};
 
-static std::map<int, SRestartCityPos> m_restart_city_pos;
-
-void SECTREE_MANAGER::GetRestartCityPos(int iMapIndex, int iEmpire, int &iTargetX, int &iTargetY, int &iTargetZ)
-{
-	auto iter = m_restart_city_pos.begin();
-	for (; iter != m_restart_city_pos.end(); ++iter)
-	{
-		if (iter->first == iMapIndex)
-		{
-			if (iter->second.iEmpire == iEmpire)
-			{
-				iTargetX = iter->second.iX;
-				iTargetY = iter->second.iY;
-				iTargetZ = iter->second.iZ;
-				break;
-			}
-		}
-	}
-
-	return;
-}
-
-void SECTREE_MANAGER::AddRestartCityPos(int iMapIndex, int iEmpire, int iX, int iY, int iZ)
-{
-	int iTargetX = 0, iTargetY = 0, iTargetZ = 0;
-	SECTREE_MANAGER::instance().GetRestartCityPos(iMapIndex, iEmpire, iTargetX, iTargetY, iTargetZ);
-	if ((iTargetX != 0) && (iTargetY != 0))
-		return;
-
-	m_restart_city_pos.insert(std::make_pair(iMapIndex, SRestartCityPos(iEmpire, iX, iY, iZ)));
-}
-#endif
 
 size_t SECTREE_MANAGER::GetMonsterCountInMap(int32_t lMapIndex)
 {

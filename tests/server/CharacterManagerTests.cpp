@@ -383,9 +383,9 @@ LPSECTREE SECTREE_MAP::Find(uint32_t, uint32_t) { Unexpected(); }
 std::vector<LPSECTREE> SECTREE_MAP::Sectors() const { Unexpected(); }
 LPSECTREE_MAP SECTREE_MANAGER::GetMap(int32_t) { Unexpected(); }
 LPSECTREE SECTREE_MANAGER::Get(int32_t, int32_t, int32_t) { Unexpected(); }
-bool SECTREE_MANAGER::GetMapBasePositionByMapIndex(int32_t, PIXEL_POSITION&) { Unexpected(); }
+
 bool SECTREE_MANAGER::GetMovablePosition(int32_t, int32_t, int32_t, PIXEL_POSITION&) { Unexpected(); }
-uint8_t SECTREE_MANAGER::GetEmpireFromMapIndex(int32_t) { Unexpected(); }
+
 void DungeonSystem::DeadCharacter(entt::entity, entt::entity) { Unexpected(); }
 entt::entity CDungeonManager::FindByMapIndex(int32_t) { Unexpected(); }
 void DBManager::SendMoneyLog(uint8_t, uint32_t, int64_t) { Unexpected(); }

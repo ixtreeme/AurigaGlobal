@@ -511,7 +511,7 @@ bool SECTREE::IsAttr(int,int,unsigned int) { UnexpectedService(__func__); }
 SECTREE * SECTREE_MANAGER::Get(int,int,int) { UnexpectedService(__func__); }
 bool SECTREE_MANAGER::GetMovablePosition(int,int,int,pixel_position_s &) { UnexpectedService(__func__); }
 bool SECTREE_MANAGER::IsMovablePosition(int,int,int) { UnexpectedService(__func__); }
-unsigned char SECTREE_MANAGER::GetEmpireFromMapIndex(int) { UnexpectedService(__func__); }
+
 void DungeonSystem::Notice(entt::entity, unsigned int,char const *,bool) { UnexpectedService(__func__); }
 void DungeonSystem::KillAll(entt::entity) { UnexpectedService(__func__); }
 void DungeonSystem::KillAllMonsters(entt::entity) { UnexpectedService(__func__); }

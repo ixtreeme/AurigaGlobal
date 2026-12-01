@@ -140,13 +140,6 @@ P2P_MANAGER::~P2P_MANAGER() = default;
 CCI* P2P_MANAGER::FindByPID(uint32_t) { return nullptr; }
 SECTREE_MANAGER::SECTREE_MANAGER() = default;
 SECTREE_MANAGER::~SECTREE_MANAGER() = default;
-bool SECTREE_MANAGER::GetRecallPositionByEmpire(int32_t, uint8_t, PIXEL_POSITION& pos)
-{
-    pos.x = 100;
-    pos.y = 200;
-    pos.z = 0;
-    return true;
-}
 marriage::WeddingManager::WeddingManager() = default;
 marriage::WeddingManager::~WeddingManager() = default;
 bool marriage::WeddingManager::End(uint32_t mapIndex) { endedMaps.push_back(mapIndex); return weddingEndSucceeds; }
@@ -394,6 +387,12 @@ void NearCheckFollowsTheCouple()
 void WeddingMapLifecycle()
 {
     Reset();
+    // Replace the former always-successful recall stub with the destination
+    // template actually used by the production wedding warp.
+    ecs::map::Definition wedding;
+    wedding.index = 81; wedding.name = "wedding_fixture";
+    wedding.geometry = {0, 0, 1024, 1024, 50, 100, 200, 0};
+    Check(sectree_manager.MapRuntime().Metadata().Define(std::move(wedding)), "wedding recall fixture failed");
     marriages.Add(10, 20, now, "first", "second");
     const auto couple = marriages.Get(10);
     const auto a = Character(10);

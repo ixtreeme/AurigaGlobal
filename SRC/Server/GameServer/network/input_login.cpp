@@ -1,4 +1,5 @@
 #include "stdafx.h"
+#include "../world/MapAtlas.hpp"
 #include "../pet/AccountCollectionSystem.hpp"
 #include "character_selection.h"
 #include <common/character_creation.h>
@@ -609,7 +610,7 @@ void CInputLogin::Entergame(LPDESC d, const char* data)
 	if (!SECTREE_MANAGER::instance().GetMovablePosition(ecs::PlayerRuntime::GetMapIndex(ch), pos.x, pos.y, pos))
 	{
 		PIXEL_POSITION pos2;
-		SECTREE_MANAGER::instance().GetRecallPositionByEmpire(ecs::PlayerRuntime::GetMapIndex(ch), ecs::PlayerRuntime::GetEmpire(ch), pos2);
+		SECTREE_MANAGER::instance().MapRuntime().Metadata().Recall(ecs::PlayerRuntime::GetMapIndex(ch), ecs::PlayerRuntime::GetEmpire(ch), pos2);
 
 		LOG_ERROR("!GetMovablePosition (name {} {}x{} map {} changed to {}x{})", ecs::PlayerRuntime::GetName(ch).data(), pos.x, pos.y, ecs::PlayerRuntime::GetMapIndex(ch), pos2.x, pos2.y);
 		pos = pos2;
@@ -628,9 +629,9 @@ void CInputLogin::Entergame(LPDESC d, const char* data)
 	ecs::ViewSystem::ViewReencode(ch);
 	SendTypedInventory(ch); // the typed load may have finished during loading
 	AccountCollectionSystem::Request(ch);
-	SECTREE_MANAGER::instance().SendNPCPosition(ch);
+	ecs::map::PublishNpcAtlas(SECTREE_MANAGER::instance().MapRuntime().Metadata(), ch);
 #ifdef ENABLE_ATLAS_BOSS
-	SECTREE_MANAGER::instance().SendBossPosition(ch);
+	ecs::map::PublishBossAtlas(SECTREE_MANAGER::instance().MapRuntime().Metadata(), ch);
 #endif
 #ifdef ENABLE_CPP_DUNGEON_RAZOR93
 

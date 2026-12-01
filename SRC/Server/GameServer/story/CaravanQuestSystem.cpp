@@ -35,9 +35,9 @@ struct Member {uint32_t pid=0;bool ready=false;int mode=0;float x=0,z=-.5f;int64
 struct Run {uint32_t id=0,leader=0;int map=0,arrivalStage=0;bool privateMap=false;Phase phase=Phase::Offer;int64_t started=0,changed=0,lastWave=0;uint32_t lastSend=0,changedTick=0;std::vector<Member> members;std::vector<entt::entity> enemies;entt::entity cart=entt::null,giver=entt::null,receiver=entt::null;Vehicle vehicle;float x=0,y=0,throttle=.55f,steer=0;size_t waypoint=1;std::string failure;std::set<uint32_t> viewers;unsigned encounter=0;uint32_t nextHazard=1,nextBoardAt=0;std::vector<Encounter::Hazard> hazards;};
 std::map<uint32_t,Run> runs;std::vector<SpyQuest::Cell> route;SpyQuest::Navigation nav;bool loaded=false,enabled=false;uint32_t previous=0;std::map<int,std::pair<entt::entity,entt::entity>> fixtures;
 int templateIndex=ForestTemplate,maxRuns=32;std::string entryMap="metin2_map_main_razor93";SpyQuest::Cell entryPosition{23,28};
-// Private sectors retain their template's world coordinates, but GetMapRegion only
+// Private sectors retain their template's world coordinates, but catalog.Region only
 // indexes public templates. Always normalize before resolving the coordinate base.
-const TMapRegion* Region(int map){return SECTREE_MANAGER::instance().GetMapRegion(TemplateOf(map));}
+const ecs::map::Definition* Region(int map){return SECTREE_MANAGER::instance().MapRuntime().Metadata().Region(TemplateOf(map));}
 bool InForest(int map){return ForestMap(map);}
 std::map<int,int64_t> draining;std::map<uint32_t,int64_t> returnRetry;
 int64_t Now(){return get_global_time();}
@@ -57,11 +57,11 @@ void Load(){loaded=true;nlohmann::json j;
   }
  }LOG_INFO("CARAVAN_QUEST_CONFIG enabled={} points={} private_template={}",enabled,route.size(),templateIndex);
 }
-std::pair<int,int> Global(int map,SpyQuest::Cell c){auto* region=Region(map);return region?std::pair{region->sx+c.x*100+50,region->sy+c.y*100+50}:std::pair{0,0};}
-bool Walk(int map,int x,int y){auto* region=Region(map);if(!region)return false;SpyQuest::Cell c{(x-region->sx)/100,(y-region->sy)/100};
+std::pair<int,int> Global(int map,SpyQuest::Cell c){auto* region=Region(map);return region?std::pair{region->MinX()+c.x*100+50,region->MinY()+c.y*100+50}:std::pair{0,0};}
+bool Walk(int map,int x,int y){auto* region=Region(map);if(!region)return false;SpyQuest::Cell c{(x-region->MinX())/100,(y-region->MinY())/100};
  for(int dx=-2;dx<=2;dx++)for(int dy=-2;dy<=2;dy++)if(!nav.Walk({c.x+dx,c.y+dy}))return false;
  auto* sector=SECTREE_MANAGER::instance().Get(map,x,y);return sector&&!(sector->GetAttribute(x,y)&(ATTR_BLOCK|ATTR_OBJECT|ATTR_BANPK));}
-bool Landing(int map,int x,int y){auto* region=Region(map);if(!region||!nav.Walk({(x-region->sx)/100,(y-region->sy)/100}))return false;auto* sector=SECTREE_MANAGER::instance().Get(map,x,y);return sector&&!(sector->GetAttribute(x,y)&(ATTR_BLOCK|ATTR_OBJECT));}
+bool Landing(int map,int x,int y){auto* region=Region(map);if(!region||!nav.Walk({(x-region->MinX())/100,(y-region->MinY())/100}))return false;auto* sector=SECTREE_MANAGER::instance().Get(map,x,y);return sector&&!(sector->GetAttribute(x,y)&(ATTR_BLOCK|ATTR_OBJECT));}
 entt::entity Spawn(uint32_t race,int map,int x,int y,uint32_t id,uint8_t role){auto e=CHARACTER_MANAGER::instance().SpawnMobEntity(race,map,x,y,0,false,0,false);if(!Valid(e))return entt::null;
  auto original=CMobManager::instance().Get(race);if(!original){Destroy(e);return entt::null;}auto proto=std::make_shared<CMob>(*original);auto& t=proto->m_table;
  t.dwExp=t.dwGoldMin=t.dwGoldMax=t.dwDropItemVnum=t.dwResurrectionVnum=t.dwSummonVnum=0;t.dwAIFlag=0;t.bRegenPercent=0;
@@ -83,7 +83,7 @@ void ValidateInstances(){static bool done=false;if(done||!SECTREE_MANAGER::insta
 void ReturnHome(entt::entity p){if(!Valid(p)||!P::GetDesc(p))return;auto pid=P::GetPlayerID(p);if(returnRetry[pid]>Now())return;returnRetry[pid]=Now()+5;
  int map=P::GetQuestFlag(p,"caravan_food.return_map"),x=P::GetQuestFlag(p,"caravan_food.return_x"),y=P::GetQuestFlag(p,"caravan_food.return_y");
  // Return coordinates are server-written; stale private destinations are never reused.
- auto* region=Region(map);if(map>0&&map<10000&&!InForest(map)&&region&&x>=region->sx&&x<region->ex&&y>=region->sy&&y<region->ey){if(M::WarpSet(p,x,y,map))return;}
+ auto* region=Region(map);if(map>0&&map<10000&&!InForest(map)&&region&&x>=region->MinX()&&x<region->MaxX()&&y>=region->MinY()&&y<region->MaxY()){if(M::WarpSet(p,x,y,map))return;}
  M::GoHome(p);
 }
 bool Present(Run& r,Member& m){auto p=Player(m);if(m.released||m.mode<0||!Valid(p)||!P::GetDesc(p)||P::GetMapIndex(p)!=r.map||CombatSystem::IsDead(p)||MountSystem::GetMountVnum(p)||P::GetRaceNum(p)>=8||Distance(p,r.giver)>20)return false;auto victim=CombatSystem::GetVictim(p);return !Valid(victim)||CombatSystem::IsDead(victim);}
@@ -201,7 +201,7 @@ bool AllowCombat(entt::entity attacker,entt::entity victim){
  return true;
 }
 bool Click(entt::entity p,entt::entity npc){if(!loaded)Load();if(!enabled||!Valid(npc)||P::GetRaceNum(npc)!=20042)return false;
- auto* region=Region(P::GetMapIndex(p));if(!region||region->strMapName!=entryMap||P::GetMapIndex(p)>=10000)return false;
+ auto* region=Region(P::GetMapIndex(p));if(!region||region->name!=entryMap||P::GetMapIndex(p)>=10000)return false;
  if(!P::IsPC(p)||CombatSystem::IsDead(p)||Distance(p,npc)>5)return true;
  auto pid=P::GetPlayerID(p);if(auto* existing=For(pid)){Send(*existing,true);return true;}
  if(P::GetQuestFlag(p,"caravan_food.completed")){Notice(p,"CV_ALREADY_DONE");return true;}
@@ -216,8 +216,8 @@ bool Click(entt::entity p,entt::entity npc){if(!loaded)Load();if(!enabled||!Vali
 }
 void Command(entt::entity p,const char* args){if(!loaded)Load();if(!enabled||!Valid(p)||!P::IsPC(p))return;std::istringstream in(args?args:"");std::string action;uint32_t id=0;in>>action;
  if(action=="reset"&&P::GetGMLevel(p)>=GM_LOW_WIZARD){auto* r=For(P::GetPlayerID(p));if(r){auto key=r->id;Retire(*r);runs.erase(key);}P::SetQuestFlag(p,"caravan_food.completed",0);Notice(p,"CV_RESET");return;}
- if(action=="setup"&&P::GetGMLevel(p)>=GM_LOW_WIZARD){auto* region=SECTREE_MANAGER::instance().GetMapRegion(P::GetMapIndex(p));if(region&&region->strMapName=="metin2_map_main_razor93")EnsureFixtures(P::GetMapIndex(p));return;}
- if(action=="start"&&P::GetGMLevel(p)>=GM_LOW_WIZARD){auto* region=Region(P::GetMapIndex(p));if(region&&region->strMapName==entryMap&&P::GetMapIndex(p)<10000&&!For(P::GetPlayerID(p))){EnsureFixtures(P::GetMapIndex(p));auto pos=Global(P::GetMapIndex(p),entryPosition);M::WarpSet(p,pos.first+500,pos.second,0);}return;}
+ if(action=="setup"&&P::GetGMLevel(p)>=GM_LOW_WIZARD){auto* region=SECTREE_MANAGER::instance().MapRuntime().Metadata().Region(P::GetMapIndex(p));if(region&&region->name=="metin2_map_main_razor93")EnsureFixtures(P::GetMapIndex(p));return;}
+ if(action=="start"&&P::GetGMLevel(p)>=GM_LOW_WIZARD){auto* region=Region(P::GetMapIndex(p));if(region&&region->name==entryMap&&P::GetMapIndex(p)<10000&&!For(P::GetPlayerID(p))){EnsureFixtures(P::GetMapIndex(p));auto pos=Global(P::GetMapIndex(p),entryPosition);M::WarpSet(p,pos.first+500,pos.second,0);}return;}
  in>>id;auto it=runs.find(id);if(it==runs.end())return;auto& r=it->second;auto* m=Participant(r,P::GetPlayerID(p));if(!m||m->released||m->mode<0)return;
  if(action=="cancel"){Fail(r,"CV_CANCELLED");return;}
  if(r.phase==Phase::Offer&&m->pid==r.leader){if(action=="later"){SetPhase(r,Phase::Later);Send(r,true);return;}if(action=="decline"){SetPhase(r,Phase::Declined);Send(r,true);return;}
@@ -236,7 +236,7 @@ void Command(entt::entity p,const char* args){if(!loaded)Load();if(!enabled||!Va
 }
 void Tick(){if(!loaded)Load();if(!enabled)return;auto now=get_dword_time();if(now-previous<200)return;float dt=std::min(.25f,(now-previous)*.001f);previous=now;
  ValidateInstances();if(!enabled)return;
- for(auto p:g_registry.view<ecs::PlayerID>())if(P::GetDesc(p)&&P::GetSectree(p)){int map=P::GetMapIndex(p);auto* region=Region(map);if(region&&region->strMapName==entryMap&&map<10000)EnsureFixtures(map);
+ for(auto p:g_registry.view<ecs::PlayerID>())if(P::GetDesc(p)&&P::GetSectree(p)){int map=P::GetMapIndex(p);auto* region=Region(map);if(region&&region->name==entryMap&&map<10000)EnsureFixtures(map);
   if(InForest(map)){auto* run=For(P::GetPlayerID(p));if(!run||!Admitted(map,run->map,run->privateMap,Participant(*run,P::GetPlayerID(p))!=nullptr,false))ReturnHome(p);}else returnRetry.erase(P::GetPlayerID(p));}
  for(auto it=runs.begin();it!=runs.end();){auto& r=it->second;bool remove=false;
   if(Now()-r.started>1800&&r.phase!=Phase::Failed)Fail(r,"CV_TIMEOUT");
@@ -258,7 +258,7 @@ void Tick(){if(!loaded)Load();if(!enabled)return;auto now=get_dword_time();if(no
     auto goal=Global(r.map,route.back());if(std::hypot(r.x-goal.first,r.y-goal.second)<=2000&&assembled){SetPhase(r,Phase::Arrival);Board(r);DespawnEnemies(r);}
     else{
      size_t closest=r.waypoint;float best=1e20f;for(size_t index=r.waypoint>2?r.waypoint-2:0;index<std::min(route.size(),r.waypoint+15);index++){auto pt=Global(r.map,route[index]);float distance=std::hypot(r.x-pt.first,r.y-pt.second);if(distance<best){best=distance;closest=index;}}r.waypoint=std::max(r.waypoint,closest);
-     auto* region=Region(r.map);float desired=RoadHeading(route,r.waypoint,(r.x-region->sx)*.01f,(r.y-region->sy)*.01f,r.vehicle.speed);bool driver=false;for(auto& m:r.members)if(m.mode==0&&Valid(Player(m))&&!CombatSystem::IsDead(Player(m)))driver=true;
+     auto* region=Region(r.map);float desired=RoadHeading(route,r.waypoint,(r.x-region->MinX())*.01f,(r.y-region->MinY())*.01f,r.vehicle.speed);bool driver=false;for(auto& m:r.members)if(m.mode==0&&Valid(Player(m))&&!CombatSystem::IsDead(Player(m)))driver=true;
      r.vehicle.Step(dt,r.throttle,desired+(driver?r.steer*24:0),driver);float angle=r.vehicle.yaw*float(M_PI)/180;float nx=r.x+std::sin(angle)*r.vehicle.speed*dt*100,ny=r.y-std::cos(angle)*r.vehicle.speed*dt*100;
      if(Walk(r.map,int(nx),int(ny))){r.x=nx;r.y=ny;M::Sync(r.cart,int(nx),int(ny));M::SetRotation(r.cart,r.vehicle.yaw);NetworkSyncSystem::BroadcastSyncPacket(g_registry,r.cart);}else{r.vehicle.speed=0;r.steer=0;}
      SyncRiders(r);if(r.vehicle.cargoLost)Fail(r,"CV_CARGO_LOST");
@@ -281,7 +281,7 @@ void Tick(){if(!loaded)Load();if(!enabled)return;auto now=get_dword_time();if(no
     if(std::hypot(r.x-goal.first,r.y-goal.second)<=300){r.arrivalStage=1;r.vehicle.speed=0;r.changed=Now();r.changedTick=now;}
     else if(Now()-r.changed>30)Fail(r,"CV_UNAVAILABLE");
     else{size_t closest=r.waypoint;float best=1e20f;for(size_t index=r.waypoint>2?r.waypoint-2:0;index<std::min(route.size(),r.waypoint+15);index++){auto point=Global(r.map,route[index]);float distance=std::hypot(r.x-point.first,r.y-point.second);if(distance<best){best=distance;closest=index;}}r.waypoint=std::max(r.waypoint,closest);
-     auto* region=Region(r.map);float desired=RoadHeading(route,r.waypoint,(r.x-region->sx)*.01f,(r.y-region->sy)*.01f,r.vehicle.speed);r.vehicle.Step(dt,0,desired,false);float angle=r.vehicle.yaw*float(M_PI)/180,nx=r.x+std::sin(angle)*r.vehicle.speed*dt*100,ny=r.y-std::cos(angle)*r.vehicle.speed*dt*100;
+     auto* region=Region(r.map);float desired=RoadHeading(route,r.waypoint,(r.x-region->MinX())*.01f,(r.y-region->MinY())*.01f,r.vehicle.speed);r.vehicle.Step(dt,0,desired,false);float angle=r.vehicle.yaw*float(M_PI)/180,nx=r.x+std::sin(angle)*r.vehicle.speed*dt*100,ny=r.y-std::cos(angle)*r.vehicle.speed*dt*100;
      if(Walk(r.map,int(nx),int(ny))){r.x=nx;r.y=ny;M::Sync(r.cart,int(nx),int(ny));M::SetRotation(r.cart,r.vehicle.yaw);NetworkSyncSystem::BroadcastSyncPacket(g_registry,r.cart);}else r.vehicle.speed=0;SyncRiders(r);
     }
    }else if(Now()-r.changed>=DialogueTiming::ArrivalEnd){for(auto& m:r.members){auto p=Player(m);if(Valid(p)&&m.mode>=0&&!m.missing&&P::GetMapIndex(p)==r.map){P::SetQuestFlag(p,"caravan_food.completed",1);Notice(p,"CV_COMPLETE");}CleanupMember(r,m);}SetPhase(r,Phase::Complete);}}

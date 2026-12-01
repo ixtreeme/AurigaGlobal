@@ -418,11 +418,39 @@ int RunMapRuntimeExperiment(const std::string& fixtureRoot)
         test_server = false;
         LZOManager compression; SECTREE_MANAGER maps; CHARACTER_MANAGER characters;
         PrepareMaps(std::filesystem::absolute(fixtureRoot), maps);
-        const auto& runtime = maps.MapRuntime();
+        auto& runtime = maps.MapRuntime();
+        auto& catalog = runtime.Metadata();
+        Require(catalog.DefinitionCount() == 2, "map boot did not populate ECS catalog");
+        const auto root = std::filesystem::absolute(fixtureRoot);
+        std::ofstream(root / "remote-setting.json") << R"({"base_position":[1000000,2000000],"map_size":[1,2],"cell_scale":50})";
+        std::ofstream(root / "remote-town.json") << R"({"spawn":[3,4],"empire_spawn":[[5,6],[7,8],[9,10]]})";
+        std::ofstream(root / "remote-areas.json") << R"({"positions":[{"name":"entry","x":10,"y":20,"sx":2,"sy":3,"dir":90}]})";
+        ecs::map::MapSettings remote;
+        Require(maps.LoadSettingFile(9003, (root / "remote-setting.json").string().c_str(), remote) &&
+            maps.LoadMapRegion((root / "remote-town.json").string().c_str(), remote, "remote"), "remote catalog bootstrap failed");
+        maps.LoadDungeon(9003, (root / "remote-areas.json").string().c_str());
+        const auto* remoteDefinition = catalog.Region(9003);
+        Require(remoteDefinition && remoteDefinition->geometry == remote.geometry && !maps.GetMap(9003) &&
+            catalog.DefinitionCount() == 3 && runtime.MapCount() == 2, "remote metadata incorrectly depends on local simulation");
+        PIXEL_POSITION spawn{};
+        Require(catalog.Spawn(90030000, spawn) && spawn.x == 1000300 && spawn.y == 2000400 &&
+            catalog.Recall(90030000, 2, spawn) && spawn.x == 1000700 && spawn.y == 2000800,
+            "native spawn units or empire/private mapping changed");
+        Require(catalog.FindPartial("rem") == remoteDefinition && catalog.IndexAt(1000000, 2000000) == 9003 &&
+            catalog.Areas(9003).at("entry").sx == 8 && catalog.Areas(9003).at("entry").ey == 23,
+            "native region/dungeon-area load differs");
+        std::ofstream(root / "invalid-setting.json") << R"({"map_size":[2147483647,2147483647],"cell_scale":2147483647})";
+        ecs::map::MapSettings invalid;
+        Require(!maps.LoadSettingFile(9004, (root / "invalid-setting.json").string().c_str(), invalid),
+            "overflowing map size accepted");
         auto* base = maps.GetMap(9001);
         const auto baseHandle = base->RuntimeHandle();
         const auto baseSnapshot = runtime.Capture(baseHandle);
         Require(baseSnapshot.identity.index == 9001 && runtime.Current(baseSnapshot), "base map not in ECS");
+        const auto* geometry = &base->Geometry();
+        Require(geometry == runtime.GeometryOf(baseHandle) && *geometry == catalog.Region(9001)->geometry,
+            "native map kept shadow geometry");
+        catalog.AddNpc(9001, 1, uint32_t(20001), 100, 200);
         Require(runtime.MapCount() == 2, "wrong initial map count");
         const auto initialSectors = runtime.SectorCount();
         const auto sectorCount = base->Sectors().size();
@@ -434,6 +462,11 @@ int RunMapRuntimeExperiment(const std::string& fixtureRoot)
         auto* clone = maps.GetMap(index);
         const auto cloneHandle = clone->RuntimeHandle();
         const auto cloneSnapshot = runtime.Capture(cloneHandle);
+        Require(&clone->Geometry() == runtime.GeometryOf(cloneHandle) && clone->Geometry() == *geometry,
+            "private map geometry not borrowed from ECS");
+        catalog.AddNpc(index, 2, uint32_t(20002), 300, 400);
+        catalog.AddBoss(index, 3, uint32_t(402), 500, 600, 60);
+        catalog.AddArea(index, "temporary", {});
         auto* target = clone->Find(100, 100);
         const auto targetHandle = runtime.Sector(cloneHandle, target->GetID().package);
         Require(target->RuntimeHandle() == targetHandle, "facade did not bind to ECS sector");
@@ -443,7 +476,7 @@ int RunMapRuntimeExperiment(const std::string& fixtureRoot)
         for (auto neighbor : initialSector.neighbors)
             Require(runtime.Valid(neighbor) && runtime.CaptureSector(neighbor).map == cloneHandle,
                 "neighbor is not bound to its generation-aware map");
-        Require(clone->m_setting.iIndex == index && cloneSnapshot.identity.sourceIndex == 9001,
+        Require(cloneSnapshot.identity.index == index && cloneSnapshot.identity.sourceIndex == 9001,
             "private map identity not rebound");
         Require(runtime.MapCount() == 3 && runtime.SectorCount() == initialSectors + sectorCount, "clone ECS count differs");
         Require(runtime.Resolve(targetHandle) == target && maps.Get(index, 100, 100) == target, "sector lookup differs");
@@ -514,6 +547,8 @@ int RunMapRuntimeExperiment(const std::string& fixtureRoot)
         Require(!maps.GetMap(index) && !runtime.Valid(cloneHandle) && !runtime.Valid(targetHandle), "private map survived teardown");
         Require(!runtime.Current(cloneSnapshot) && runtime.Current(baseSnapshot), "wrong map snapshot invalidated");
         Require(runtime.MapCount() == 2 && runtime.SectorCount() == initialSectors, "private teardown leaked ECS state");
+        Require(catalog.Npcs(index).empty() && catalog.Bosses(index).empty() && catalog.Areas(index).empty() &&
+            catalog.Npcs(9001).size() == 1 && catalog.RecordCount() == 3, "native retirement leaked/crossed metadata");
         maps.DestroyPrivateMap(index);
         // Simulate native address reuse explicitly: the facade address matches
         // a live sector, but the captured generation belongs to the retired map.
@@ -532,6 +567,9 @@ int RunMapRuntimeExperiment(const std::string& fixtureRoot)
             auto handle = maps.GetMap(next)->RuntimeHandle();
             Require(handle != cloneHandle, "stale map generation reused");
             maps.DestroyPrivateMap(next);
+            Require(&base->Geometry() == geometry && runtime.GeometryOf(baseHandle) == geometry &&
+                *geometry == catalog.Region(9001)->geometry && catalog.Region(9003) == remoteDefinition,
+                "private churn moved live geometry/catalog definition");
         }
         Require(runtime.MapCount() == 2 && runtime.SectorCount() == initialSectors, "repeated clone leaked ECS state");
         Require(source->IsAttr(100, 100, ATTR_WATER) && source->Contains(member), "private retirement corrupted base ECS state");
@@ -551,7 +589,7 @@ int RunMapRuntimeExperiment(const std::string& fixtureRoot)
         leavingSector->RemoveEntity(leavingPlayer);
         Require(!maps.GetMap(leavingMap) && !g_registry.all_of<ecs::SectorPlacement>(leavingPlayer),
             "player detach callback did not safely retire the map");
-        std::cout << "MAP_RUNTIME_NATIVE_PASSED clones=130 reentrant_teardown=1 terrain_cow=1 sector_ecs=1 generations=1 retire_on_player_detach=1\n";
+        std::cout << "MAP_RUNTIME_NATIVE_PASSED clones=130 reentrant_teardown=1 terrain_cow=1 sector_ecs=1 generations=1 retire_on_player_detach=1 catalog=1 remote_definition=1 instance_metadata_cleanup=1 geometry_borrow=1\n";
         return 0;
     } catch (const std::exception& error) {
         std::cerr << "MAP_RUNTIME_NATIVE_FAILED " << error.what() << '\n'; return 1;

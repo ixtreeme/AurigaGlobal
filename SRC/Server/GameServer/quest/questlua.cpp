@@ -275,8 +275,8 @@ namespace quest
 				float angle = number(0, 999) * M_PI * 2 / 1000;
 				float r = number(0, 999) * radius / 1000;
 
-				int32_t x = local_x + pMap->m_setting.iBaseX + (int32_t)(r * cos(angle));
-				int32_t y = local_y + pMap->m_setting.iBaseY + (int32_t)(r * sin(angle));
+				int32_t x = local_x + pMap->Geometry().baseX + (int32_t)(r * cos(angle));
+				int32_t y = local_y + pMap->Geometry().baseY + (int32_t)(r * sin(angle));
 
 				mob = CHARACTER_MANAGER::instance().SpawnMobEntity(mob_vnum, ecs::PlayerRuntime::GetMapIndex(ch), x, y, 0);
 
@@ -348,8 +348,8 @@ namespace quest
 				float angle = number(0, 999) * M_PI * 2 / 1000;
 				float r = number(0, 999)*radius/1000;
 
-				int32_t x = local_x + pMap->m_setting.iBaseX + static_cast<int32_t>(r * cos(angle));
-				int32_t y = local_y + pMap->m_setting.iBaseY + static_cast<int32_t>(r * sin(angle));
+				int32_t x = local_x + pMap->Geometry().baseX + static_cast<int32_t>(r * cos(angle));
+				int32_t y = local_y + pMap->Geometry().baseY + static_cast<int32_t>(r * sin(angle));
 
 				mob = CHARACTER_MANAGER::instance().SpawnGroup(group_vnum, ecs::PlayerRuntime::GetMapIndex(ch), x, y, x, y, nullptr, bAggressive);
 

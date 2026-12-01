@@ -88,8 +88,8 @@ void LoadSettings() {
     }
 }
 bool AllowedMap(int32_t map) {
-    const auto* region = SECTREE_MANAGER::instance().GetMapRegion(map);
-    return map < 10000 && map_allow_find(map) && region && region->strMapName == "metin2_map_main_razor93";
+    const auto* region = SECTREE_MANAGER::instance().MapRuntime().Metadata().Region(map);
+    return map < 10000 && map_allow_find(map) && region && region->name == "metin2_map_main_razor93";
 }
 bool InReach(entt::entity worker, entt::entity plant) {
     const int64_t x = static_cast<int64_t>(ecs::PlayerRuntime::GetX(worker)) - ecs::PlayerRuntime::GetX(plant);
@@ -226,13 +226,13 @@ void Tick(uint32_t now) {
     }
     if (!settings.enabled || !HerbalismRules::Due(now,nextSpawn)) return;
     nextSpawn = now + 10000;
-    const auto* region = SECTREE_MANAGER::instance().FindRegionByExactName("metin2_map_main_razor93");
+    const auto* region = SECTREE_MANAGER::instance().MapRuntime().Metadata().FindExact("metin2_map_main_razor93");
     if (!region || !AllowedMap(region->index)) return;
     for (uint32_t species=0; species<counts.size(); ++species) {
         const int missing = settings.population-counts[species];
         for (int i=0; i<missing; ++i) for (int attempt=0; attempt<30; ++attempt) {
-            auto x = number(region->sx/100+1,region->ex/100-1)*100;
-            auto y = number(region->sy/100+1,region->ey/100-1)*100;
+            auto x = number(region->MinX()/100+1,region->MaxX()/100-1)*100;
+            auto y = number(region->MinY()/100+1,region->MaxY()/100-1)*100;
             if (Spawn(HerbalismRules::FirstPlant+species,region->index,x,y) != entt::null) break;
         }
     }

@@ -271,12 +271,12 @@ void Reconstruct(entt::entity object, uint32_t vnum)
         return;
     const auto location = *position;
     const int32_t mapIndex = map->value;
-    const auto* region = SECTREE_MANAGER::instance().GetMapRegion(mapIndex);
+    const auto* region = SECTREE_MANAGER::instance().MapRuntime().Metadata().Region(mapIndex);
     auto* land = CManager::instance().FindLand(state.landId);
     if (!region || !land)
         return;
-    const int32_t relativeX = location.x - region->sx;
-    const int32_t relativeY = location.y - region->sy;
+    const int32_t relativeX = location.x - region->MinX();
+    const int32_t relativeY = location.y - region->MinY();
     land->RequestDeleteObject(state.objectId);
     land->RequestCreateObject(vnum, mapIndex, relativeX, relativeY,
         state.rotationX, state.rotationY, state.rotationZ, false);
@@ -369,9 +369,9 @@ bool building::RequestAltarUpgrade(entt::entity character, entt::entity npc, uin
 	if (!ObjectSystem::IsValid(object) || !state || !position || !map || ecs::PlayerRuntime::GetMapIndex(character) != map->value)
 		return false;
 	const auto* upgrade = items::FindGuildAltarUpgrade(state->vnum, prototype);
-	const auto* region = SECTREE_MANAGER::instance().GetMapRegion(map->value);
-	if (!upgrade || !region || !land->PrepareCreateObject(prototype, map->value, position->x - region->sx,
-		position->y - region->sy, state->rotationX, state->rotationY, state->rotationZ, false))
+	const auto* region = SECTREE_MANAGER::instance().MapRuntime().Metadata().Region(map->value);
+	if (!upgrade || !region || !land->PrepareCreateObject(prototype, map->value, position->x - region->MinX(),
+		position->y - region->MinY(), state->rotationX, state->rotationY, state->rotationZ, false))
 		return false;
 	const auto [count, last] = land->ObjectRevision();
 	const items::GuildConstruction change{land->GetID(), guild->GetID(), prototype, map->value, position->x, position->y,
@@ -428,7 +428,7 @@ void CLand::PutData(const TLand * data)
 
 	if (m_data.dwGuildID)
 	{
-		const TMapRegion * r = SECTREE_MANAGER::instance().GetMapRegion(m_data.lMapIndex);
+		const ecs::map::Definition * r = SECTREE_MANAGER::instance().MapRuntime().Metadata().Region(m_data.lMapIndex);
 
 		if (r)
 		{
@@ -443,8 +443,8 @@ void CLand::PutData(const TLand * data)
 					if (ecs::PlayerRuntime::GetMapIndex(chEntity) != m_data.lMapIndex)
 						continue;
 
-					int x = ecs::PlayerRuntime::GetX(chEntity) - r->sx;
-					int y = ecs::PlayerRuntime::GetY(chEntity) - r->sy;
+					int x = ecs::PlayerRuntime::GetX(chEntity) - r->MinX();
+					int y = ecs::PlayerRuntime::GetY(chEntity) - r->MinY();
 
 					if (x > m_data.x + m_data.width || x < m_data.x)
 						continue;
@@ -592,20 +592,20 @@ std::optional<TPacketGDCreateObject> CLand::PrepareCreateObject(uint32_t dwVnum,
 		LOG_ERROR("Invalid Object vnum {}", dwVnum);
 		return {};
 	}
-	const TMapRegion * r = rkSecTreeMgr.GetMapRegion(lMapIndex);
+	const ecs::map::Definition * r = rkSecTreeMgr.MapRuntime().Metadata().Region(lMapIndex);
 	if (!r || lMapIndex != m_data.lMapIndex || !std::isfinite(xRot) || !std::isfinite(yRot) || !std::isfinite(zRot) ||
 		std::abs(xRot) > 360 || std::abs(yRot) > 360 || std::abs(zRot) > 360 ||
-		!std::in_range<int32_t>(int64_t{r->sx} + x) || !std::in_range<int32_t>(int64_t{r->sy} + y))
+		!std::in_range<int32_t>(int64_t{r->MinX()} + x) || !std::in_range<int32_t>(int64_t{r->MinY()} + y))
 		return {};
 
-	LOG_INFO("RequestCreateObject(vnum={}, map={}, pos=({},{}), rot=({:.1f},{:.1f},{:.1f}) region({},{} ~ {},{})", dwVnum, lMapIndex, x, y, xRot, yRot, zRot, r->sx, r->sy, r->ex, r->ey);
+	LOG_INFO("RequestCreateObject(vnum={}, map={}, pos=({},{}), rot=({:.1f},{:.1f},{:.1f}) region({},{} ~ {},{})", dwVnum, lMapIndex, x, y, xRot, yRot, zRot, r->MinX(), r->MinY(), r->MaxX(), r->MaxY());
 
-	x += r->sx;
-	y += r->sy;
+	x += r->MinX();
+	y += r->MinY();
 
-	int sx = r->sx + m_data.x;
+	int sx = r->MinX() + m_data.x;
 	int ex = sx + m_data.width;
-	int sy = r->sy + m_data.y;
+	int sy = r->MinY() + m_data.y;
 	int ey = sy + m_data.height;
 	if (x < sx || x > ex || y < sy || y > ey)
 		return {};
@@ -839,13 +839,13 @@ CLand * CManager::FindLand(int32_t lMapIndex, int32_t x, int32_t y)
 {
 	LOG_INFO("BUILDING: FindLand {} {} {}", lMapIndex, x, y);
 
-	const TMapRegion * r = SECTREE_MANAGER::instance().GetMapRegion(lMapIndex);
+	const ecs::map::Definition * r = SECTREE_MANAGER::instance().MapRuntime().Metadata().Region(lMapIndex);
 
 	if (!r)
 		return nullptr;
 
-	x -= r->sx;
-	y -= r->sy;
+	x -= r->MinX();
+	y -= r->MinY();
 
 	auto it = m_map_pkLand.begin();
 
@@ -974,11 +974,11 @@ void CManager::FinalizeBoot()
 		if (!map_allow_find(r.lMapIndex))
 			continue;
 
-		const TMapRegion * region = SECTREE_MANAGER::instance().GetMapRegion(r.lMapIndex);
+		const ecs::map::Definition * region = SECTREE_MANAGER::instance().MapRuntime().Metadata().Region(r.lMapIndex);
 		if (!region)
 			continue;
 
-		CHARACTER_MANAGER::instance().SpawnMobEntity(20040, r.lMapIndex, region->sx + r.x + (r.width / 2), region->sy + r.y + (r.height / 2), 0);
+		CHARACTER_MANAGER::instance().SpawnMobEntity(20040, r.lMapIndex, region->MinX() + r.x + (r.width / 2), region->MinY() + r.y + (r.height / 2), 0);
 	}
 }
 
@@ -1107,9 +1107,9 @@ void CLand::ClearLand()
 	SetOwner(0);
 
 	const TLand & r = GetData();
-	const TMapRegion * region = SECTREE_MANAGER::instance().GetMapRegion(r.lMapIndex);
+	const ecs::map::Definition * region = SECTREE_MANAGER::instance().MapRuntime().Metadata().Region(r.lMapIndex);
 
-	CHARACTER_MANAGER::instance().SpawnMobEntity(20040, r.lMapIndex, region->sx + r.x + (r.width / 2), region->sy + r.y + (r.height / 2), 0);
+	CHARACTER_MANAGER::instance().SpawnMobEntity(20040, r.lMapIndex, region->MinX() + r.x + (r.width / 2), region->MinY() + r.y + (r.height / 2), 0);
 }
 // END_LAND_CLEAR
 

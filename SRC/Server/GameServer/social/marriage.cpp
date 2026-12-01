@@ -236,7 +236,7 @@ namespace marriage
 			if (ecs::IsCharacter(ch))
 			{
 				PIXEL_POSITION pos;
-				if (!SECTREE_MANAGER::instance().GetRecallPositionByEmpire(mapIndex/10000, 0, pos))
+				if (!SECTREE_MANAGER::instance().MapRuntime().Metadata().Recall(mapIndex/10000, 0, pos))
 				{
 					LOG_ERROR("cannot get warp position");
 					return;

@@ -277,7 +277,7 @@ bool GuildWar_IsWarMap(unsigned type)
 
 	unsigned mapIndex = GuildWar_GetTypeMapIndex(type);
 
-	if (SECTREE_MANAGER::instance().GetMapRegion(mapIndex))
+	if (SECTREE_MANAGER::instance().MapRuntime().Metadata().Region(mapIndex))
 		return true;
 
 	return false;

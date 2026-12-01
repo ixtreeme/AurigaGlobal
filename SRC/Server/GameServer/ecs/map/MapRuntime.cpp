@@ -67,6 +67,10 @@ MapHandle Runtime::Find(int32_t index) const {
 }
 bool Runtime::Valid(MapHandle map) const { Owner(); return HasMap(map); }
 bool Runtime::Valid(SectorHandle sector) const { Owner(); return HasSector(sector); }
+const Geometry* Runtime::GeometryOf(MapHandle map) const {
+    Owner(); return map.world == world_ ? registry_.try_get<Geometry>(map.entity) : nullptr;
+}
+const Geometry* Runtime::GeometryOf(int32_t index) const { return GeometryOf(Find(index)); }
 SECTREE_MAP* Runtime::Resolve(MapHandle map) const {
     Owner();
     if (map.world != world_) return nullptr;
@@ -193,6 +197,7 @@ bool Runtime::Retire(MapHandle map) {
     for (const auto& [key, sector] : sectors) registry_.destroy(sector.entity);
     index_.erase(index);
     registry_.destroy(map.entity);
+    metadata_.RetireInstance(index);
     ai_runtime::SpatialChanged(); return true;
 }
 size_t Runtime::MapCount() const { Owner(); return index_.size(); }

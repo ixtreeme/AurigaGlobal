@@ -892,8 +892,8 @@ namespace {
             if (isGoto)
             {
                 LPSECTREE_MAP pkSectreeMap = ecs::GetMap(ecs::PlayerRuntime::GetMapIndex(warp));
-                m_lTargetX += pkSectreeMap->m_setting.iBaseX;
-                m_lTargetY += pkSectreeMap->m_setting.iBaseY;
+                m_lTargetX += pkSectreeMap->Geometry().baseX;
+                m_lTargetY += pkSectreeMap->Geometry().baseY;
                 m_bUseWarp = false;
             }
         }

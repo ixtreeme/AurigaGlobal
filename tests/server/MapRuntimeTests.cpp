@@ -98,6 +98,7 @@ void SectorStorage() {
     SectorBinding first{7, Adapter<SECTREE>(16)}, second{9, Adapter<SECTREE>(32)};
     auto a = world.Publish(201, 201, {}, Adapter<SECTREE_MAP>(48), std::span(&first, 1));
     auto b = world.Publish(202, 202, {}, Adapter<SECTREE_MAP>(64), std::span(&second, 1));
+    const auto* pinnedGeometry = world.GeometryOf(b);
     auto handle = world.Sector(b, 9);
     const auto pinned = world.Access(handle);
     Check(bool(pinned), "sector components missing");
@@ -110,10 +111,12 @@ void SectorStorage() {
     Check(snapshot.members == std::vector{actor} && snapshot.neighbors == std::vector{handle} &&
         snapshot.nearbyPlayers == 3 && snapshot.map == b && world.Current(snapshot), "sector projection differs");
     Check(world.BeginDrain(a) && world.Retire(a), "unrelated map retirement failed");
+    Check(world.GeometryOf(b) == pinnedGeometry, "retirement moved another map's geometry");
     for (int n = 0; n < 512; ++n) {
         auto temporary = world.Publish(203, 203, {}, Adapter<SECTREE_MAP>(80), std::span(&first, 1));
         Check(bool(temporary) && world.BeginDrain(temporary) && world.Retire(temporary), "component churn failed");
         auto current = world.Access(handle);
+        Check(world.GeometryOf(b) == pinnedGeometry, "map churn moved borrowed geometry");
         Check(current.members == pinned.members && current.neighborhood == pinned.neighborhood &&
             current.activation == pinned.activation && current.terrain == pinned.terrain &&
             current.lifecycle == pinned.lifecycle, "retirement moved a live component");

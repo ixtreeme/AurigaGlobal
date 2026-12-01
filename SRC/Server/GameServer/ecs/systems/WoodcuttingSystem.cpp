@@ -92,9 +92,9 @@ void LoadSettings() {
 }
 
 bool AllowedMap(int32_t index) {
-    const auto* region = SECTREE_MANAGER::instance().GetMapRegion(index);
+    const auto* region = SECTREE_MANAGER::instance().MapRuntime().Metadata().Region(index);
     return index < 10000 && map_allow_find(index) && region &&
-        region->strMapName == "metin2_map_main_razor93";
+        region->name == "metin2_map_main_razor93";
 }
 
 bool InReach(entt::entity worker, entt::entity tree) {
@@ -284,13 +284,13 @@ void Tick(uint32_t now) {
     for (auto tree : expired) CHARACTER_MANAGER::instance().DestroyCharacter(tree);
     if (!WoodcuttingRules::Due(now, nextSpawn)) return;
     nextSpawn = now + settings.respawnSeconds * 1000;
-    const auto* region = SECTREE_MANAGER::instance().FindRegionByExactName("metin2_map_main_razor93");
+    const auto* region = SECTREE_MANAGER::instance().MapRuntime().Metadata().FindExact("metin2_map_main_razor93");
     if (!region || !AllowedMap(region->index) || !CMobManager::instance().Get(WoodcuttingRules::TreeRace)) return;
     const int missing = settings.population - standing;
     for (int i = 0; i < missing; ++i) {
         for (int attempt = 0; attempt < 30; ++attempt) {
-            const int32_t x = number(region->sx / 100 + 1, region->ex / 100 - 1) * 100;
-            const int32_t y = number(region->sy / 100 + 1, region->ey / 100 - 1) * 100;
+            const int32_t x = number(region->MinX() / 100 + 1, region->MaxX() / 100 - 1) * 100;
+            const int32_t y = number(region->MinY() / 100 + 1, region->MaxY() / 100 - 1) * 100;
             if (Spawn(region->index, x, y) != entt::null) break;
         }
     }

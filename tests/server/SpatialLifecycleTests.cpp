@@ -225,7 +225,7 @@ bool SECTREE_MANAGER::IsMovablePosition(int32_t map, int32_t x, int32_t y) {
     return tree && (!tree->GetAttributePtr() || !tree->IsAttr(x, y, ATTR_BLOCK | ATTR_OBJECT));
 }
 // Grid loading is a fixture, not a second production spatial implementation.
-SECTREE_MAP::SECTREE_MAP() { m_setting = {}; }
+SECTREE_MAP::SECTREE_MAP() = default;
 std::vector<LPSECTREE> SECTREE_MAP::Sectors() const {
     std::vector<LPSECTREE> result;
     for (const auto& [id, tree] : map_) result.push_back(tree);
@@ -323,8 +323,6 @@ bool ecs::PlayerRuntime::IsHack(entt::entity, bool, bool, int) { Unexpected(); }
 bool ecs::PlayerRuntime::IsHack(entt::entity, bool, bool) { Unexpected(); }
 bool CMapLocation::Get(int, int, int&, uint32_t&, uint16_t&) { Unexpected(); }
 SECTREE_MAP* SECTREE_MANAGER::GetMap(int) { Unexpected(); }
-int SECTREE_MANAGER::GetMapIndex(int, int) { Unexpected(); }
-
 
 void DESC::Packet(const void*, int) { Unexpected(); }
 // Real descriptor/input objects for the packet-to-movement integration case.

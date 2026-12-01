@@ -364,7 +364,7 @@ void CInputDB::PlayerLoad(LPDESC d, const char * data)
 
 	if (lMapIndex == 0)
 	{
-		lMapIndex = SECTREE_MANAGER::instance().GetMapIndex(pTab->x, pTab->y);
+		lMapIndex = SECTREE_MANAGER::instance().MapRuntime().Metadata().IndexAt(pTab->x, pTab->y);
 
 		if (lMapIndex == 0)
 		{
@@ -433,7 +433,7 @@ void CInputDB::PlayerLoad(LPDESC d, const char * data)
 		strlcpy(p.szName, ecs::PlayerRuntime::GetName(chEntity).data(), sizeof(p.szName));
 		p.dwPID = (ecs::PlayerRuntime::GetPlayerID(chEntity));
 		p.bEmpire = ecs::PlayerRuntime::GetEmpire(chEntity);
-		p.lMapIndex = SECTREE_MANAGER::instance().GetMapIndex(ecs::PlayerRuntime::GetX(chEntity), ecs::PlayerRuntime::GetY(chEntity));
+		p.lMapIndex = SECTREE_MANAGER::instance().MapRuntime().Metadata().IndexAt(ecs::PlayerRuntime::GetX(chEntity), ecs::PlayerRuntime::GetY(chEntity));
 		p.bChannel = g_bChannel;
 
 		P2P_MANAGER::instance().Send(&p, sizeof(TPacketGGLogin));
