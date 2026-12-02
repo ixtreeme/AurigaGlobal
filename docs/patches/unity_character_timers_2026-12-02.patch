@@ -1,0 +1,357 @@
+--- a/Assets/Metin2/Editor/Metin2MapRuntimeLiveValidator.cs
++++ b/Assets/Metin2/Editor/Metin2MapRuntimeLiveValidator.cs
+@@ -50,6 +50,10 @@
+             public bool RoutingRequired;
+             public int RoutingBootstrapPort;
+             public bool SpatialStateRequired;
++            public bool CharacterTimersRequired;
++            public int CharacterTimerMobVnum;
++            public uint CharacterTimerWeaponLocal;
++            public int CharacterTimerWeaponRefinement;
+             public int[] SpatialStartZ;
+             public int TerrainProbeX, TerrainProbeY;
+             public uint LandId, OtherLandId, LandGuildId;
+@@ -64,6 +68,15 @@
+             public int LandOwnerUpdates, LandBuildingAdds, LandBuildingDeletes;
+             public int TerrainProbes, TerrainOverlapRequests;
+             public int RouteRedirects, RouteCharacterLists;
++            public int CharacterRecoveryTicks, CharacterDeathNotices, CharacterDeathDeletes, CharacterPositiveDamagePackets;
++            public uint CharacterDeathVid;
++            public ulong CharacterTimerWeaponId;
++            public uint CharacterTimerWeaponInventoryCell;
++            public bool CharacterTimerWeaponGranted, CharacterTimerWeaponReady, CharacterTimerWeaponInventoryRestored;
++            public string CharacterTimerWeaponRestoreError;
++            public double CharacterDeathToDeleteMs;
++            public List<double> RecoveryIntervalsMs = new List<double>();
++            public List<long> CharacterRecoveryGains = new List<long>();
+             public List<int> SpatialMainHeights = new List<int>(), SpatialObservedHeights = new List<int>();
+             public List<int> RouteBootstrapPorts = new List<int>(), RouteSelectedPorts = new List<int>();
+             public List<int> TerrainRotations = new List<int>();
+@@ -100,6 +113,7 @@
+             public Account Account;
+             public readonly uint[] Cipher = { 0x12233445, 0x45566778, 0x78899aab, 0xabbddeef };
+             public Metin2GamePacketCodec.MainCharacter Main;
++            public readonly Metin2TypedInventoryState CharacterTimerInventory = config.CharacterTimersRequired ? new Metin2TypedInventoryState() : null;
+             public void Dispose() { Game?.Dispose(); Game = null; }
+         }
+         static Config config;
+@@ -147,6 +161,8 @@
+                 Stage("two independent sessions entered");
+                 if (config.SpatialStateRequired)
+                     await VerifySpatialState(actor, observer, token);
++                if (config.CharacterTimersRequired)
++                    await VerifyCharacterTimers(actor, observer, token);
+                 if (config.GroundLootRequired)
+                     await VerifyGroundLoot(actor, observer, token);
+                 if (config.ActorLifetimesRequired)
+@@ -1002,7 +1018,21 @@
+             public readonly HashSet<uint> Visible = new HashSet<uint>();
+             public readonly Dictionary<uint, int> PositiveDamage = new Dictionary<uint, int>();
+         }
+-        static async Task CaptureSpawnPackets(Client client, SpawnCapture capture, CancellationToken token)
++        sealed class CharacterTimerCapture
++        {
++            public readonly Stopwatch Clock = Stopwatch.StartNew();
++            public readonly Metin2TypedInventoryState Inventory;
++            public CharacterTimerCapture(Metin2TypedInventoryState inventory) { Inventory = inventory ?? new Metin2TypedInventoryState(); }
++            public int EquipmentReads;
++            public readonly Dictionary<uint, double> DeathAt = new Dictionary<uint, double>(), LastDeleteAt = new Dictionary<uint, double>();
++            public readonly Dictionary<uint, Vector2Int> Positions = new Dictionary<uint, Vector2Int>();
++            public readonly List<double> RecoveryAt = new List<double>();
++            public readonly List<long> RecoveryGains = new List<long>();
++            public int MobVnum, StateReads, StateX, StateY;
++            public bool TrackRecovery, HpReady;
++            public long Hp, MaxHp;
++        }
++        static async Task CaptureSpawnPackets(Client client, SpawnCapture capture, CancellationToken token, CharacterTimerCapture timer = null)
+         {
+             try
+             {
+@@ -1014,19 +1044,64 @@
+                         if (packet[0] == 1)
+                         {
+                             var add = Metin2GamePacketCodec.ReadEntityAdd(packet);
+-                            if (add.Race == config.SpawnMobVnum && add.Type == 0)
++                            if (add.Race == (timer == null ? config.SpawnMobVnum : timer.MobVnum) && add.Type == 0)
+                             {
+                                 capture.Adds.Add(add);
+                                 capture.Visible.Add(add.Vid);
++                                if (timer != null) timer.Positions[add.Vid] = new Vector2Int(add.X, add.Y);
+                             }
+                         }
+                         else if (packet[0] == 14)
+-                            capture.Deaths.Add(Metin2ProtocolCodec.ReadUInt32(packet, 1));
++                        {
++                            uint vid = Metin2ProtocolCodec.ReadUInt32(packet, 1);
++                            if (timer != null && !capture.Deaths.Contains(vid)) timer.DeathAt[vid] = timer.Clock.Elapsed.TotalMilliseconds;
++                            capture.Deaths.Add(vid);
++                        }
+                         else if (packet[0] == 2)
+                         {
+                             uint vid = Metin2GamePacketCodec.ReadEntityDelete(packet);
+                             capture.Deletes.Add(vid);
+                             capture.Visible.Remove(vid);
++                            if (timer != null) timer.LastDeleteAt[vid] = timer.Clock.Elapsed.TotalMilliseconds;
++                        }
++                        else if (timer != null && packet[0] == 225)
++                            timer.Inventory.Apply(Metin2TypedInventoryCodec.Read(packet));
++                        else if (timer != null && packet[0] == 231)
++                        {
++                            var equipment = Metin2TypedEquipmentCodec.Read(packet);
++                            if (equipment.Vid == client.Main.Vid)
++                            { timer.Inventory.Apply(equipment); ++timer.EquipmentReads; }
++                        }
++                        else if (timer != null && packet[0] == 3)
++                        {
++                            var move = Metin2GamePacketCodec.ReadEntityMove(packet);
++                            if (capture.Visible.Contains(move.Vid)) timer.Positions[move.Vid] = new Vector2Int(move.X, move.Y);
++                        }
++                        else if (timer != null && packet[0] == 17)
++                        {
++                            var point = Metin2GamePacketCodec.ReadPointChange(packet);
++                            if (timer.TrackRecovery && timer.HpReady && point.Vid == client.Main.Vid && point.Type == 5)
++                            {
++                                long gain = point.Value - timer.Hp;
++                                timer.Hp = point.Value;
++                                if (gain > 0) { timer.RecoveryAt.Add(timer.Clock.Elapsed.TotalMilliseconds); timer.RecoveryGains.Add(gain); }
++                            }
++                        }
++                        else if (timer != null && packet[0] == 4)
++                        {
++                            string text = Metin2GamePacketCodec.ReadChat(packet).Text;
++                            if (text.StartsWith("HP "))
++                            {
++                                var values = text.Substring(3).Trim().Split('/');
++                                if (values.Length == 2 && long.TryParse(values[0], out long hp) && long.TryParse(values[1], out long max))
++                                { timer.Hp = hp; timer.MaxHp = max; timer.HpReady = true; }
++                            }
++                            else if (text.StartsWith("Coordinate "))
++                            {
++                                var fields = text.Split(' '); var xy = fields[1].Split('x');
++                                if (xy.Length == 2 && int.TryParse(xy[0], out int x) && int.TryParse(xy[1], out int y))
++                                { timer.StateX = x; timer.StateY = y; ++timer.StateReads; }
++                            }
+                         }
+                         else if (packet[0] == 135)
+                         {
+@@ -1069,6 +1144,204 @@
+         }
+         static bool Contains(HashSet<uint> values, SpawnCapture capture, uint vid)
+         { lock (capture.Gate) return values.Contains(vid); }
++        static uint CharacterTimerSpawn(SpawnCapture capture, HashSet<uint> previous, Client actor)
++        {
++            lock (capture.Gate)
++                foreach (var add in capture.Adds)
++                    if (!previous.Contains(add.Vid) && capture.Visible.Contains(add.Vid) &&
++                        Math.Abs((long)add.X - actor.Main.X) <= 1200 && Math.Abs((long)add.Y - actor.Main.Y) <= 1200)
++                        return add.Vid;
++            return 0;
++        }
++        static bool CharacterTimerSword(Metin2TypedInventoryCodec.Item item) =>
++            item.Key.Category == 1 && item.Key.Local == config.CharacterTimerWeaponLocal && item.Level == config.CharacterTimerWeaponRefinement &&
++            item.StorageKind == 1 && item.StorageId == 1;
++        static string CharacterTimerCombatState(SpawnCapture capture, uint vid)
++        {
++            lock (capture.Gate)
++            {
++                capture.PositiveDamage.TryGetValue(vid, out int damage);
++                return "damage_packets=" + damage + " dead=" + (capture.Deaths.Contains(vid) ? 1 : 0) +
++                    " deleted=" + (capture.Deletes.Contains(vid) ? 1 : 0) + " visible=" + (capture.Visible.Contains(vid) ? 1 : 0);
++            }
++        }
++        static async Task VerifyCharacterTimers(Client actor, Client observer, CancellationToken token)
++        {
++            Check(config.CharacterTimerMobVnum > 0 && config.CharacterTimerMobVnum <= ushort.MaxValue, "Owned character-timer monster required");
++            Check(config.CharacterTimerWeaponLocal > 0 && config.CharacterTimerWeaponRefinement >= 0 && config.CharacterTimerWeaponRefinement <= ushort.MaxValue,
++                "Owned character-timer sword required");
++            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
++            timeout.CancelAfter(TimeSpan.FromSeconds(75));
++            // The sole readers remain alive for bounded equipment restoration
++            // even when the main flow deadline has already expired.
++            using var readers = new CancellationTokenSource();
++            var a = new SpawnCapture(); var b = new SpawnCapture();
++            var at = new CharacterTimerCapture(actor.CharacterTimerInventory) { MobVnum = config.CharacterTimerMobVnum, TrackRecovery = true };
++            var bt = new CharacterTimerCapture(observer.CharacterTimerInventory) { MobVnum = config.CharacterTimerMobVnum };
++            Stage("character-timer cached baseline actor_inventory=" + (at.Inventory.Snapshot != null ? 1 : 0) + " actor_equipment=" + (at.Inventory.Equipment != null ? 1 : 0) +
++                " observer_inventory=" + (bt.Inventory.Snapshot != null ? 1 : 0) + " observer_equipment=" + (bt.Inventory.Equipment != null ? 1 : 0));
++            var ar = CaptureSpawnPackets(actor, a, readers.Token, at);
++            var br = CaptureSpawnPackets(observer, b, readers.Token, bt);
++            ulong weaponId = 0, beforeEquipRevision = 0;
++            uint inventoryCell = 0;
++            bool equipRequested = false;
++            Exception failure = null;
++            try
++            {
++                // The chat reply is a TCP ordering barrier. Loading HP updates
++                // precede it and cannot masquerade as later regeneration.
++                await actor.Game.SendChatAsync(0, "/state " + actor.Account.Name, timeout.Token);
++                await WaitSpawn(() => { lock (a.Gate) return at.HpReady; }, ar, br, timeout.Token);
++                lock (a.Gate) Check(at.Hp > 0 && at.Hp < at.MaxHp, "Dedicated character must enter with missing HP");
++                await WaitSpawn(() => { lock (a.Gate) return at.RecoveryAt.Count >= 2; }, ar, br, timeout.Token);
++                lock (a.Gate)
++                {
++                    at.TrackRecovery = false;
++                    proof.CharacterRecoveryTicks = 2;
++                    proof.RecoveryIntervalsMs.Add(at.RecoveryAt[1] - at.RecoveryAt[0]);
++                    proof.CharacterRecoveryGains.Add(at.RecoveryGains[0]); proof.CharacterRecoveryGains.Add(at.RecoveryGains[1]);
++                }
++                Check(proof.CharacterRecoveryGains[0] > 0 && proof.CharacterRecoveryGains[1] > 0, "HP did not increase on both recovery updates");
++                Stage("two positive PC recovery updates verified interval_ms=" + proof.RecoveryIntervalsMs[0].ToString("F3", System.Globalization.CultureInfo.InvariantCulture));
++
++                await WaitSpawn(() => { lock (a.Gate) return at.Inventory.Snapshot != null && at.Inventory.Equipment != null && at.Inventory.Equipment.Ready; }, ar, br, timeout.Token);
++                var previousItems = new HashSet<ulong>();
++                lock (a.Gate)
++                {
++                    var equipment = at.Inventory.Equipment;
++                    Check(equipment.Ready && equipment.Vid == actor.Main.Vid && equipment.Weapon == 0, "Dedicated actor must start with an empty ready weapon projection");
++                    bool occupied = false;
++                    foreach (var item in at.Inventory.Snapshot.Items)
++                    {
++                        previousItems.Add(item.Id);
++                        if (item.StorageKind == 2 && item.Anchor == 0) occupied = true;
++                        if (weaponId == 0 && CharacterTimerSword(item)) weaponId = item.Id;
++                    }
++                    Check(!occupied, "Dedicated actor weapon slot is occupied");
++                }
++                if (weaponId == 0)
++                {
++                    await actor.Game.SendChatAsync(0, "/typed_give 1 " + config.CharacterTimerWeaponLocal + " 1 " + config.CharacterTimerWeaponRefinement, timeout.Token);
++                    await WaitSpawn(() =>
++                    {
++                        lock (a.Gate)
++                        {
++                            foreach (var item in at.Inventory.Snapshot.Items)
++                                if (!previousItems.Contains(item.Id) && CharacterTimerSword(item)) { weaponId = item.Id; return true; }
++                            return false;
++                        }
++                    }, ar, br, timeout.Token);
++                    proof.CharacterTimerWeaponGranted = true;
++                }
++                lock (a.Gate)
++                {
++                    var weapon = at.Inventory.Find(weaponId);
++                    Check(weapon != null && CharacterTimerSword(weapon), "Concrete fixture sword must be in the dedicated inventory");
++                    inventoryCell = weapon.Anchor;
++                    beforeEquipRevision = at.Inventory.Equipment.InventoryRevision;
++                }
++                proof.CharacterTimerWeaponId = weaponId;
++                proof.CharacterTimerWeaponInventoryCell = inventoryCell;
++                equipRequested = true;
++                await actor.Game.SendTypedItemMoveAsync(weaponId, 2, 1, 0, timeout.Token);
++                await WaitSpawn(() =>
++                {
++                    lock (a.Gate)
++                    {
++                        var weapon = at.Inventory.Find(weaponId); var equipment = at.Inventory.Equipment;
++                        return weapon != null && weapon.StorageKind == 2 && weapon.StorageId == 1 && weapon.Anchor == 0 &&
++                            equipment != null && equipment.Ready && equipment.Vid == actor.Main.Vid && equipment.Weapon == 1 &&
++                            equipment.InventoryRevision > beforeEquipRevision;
++                    }
++                }, ar, br, timeout.Token);
++                proof.CharacterTimerWeaponReady = true;
++                Stage("normal typed sword grant/equip verified item=" + weaponId + " inventory_cell=" + inventoryCell);
++
++                HashSet<uint> previousA, previousB;
++                lock (a.Gate) previousA = new HashSet<uint>(a.Visible);
++                lock (b.Gate) previousB = new HashSet<uint>(b.Visible);
++                // mob_ld takes world coordinates in units of 100. This is the
++                // close fixed position used by the earlier native melee flow.
++                await actor.Game.SendChatAsync(0, "/mob_ld " + config.CharacterTimerMobVnum + " " + (actor.Main.X / 100 + 1) + " " + (actor.Main.Y / 100 + 1) + " 1", timeout.Token);
++                await WaitSpawn(() => CharacterTimerSpawn(a, previousA, actor) != 0 &&
++                    CharacterTimerSpawn(a, previousA, actor) == CharacterTimerSpawn(b, previousB, actor), ar, br, timeout.Token);
++                uint vid = CharacterTimerSpawn(a, previousA, actor);
++                Check(vid != actor.Main.Vid && vid != observer.Main.Vid, "Character-timer fixture selected a player");
++                proof.CharacterDeathVid = vid;
++                Vector2Int selected;
++                lock (a.Gate) selected = at.Positions[vid];
++                Stage("character-timer monster selected vid=" + vid + " x=" + selected.x + " y=" + selected.y);
++                await actor.Game.SendTargetAsync(vid, timeout.Token);
++                await observer.Game.SendTargetAsync(vid, timeout.Token);
++                await actor.Game.SendChatAsync(0, "/weaken", timeout.Token);
++                await Task.Delay(300, timeout.Token);
++                for (int attempt = 0; attempt < 12 && !Contains(b.Deaths, b, vid); ++attempt)
++                {
++                    await actor.Game.SendMoveAsync(2, 0, 0, actor.Main.X, actor.Main.Y, actor.Game.ServerTimeMilliseconds, 0, timeout.Token);
++                    await actor.Game.SendAttackAsync(0, vid, 0, 0, timeout.Token);
++                    await Task.Delay(600, timeout.Token);
++                    lock (a.Gate) a.PositiveDamage.TryGetValue(vid, out proof.CharacterPositiveDamagePackets);
++                    Stage("character-timer attack attempt=" + (attempt + 1) + " vid=" + vid + " actor_" + CharacterTimerCombatState(a, vid) +
++                        " observer_" + CharacterTimerCombatState(b, vid));
++                }
++                Check(Contains(a.Deaths, a, vid) && Contains(b.Deaths, b, vid), "Selected monster did not die on both clients after twelve native attack attempts: actor_" +
++                    CharacterTimerCombatState(a, vid) + " observer_" + CharacterTimerCombatState(b, vid));
++                await WaitSpawn(() => Contains(a.Deaths, a, vid) && Contains(b.Deaths, b, vid) &&
++                    Contains(a.Deletes, a, vid) && Contains(b.Deletes, b, vid) &&
++                    !Contains(a.Visible, a, vid) && !Contains(b.Visible, b, vid), ar, br, timeout.Token);
++                lock (a.Gate) a.PositiveDamage.TryGetValue(vid, out proof.CharacterPositiveDamagePackets);
++                Check(proof.CharacterPositiveDamagePackets > 0, "No positive native combat damage reached the attacker");
++                lock (b.Gate) proof.CharacterDeathToDeleteMs = bt.LastDeleteAt[vid] - bt.DeathAt[vid];
++                Check(proof.CharacterDeathToDeleteMs >= 0, "Selected monster deletion preceded its death notice");
++                proof.CharacterDeathNotices = 1; proof.CharacterDeathDeletes = 1;
++
++                int before;
++                lock (a.Gate) before = at.StateReads;
++                await actor.Game.SendMoveAsync(0, 0, 0, actor.Main.X, actor.Main.Y, actor.Game.ServerTimeMilliseconds, 0, timeout.Token);
++                await actor.Game.SendChatAsync(0, "/state " + actor.Account.Name, timeout.Token);
++                await WaitSpawn(() => { lock (a.Gate) return at.StateReads > before && at.StateX == actor.Main.X && at.StateY == actor.Main.Y; }, ar, br, timeout.Token);
++                Stage("native monster damage, death/delete and original player position verified vid=" + vid);
++            }
++            catch (Exception ex) { failure = ex; throw; }
++            finally
++            {
++                try
++                {
++                    if (equipRequested)
++                    {
++                        using var cleanup = new CancellationTokenSource(TimeSpan.FromSeconds(5));
++                        // Submit the inverse operation even if equip confirmation
++                        // was interrupted. Only this concrete owned item is moved.
++                        while (true)
++                        {
++                            await actor.Game.SendTypedItemMoveAsync(weaponId, 1, 1, inventoryCell, cleanup.Token);
++                            await Task.Delay(100, cleanup.Token);
++                            bool restored;
++                            lock (a.Gate)
++                            {
++                                var weapon = at.Inventory.Find(weaponId); var equipment = at.Inventory.Equipment;
++                                restored = weapon != null && weapon.StorageKind == 1 && weapon.StorageId == 1 && weapon.Anchor == inventoryCell &&
++                                    equipment != null && equipment.Ready && equipment.Vid == actor.Main.Vid && equipment.Weapon == 0 &&
++                                    equipment.InventoryRevision > beforeEquipRevision;
++                            }
++                            if (restored) break;
++                            if (ar.IsCompleted) await ar;
++                            if (br.IsCompleted) await br;
++                            if (ar.IsCompleted || br.IsCompleted) throw new IOException("Character-timer cleanup reader ended early");
++                        }
++                        proof.CharacterTimerWeaponInventoryRestored = true;
++                        Stage("fixture sword unequipped into owned-clone inventory item=" + weaponId + " cell=" + inventoryCell);
++                    }
++                }
++                catch (Exception ex)
++                {
++                    proof.CharacterTimerWeaponRestoreError = ex.GetType().Name + ": " + ex.Message;
++                    Stage("fixture sword restoration failed: " + proof.CharacterTimerWeaponRestoreError);
++                    if (failure == null) throw;
++                }
++                finally { readers.Cancel(); await Task.WhenAll(ar, br); }
++            }
++        }
+         static async Task VerifySpawnRespawn(Client actor, Client observer, CancellationToken token)
+         {
+             Check(config.SpawnMobVnum > 0 && config.SpawnMobVnum <= ushort.MaxValue, "Owned spawn race required");
+@@ -1357,6 +1630,15 @@
+             while (true)
+             {
+                 var packet = await receiver.Game.ReceiveGamePacketAsync(timeout.Token);
++                if (receiver.CharacterTimerInventory != null)
++                {
++                    if (packet[0] == 225) receiver.CharacterTimerInventory.Apply(Metin2TypedInventoryCodec.Read(packet));
++                    else if (packet[0] == 231)
++                    {
++                        var equipment = Metin2TypedEquipmentCodec.Read(packet);
++                        if (equipment.Vid == receiver.Main.Vid) receiver.CharacterTimerInventory.Apply(equipment);
++                    }
++                }
+                 if (packet[0] != 1) continue;
+                 var value = Metin2GamePacketCodec.ReadEntityAdd(packet);
+                 if (value.Vid != vid) continue;

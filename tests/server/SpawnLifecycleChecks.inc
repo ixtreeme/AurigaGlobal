@@ -12,8 +12,10 @@ int RunSpawnLifecycleChecks(const std::string& fixtureRoot) {
     CLIENT_DESC offlineDatabase;
     struct DatabaseSlot { LPCLIENT_DESC previous; ~DatabaseSlot() { db_clientdesc = previous; } } databaseSlot{db_clientdesc};
     db_clientdesc = &offlineDatabase;
-    CPartyManager parties; CHARACTER_MANAGER characters;
+    CPartyManager parties;
     quest::CQuestManager quests; CMobManager mobs; CDungeonManager dungeons;
+    // Character teardown uses these managers, including while a check unwinds.
+    CHARACTER_MANAGER characters;
     const auto root = std::filesystem::absolute(fixtureRoot);
     PrepareMaps(root, maps);
     std::ofstream(root / "group.json") << R"({"groups":[{"name":"spawn-pair","vnum":62001,"leader":{"vnum":65001},"members":[{"vnum":65002}]}]})";
@@ -72,7 +74,10 @@ int RunSpawnLifecycleChecks(const std::string& fixtureRoot) {
     CombatSystem::Dead(first, entt::null, true);
     Check(g_registry.valid(first) && CombatSystem::IsDead(first) && spawns.Read(handle)->count == 1,
         "death released population before actual character disposal");
-    ++pulse.heart.pulse; event_process(pulse.heart.pulse); characters.FlushPendingDestroy();
+    ++pulse.heart.pulse;
+    event_process(pulse.heart.pulse);
+    ecs::character_timers::Update(pulse.heart.pulse);
+    characters.FlushPendingDestroy();
     Check(!g_registry.valid(first) && spawns.Read(handle)->count == 0,
         "real death disposal did not release its population slot");
     const int64_t due = int64_t(pulse.heart.pulse) + 50;
@@ -257,6 +262,8 @@ int RunSpawnLifecycleChecks(const std::string& fixtureRoot) {
     Check(ecs::SpawnNow(oldSpawn) == 0 && Actors(replacement.index, 65001).empty(),
         "stale spawn generation entered a replacement map");
     Check(ecs::MapInstances().Retire(replacement.map) && spawns.Size() == 0, "replacement cleanup retained a spawn record");
+    Check(ecs::character_timers::Size() == 0, "spawn lifecycle fixture left character timers behind");
+    ecs::character_timers::Clear();
     event_destroy();
     Check(g_registry.view<ecs::MobDataRef>().size() == 0, "spawn lifecycle fixture left real mobs behind");
     std::cout << "SPAWN_LIFECYCLE_PASSED checks=" << checks

@@ -20,15 +20,9 @@ struct ProtectionTimes {
     std::map<std::string, int, std::less<>> values;
 };
 
-// The dead, stun and recovery events CHARACTER used to hold as members.
-// They stay legacy LPEVENTs - this is where they live, not what they are -
-// so that the functions that cancel and recreate them can take an entity.
-// The code carried "deferred until ECS component covers this" notes for
-// exactly this move.
+// Remaining general character events. Recovery, death and stun have independent
+// generation-checked ECS deadlines in CharacterTimerService.
 struct LegacyCharEvents {
-    LPEVENT dead { nullptr };
-    LPEVENT stun { nullptr };
-    LPEVENT recovery { nullptr };
     LPEVENT fishing { nullptr };
     LPEVENT timed { nullptr };
     LPEVENT warp { nullptr };

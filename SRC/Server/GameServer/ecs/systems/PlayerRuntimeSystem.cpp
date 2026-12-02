@@ -41,6 +41,7 @@
 #include "../services/MapWorld.hpp"
 #include "../services/WarpTriggerService.hpp"
 #include "../services/ActorLifetimeService.hpp"
+#include "../services/CharacterTimerService.hpp"
 #include "../map/SectorQueries.hpp"
 
 #include <algorithm>
@@ -873,9 +874,6 @@ LPEVENT* CharEventSlot(entt::entity e, ecs::PlayerRuntime::CharEvent slot)
 
     auto& events = g_registry.get_or_emplace<ecs::LegacyCharEvents>(e);
     switch (slot) {
-    case ecs::PlayerRuntime::CharEvent::Dead:     return &events.dead;
-    case ecs::PlayerRuntime::CharEvent::Stun:     return &events.stun;
-    case ecs::PlayerRuntime::CharEvent::Recovery: return &events.recovery;
     case ecs::PlayerRuntime::CharEvent::Fishing:  return &events.fishing;
     case ecs::PlayerRuntime::CharEvent::Timed:    return &events.timed;
     case ecs::PlayerRuntime::CharEvent::Warp:     return &events.warp;
@@ -2351,11 +2349,9 @@ void DestroyCharacterStatePre(entt::entity character)
 #endif
     ecs::warp_trigger::Stop(character);
     ecs::actor_lifetime::Stop(character);
-    ecs::PlayerRuntime::CancelCharEvent(character, ecs::PlayerRuntime::CharEvent::Recovery);
-    ecs::PlayerRuntime::CancelCharEvent(character, ecs::PlayerRuntime::CharEvent::Dead);
+    ecs::character_timers::CancelAll(character);
     ecs::PlayerRuntime::CancelCharEvent(character, ecs::PlayerRuntime::CharEvent::Save);
     ecs::PlayerRuntime::CancelCharEvent(character, ecs::PlayerRuntime::CharEvent::Timed);
-    ecs::PlayerRuntime::CancelCharEvent(character, ecs::PlayerRuntime::CharEvent::Stun);
     ecs::PlayerRuntime::CancelCharEvent(character, ecs::PlayerRuntime::CharEvent::Fishing);
     AffectSystem::CancelDamageEvents(character);
     ecs::SocialSystem::CancelPartyRequest(character);

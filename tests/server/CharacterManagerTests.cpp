@@ -5,6 +5,7 @@
 #include "../../SRC/Server/GameServer/core/shutdown_manager.h"
 #include "../../SRC/Server/GameServer/ecs/Registry.hpp"
 #include "../../SRC/Server/GameServer/ecs/services/ActorLifetimeService.hpp"
+#include "../../SRC/Server/GameServer/ecs/services/CharacterTimerService.hpp"
 #include "../../SRC/Server/GameServer/ecs/services/MapWorld.hpp"
 #include "../../SRC/Server/GameServer/ecs/services/MapActivityService.hpp"
 #include "../../SRC/Server/GameServer/ecs/AIHelpers.hpp"
@@ -34,6 +35,7 @@ int test_server = 0, passes_per_sec = 25;
 uint8_t g_bChannel = 1;
 
 namespace {
+namespace ct = ecs::character_timers;
 HEART despawnHeart {};
 std::function<void(entt::entity)> onVictim;
 int checks = 0, destroys = 0, views = 0, resets = 0, updates = 0, creates = 0, saves = 0, retires = 0;
@@ -72,6 +74,7 @@ entt::entity Item(uint32_t vnum, uint32_t count = 1) {
 }
 void Reset(CHARACTER_MANAGER& manager) {
     onView = onDestroy = onUpdate = onSave = onVictim = {}; onRetire = {};
+    ct::Clear();
     if(auto* world=ecs::MapWorld::instance_ptr())world->Activities().Clear();
     event_destroy(); despawnHeart.pulse = 0; despawnHeart.passes_per_sec = 25;
     manager.ClearEventData();
@@ -476,6 +479,31 @@ void DespawnChecks(CHARACTER_MANAGER& manager){
     Reset(manager);e=g_registry.create();StartDespawn(e,false);StartDespawn(e,true);StartDespawn(entt::null,false);
     Check(activities.Size()==0&&event_count()==0,"invalid entity gained a timer");
 }
+int managerTimerTicks = 0;
+int64_t UnexpectedRetiredTimer(const ct::Snapshot& task) {
+    ++managerTimerTicks;
+    Check(g_registry.valid(task.actor), "manager timer dispatch used a stale actor");
+    return 0;
+}
+void CharacterTimerRetirement(CHARACTER_MANAGER& manager) {
+    Reset(manager); managerTimerTicks = 0;
+    const auto actor = Actor(manager, 170);
+    std::array<ct::Snapshot, 3> tasks;
+    size_t i = 0;
+    for (const auto kind : {ct::Kind::Recovery, ct::Kind::Death, ct::Kind::Stun}) {
+        Check(ct::Schedule(actor, kind, 25, UnexpectedRetiredTimer), "manager fixture could not arm a character deadline");
+        tasks[i++] = *ct::Read(actor, kind);
+    }
+    const auto deadline = ct::Deadline(25);
+    manager.DestroyCharacter(actor);
+    Check(!g_registry.valid(actor) && ct::Size() == 0, "manager teardown retained character timer ownership");
+    const auto replacement = Actor(manager, 171);
+    Check(replacement != actor && entt::to_entity(replacement) == entt::to_entity(actor), "manager fixture did not recycle actor generation");
+    for (const auto& task : tasks) Check(!ct::Current(task), "manager teardown left a readable old task");
+    despawnHeart.pulse = static_cast<int>(deadline); ct::Update(deadline);
+    Check(managerTimerTicks == 0 && g_registry.valid(replacement), "old deadline reached the manager's replacement actor");
+    Reset(manager);
+}
 }
 int main() {
     try {
@@ -486,6 +514,7 @@ int main() {
 
         CShutdownManager shutdown;
         DespawnChecks(manager); LookupChecks(manager); DestroyChecks(manager); ShutdownChecks(manager); SaveChecks(manager); UpdateChecks(manager);
+        CharacterTimerRetirement(manager);
         Reset(manager);
         std::cout << "Character manager checks passed: " << checks << '\n'; return 0;
     } catch (const std::exception& error) { std::cerr << error.what() << '\n'; return 1; }

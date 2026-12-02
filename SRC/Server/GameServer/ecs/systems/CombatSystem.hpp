@@ -120,6 +120,7 @@ bool IsStun(entt::entity e);
 void Stun(entt::entity e);
 bool IsDead(entt::entity e);
 void Dead(entt::entity victim, entt::entity killer = entt::null, bool immediate = false);
+bool StartDeathTimer(entt::entity actor, bool immediate);
 void DeathPenalty(entt::entity e, uint8_t bTown);
 void RewardGold(entt::entity victim, entt::entity attacker);
 void Reward(entt::entity victim, bool bItemDrop);

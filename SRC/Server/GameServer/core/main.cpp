@@ -41,6 +41,7 @@
 #include "regen.h"
 #include "../ecs/services/SpawnService.hpp"
 #include "../ecs/services/MapActivityService.hpp"
+#include "../ecs/services/CharacterTimerService.hpp"
 #include "skill.h"
 #include "pvp.h"
 #include "party.h"
@@ -261,6 +262,7 @@ void heartbeat(LPHEART ht, int pulse)
 
 	t = get_dword_time();
 	num_events_called += event_process(pulse);
+    ecs::character_timers::Update(pulse);
     ecs::UpdateMapActivities(pulse);
     ecs::UpdateSpawns(pulse);
 	s_dwProfiler[PROF_EVENT] += (get_dword_time() - t);
@@ -768,6 +770,7 @@ void destroy()
 
 	LOG_INFO("<shutdown> regen_free()...");
 	regen_free();
+    ecs::character_timers::Clear();
     ecs::ClearMapActivities();
 
 	LOG_INFO("<shutdown> Closing acceptors...");

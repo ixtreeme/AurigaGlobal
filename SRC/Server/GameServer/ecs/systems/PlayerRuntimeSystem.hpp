@@ -162,7 +162,7 @@ void SetImmuneFlag(entt::entity e, uint32_t value);
 
 // Remaining generic character events. Slot names the
 // one being addressed; Cancel runs event_cancel on it, Set stores or clears.
-enum class CharEvent : uint8_t { Dead, Stun, Recovery, Fishing, Timed, Warp,
+enum class CharEvent : uint8_t { Fishing, Timed, Warp,
                                  Drop,
                                  Save };
 LPEVENT GetCharEvent(entt::entity e, CharEvent slot);

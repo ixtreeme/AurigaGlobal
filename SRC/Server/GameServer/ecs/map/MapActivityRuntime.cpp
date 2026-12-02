@@ -131,7 +131,7 @@ void Runtime::Update(int64_t pulse, const Validate& validate) {
             uint64_t revision;
             {
                 auto& timing = registry_.get<Timing>(deadline.handle.entity);
-                if (!timing.scheduled || timing.duePulse != deadline.pulse) { deadlines_.pop(); continue; }
+                if (!timing.scheduled || timing.duePulse != deadline.pulse || timing.order != deadline.order) { deadlines_.pop(); continue; }
                 deadlines_.pop(); timing.scheduled = false; --scheduled_;
                 revision = ++timing.revision;
             }

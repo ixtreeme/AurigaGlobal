@@ -20,7 +20,6 @@
 #include "../AIHelpers.hpp"
 
 #include <cmath>
-#include <exception>
 #include <algorithm>
 #include <tuple>
 #include <optional>
@@ -63,6 +62,7 @@
 #include "../../network/p2p.h"
 #include "../../core/log.h"
 #include "../services/EntityNetworkDispatch.hpp"
+#include "../services/CharacterTimerService.hpp"
 #ifdef ENABLE_SWITCHBOT
 #endif
 #include "../../entity/char_manager.h"
@@ -71,10 +71,11 @@
 #include <Core/Logging.hpp>
 
 void EncodeMovePacket(TPacketGCMove& pack, uint32_t dwVID, uint8_t bFunc, uint8_t bArg, uint32_t x, uint32_t y, uint32_t dwDuration, uint32_t dwTime, float bRot);
-EVENTFUNC(recovery_event);
 
 namespace
 {
+    int64_t RecoveryTick(const ecs::character_timers::Snapshot& timer);
+
     inline bool HasCombatState(entt::entity e)
     {
         return e != entt::null && g_registry.valid(e) &&
@@ -1252,30 +1253,14 @@ bool HasRecoveryCharacter(entt::entity e)
     return g_registry.valid(e) && g_registry.all_of<ecs::CharacterType, ecs::Health>(e);
 }
 
-bool OwnsRecoveryEvent(entt::entity e, const LPEVENT& event)
-{
-    if (!g_registry.valid(e)) return false;
-    const auto* events = g_registry.try_get<ecs::LegacyCharEvents>(e);
-    return events && events->recovery == event;
-}
-
-int StopRecoveryEvent(entt::entity e, const LPEVENT& event)
-{
-    // Never clear a replacement installed by a callback.
-    if (OwnsRecoveryEvent(e, event))
-        g_registry.get<ecs::LegacyCharEvents>(e).recovery = nullptr;
-    return 0;
-}
 }
 
 namespace ecs::PlayerRuntime {
 
 void StartRecoveryEvent(entt::entity e)
 {
+    if (ecs::character_timers::Read(e, ecs::character_timers::Kind::Recovery)) return;
     if (!HasRecoveryCharacter(e)) return;
-    if (const auto* events = g_registry.try_get<ecs::LegacyCharEvents>(e);
-        events && events->recovery)
-        return;
     if (CombatSystem::IsDead(e) || CombatSystem::IsStun(e)) return;
 
     const auto type = g_registry.get<ecs::CharacterType>(e).value;
@@ -1293,19 +1278,28 @@ void StartRecoveryEvent(entt::entity e)
         seconds = mob ? std::max<int>(1, mob->bRegenCycle) : 1;
     }
 
-    // Single-entity insert, as in WriteDestination: emplace's post-callback
-    // get would read a component an observer removed.
-    if (!g_registry.all_of<ecs::LegacyCharEvents>(e))
-        g_registry.insert<ecs::LegacyCharEvents>(&e, &e + 1);
-    // Construction observers may remove the slot, retire the entity or start
-    // another timer. Reacquire the slot after those callbacks.
+    // Admission may execute observers. The service publishes a generation-
+    // checked slot and leaves a callback-installed successor authoritative.
     if (!HasRecoveryCharacter(e)) return;
-    auto* events = g_registry.try_get<ecs::LegacyCharEvents>(e);
-    if (!events || events->recovery || CombatSystem::IsDead(e) || CombatSystem::IsStun(e))
-        return;
-    auto* info = AllocEventInfo<char_event_info>();
-    info->ch = e;
-    events->recovery = event_create(recovery_event, info, PASSES_PER_SEC(seconds));
+    if (ecs::character_timers::Read(e, ecs::character_timers::Kind::Recovery) ||
+        CombatSystem::IsDead(e) || CombatSystem::IsStun(e)) return;
+    if (!ecs::character_timers::Schedule(e, ecs::character_timers::Kind::Recovery,
+        PASSES_PER_SEC(seconds), RecoveryTick)) return;
+    const auto installed = ecs::character_timers::Read(e, ecs::character_timers::Kind::Recovery);
+    if (!installed) return;
+    const auto cancelInstalled = [&] {
+        if (ecs::character_timers::Current(*installed))
+            ecs::character_timers::Cancel(e, ecs::character_timers::Kind::Recovery);
+    };
+    try {
+        // State construction can remove coverage, stop the character or install
+        // a successor. Refuse the admitted task without clearing newer work.
+        if (!HasRecoveryCharacter(e) || CombatSystem::IsDead(e) || CombatSystem::IsStun(e))
+            cancelInstalled();
+    } catch (...) {
+        cancelInstalled();
+        throw;
+    }
 }
 
 } // namespace ecs::PlayerRuntime
@@ -1734,8 +1728,8 @@ void SetPosition(entt::entity e, int pos)
 		}
 		g_registry.emplace_or_replace<ecs::DirtyTag>(e);
 
-		CancelCharEvent(e, CharEvent::Dead);
-		CancelCharEvent(e, CharEvent::Stun);
+		ecs::character_timers::Cancel(e, ecs::character_timers::Kind::Death);
+		ecs::character_timers::Cancel(e, ecs::character_timers::Kind::Stun);
 	}
 	else if (pos == POS_DEAD)
 	{
@@ -1790,28 +1784,17 @@ int32_t RecoveryAmount(entt::entity e, int percent)
 }
 }
 
-EVENTFUNC(recovery_event)
+namespace {
+int64_t RecoveryTick(const ecs::character_timers::Snapshot& timer)
 {
-    const auto* info = event ? dynamic_cast<char_event_info*>(event->info) : nullptr;
-    if (!info) {
-        LOG_ERROR("recovery_event: missing character event payload");
-        return 0;
-    }
-    const auto character = info->ch;
-    struct FailureGuard {
-        entt::entity character;
-        const LPEVENT& timer;
-        int exceptions = std::uncaught_exceptions();
-        ~FailureGuard() {
-            if (std::uncaught_exceptions() > exceptions)
-                StopRecoveryEvent(character, timer);
-        }
-    } failure {character, event};
+    const auto character = timer.actor;
     const auto current = [&] {
-        return OwnsRecoveryEvent(character, event) && HasRecoveryCharacter(character) &&
-            !event->is_force_to_end && !CombatSystem::IsDead(character) && !CombatSystem::IsStun(character);
+        return ecs::character_timers::Current(timer) && HasRecoveryCharacter(character) &&
+            !CombatSystem::IsDead(character) && !CombatSystem::IsStun(character);
     };
-    const auto stop = [&] { return StopRecoveryEvent(character, event); };
+    // Returning zero or throwing finishes only this task generation. The
+    // service never clears a newer timer installed by a gameplay callback.
+    const auto stop = [] { return int64_t{0}; };
     const auto publish = [&](int32_t gain, bool amount = false) {
         g_dispatcher.trigger(ecs::EvRecovery {character, gain, 0});
         if (!current()) return false;
@@ -1867,6 +1850,7 @@ EVENTFUNC(recovery_event)
         return PASSES_PER_SEC(3);
     if (!publish(RecoveryAmount(character, idle == 0 ? 1 : 5))) return stop();
     return PASSES_PER_SEC(3);
+}
 }
 void EncodeMovePacket(TPacketGCMove& pack, uint32_t dwVID, uint8_t bFunc, uint8_t bArg, uint32_t x, uint32_t y, uint32_t dwDuration, uint32_t dwTime, float bRot)
 {

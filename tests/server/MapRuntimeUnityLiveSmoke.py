@@ -40,6 +40,8 @@ def seed_clone_accounts(package, prepared, config, fixture, output):
     heights = fixture.get('SpatialStartZ') if fixture.get('SpatialStateRequired') else None
     if fixture.get('SpatialStateRequired'):
         assert heights is not None and len(heights) == 2 and all(type(z) is int and -32768 <= z <= 32767 for z in heights)
+    initial_hp = fixture.get('CharacterTimerInitialHP', 10000) if fixture.get('CharacterTimersRequired') else 10000
+    assert type(initial_hp) is int and 0 < initial_hp <= 10000
     data = package / config['game_defaults']['server']['data_path']
     definitions = json.loads((data / 'map/index.json').read_text())['maps']
     matches = [int(x['index']) for x in definitions if x['name'] == fixture['StartMap']]
@@ -57,7 +59,7 @@ def seed_clone_accounts(package, prepared, config, fixture, output):
         query("UPDATE account.account SET status='OK',password=PASSWORD('" + account['Password'] + "') WHERE id=" + account_id)
         query('UPDATE player.player SET map_index=' + str(start_map) + ',x=' + str(int(fixture['StartX']) * 100) +
               ',y=' + str(int(fixture['StartY']) * 100) + (',z=' + str(heights[i]) if heights is not None else '') +
-              ',hp=10000 WHERE id=' + str(pid) + ' AND account_id=' + account_id)
+              ',hp=' + str(initial_hp) + ' WHERE id=' + str(pid) + ' AND account_id=' + account_id)
         proof['accounts'].append(dict(pid=pid, login=account['Login']))
     (output / 'account-seed.json').write_text(json.dumps(proof, indent=2) + '\n')
 

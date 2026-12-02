@@ -10,10 +10,12 @@ retired. The old terrain-region API is removed too. Map gameplay no longer owns
 its old generic-event controller backends or map-index-only run state.
 The map-to-endpoint directory, sector-coordinate aliases, verified unused
 MapWorld APIs, placement coordinate caches and duplicate Z state are retired as
-well. Actor/account/session event timers, platform file I/O, integer content APIs
-and interserver wire/peer-lifetime policy remain by scope. The twenty-ninth
-checkpoint passed 117 native tests, 76 local Unity TLS checks, pinned
-compilation and 59601 spatial/membership sanitizer checks. The preceding
+well. Character regeneration, death disposal and stun expiration now use ECS
+deadlines too, including the shared dead-horse corpse timeout. Other effect,
+actor/account/session timers, platform file I/O, integer content APIs and
+interserver wire/peer-lifetime policy remain by scope. The thirtieth checkpoint
+passed 118 selected native tests, 87 local Unity TLS checks, pinned compilation
+and 107692 timer/recovery/combat sanitizer checks. The preceding
 checkpoints record broader map gameplay, guild-land and terrain compatibility
 suites. Broader content/multiplayer acceptance remains; dynamic zones must wait
 for that gate too. Earlier checkpoints describe their historical stage.
@@ -1070,6 +1072,42 @@ unchanged admission rollback is not a full position/map transaction. Normal
 deployment remains separate; broader content/multiplayer acceptance still gates
 dynamic zones and CH changes.
 
+## Thirtieth checkpoint: character regeneration, death and stun timers
+
+Character regeneration, death disposal and stun expiration now use a
+character-scoped instance of the ECS deadline kernel. The generic event engine's
+three slots, callbacks and cancellation paths are retired. Dead summoned horses
+shared the old death slot; their sixty-second timeout now captures and validates
+both horse and rider generations and reciprocal links. Ordinary map transfers
+retain character work. Other effect, quest, pet, save and session timers remain
+separate work on the generic engine.
+
+Actor/task generations, context and an independent reservation serial fence
+dispatch and cleanup, including task-version wraparound and reentrant component
+observers. Consumed callbacks can publish successors without old finish or
+exception cleanup erasing them. Owner-thread and read-only query guards remain;
+this service does not permit parallel mutation of the character registry.
+The existing priority queue remains appropriate; stale heap entries now also
+validate their scheduling-order stamp before taking an equal-deadline position.
+The heartbeat runs generic events before character timers, followed by map
+activities and spawns. Equal-pulse ordering across these domains changes; legacy
+event counts no longer include migrated work and are not performance evidence.
+
+See [the character timer report](../reports/character_timer_ecs_retirement_2026-12-02.md)
+for the final build, native, sanitizer and Unity evidence and remaining limits.
+Release and 118 selected native tests passed; frozen-input sanitizers passed
+107692 checks. Unity 6000.3.27f1 compiled 2078 matching code files with 25 pinned
+packages and passed 87 two-client checks: two real positive PC recovery ticks
+3000.0073 ms apart, native melee NPC death/delete on both clients, existing
+height assertions, eight movement broadcasts, four core warps and a private-map
+round trip. A normally granted starter sword was equipped and then returned to
+the owned clone's inventory. Five owned children and SQL stopped normally;
+original HP/Z and three content files were restored. Stun expiry is covered by
+the native production-path tests, not a played Unity stun scenario.
+Partial stun status rollback is fenced against successor work; this is not a
+transaction covering all outward gameplay effects. Dynamic zones and CH changes
+still require broader content/multiplayer acceptance.
+
 ## Alternatives and next checkpoints
 
 Keeping an ECS mirror beside the native map index would allow the two to drift.
@@ -1096,7 +1134,8 @@ map storage work from the remaining services and concurrency changes:
    cleanup and the endpoint directory are now ECS. The nineteenth through
    twenty-seventh checkpoints record their targeted checks;
    complete broader multiplayer/content acceptance before starting dynamic zones.
-   Generic actor/account/session timers remain in scope for the existing event engine;
+   Character regeneration, death and stun deadlines are ECS in the thirtieth
+   checkpoint. Other actor/account/session timers remain on the existing event engine;
    interserver wire/peer policy and integer identity formats remain separate
    architecture work.
 5. **Compatibility formats and acceptance:** placement coordinate caches and

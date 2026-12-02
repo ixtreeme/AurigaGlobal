@@ -36,6 +36,15 @@ for path in (*game.rglob('*'), *(root / 'tests/server').rglob('*')):
     signatures = re.sub(r'"(?:\\.|[^"\\])*"|//[^\n]*|/\*.*?\*/', '', text, flags=re.S)
     if re.search(r'\bGetMonsterCountInMap\s*\([^;{}()]*,', signatures):
         errors.append(relative + ': retired vnum-filtered MapWorld count API')
+    if re.search(r'\bCharEvent\s*::\s*(?:Dead|Stun|Recovery)\b', signatures):
+        errors.append(relative + ': retired generic character timer slot')
+    for enum in re.finditer(r'\benum\s+class\s+CharEvent\b[^{}]*\{([^}]*)\}', signatures, flags=re.S):
+        if re.search(r'\b(?:Dead|Stun|Recovery)\b', enum[1]):
+            errors.append(relative + ': retired character timer enumerator')
+    if re.search(r'\bEVENTFUNC\s*\(\s*(?:recovery_event|dead_event|StunEvent|horse_dead_event)\s*\)', signatures):
+        errors.append(relative + ': retired generic recovery/death/stun callback')
+    if re.search(r'\bLPEVENT\s+(?:dead|stun|recovery)\b|\bSCharDeadEventInfo\b', signatures):
+        errors.append(relative + ': retired character timer event ownership')
     for line in text.splitlines():
         if line.lstrip().startswith('//'):
             continue
@@ -94,6 +103,12 @@ spatial_components = (game / 'ecs/components/spatial_components.hpp').read_text(
 spatial_components = re.sub(r'//[^\n]*|/\*.*?\*/', '', spatial_components, flags=re.S)
 if not re.search(r'\bstruct\s+SectorPlacement\s*\{\s*map::SectorHandle\s+owner\s*\{\s*\}\s*;\s*\}\s*;', spatial_components):
     errors.append('ecs/components/spatial_components.hpp: sector placement must contain only the complete owner handle')
+heartbeat = (game / 'core/main.cpp').read_text(encoding='utf-8')
+heartbeat = re.sub(r'"(?:\\.|[^"\\])*"|//[^\n]*|/\*.*?\*/', '', heartbeat, flags=re.S)
+if not re.search(r'\becs::character_timers::Update\s*\(\s*pulse\s*\)', heartbeat):
+    errors.append('core/main.cpp: character timer ECS heartbeat dispatch missing')
+if not re.search(r'\becs::character_timers::Clear\s*\(', heartbeat):
+    errors.append('core/main.cpp: character timer ECS shutdown cleanup missing')
 if errors:
     raise SystemExit('\n'.join(errors))
-print('MAP_ECS_BOUNDARY_PASSED gameplay_native_map_dependencies=0 legacy_map_controllers=0 legacy_land_objects=0 legacy_quest_target_events=0 legacy_static_map_waves=0 legacy_warp_npc_events=0 legacy_actor_lifetime_events=0 legacy_ground_loot_tables=0 legacy_terrain_region_api=0 legacy_map_route_directory=0 legacy_sector_aliases=0 unused_map_world_api=0 legacy_spatial_duplicates=0')
+print('MAP_ECS_BOUNDARY_PASSED gameplay_native_map_dependencies=0 legacy_map_controllers=0 legacy_land_objects=0 legacy_quest_target_events=0 legacy_static_map_waves=0 legacy_warp_npc_events=0 legacy_actor_lifetime_events=0 legacy_ground_loot_tables=0 legacy_terrain_region_api=0 legacy_map_route_directory=0 legacy_sector_aliases=0 unused_map_world_api=0 legacy_spatial_duplicates=0 legacy_character_life_events=0')

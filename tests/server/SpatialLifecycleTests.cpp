@@ -4,6 +4,7 @@
 #include "../../SRC/Server/GameServer/story/CaravanQuestSystem.hpp"
 #include "../../SRC/Server/GameServer/story/SpyQuestState.hpp"
 #include "../../SRC/Server/GameServer/ecs/services/MapWorld.hpp"
+#include "../../SRC/Server/GameServer/ecs/services/CharacterTimerService.hpp"
 #include "../../SRC/Server/GameServer/ecs/map/SectorCoordinates.hpp"
 #include "../../SRC/Server/GameServer/entity/char_manager.h"
 #include "../../SRC/Server/GameServer/network/desc_manager.h"
@@ -69,6 +70,8 @@ namespace {
 int checks = 0;
 uint32_t clockNow = 123456;
 HEART recoveryHeart {};
+int64_t recoveryPulseBase = 0;
+namespace ct = ecs::character_timers;
 struct RecoveryProbe {
     TMobTable mob {};
     entt::entity dungeon { entt::null };
@@ -180,7 +183,8 @@ bool Visible(entt::entity source, entt::entity viewer) {
 void Reset() {
     clockNow = 123456;
     onRecovery = {}; recoveryChanges = recoveryNotices = 0;
-    event_destroy(); recoveryHeart.pulse = 0; recoveryHeart.passes_per_sec = 25;
+    ct::Clear(); event_destroy(); recoveryPulseBase = ct::Pulse();
+    recoveryHeart.pulse = static_cast<int>(recoveryPulseBase); recoveryHeart.passes_per_sec = 25;
     onPacket = {}; packets.clear(); awake.clear();
     movementPackets.clear(); movementRecipients.clear(); animationPackets.clear(); onAnimation = {};
     transitions.clear(); motionSettings.clear();
@@ -194,6 +198,7 @@ struct Callback {
 }
 
 LPHEART thecore_heart = &recoveryHeart;
+int64_t thecore_pulse() { return recoveryHeart.pulse; }
 void ContinueOnFatalError() { Unexpected(); }
 
 // A private-map sector shares the origin sector's attribute; the shared
@@ -1757,44 +1762,57 @@ entt::entity RecoveryActor(bool player = false, uint8_t type = CHAR_TYPE_MONSTER
     g_registry.emplace<ecs::MovementState>(e).lastMoveTime = get_dword_time();
     return e;
 }
-LPEVENT RecoveryTimer(entt::entity e) {
-    const auto* events = g_registry.try_get<ecs::LegacyCharEvents>(e);
-    return events ? events->recovery : nullptr;
+using RecoveryTimerRef = std::optional<ct::Snapshot>;
+RecoveryTimerRef RecoveryTimer(entt::entity e) {
+    return ct::Read(e, ct::Kind::Recovery);
 }
-int RecoveryRun(int pulse) { recoveryHeart.pulse = pulse; return event_process(pulse); }
+bool RecoveryCurrent(entt::entity e, const RecoveryTimerRef& timer) {
+    return timer && timer->actor == e && ct::Current(*timer);
+}
+int64_t RecoveryRemaining(entt::entity e, const RecoveryTimerRef& timer) {
+    return timer && timer->actor == e ? ct::Remaining(*timer).value_or(-1) : -1;
+}
+void RecoveryRun(int pulse) {
+    recoveryHeart.pulse = static_cast<int>(recoveryPulseBase + pulse);
+    ct::Update(recoveryPulseBase + pulse);
+}
 
 void NativeRecoveryTimers() {
     Reset(); auto e = RecoveryActor();
     ecs::PlayerRuntime::StartRecoveryEvent(e); auto timer = RecoveryTimer(e);
-    Check(timer && event_time(timer) == 50, "native NPC recovery was not scheduled");
+    Check(timer && RecoveryRemaining(e, timer) == 50 && event_count() == 0, "native NPC recovery was not ECS scheduled");
     ecs::PlayerRuntime::StartRecoveryEvent(e);
-    Check(RecoveryTimer(e) == timer && event_count() == 1, "recovery start duplicated a timer");
-    Check(RecoveryRun(50) == 1 && g_registry.get<ecs::Health>(e).current == 600 &&
-        recoveryChanges == 1 && recoveryNotices == 1 && event_time(timer) == 50, "NPC recovery tick failed");
+    Check(RecoveryTimer(e) == timer && ct::Size() == 1 && event_count() == 0, "recovery start duplicated an ECS timer");
+    RecoveryRun(49);
+    Check(g_registry.get<ecs::Health>(e).current == 500 && recoveryChanges == 0 && RecoveryRemaining(e, timer) == 1,
+        "NPC recovery ran before its exact deadline");
+    RecoveryRun(50);
+    Check(g_registry.get<ecs::Health>(e).current == 600 &&
+        recoveryChanges == 1 && recoveryNotices == 1 && RecoveryRemaining(e, timer) == 50, "NPC recovery tick failed");
     g_registry.get<ecs::Health>(e).current = 999;
     RecoveryRun(100);
-    Check(g_registry.get<ecs::Health>(e).current == 1000 && !RecoveryTimer(e) && !timer->q_el,
+    Check(g_registry.get<ecs::Health>(e).current == 1000 && !RecoveryTimer(e) && !RecoveryCurrent(e, timer),
         "full NPC did not release recovery slot");
 
     Reset(); e = RecoveryActor(true); ecs::PlayerRuntime::StartRecoveryEvent(e); timer = RecoveryTimer(e);
-    Check(event_time(timer) == 75, "player initial cadence changed");
+    Check(RecoveryRemaining(e, timer) == 75, "player initial cadence changed");
     RecoveryRun(75);
     Check(g_registry.get<ecs::Health>(e).current == 525 && RecoveryTimer(e), "moving player recovery changed");
     g_registry.get<ecs::MovementState>(e).lastMoveTime = 0; Recovery(e).bonus = 50;
     RecoveryRun(150);
     Check(g_registry.get<ecs::Health>(e).current == 622, "idle regen bonus truncation changed");
     Recovery(e).poison = true; RecoveryRun(225);
-    Check(event_time(timer) == 3 && recoveryChanges == 2, "player poison cadence/heal changed");
+    Check(RecoveryRemaining(e, timer) == 3 && recoveryChanges == 2, "player poison cadence/heal changed");
     Recovery(e).poison = false; g_registry.get<ecs::Health>(e).current = 1000; RecoveryRun(228);
-    Check(RecoveryTimer(e) && event_time(timer) == 75, "full player lost periodic maintenance");
+    Check(RecoveryTimer(e) && RecoveryRemaining(e, timer) == 75, "full player lost periodic maintenance");
 
     Reset(); e = RecoveryActor(); Recovery(e).poison = true;
     ecs::PlayerRuntime::StartRecoveryEvent(e); timer = RecoveryTimer(e); RecoveryRun(50);
-    Check(recoveryChanges == 0 && event_time(timer) == 50, "poisoned NPC healed/changed cadence");
+    Check(recoveryChanges == 0 && RecoveryRemaining(e, timer) == 50, "poisoned NPC healed/changed cadence");
     Recovery(e).missingMob = true; RecoveryRun(100);
-    Check(!RecoveryTimer(e) && !timer->q_el, "missing prototype stranded timer");
+    Check(!RecoveryTimer(e) && !RecoveryCurrent(e, timer), "missing prototype stranded timer");
     ecs::PlayerRuntime::StartRecoveryEvent(e); timer = RecoveryTimer(e);
-    Check(event_time(timer) == 25, "missing prototype initial fallback changed");
+    Check(RecoveryRemaining(e, timer) == 25, "missing prototype initial fallback changed");
     RecoveryRun(125); Check(!RecoveryTimer(e), "missing prototype fallback did not stop");
 
     Reset(); e = RecoveryActor(false, CHAR_TYPE_DOOR);
@@ -1807,41 +1825,41 @@ void NativeRecoveryTimers() {
         ecs::PlayerRuntime::StartRecoveryEvent(e); Check(!RecoveryTimer(e), "dead/stunned actor started recovery");
         Recovery(e).stun = Recovery(e).dead = false; ecs::PlayerRuntime::StartRecoveryEvent(e);
         (stun ? Recovery(e).stun : Recovery(e).dead) = true; timer = RecoveryTimer(e); RecoveryRun(50);
-        Check(!RecoveryTimer(e) && !timer->q_el && recoveryChanges == 0, "dead/stunned timer did not stop");
+        Check(!RecoveryTimer(e) && !RecoveryCurrent(e, timer) && recoveryChanges == 0, "dead/stunned timer did not stop");
     }
     for (int action = 0; action < 3; ++action) {
         Reset(); e = RecoveryActor(); ecs::PlayerRuntime::StartRecoveryEvent(e); timer = RecoveryTimer(e);
         if (action == 0) g_registry.remove<ecs::Health>(e);
         if (action == 1) g_registry.remove<ecs::CharacterType>(e);
-        if (action == 2) g_registry.remove<ecs::LegacyCharEvents>(e);
+        if (action == 2) g_registry.remove<ct::State>(e);
         RecoveryRun(50);
-        Check(!RecoveryTimer(e) && !timer->q_el && recoveryChanges == 0, "removed recovery component was recreated/used");
+        Check(!RecoveryTimer(e) && !RecoveryCurrent(e, timer) && recoveryChanges == 0, "removed recovery component was recreated/used");
     }
     Reset(); e = RecoveryActor(); ecs::PlayerRuntime::StartRecoveryEvent(e); timer = RecoveryTimer(e);
     g_registry.destroy(e); const auto recycled = RecoveryActor();
     Check(recycled != e && entt::to_entity(recycled) == entt::to_entity(e), "fixture did not recycle generation");
     RecoveryRun(50);
-    Check(!timer->q_el && !RecoveryTimer(recycled) && recoveryChanges == 0, "retired timer reached recycled entity");
+    Check(!RecoveryCurrent(e, timer) && !RecoveryTimer(recycled) && recoveryChanges == 0, "retired timer reached recycled entity");
 
     // Real event callbacks may retire the owner at any outward call boundary.
     for (int stage = 0; stage <= 5; ++stage) {
         Reset(); e = RecoveryActor(stage != 5); ecs::PlayerRuntime::StartRecoveryEvent(e); timer = RecoveryTimer(e);
         onRecovery = [=](entt::entity current, int at) { if (at == stage) g_registry.destroy(current); };
         RecoveryRun(stage == 5 ? 50 : 75);
-        Check(!g_registry.valid(e) && !timer->q_el && recoveryChanges == (stage == 4 ? 1 : 0),
+        Check(!g_registry.valid(e) && !RecoveryCurrent(e, timer) && recoveryChanges == (stage == 4 ? 1 : 0),
             "callback retirement left a stale recovery operation");
     }
     for (int stage : {0, 1, 2, 3, 4}) {
         Reset(); e = RecoveryActor(true); ecs::PlayerRuntime::StartRecoveryEvent(e); timer = RecoveryTimer(e);
-        LPEVENT replacement;
+        RecoveryTimerRef replacement;
         onRecovery = [&](entt::entity current, int at) {
             if (at != stage) return;
             onRecovery = {};
-            event_cancel(&g_registry.get<ecs::LegacyCharEvents>(current).recovery);
+            ct::Cancel(current, ct::Kind::Recovery);
             ecs::PlayerRuntime::StartRecoveryEvent(current); replacement = RecoveryTimer(current);
         };
         RecoveryRun(75);
-        Check(replacement && replacement != timer && RecoveryTimer(e) == replacement && !timer->q_el &&
+        Check(replacement && replacement != timer && RecoveryTimer(e) == replacement && !RecoveryCurrent(e, timer) &&
             recoveryChanges == (stage == 4 ? 1 : 0), "old callback cleared/continued a replacement timer");
     }
 
@@ -1851,16 +1869,16 @@ void NativeRecoveryTimers() {
         g_registry.emplace<ecs::DungeonState>(dungeon).flags["floor"] = (race == 3996 ? 5 : 1);
         e = RecoveryActor(); Recovery(e).mob.dwVnum = race; Recovery(e).dungeon = dungeon;
         ecs::PlayerRuntime::StartRecoveryEvent(e); timer = RecoveryTimer(e); RecoveryRun(50);
-        Check(g_registry.get<ecs::Health>(e).current == 535 && event_time(timer) == 250,
+        Check(g_registry.get<ecs::Health>(e).current == 535 && RecoveryRemaining(e, timer) == 250,
             "special dungeon HP/cadence changed");
         g_registry.get<ecs::Health>(e).current = 1000; RecoveryRun(300);
-        Check(RecoveryTimer(e) == timer && event_time(timer) == 75, "full special dungeon maintenance changed");
+        Check(RecoveryTimer(e) == timer && RecoveryRemaining(e, timer) == 75, "full special dungeon maintenance changed");
         g_registry.get<ecs::Health>(e).current = 500; g_registry.get<ecs::DungeonState>(dungeon).flags["floor"] = 99; RecoveryRun(375);
-        Check(g_registry.get<ecs::Health>(e).current == 600 && event_time(timer) == 50,
+        Check(g_registry.get<ecs::Health>(e).current == 600 && RecoveryRemaining(e, timer) == 50,
             "wrong dungeon floor did not use normal NPC recovery");
         g_registry.get<ecs::DungeonState>(dungeon).flags["floor"] = (race == 3996 ? 5 : 1);
         onRecovery = [&](entt::entity current, int stage) { if (stage == 2) g_registry.destroy(current); };
-        RecoveryRun(425); Check(!g_registry.valid(e) && !timer->q_el, "special dungeon used retired SP recipient");
+        RecoveryRun(425); Check(!g_registry.valid(e) && !RecoveryCurrent(e, timer), "special dungeon used retired SP recipient");
     }
     // An unwinding callback must not leave a completed slot blocking restart.
     for (int stage : {0, 1, 2, 3, 4}) {
@@ -1868,15 +1886,15 @@ void NativeRecoveryTimers() {
         onRecovery = [=](entt::entity, int at) { if (stage == at) throw std::runtime_error("injected recovery failure"); };
         bool caught = false;
         try { RecoveryRun(75); } catch (const std::runtime_error&) { caught = true; }
-        Check(caught && !RecoveryTimer(e) && !timer->q_el, "throwing callback stranded recovery slot");
+        Check(caught && !RecoveryTimer(e) && !RecoveryCurrent(e, timer), "throwing callback stranded recovery slot");
         onRecovery = {}; ecs::PlayerRuntime::StartRecoveryEvent(e);
         Check(RecoveryTimer(e) && RecoveryTimer(e) != timer, "recovery could not restart after exception");
     }
     Reset(); e = RecoveryActor(true); ecs::PlayerRuntime::StartRecoveryEvent(e); timer = RecoveryTimer(e);
-    LPEVENT afterException;
+    RecoveryTimerRef afterException;
     onRecovery = [&](entt::entity current, int stage) {
         if (stage != 3) return;
-        event_cancel(&g_registry.get<ecs::LegacyCharEvents>(current).recovery);
+        ct::Cancel(current, ct::Kind::Recovery);
         ecs::PlayerRuntime::StartRecoveryEvent(current); afterException = RecoveryTimer(current);
         throw std::runtime_error("failure after timer replacement");
     };
@@ -1884,16 +1902,18 @@ void NativeRecoveryTimers() {
     Check(afterException && RecoveryTimer(e) == afterException, "unwinding cleared a replacement timer");
 
     // Component construction is also an external callback boundary.
-    for (int action = 0; action < 3; ++action) {
+    for (int action = 0; action < 5; ++action) {
         Reset(); e = RecoveryActor();
         Callback observer {[&](entt::registry& reg, entt::entity current) {
             if (action == 0) reg.destroy(current);
-            if (action == 1) reg.remove<ecs::LegacyCharEvents>(current);
+            if (action == 1) reg.remove<ct::State>(current);
             if (action == 2) ecs::PlayerRuntime::StartRecoveryEvent(current);
+            if (action == 3) Recovery(current).dead = true;
+            if (action == 4) Recovery(current).stun = true;
         }};
-        auto connection = entt::scoped_connection(g_registry.on_construct<ecs::LegacyCharEvents>().connect<&Callback::Run>(observer));
+        auto connection = entt::scoped_connection(g_registry.on_construct<ct::State>().connect<&Callback::Run>(observer));
         ecs::PlayerRuntime::StartRecoveryEvent(e);
-        Check(event_count() == (action == 2 ? 1 : 0), "construction callback stranded/duplicated a timer");
+        Check(ct::Size() == (action == 2 ? 1 : 0) && event_count() == 0, "construction callback stranded/duplicated an ECS timer");
     }
 
     Reset(); e = RecoveryActor(); g_registry.get<ecs::Health>(e).max = INT32_MAX;
@@ -1907,7 +1927,7 @@ void NativeRecoveryTimers() {
     }
     Reset(); e = g_registry.create(); ecs::PlayerRuntime::StartRecoveryEvent(e);
     ecs::PlayerRuntime::StartRecoveryEvent(entt::null);
-    Check(event_count() == 0, "non-character/null entity started recovery");
+    Check(ct::Size() == 0 && event_count() == 0, "non-character/null entity started recovery");
 }
 
 // CHARACTER_MANAGER::Destroy retires every character's view state in one pass

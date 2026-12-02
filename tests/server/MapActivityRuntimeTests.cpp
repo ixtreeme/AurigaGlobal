@@ -54,6 +54,47 @@ void DueOrderingAndLateDispatch() {
     world.Update(111, valid);
     Check(world.Size() == 0 && calls.back() == 4, "zero callback return did not stop activity");
 }
+void WrappedTaskVersionKeepsCurrentDeadlineOrder() {
+    Runtime world;
+    constexpr size_t keeperCount = 1500;
+    int keeperCalls{};
+    for (size_t i = 0; i < keeperCount; ++i)
+        Check(bool(world.Schedule(Data(), 100000, [&](Handle, const Payload&) { ++keeperCalls; return int64_t{}; })),
+            "task-version ordering keeper fixture failed");
+    std::vector<uint32_t> calls;
+    const Runtime::Callback record = [&](Handle, const Payload& payload) {
+        calls.push_back(payload.kind); return int64_t{};
+    };
+    // Both are initially alive, so their entity indexes differ. A is retired
+    // before its handle is churned; B must keep precedence over fresh A.
+    const auto retired = world.Schedule(Data(1), 100, record);
+    const auto sentinel = world.Schedule(Data(2), 100, record);
+    Check(retired && sentinel && retired != sentinel && world.Cancel(retired), "task-version ordering fixture failed");
+    Handle wrapped;
+    size_t publications{};
+    for (; publications < 10000; ++publications) {
+        const auto fresh = world.Schedule(Data(3), 100, record);
+        Check(bool(fresh), "task-version ordering churn failed");
+        if (fresh == retired) {
+            wrapped = fresh; ++publications; break;
+        }
+        Check(world.Cancel(fresh), "task-version ordering churn left an unwanted task");
+    }
+    Check(wrapped && world.Valid(wrapped) && world.Size() == keeperCount + 2,
+        "task-version ordering fixture did not reach a finite handle wrap");
+    // The keepers prevent compaction from removing the original stale A entry.
+    Check(world.PendingDeadlines() == keeperCount + 2 + publications,
+        "task-version ordering fixture compacted its stale deadline history");
+    world.Update(100, valid);
+    Check(calls == std::vector<uint32_t>{2,3} && keeperCalls == 0,
+        "a wrapped task inherited an obsolete deadline's earlier tie order");
+    Check(!world.Valid(sentinel) && !world.Valid(wrapped) && world.Size() == keeperCount,
+        "wrapped deadline duplicated dispatch or retired future keepers");
+    world.Update(100, valid);
+    Check(calls.size() == 2 && keeperCalls == 0, "wrapped deadline dispatched again at the same pulse");
+    world.Clear();
+    Check(world.Size() == 0 && world.PendingDeadlines() == 0, "wrapped deadline fixture cleanup left tasks");
+}
 void ExplicitRescheduleAndPhase() {
     Runtime world;
     int calls{};
@@ -241,7 +282,7 @@ void AccessGuards() {
 }
 int main() {
     try {
-        IdentityAndPayloadCopies(); DueOrderingAndLateDispatch(); ExplicitRescheduleAndPhase();
+        IdentityAndPayloadCopies(); DueOrderingAndLateDispatch(); WrappedTaskVersionKeepsCurrentDeadlineOrder(); ExplicitRescheduleAndPhase();
         CallbackReentryAndReplacement(); ScopedCancellationAndStaleSources();
         PostCallbackValidationAndExceptions(); BoundedHeapAndClock(); FinishOwnershipAndReentry(); AccessGuards();
         std::cout << "MAP_ACTIVITY_RUNTIME_PASSED checks=" << checks << '\n'; return 0;
