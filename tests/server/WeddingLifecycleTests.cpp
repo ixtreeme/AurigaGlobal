@@ -3,6 +3,7 @@
 #include "../../SRC/Server/GameServer/network/desc_manager.h"
 #include "../../SRC/Server/GameServer/network/desc_client.h"
 #include "../../SRC/Server/GameServer/ecs/services/MapWorld.hpp"
+#include "../../SRC/Server/GameServer/ecs/services/MapActivityService.hpp"
 #include "../../SRC/Server/GameServer/world/regen.h"
 #include "../../SRC/Server/GameServer/core/locale_service.h"
 #include "../../SRC/Server/GameServer/core/config.h"
@@ -29,6 +30,8 @@
 // doubles; no private map file, socket or database is touched.
 entt::registry g_registry;
 int passes_per_sec = 25;
+LPHEART thecore_heart = nullptr;
+int64_t thecore_pulse() { return 0; }
 namespace { int dbMarker = 0; }
 LPCLIENT_DESC db_clientdesc = reinterpret_cast<LPCLIENT_DESC>(&dbMarker);
 
@@ -44,6 +47,7 @@ std::vector<Grant> granted;
 std::vector<int32_t> destroyedMapIndices;
 std::unordered_map<LPDESC, entt::entity> descOwners;
 std::function<void(entt::entity)> onDestroyDesc;
+std::function<void(entt::entity)> onWarp, onChat;
 LPEVENT scheduled;
 std::vector<LPEVENT> retainedEvents;
 
@@ -60,6 +64,7 @@ entt::entity PlayerEntity(uint32_t pid, uint8_t level = 10) {
     return entity;
 }
 void Reset() {
+    if (auto* world = ecs::MapWorld::instance_ptr()) world->Activities().Clear();
     if (privateFixturePtr) privateFixturePtr->Clear();
     g_registry.clear();
     scheduled.reset();
@@ -67,7 +72,7 @@ void Reset() {
     Check(liveEvents == 0, "event leaked");
     chat.clear(); warped.clear(); observerOn.clear(); observerOff.clear(); granted.clear();
     descOwners.clear(); destroyedMapIndices.clear();
-    onDestroyDesc = {};
+    onDestroyDesc = {}; onWarp = {}; onChat = {};
     dbPackets = descDestroyed = privateMapsCreated = privateMapsDestroyed = 0;
     privateMapIndex = 810001;
     if (privateFixturePtr) { privateFixturePtr->AddTemplate(81); privateFixturePtr->Next(privateMapIndex); }
@@ -123,6 +128,7 @@ map::Instances MapInstances() {
     return {sectree_manager.MapRuntime(), sectree_manager.MembershipOps(), {false, true},
         {nullptr, [](void*, map::InstanceEvent event, map::PublishedMap instance) noexcept {
             if (event == map::InstanceEvent::Created) { ++privateMapsCreated; privateFixture.Track(instance); }
+            if (event == map::InstanceEvent::Drained) sectree_manager.Activities().CancelMap(instance.map);
             if (event == map::InstanceEvent::Retired) { ++privateMapsDestroyed; destroyedMapIndices.push_back(instance.index); }
         }}};
 }
@@ -169,13 +175,15 @@ void ChatSystem::Send(entt::entity e, uint8_t, const char* format, ...) {
 }
 #ifdef TEXTS_IMPROVEMENT
 void ChatSystem::SendNew(entt::entity e, uint8_t, uint32_t, const char* format, ...) {
+    Check(ecs::PlayerRuntime::IsPC(e),"wedding notice reached a stale/non-player actor");
     chat.emplace_back(e, format ? format : "");
+    if(onChat){const auto callback=onChat;callback(e);}
 }
 #endif
 }
 
 namespace ecs::MovementSystem {
-void ExitToSavedLocation(entt::entity e) { warped.push_back(e); }
+void ExitToSavedLocation(entt::entity e) { warped.push_back(e); if (onWarp) { auto callback = onWarp; callback(e); } }
 }
 
 void QueueTypedItemGrant(entt::entity character, const auriga::item::ItemGrant& grant) {
@@ -319,10 +327,11 @@ void WarpAndEndEvent() {
     Check(liveEvents == 0, "warp scheduled an event");
 
     marriage::WeddingSystem::SetEnded(map);
-    Check(State(map).endEvent != nullptr && liveEvents == 1, "end event was not scheduled");
-    const auto event = State(map).endEvent;
+    Check(State(map).endEvent && sectree_manager.Activities().Size() == 1 && liveEvents == 0, "end activity was not scheduled independently of generic events");
+    const auto activity = State(map).endEvent;
+    const auto deadline = ecs::MapActivityDeadline(PASSES_PER_SEC(5));
     marriage::WeddingSystem::SetEnded(map);
-    Check(liveEvents == 1 && State(map).endEvent == event, "second end event was scheduled");
+    Check(sectree_manager.Activities().Size() == 1 && State(map).endEvent == activity, "second end activity was scheduled");
 
     // The couple, NPCs and guests below level 10 are excluded from the ceremony gift.
     Check(granted.size() == 1 && granted.front().character == guest
@@ -331,14 +340,19 @@ void WarpAndEndEvent() {
         && granted.front().item.count == 5, "ceremony must grant five typed medium red potions exactly once");
 
     warped.clear();
-    Check(event->func(event, 0) == PASSES_PER_SEC(15), "end event did not enter the warp step");
+    ecs::UpdateMapActivities(deadline - 1);
+    Check(warped.empty(), "wedding end activity fired early");
+    ecs::UpdateMapActivities(deadline);
     Check(warped.size() == 4, "end event warp step missed members");
+    Check(sectree_manager.Activities().Read(activity)->values[0] == 1, "wedding phase was not retained in ECS activity payload");
 
-    Check(event->func(event, 0) == 0, "end event did not finish");
+    ecs::UpdateMapActivities(deadline + PASSES_PER_SEC(15) - 1);
+    Check(g_registry.valid(map), "wedding end activity skipped its fifteen-second delay");
+    ecs::UpdateMapActivities(deadline + PASSES_PER_SEC(15));
     Check(Manager().Find(privateMapIndex) == entt::null && !g_registry.valid(map)
         && privateMapsDestroyed == 1 && destroyedMapIndices.size() == 1
         && destroyedMapIndices.front() == privateMapIndex, "finished ceremony was not destroyed");
-    Check(event->func(event, 0) == 0 && privateMapsDestroyed == 1, "stale end event acted again");
+    Check(!sectree_manager.Activities().Reschedule(activity, deadline) && privateMapsDestroyed == 1, "stale end activity acted again");
 }
 
 void DestroyAllReentrancy() {
@@ -378,14 +392,68 @@ void StaleWeddingOwnerCannotRetireReplacement() {
     const auto old=Manager().Find(privateMapIndex);
     Check(old!=entt::null,"wedding stale-owner fixture missing");
     const auto handle=State(old).mapHandle;
+    marriage::WeddingSystem::SetEnded(old);
+    const auto activity = State(old).endEvent;
+    const auto deadline = ecs::MapActivityDeadline(PASSES_PER_SEC(5));
+    Check(sectree_manager.Activities().Valid(activity), "stale wedding activity fixture missing");
     Check(ecs::MapInstances().Retire(handle),"wedding external retirement failed");
     Manager().Request(3,4);
     const auto fresh=Manager().Find(privateMapIndex);
     Check(fresh!=entt::null && fresh!=old && State(fresh).mapHandle!=handle,"wedding replacement incarnation missing");
+    ecs::UpdateMapActivities(deadline);
+    Check(!sectree_manager.Activities().Valid(activity) && g_registry.valid(fresh), "retired wedding activity affected replacement owner");
     const auto count=privateMapsDestroyed;
     Manager().DestroyWeddingMap(old);
     Check(Manager().Find(privateMapIndex)==fresh && ecs::MapInstances().Current(State(fresh).mapHandle) && privateMapsDestroyed==count,
         "late wedding teardown retired replacement instance");
+}
+
+void EndWarpOwnerDestruction() {
+    Reset(); Manager().Request(1,2);
+    const auto map = Manager().Find(privateMapIndex);
+    const auto first = PlayerEntity(1,20), second = PlayerEntity(2,20);
+    marriage::WeddingSystem::SetMemberMap(first,map); marriage::WeddingSystem::SetMemberMap(second,map);
+    marriage::WeddingSystem::SetEnded(map);
+    const auto activity = State(map).endEvent;
+    const auto deadline = ecs::MapActivityDeadline(PASSES_PER_SEC(5));
+    onWarp = [map](entt::entity) { Manager().DestroyWeddingMap(map); };
+    ecs::UpdateMapActivities(deadline);
+    Check(warped.size() == 1 && !g_registry.valid(map) && privateMapsDestroyed == 1,
+        "warp callback did not safely retire its ceremony owner");
+    Check(!sectree_manager.Activities().Valid(activity), "destroyed ceremony repeated its active end task");
+    ecs::UpdateMapActivities(deadline + PASSES_PER_SEC(15));
+    Check(warped.size() == 1 && privateMapsDestroyed == 1, "retired ceremony activity resumed after callback destruction");
+}
+
+void NoticeRetirement() {
+#ifdef TEXTS_IMPROVEMENT
+    Reset();Manager().Request(1,2);
+    const auto old=Manager().Find(privateMapIndex);
+    const auto first=PlayerEntity(1,20),second=PlayerEntity(2,20);
+    marriage::WeddingSystem::SetMemberMap(first,old);marriage::WeddingSystem::SetMemberMap(second,old);
+    chat.clear();
+    onChat=[old](entt::entity) { Manager().DestroyWeddingMap(old);Manager().Request(3,4); };
+    marriage::WeddingSystem::SetEnded(old);
+    const auto fresh=Manager().Find(privateMapIndex);
+    Check(chat.size()==1&&!g_registry.valid(old)&&fresh!=entt::null&&fresh!=old,
+        "wedding notice continued after callback retired and replaced its owner");
+    Check(granted.empty()&&State(fresh).members.empty()&&sectree_manager.Activities().Size()==0,
+        "old wedding notice gifted or scheduled the replacement ceremony");
+    onChat={};
+
+    Reset();Manager().Request(5,6);
+    const auto map=Manager().Find(privateMapIndex);
+    const auto a=PlayerEntity(5,20),b=PlayerEntity(6,20);
+    marriage::WeddingSystem::SetMemberMap(a,map);marriage::WeddingSystem::SetMemberMap(b,map);chat.clear();
+    onChat=[&](entt::entity current) {
+        const auto other=current==a?b:a;
+        marriage::WeddingSystem::SetMemberMap(other,entt::null);
+        if(g_registry.valid(other))g_registry.destroy(other);
+    };
+    marriage::WeddingSystem::Notice(map,CHAT_TYPE_NOTICE,704,"");
+    Check(chat.size()==1,"wedding notice reached an actor generation removed by the previous callback");
+    onChat={};
+#endif
 }
 
 int main() {
@@ -396,6 +464,8 @@ int main() {
         MembershipLifecycle();
         FlagsAndCommands();
         WarpAndEndEvent();
+        EndWarpOwnerDestruction();
+        NoticeRetirement();
         DestroyAllReentrancy();
         Reset();
         std::cout << "Wedding lifecycle checks passed: " << checks << '\n';

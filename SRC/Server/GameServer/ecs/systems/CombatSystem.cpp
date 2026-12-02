@@ -5872,8 +5872,8 @@ void SendDamagePacket(entt::entity e, entt::entity attacker, int Damage, uint8_t
 			ecs::PlayerRuntime::GetDesc(attacker)->Packet(&damageInfo, sizeof(TPacketGCDamageInfo));
 		}
 
-		if (ecs::PlayerRuntime::IsArenaObserverMode(e) == false && ecs::PlayerRuntime::GetArena(e) != nullptr) {
-			ecs::PlayerRuntime::GetArena(e)->SendPacketToObserver(&damageInfo, sizeof(TPacketGCDamageInfo));
+		if (ecs::PlayerRuntime::IsArenaObserverMode(e) == false && ecs::PlayerRuntime::GetArena(e) != entt::null) {
+			ArenaSystem::SendPacketToObserver(ecs::PlayerRuntime::GetArena(e), &damageInfo, sizeof(TPacketGCDamageInfo));
 		}
 	}
 }

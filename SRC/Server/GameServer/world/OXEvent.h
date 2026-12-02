@@ -2,7 +2,9 @@
 
 #include <set>
 #include <string_view>
-#include <entt/entity/entity.hpp>
+#include <entt/entt.hpp>
+#include <vector>
+#include "../ecs/map/MapActivityHandle.hpp"
 
 
 #define OXEVENT_MAP_INDEX 113
@@ -24,29 +26,29 @@ enum OXEventStatus
 	OXEVENT_ERR = 0xff
 };
 
+namespace ecs {
+struct OXState {
+    static constexpr bool in_place_delete = true;
+    std::set<entt::entity> participants, attenders, missed;
+    uint64_t roundRevision{};
+    bool rewarding{}, checkingAnswer{}, closing{};
+    std::vector<std::vector<tag_Quiz>> quiz;
+    activity::Handle timedEvent{}, delayedClose{};
+};
+}
 class COXEventManager : public singleton<COXEventManager>
 {
-	private :
-		std::set<entt::entity> m_participants;
-		std::set<entt::entity> m_attenders;
-		std::set<entt::entity> m_missed;
-        uint64_t m_roundRevision { 0 };
-        bool m_rewarding { false };
-        bool m_checkingAnswer { false };
-        bool m_closing { false };
-
-		std::vector<std::vector<tag_Quiz> > m_vec_quiz;
-
-		LPEVENT m_timedEvent {};
+    entt::entity state_{entt::null};
+    ecs::OXState& State();
 
 	protected :
-		bool CheckAnswer();
 
 		bool EnterAudience(entt::entity pChar);
 		bool EnterAttender(entt::entity pChar);
 
 	public :
         ~COXEventManager();
+        entt::entity StateEntity() const { return state_; }
 		bool Initialize();
 		void Destroy();
 
@@ -58,6 +60,7 @@ class COXEventManager : public singleton<COXEventManager>
 		bool Enter(entt::entity pChar);
 
 		bool CloseEvent();
+        bool ScheduleClose(int64_t delay);
 
 		void ClearQuiz();
 		bool AddQuiz(unsigned char level, const char* pszQuestion, bool answer);

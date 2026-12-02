@@ -7,7 +7,6 @@
 #include "../../core/typedef.h"
 
 class CGuild;
-class CWarMap;
 
 namespace ecs::SocialSystem {
 
@@ -64,12 +63,12 @@ entt::entity GetDungeon(entt::entity e);
 // Drops the dungeon membership when the character is no longer headed to the
 // dungeon's map, so an ex-member stops being counted.
 void ClearDungeonIfOtherMap(entt::entity e, int32_t mapIndex);
-void SetWarMap(entt::entity e, CWarMap* warMap);
+void SetWarMap(entt::entity e, entt::entity warMap);
 void SetMarryPartner(entt::entity e, entt::entity partner);
 entt::entity GetMarryPartner(entt::entity e);
 void SetWeddingMap(entt::entity e, entt::entity map);
 entt::entity GetWeddingMap(entt::entity e);
-CWarMap* GetWarMap(entt::entity e);
+entt::entity GetWarMap(entt::entity e);
 bool HasExchange(entt::entity e);
 entt::entity GetShop(entt::entity e);
 int GetMyShopTime(entt::entity e);

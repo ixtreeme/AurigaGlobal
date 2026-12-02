@@ -306,7 +306,7 @@ bool StartRiding(entt::entity rider) {
     if(CaravanQuest::Locked(rider))return false;
     if (!ecs::PlayerRuntime::IsPC(rider) || IsRiding(rider)) return false;
 #if defined(BLOCK_RIDING_INSIDE_WAR) || defined(ENABLE_NEWSTUFF)
-    if (ecs::SocialSystem::GetWarMap(rider)
+    if (ecs::SocialSystem::GetWarMap(rider) != entt::null
 #ifndef BLOCK_RIDING_INSIDE_WAR
         && g_NoMountAtGuildWar
 #endif

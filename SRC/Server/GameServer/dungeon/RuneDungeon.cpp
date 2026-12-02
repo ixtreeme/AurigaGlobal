@@ -1,4 +1,6 @@
 #include "stdafx.h"
+#include "../ecs/services/DungeonActivityService.hpp"
+#include <utility>
 #include "../mission_pass/MissionPassEvents.hpp"
 #include "../ecs/systems/CombatSystem.hpp"
 #include "../ecs/systems/PointSystem.hpp"
@@ -10,7 +12,6 @@
 
 #include "RuneDungeon.h"
 
-#include <unordered_map>
 #include <vector>
 #include <algorithm>
 #include <random>
@@ -49,6 +50,14 @@
 #include <openssl/rand.h>
 #include <cmath>
 
+
+namespace {
+constexpr uint32_t kActivityPrepare = 0x1300;
+constexpr uint32_t kActivityEnd = 0x1301;
+constexpr uint32_t kActivityStepLimit = 0x1302;
+constexpr uint32_t kActivityCheck = 0x1303;
+constexpr uint32_t kActivityWarp = 0x1304;
+}
 
 namespace
 {
@@ -189,27 +198,19 @@ namespace
         return v >= mn && v < mx;
     }
 
-    template <typename F>
-    void ForEachPcOnMap(int32_t mapIndex, F&& fn)
+    inline void ForEachPcOnMap(ecs::map::MapHandle mapHandle, const std::function<void(entt::entity)>& fn)
     {
-        const auto pMap = ecs::MapHandleForIndex(mapIndex);
-        if (!pMap)
-            return;
-
-        struct FEach
-        {
-            FEach(F& f) : m_f(f) {}
-            F& m_f;
-            void operator()(entt::entity ch)
-            {
-                if (!ecs::IsCharacter(ch) || !ecs::PlayerRuntime::IsPC(ch))
-                    return;
-                    m_f(ch);
-            }
-        } each(fn);
-
-        ecs::ForEachInMap(g_registry, pMap, each);
+        const auto snapshot = ecs::MapWorld::instance().MapRuntime().Capture(mapHandle);
+        if (!snapshot.map) return;
+        const auto dungeon = CDungeonManager::instance().FindByMapIndex(snapshot.identity.index);
+        if (ecs::DungeonMapCurrent(dungeon, mapHandle)) ecs::ForEachDungeonPC(dungeon, fn);
     }
+    inline void ForEachPcOnMap(int32_t index, const std::function<void(entt::entity)>& fn)
+    {
+        ForEachPcOnMap(ecs::MapHandleForIndex(index), fn);
+    }
+
+
 
     bool SetVidInvincible(uint32_t vid, bool inv)
     {
@@ -221,12 +222,13 @@ namespace
         return CombatSystem::SetInvincible(ch, inv);
     }
 
-    void RemoveFloorKeys(int32_t mapIndex)
-    {
-        ForEachPcOnMap(mapIndex, [](entt::entity pc) {
+    void RemoveFloorKeys(ecs::map::MapHandle mapHandle)
+{
+        ForEachPcOnMap(mapHandle, [](entt::entity pc) {
             QueueTypedDungeonCleanup(pc, auriga::item::RuneFloorKeyCode);
         });
     }
+void RemoveFloorKeys(int32_t mapIndex) { return RemoveFloorKeys(ecs::MapHandleForIndex(mapIndex)); }
 
     void DropFloorKey(entt::entity victim, entt::entity owner)
     {
@@ -310,54 +312,37 @@ namespace
 
 // ---------------- Events ----------------
 
-EVENTINFO(rune_dungeon_event_info)
-{
-    int32_t mapIndex;
-    rune_dungeon_event_info() : mapIndex(0) {}
-};
+
 
 namespace
 {
     // Forward declarations for event callbacks (must be in the SAME namespace
     // as the functions we define below, otherwise the linker looks for global
     // symbols and fails).
-    EVENTFUNC(rune_prepare_event);
-    EVENTFUNC(rune_end_event);
-    EVENTFUNC(rune_step_limit_event);
-    EVENTFUNC(rune_check_event);
-    EVENTFUNC(rune_warp_event);
+    int64_t rune_prepare_event(ecs::activity::Handle handle, const ecs::activity::Payload& task);
+    int64_t rune_end_event(ecs::activity::Handle handle, const ecs::activity::Payload& task);
+    int64_t rune_step_limit_event(ecs::activity::Handle handle, const ecs::activity::Payload& task);
+    int64_t rune_check_event(ecs::activity::Handle handle, const ecs::activity::Payload& task);
+    int64_t rune_warp_event(ecs::activity::Handle handle, const ecs::activity::Payload& task);
 
     class CRuneDungeonImpl
     {
     public:
-        std::unordered_map<int32_t, LPEVENT> m_evPrepare;
-        std::unordered_map<int32_t, LPEVENT> m_evEnd;
-        std::unordered_map<int32_t, LPEVENT> m_evStepLimit;
-        std::unordered_map<int32_t, LPEVENT> m_evCheck;
-        std::unordered_map<int32_t, LPEVENT> m_evWarp;
 
-        void CancelEvent(std::unordered_map<int32_t, LPEVENT>& map, int32_t idx)
-        {
-            auto it = map.find(idx);
-            if (it == map.end())
-                return;
-            if (it->second)
-                event_cancel(&it->second);
-            map.erase(it);
-        }
+    void CancelAll(entt::entity d)
+    {
+        ecs::CancelDungeonActivity(d, kActivityPrepare);
+        ecs::CancelDungeonActivity(d, kActivityEnd);
+        ecs::CancelDungeonActivity(d, kActivityStepLimit);
+        ecs::CancelDungeonActivity(d, kActivityCheck);
+        ecs::CancelDungeonActivity(d, kActivityWarp);
+    }
 
-        void CancelAll(int32_t mapIndex)
-        {
-            CancelEvent(m_evPrepare, mapIndex);
-            CancelEvent(m_evEnd, mapIndex);
-            CancelEvent(m_evStepLimit, mapIndex);
-            CancelEvent(m_evCheck, mapIndex);
-            CancelEvent(m_evWarp, mapIndex);
-        }
-
-        void ClearDungeon(int32_t mapIndex)
-        {
-            const entt::entity d = CDungeonManager::instance().FindByMapIndex(mapIndex);
+    void ClearDungeon(entt::entity d)
+    {
+        if (!DungeonSystem::IsValid(d)) return;
+        const int32_t mapIndex = DungeonSystem::GetMapIndex(d);
+        const auto mapHandle = DungeonSystem::Find(d)->mapHandle;
             if (d != entt::null)
             {
                 DungeonSystem::SetFlag(d, kFlagWasCompleted, 1);
@@ -365,62 +350,44 @@ namespace
                 DungeonSystem::ClearRegen(d);
                 DungeonSystem::ExitAllLobby(d, 1);
             }
-            CancelAll(mapIndex);
-        }
+            CancelAll(d);
+            }
 
-        void SchedulePrepare(int32_t mapIndex, int32_t seconds)
-        {
-            CancelEvent(m_evPrepare, mapIndex);
-            rune_dungeon_event_info* info = AllocEventInfo<rune_dungeon_event_info>();
-            info->mapIndex = mapIndex;
-            LPEVENT ev = event_create(rune_prepare_event, info, PASSES_PER_SEC(seconds));
-            m_evPrepare[mapIndex] = ev;
-        }
+    void SchedulePrepare(entt::entity d, int32_t seconds)
+    {
+        ecs::ScheduleDungeonActivity(d, kActivityPrepare, PASSES_PER_SEC(seconds), rune_prepare_event);
+    }
 
-        void ScheduleEnd(int32_t mapIndex, int32_t seconds)
-        {
-            CancelEvent(m_evEnd, mapIndex);
-            rune_dungeon_event_info* info = AllocEventInfo<rune_dungeon_event_info>();
-            info->mapIndex = mapIndex;
-            LPEVENT ev = event_create(rune_end_event, info, PASSES_PER_SEC(seconds));
-            m_evEnd[mapIndex] = ev;
-        }
+    void ScheduleEnd(entt::entity d, int32_t seconds)
+    {
+        ecs::ScheduleDungeonActivity(d, kActivityEnd, PASSES_PER_SEC(seconds), rune_end_event);
+    }
 
-        void ScheduleStepLimit(int32_t mapIndex, int32_t seconds)
-        {
-            CancelEvent(m_evStepLimit, mapIndex);
-            rune_dungeon_event_info* info = AllocEventInfo<rune_dungeon_event_info>();
-            info->mapIndex = mapIndex;
-            LPEVENT ev = event_create(rune_step_limit_event, info, PASSES_PER_SEC(seconds));
-            m_evStepLimit[mapIndex] = ev;
-        }
+    void ScheduleStepLimit(entt::entity d, int32_t seconds)
+    {
+        ecs::ScheduleDungeonActivity(d, kActivityStepLimit, PASSES_PER_SEC(seconds), rune_step_limit_event);
+    }
 
-        void ScheduleCheck(int32_t mapIndex, int32_t seconds)
-        {
-            CancelEvent(m_evCheck, mapIndex);
-            rune_dungeon_event_info* info = AllocEventInfo<rune_dungeon_event_info>();
-            info->mapIndex = mapIndex;
-            LPEVENT ev = event_create(rune_check_event, info, PASSES_PER_SEC(seconds));
-            m_evCheck[mapIndex] = ev;
-        }
+    void ScheduleCheck(entt::entity d, int32_t seconds)
+    {
+        ecs::ScheduleDungeonActivity(d, kActivityCheck, PASSES_PER_SEC(seconds), rune_check_event);
+    }
 
-        void ScheduleWarp(int32_t mapIndex, int32_t seconds)
-        {
-            CancelEvent(m_evWarp, mapIndex);
-            rune_dungeon_event_info* info = AllocEventInfo<rune_dungeon_event_info>();
-            info->mapIndex = mapIndex;
-            LPEVENT ev = event_create(rune_warp_event, info, PASSES_PER_SEC(seconds));
-            m_evWarp[mapIndex] = ev;
-        }
+    void ScheduleWarp(entt::entity d, int32_t seconds)
+    {
+        ecs::ScheduleDungeonActivity(d, kActivityWarp, PASSES_PER_SEC(seconds), rune_warp_event);
+    }
 
         // ---------------- Dungeon Logic ----------------
 
-        void StartPrepare(int32_t mapIndex)
-        {
-            const entt::entity d = CDungeonManager::instance().FindByMapIndex(mapIndex);
+    void StartPrepare(entt::entity d)
+    {
+        if (!DungeonSystem::IsValid(d)) return;
+        const int32_t mapIndex = DungeonSystem::GetMapIndex(d);
+        const auto mapHandle = DungeonSystem::Find(d)->mapHandle;
             if (d == entt::null)
             {
-                CancelAll(mapIndex);
+                CancelAll(d);
                 return;
             }
 
@@ -448,7 +415,7 @@ namespace
             DungeonSystem::ClearRegen(d);
 
             // Global end timer (Lua: rune_zone_end)
-            ScheduleEnd(mapIndex, kTotalTimeLimit);
+            ScheduleEnd(d, kTotalTimeLimit);
 
             // Spawn floor 1
             DungeonSystem::SpawnRegen(d, kRegenFloor1, true);
@@ -469,7 +436,7 @@ namespace
                 if (stone == entt::null)
                 {
                     DungeonSystem::Notice(d, 948, "", true);
-                    ClearDungeon(mapIndex);
+                    ClearDungeon(d);
                     return;
                 }
 
@@ -482,27 +449,29 @@ namespace
 
             DungeonSystem::SetFlag(d, kFlagCount, 0);
 
-            ScheduleStepLimit(mapIndex, kStoneTimeLimit);
-            ScheduleCheck(mapIndex, 2);
+            ScheduleStepLimit(d, kStoneTimeLimit);
+            ScheduleCheck(d, 2);
 
             DungeonSystem::Notice(d, 949, "15", true);
             DungeonSystem::Notice(d, 950, "", true);
             DungeonSystem::Notice(d, 951, "", true);
-        }
+            }
 
-        void CreateRandomFloor(int32_t mapIndex)
-        {
-            const entt::entity d = CDungeonManager::instance().FindByMapIndex(mapIndex);
+    void CreateRandomFloor(entt::entity d)
+    {
+        if (!DungeonSystem::IsValid(d)) return;
+        const int32_t mapIndex = DungeonSystem::GetMapIndex(d);
+        const auto mapHandle = DungeonSystem::Find(d)->mapHandle;
             if (d == entt::null)
             {
-                CancelAll(mapIndex);
+                CancelAll(d);
                 return;
             }
 
             // Clear per-floor timers
-            CancelEvent(m_evStepLimit, mapIndex);
-            CancelEvent(m_evCheck, mapIndex);
-            CancelEvent(m_evWarp, mapIndex);
+            ecs::CancelDungeonActivity(d, kActivityStepLimit);
+            ecs::CancelDungeonActivity(d, kActivityCheck);
+            ecs::CancelDungeonActivity(d, kActivityWarp);
 
             // Clear current floor
             DungeonSystem::KillAll(d);
@@ -564,11 +533,11 @@ namespace
                     if (boss == entt::null)
                     {
                         DungeonSystem::Notice(d, 981, "", true);
-                        ClearDungeon(mapIndex);
+                        ClearDungeon(d);
                         return;
                     }
 	DungeonSystem::SetFlag(d, kFlagBossVid, (int32_t)ecs::PlayerRuntime::GetPacketVID(boss));
-                    ScheduleCheck(mapIndex, 2);
+                    ScheduleCheck(d, 2);
                 }
                 else // type == 3
                 {
@@ -576,11 +545,11 @@ namespace
                     const char* b = (nextFloor == 2) ? kRegenFloor2_Type3b : (nextFloor == 3) ? kRegenFloor3_Type3b : kRegenFloor4_Type3b;
                     DungeonSystem::SpawnRegen(d, a, true);
                     DungeonSystem::SpawnRegen(d, b, true);
-                    ScheduleCheck(mapIndex, 2);
+                    ScheduleCheck(d, 2);
                 }
 
-                ScheduleStepLimit(mapIndex, kFloorTimeLimit);
-                ScheduleWarp(mapIndex, kWarpDelay);
+                ScheduleStepLimit(d, kFloorTimeLimit);
+                ScheduleWarp(d, kWarpDelay);
             }
             else if (nextFloor == 5)
             {
@@ -591,7 +560,7 @@ namespace
                 if (boss == entt::null)
                 {
                     DungeonSystem::Notice(d, 982, "", true);
-                    ClearDungeon(mapIndex);
+                    ClearDungeon(d);
                     return;
                 }
                 CombatSystem::SetInvincible(boss, true);
@@ -600,18 +569,20 @@ namespace
 
                 DungeonSystem::SpawnRegen(d, kRegenFloor5, true);
 
-                ScheduleCheck(mapIndex, 2);
-                ScheduleStepLimit(mapIndex, kFinalFloorTimeLimit);
-                ScheduleWarp(mapIndex, kWarpDelay);
+                ScheduleCheck(d, 2);
+                ScheduleStepLimit(d, kFinalFloorTimeLimit);
+                ScheduleWarp(d, kWarpDelay);
             }
-        }
+            }
 
-        void CheckFloor(int32_t mapIndex)
-        {
-            const entt::entity d = CDungeonManager::instance().FindByMapIndex(mapIndex);
+    void CheckFloor(entt::entity d)
+    {
+        if (!DungeonSystem::IsValid(d)) return;
+        const int32_t mapIndex = DungeonSystem::GetMapIndex(d);
+        const auto mapHandle = DungeonSystem::Find(d)->mapHandle;
             if (d == entt::null)
             {
-                CancelAll(mapIndex);
+                CancelAll(d);
                 return;
             }
 
@@ -635,7 +606,7 @@ namespace
                     if (!SetVidInvincible(vid, false))
                     {
                         DungeonSystem::Notice(d, 977, "", true);
-                        ClearDungeon(mapIndex);
+                        ClearDungeon(d);
                         return;
                     }
 
@@ -643,7 +614,7 @@ namespace
                     DungeonSystem::SetFlag(d, kFlagF1Unlocked, 1);
 
                     // Lua clears rune_zone_check here
-                    CancelEvent(m_evCheck, mapIndex);
+                    ecs::CancelDungeonActivity(d, kActivityCheck);
 
                     DungeonSystem::Notice(d, 975, "", true);
                     DungeonSystem::Notice(d, 976, "", true);
@@ -663,7 +634,7 @@ namespace
                         if (!SetVidInvincible(bossVid, false))
                         {
                             DungeonSystem::Notice(d, 981, "", true);
-                            ClearDungeon(mapIndex);
+                            ClearDungeon(d);
                             return;
                         }
 
@@ -676,7 +647,7 @@ namespace
                     if (DungeonSystem::CountMonster(d) == 0)
                     {
                         // Lua clears check timer after spawning boss
-                        CancelEvent(m_evCheck, mapIndex);
+                        ecs::CancelDungeonActivity(d, kActivityCheck);
 
                         uint32_t bossVnum = (floor == 2) ? kBossFloor2 : (floor == 3) ? kBossFloor3 : kBossFloor4;
                         SPos bossPos = (floor == 2) ? kBossPosFloor2 : (floor == 3) ? kBossPosFloor3 : kBossPosFloor4;
@@ -685,7 +656,7 @@ namespace
                         if (boss == entt::null)
                         {
                             DungeonSystem::Notice(d, 981, "", true);
-                            ClearDungeon(mapIndex);
+                            ClearDungeon(d);
                             return;
                         }
 
@@ -704,7 +675,7 @@ namespace
                 {
                     if (DungeonSystem::CountMonster(d) == 1)
                     {
-                        CancelEvent(m_evCheck, mapIndex);
+                        ecs::CancelDungeonActivity(d, kActivityCheck);
 
                         DungeonSystem::SetFlag(d, kFlagType, 5);
 
@@ -712,7 +683,7 @@ namespace
                         if (!SetVidInvincible(bossVid, false))
                         {
                             DungeonSystem::Notice(d, 983, "", true);
-                            ClearDungeon(mapIndex);
+                            ClearDungeon(d);
                             return;
                         }
 
@@ -728,7 +699,7 @@ namespace
                         if (!SetVidInvincible(bossVid, false))
                         {
                             DungeonSystem::Notice(d, 983, "", true);
-                            ClearDungeon(mapIndex);
+                            ClearDungeon(d);
                             return;
                         }
 
@@ -737,11 +708,13 @@ namespace
                     }
                 }
             }
-        }
+            }
 
-        void WarpToNextFloor(int32_t mapIndex)
-        {
-            const entt::entity d = CDungeonManager::instance().FindByMapIndex(mapIndex);
+    void WarpToNextFloor(entt::entity d)
+    {
+        if (!DungeonSystem::IsValid(d)) return;
+        const int32_t mapIndex = DungeonSystem::GetMapIndex(d);
+        const auto mapHandle = DungeonSystem::Find(d)->mapHandle;
             if (d == entt::null)
                 return;
 
@@ -789,90 +762,87 @@ namespace
                     DungeonSystem::Notice(d, 960, "", true);
                 }
             }
-        }
+            }
 
-        void StepLimitExpired(int32_t mapIndex)
-        {
-            const entt::entity d = CDungeonManager::instance().FindByMapIndex(mapIndex);
+    void StepLimitExpired(entt::entity d)
+    {
+        if (!DungeonSystem::IsValid(d)) return;
+        const int32_t mapIndex = DungeonSystem::GetMapIndex(d);
+        const auto mapHandle = DungeonSystem::Find(d)->mapHandle;
             if (d != entt::null)
             {
                 DungeonSystem::Notice(d, 1040, "", true);
                 DungeonSystem::Notice(d, 1041, "", true);
             }
-            ClearDungeon(mapIndex);
-        }
+            ClearDungeon(d);
+            }
 
-        void EndDungeon(int32_t mapIndex)
-        {
-            const entt::entity d = CDungeonManager::instance().FindByMapIndex(mapIndex);
+    void EndDungeon(entt::entity d)
+    {
+        if (!DungeonSystem::IsValid(d)) return;
+        const int32_t mapIndex = DungeonSystem::GetMapIndex(d);
+        const auto mapHandle = DungeonSystem::Find(d)->mapHandle;
             if (d != entt::null)
             {
                 DungeonSystem::Notice(d, 1040, "", true);
                 DungeonSystem::Notice(d, 1041, "", true);
             }
-            ClearDungeon(mapIndex);
-        }
+            ClearDungeon(d);
+            }
     };
 
     CRuneDungeonImpl s_rune;
 
 
     // Event callbacks (outside the class so s_rune is visible)
-    EVENTFUNC(rune_prepare_event)
-    {
-        auto* info = (rune_dungeon_event_info*)event->info;
-        if (!info)
-            return 0;
-
-        const int32_t mapIndex = info->mapIndex;
-        s_rune.StartPrepare(mapIndex);
-        s_rune.m_evPrepare.erase(mapIndex);
+    int64_t rune_prepare_event(ecs::activity::Handle handle, const ecs::activity::Payload& task)
+{
+    if (!ecs::IsDungeonActivityCurrent(handle, task)) return 0;
+    const auto d = task.owner;
+    const int32_t mapIndex = DungeonSystem::GetMapIndex(d);
+    const auto mapHandle = task.map;
+        s_rune.StartPrepare(d);
         return 0;
     }
 
-    EVENTFUNC(rune_end_event)
-    {
-        auto* info = (rune_dungeon_event_info*)event->info;
-        if (!info)
-            return 0;
-
-        const int32_t mapIndex = info->mapIndex;
-        s_rune.EndDungeon(mapIndex);
-        s_rune.m_evEnd.erase(mapIndex);
+    int64_t rune_end_event(ecs::activity::Handle handle, const ecs::activity::Payload& task)
+{
+    if (!ecs::IsDungeonActivityCurrent(handle, task)) return 0;
+    const auto d = task.owner;
+    const int32_t mapIndex = DungeonSystem::GetMapIndex(d);
+    const auto mapHandle = task.map;
+        s_rune.EndDungeon(d);
         return 0;
     }
 
-    EVENTFUNC(rune_step_limit_event)
-    {
-        auto* info = (rune_dungeon_event_info*)event->info;
-        if (!info)
-            return 0;
-
-        const int32_t mapIndex = info->mapIndex;
-        s_rune.StepLimitExpired(mapIndex);
-        s_rune.m_evStepLimit.erase(mapIndex);
+    int64_t rune_step_limit_event(ecs::activity::Handle handle, const ecs::activity::Payload& task)
+{
+    if (!ecs::IsDungeonActivityCurrent(handle, task)) return 0;
+    const auto d = task.owner;
+    const int32_t mapIndex = DungeonSystem::GetMapIndex(d);
+    const auto mapHandle = task.map;
+        s_rune.StepLimitExpired(d);
         return 0;
     }
 
-    EVENTFUNC(rune_check_event)
-    {
-        auto* info = (rune_dungeon_event_info*)event->info;
-        if (!info)
-            return 0;
+    int64_t rune_check_event(ecs::activity::Handle handle, const ecs::activity::Payload& task)
+{
+    if (!ecs::IsDungeonActivityCurrent(handle, task)) return 0;
+    const auto d = task.owner;
+    const int32_t mapIndex = DungeonSystem::GetMapIndex(d);
+    const auto mapHandle = task.map;
 
-        s_rune.CheckFloor(info->mapIndex);
+        s_rune.CheckFloor(d);
         return PASSES_PER_SEC(2);
     }
 
-    EVENTFUNC(rune_warp_event)
-    {
-        auto* info = (rune_dungeon_event_info*)event->info;
-        if (!info)
-            return 0;
-
-        const int32_t mapIndex = info->mapIndex;
-        s_rune.WarpToNextFloor(mapIndex);
-        s_rune.m_evWarp.erase(mapIndex);
+    int64_t rune_warp_event(ecs::activity::Handle handle, const ecs::activity::Payload& task)
+{
+    if (!ecs::IsDungeonActivityCurrent(handle, task)) return 0;
+    const auto d = task.owner;
+    const int32_t mapIndex = DungeonSystem::GetMapIndex(d);
+    const auto mapHandle = task.map;
+        s_rune.WarpToNextFloor(d);
         return 0;
     }
 
@@ -938,7 +908,7 @@ void CRuneDungeon::OnPlayerLogin(entt::entity character)
     {
         DungeonSystem::SetFlag(d, kFlagFloor, 1);
         DungeonSystem::SetFlag(d, kFlagWasCompleted, 0);
-        s_rune.SchedulePrepare(idx, kPrepareDelay);
+        s_rune.SchedulePrepare(d, kPrepareDelay);
     }
 }
 
@@ -987,7 +957,7 @@ void CRuneDungeon::OnMobKilled(entt::entity killer, entt::entity victim)
 
         if (c >= 6)
         {
-            s_rune.CreateRandomFloor(idx);
+            s_rune.CreateRandomFloor(d);
             return;
         }
 
@@ -1005,7 +975,7 @@ void CRuneDungeon::OnMobKilled(entt::entity killer, entt::entity victim)
                 if (!SetVidInvincible(vid, false))
                 {
                     DungeonSystem::Notice(d, 977, "", true);
-                    s_rune.ClearDungeon(idx);
+                    s_rune.ClearDungeon(d);
                     return;
                 }
                 DungeonSystem::SetFlag(d, doneFlag, 1);
@@ -1055,7 +1025,7 @@ void CRuneDungeon::OnMobKilled(entt::entity killer, entt::entity victim)
         const uint32_t expected = floor == 2 ? kBossFloor2 : floor == 3 ? kBossFloor3 : kBossFloor4;
         if (vnum == expected)
         {
-            s_rune.CreateRandomFloor(idx);
+            s_rune.CreateRandomFloor(d);
             return;
         }
     }
@@ -1069,7 +1039,7 @@ void CRuneDungeon::OnMobKilled(entt::entity killer, entt::entity victim)
         if (gate == entt::null)
         {
             DungeonSystem::Notice(d, 983, "", true);
-            s_rune.ClearDungeon(idx);
+            s_rune.ClearDungeon(d);
             return;
         }
         CombatSystem::SetInvincible(gate, true);
@@ -1104,12 +1074,12 @@ void CRuneDungeon::OnMobKilled(entt::entity killer, entt::entity victim)
         if (boss == entt::null)
         {
             DungeonSystem::Notice(d, 983, "", true);
-            s_rune.ClearDungeon(idx);
+            s_rune.ClearDungeon(d);
             return;
         }
 
 	DungeonSystem::SetFlag(d, kFlagBossVid, (int32_t)ecs::PlayerRuntime::GetPacketVID(boss));
-        s_rune.ScheduleCheck(idx, 2);
+        s_rune.ScheduleCheck(d, 2);
 
         DungeonSystem::Notice(d, 965, "", true);
         DungeonSystem::Notice(d, 966, "", true);
@@ -1123,13 +1093,13 @@ void CRuneDungeon::OnMobKilled(entt::entity killer, entt::entity victim)
             return;
 
         // Lua: clear_server_timer("rune_step_limit")
-        s_rune.CancelEvent(s_rune.m_evStepLimit, idx);
-        s_rune.CancelEvent(s_rune.m_evCheck, idx);
+        ecs::CancelDungeonActivity(d, kActivityStepLimit);
+        ecs::CancelDungeonActivity(d, kActivityCheck);
 
         DungeonSystem::SetFlag(d, kFlagWasCompleted, 1);
 
         RuneDungeon_CompleteRankingForMap(idx);
-        AurigaMissionPass::Events::Complete(idx);
+        ecs::CompleteDungeonRun(d);
 
         // Notices
         DungeonSystem::Notice(d, 963, "", true);
@@ -1377,7 +1347,7 @@ bool CRuneDungeon::OnUseTypedKey(entt::entity character,const auriga::item::Pers
         if(out.write && !guard->completed){guard->completed=true;
             const auto d=guard->dungeon;
             if(g_registry.valid(d) && CDungeonManager::instance().FindByMapIndex(map)==d && DungeonSystem::GetFlag(d,kFlagFloor)==floor && DungeonSystem::GetFlag(d,kFlagType)==type){
-                if(action==item::RuneKeyAction::Advance)s_rune.CreateRandomFloor(map);
+                if(action==item::RuneKeyAction::Advance)s_rune.CreateRandomFloor(d);
                 else if(action==item::RuneKeyAction::Offer && g_registry.valid(pedestal) && P::GetMapIndex(pedestal)==map && P::GetRaceNum(pedestal)==kKeyNpcVnum){
                     CHARACTER_MANAGER::instance().DestroyCharacter(pedestal);
                     const auto opened = DungeonSystem::GetFlag(d, kFlagOpened) + 1;
@@ -1391,7 +1361,7 @@ bool CRuneDungeon::OnUseTypedKey(entt::entity character,const auriga::item::Pers
                         if (!SetVidInvincible(bossVid, false))
                         {
                             DungeonSystem::Notice(d, 983, "", true);
-                            s_rune.ClearDungeon(map);
+                            s_rune.ClearDungeon(d);
                         }
                         else
                             DungeonSystem::Notice(d, 967, "", true);

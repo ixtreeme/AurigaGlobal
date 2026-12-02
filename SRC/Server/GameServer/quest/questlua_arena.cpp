@@ -104,7 +104,7 @@ namespace quest
 		}
 		else
 		{
-			if (ecs::PlayerRuntime::GetArena(character) == nullptr || ecs::PlayerRuntime::IsArenaObserverMode(character))
+			if (ecs::PlayerRuntime::GetArena(character) == entt::null || ecs::PlayerRuntime::IsArenaObserverMode(character))
 			{
 				if (CArenaManager::instance().IsMember(ecs::PlayerRuntime::GetMapIndex(character), ecs::PlayerRuntime::GetPlayerID(character)) == MEMBER_DUELIST)
 					lua_pushnumber(L, 1);

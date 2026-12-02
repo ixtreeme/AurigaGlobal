@@ -25,7 +25,7 @@
 #include "../ecs/services/MapWorld.hpp"
 #include "dungeon.h"
 #include "questmanager.h"
-#include "event.h"
+#include "../ecs/services/DungeonActivityService.hpp"
 #include "../ecs/EntityFactory.hpp"
 #include "../ecs/Registry.hpp"
 #include "../ecs/CharacterAccessors.hpp"
@@ -211,29 +211,7 @@ namespace
         return v >= lo && v < hi;
     }
 
-    template <typename F>
-    void ForEachPcOnMap(int32_t mapIndex, F&& fn)
-    {
-        const auto pMap = ecs::MapHandleForIndex(mapIndex);
-        if (!pMap)
-            return;
-
-        struct FEach
-        {
-            FEach(F& f) : m_f(f) {}
-            F& m_f;
-            void operator()(entt::entity ch)
-            {
-                if (!ecs::IsCharacter(ch) || !ecs::PlayerRuntime::IsPC(ch))
-                    return;
-                    m_f(ch);
-            }
-        } each(fn);
-
-        ecs::ForEachInMap(g_registry, pMap, each);
-    }
-
-    void NoticeMap(int32_t mapIndex, const char* fmt, ...)
+    void NoticeMap(entt::entity d, const char* fmt, ...)
     {
         char buf[CHAT_MAX_LEN + 64];
         va_list ap;
@@ -241,12 +219,12 @@ namespace
         vsnprintf(buf, sizeof(buf), fmt, ap);
         va_end(ap);
 
-        ForEachPcOnMap(mapIndex, [&](entt::entity pc){
+        ecs::ForEachDungeonPC(d, [&](entt::entity pc){
             ecs::ChatSystem::Send(pc, CHAT_TYPE_NOTICE, "%s", buf);
         });
     }
 
-    void BigNoticeMap(int32_t mapIndex, const char* fmt, ...)
+    void BigNoticeMap(entt::entity d, const char* fmt, ...)
     {
         char buf[CHAT_MAX_LEN + 64];
         va_list ap;
@@ -254,7 +232,7 @@ namespace
         vsnprintf(buf, sizeof(buf), fmt, ap);
         va_end(ap);
 
-        ForEachPcOnMap(mapIndex, [&](entt::entity pc){
+        ecs::ForEachDungeonPC(d, [&](entt::entity pc){
             ecs::ChatSystem::Send(pc, CHAT_TYPE_BIG_NOTICE, "%s", buf);
         });
     }
@@ -300,9 +278,9 @@ namespace
         ecs::MovementSystem::WarpSet(ch, x * 100, y * 100, mapIdx);
     }
 
-    void WarpAllOut(int32_t mapIndex)
+    void WarpAllOut(entt::entity d)
     {
-        ForEachPcOnMap(mapIndex, [&](entt::entity ch){
+        ecs::ForEachDungeonPC(d, [&](entt::entity ch){
             WarpOut(ch);
         });
     }
@@ -338,12 +316,12 @@ namespace
         DungeonSystem::KillAllMonsters(d);
     }
 
-    void ApplyMapHpPctDamage(int32_t mapIndex, int pct)
+    void ApplyMapHpPctDamage(entt::entity d, int pct)
     {
         if (pct <= 0)
             return;
 
-        ForEachPcOnMap(mapIndex, [&](entt::entity ch){
+        ecs::ForEachDungeonPC(d, [&](entt::entity ch){
             if (!ecs::PlayerRuntime::IsValid(ch) || ecs::PlayerRuntime::GetHP(ch) <= 1)
                 return;
 
@@ -474,127 +452,105 @@ namespace
         CombatSystem::Dead(npc, entt::null, true);
     }
 
-    EVENTINFO(viking_event_info)
-    {
-        int32_t mapIndex;
-        viking_event_info() : mapIndex(0) {}
-    };
-
-    EVENTFUNC(viking_start_event);
-    EVENTFUNC(viking_timeout_event);
-    EVENTFUNC(viking_floor1_check_event);
-    EVENTFUNC(viking_floor1_mainboss_event);
-    EVENTFUNC(viking_floor1_bosshp_event);
-    EVENTFUNC(viking_floor2_timer_event);
-    EVENTFUNC(viking_floor2_transition_event);
-    EVENTFUNC(viking_floor4_transition_event);
-    EVENTFUNC(viking_finalboss_spawn_event);
-    EVENTFUNC(viking_finalboss_hp_event);
-    EVENTFUNC(viking_complete_event);
-    EVENTFUNC(viking_out_event);
+    int64_t viking_start_event(ecs::activity::Handle, const ecs::activity::Payload&);
+    int64_t viking_timeout_event(ecs::activity::Handle, const ecs::activity::Payload&);
+    int64_t viking_floor1_check_event(ecs::activity::Handle, const ecs::activity::Payload&);
+    int64_t viking_floor1_mainboss_event(ecs::activity::Handle, const ecs::activity::Payload&);
+    int64_t viking_floor1_bosshp_event(ecs::activity::Handle, const ecs::activity::Payload&);
+    int64_t viking_floor2_timer_event(ecs::activity::Handle, const ecs::activity::Payload&);
+    int64_t viking_floor2_transition_event(ecs::activity::Handle, const ecs::activity::Payload&);
+    int64_t viking_floor4_transition_event(ecs::activity::Handle, const ecs::activity::Payload&);
+    int64_t viking_finalboss_spawn_event(ecs::activity::Handle, const ecs::activity::Payload&);
+    int64_t viking_finalboss_hp_event(ecs::activity::Handle, const ecs::activity::Payload&);
+    int64_t viking_complete_event(ecs::activity::Handle, const ecs::activity::Payload&);
+    int64_t viking_out_event(ecs::activity::Handle, const ecs::activity::Payload&);
 
     class CVikingDungeonImpl
     {
     public:
-        std::unordered_map<int32_t, LPEVENT> evStart;
-        std::unordered_map<int32_t, LPEVENT> evTimeout;
-        std::unordered_map<int32_t, LPEVENT> evFloor1Check;
-        std::unordered_map<int32_t, LPEVENT> evFloor1Boss;
-        std::unordered_map<int32_t, LPEVENT> evFloor1BossHp;
-        std::unordered_map<int32_t, LPEVENT> evFloor2Timer;
-        std::unordered_map<int32_t, LPEVENT> evFloor2Transition;
-        std::unordered_map<int32_t, LPEVENT> evFloor4Transition;
-        std::unordered_map<int32_t, LPEVENT> evFinalSpawn;
-        std::unordered_map<int32_t, LPEVENT> evFinalHp;
-        std::unordered_map<int32_t, LPEVENT> evComplete;
-        std::unordered_map<int32_t, LPEVENT> evOut;
-
-        void Cancel(std::unordered_map<int32_t, LPEVENT>& map, int32_t idx)
+        enum : uint32_t {
+            evStart = 0x1700,
+            evTimeout = 0x1701,
+            evFloor1Check = 0x1702,
+            evFloor1Boss = 0x1703,
+            evFloor1BossHp = 0x1704,
+            evFloor2Timer = 0x1705,
+            evFloor2Transition = 0x1706,
+            evFloor4Transition = 0x1707,
+            evFinalSpawn = 0x1708,
+            evFinalHp = 0x1709,
+            evComplete = 0x170a,
+            evOut = 0x170b
+        };
+        void Cancel(uint32_t slot, entt::entity d) { ecs::CancelDungeonActivity(d, slot); }
+        void CancelAll(entt::entity d)
         {
-            auto it = map.find(idx);
-            if (it == map.end())
-                return;
-            if (it->second)
-                event_cancel(&it->second);
-            map.erase(it);
+            Cancel(evStart, d);
+            Cancel(evTimeout, d);
+            Cancel(evFloor1Check, d);
+            Cancel(evFloor1Boss, d);
+            Cancel(evFloor1BossHp, d);
+            Cancel(evFloor2Timer, d);
+            Cancel(evFloor2Transition, d);
+            Cancel(evFloor4Transition, d);
+            Cancel(evFinalSpawn, d);
+            Cancel(evFinalHp, d);
+            Cancel(evComplete, d);
+            Cancel(evOut, d);
         }
+        void Schedule(uint32_t slot, ecs::activity::Runtime::Callback callback, entt::entity d, int32_t seconds)
+        { ecs::ScheduleDungeonActivity(d, slot, PASSES_PER_SEC(seconds), std::move(callback)); }
+        void SchedulePulse(uint32_t slot, ecs::activity::Runtime::Callback callback, entt::entity d, int32_t pulses)
+        { ecs::ScheduleDungeonActivity(d, slot, std::max(1, pulses), std::move(callback)); }
 
-        void CancelAll(int32_t idx)
+        void ScheduleStart(entt::entity d)            { Schedule(evStart, viking_start_event, d, kStartingDelaySec); }
+        void ScheduleTimeout(entt::entity d)          { Schedule(evTimeout, viking_timeout_event, d, kTimeOutNoticeStepSec); }
+        void ScheduleFloor1Check(entt::entity d)      { Schedule(evFloor1Check, viking_floor1_check_event, d, kPhaseCheckIntervalSec); }
+        void ScheduleFloor1Boss(entt::entity d)       { Schedule(evFloor1Boss, viking_floor1_mainboss_event, d, kNextFloorDelaySec); }
+        void ScheduleFloor1BossHp(entt::entity d)     { Schedule(evFloor1BossHp, viking_floor1_bosshp_event, d, 1); }
+        void ScheduleFloor2Timer(entt::entity d)      { Schedule(evFloor2Timer, viking_floor2_timer_event, d, kFloor2TimerSec); }
+        void ScheduleFloor2Transition(entt::entity d) { SchedulePulse(evFloor2Transition, viking_floor2_transition_event, d, 1); }
+        void ScheduleFloor4Transition(entt::entity d) { SchedulePulse(evFloor4Transition, viking_floor4_transition_event, d, 1); }
+        void ScheduleFinalSpawn(entt::entity d)       { Schedule(evFinalSpawn, viking_finalboss_spawn_event, d, kNextFloorDelaySec); }
+        void ScheduleFinalHp(entt::entity d)          { Schedule(evFinalHp, viking_finalboss_hp_event, d, 1); }
+        void ScheduleComplete(entt::entity d)         { SchedulePulse(evComplete, viking_complete_event, d, 1); }
+        void ScheduleOut(entt::entity d)              { Schedule(evOut, viking_out_event, d, kOutRoomSec); }
+
+        int64_t OnStart(entt::entity d)
         {
-            Cancel(evStart, idx);
-            Cancel(evTimeout, idx);
-            Cancel(evFloor1Check, idx);
-            Cancel(evFloor1Boss, idx);
-            Cancel(evFloor1BossHp, idx);
-            Cancel(evFloor2Timer, idx);
-            Cancel(evFloor2Transition, idx);
-            Cancel(evFloor4Transition, idx);
-            Cancel(evFinalSpawn, idx);
-            Cancel(evFinalHp, idx);
-            Cancel(evComplete, idx);
-            Cancel(evOut, idx);
-        }
 
-        void Schedule(std::unordered_map<int32_t, LPEVENT>& map, TEVENTFUNC fn, int32_t idx, int32_t sec)
-        {
-            Cancel(map, idx);
-            viking_event_info* info = AllocEventInfo<viking_event_info>();
-            info->mapIndex = idx;
-            map[idx] = event_create(fn, info, PASSES_PER_SEC(sec));
-        }
-
-        void SchedulePulse(std::unordered_map<int32_t, LPEVENT>& map, TEVENTFUNC fn, int32_t idx, int32_t pulses)
-        {
-            Cancel(map, idx);
-            viking_event_info* info = AllocEventInfo<viking_event_info>();
-            info->mapIndex = idx;
-            map[idx] = event_create(fn, info, pulses > 0 ? pulses : 1);
-        }
-
-        void ScheduleStart(int32_t idx)            { Schedule(evStart, viking_start_event, idx, kStartingDelaySec); }
-        void ScheduleTimeout(int32_t idx)          { Schedule(evTimeout, viking_timeout_event, idx, kTimeOutNoticeStepSec); }
-        void ScheduleFloor1Check(int32_t idx)      { Schedule(evFloor1Check, viking_floor1_check_event, idx, kPhaseCheckIntervalSec); }
-        void ScheduleFloor1Boss(int32_t idx)       { Schedule(evFloor1Boss, viking_floor1_mainboss_event, idx, kNextFloorDelaySec); }
-        void ScheduleFloor1BossHp(int32_t idx)     { Schedule(evFloor1BossHp, viking_floor1_bosshp_event, idx, 1); }
-        void ScheduleFloor2Timer(int32_t idx)      { Schedule(evFloor2Timer, viking_floor2_timer_event, idx, kFloor2TimerSec); }
-        void ScheduleFloor2Transition(int32_t idx) { SchedulePulse(evFloor2Transition, viking_floor2_transition_event, idx, 1); }
-        void ScheduleFloor4Transition(int32_t idx) { SchedulePulse(evFloor4Transition, viking_floor4_transition_event, idx, 1); }
-        void ScheduleFinalSpawn(int32_t idx)       { Schedule(evFinalSpawn, viking_finalboss_spawn_event, idx, kNextFloorDelaySec); }
-        void ScheduleFinalHp(int32_t idx)          { Schedule(evFinalHp, viking_finalboss_hp_event, idx, 1); }
-        void ScheduleComplete(int32_t idx)         { SchedulePulse(evComplete, viking_complete_event, idx, 1); }
-        void ScheduleOut(int32_t idx)              { Schedule(evOut, viking_out_event, idx, kOutRoomSec); }
-
-        long OnStart(int32_t idx)
-        {
-            evStart.erase(idx);
-            const entt::entity d = CDungeonManager::instance().FindByMapIndex(idx);
+            if (!DungeonSystem::IsValid(d)) return 0;
+            const auto map = DungeonSystem::Find(d)->mapHandle;
+            const int32_t idx = DungeonSystem::GetMapIndex(d);
             if (d == entt::null || DungeonSystem::GetFlag(d, kFlagCompleted) != 0)
                 return 0;
 
             DungeonSystem::SetFlag(d, kFlagFloor, 1);
             DungeonSystem::SetFlag(d, kFlagStartTime, get_global_time());
             DungeonSystem::SetFlag(d, kFlagTimeLimit, get_global_time() + kTimeOutSec);
-            ScheduleTimeout(idx);
-            ScheduleFloor1Check(idx);
+            ScheduleTimeout(d);
+            ScheduleFloor1Check(d);
             DungeonSystem::SpawnRegen(d, kRegen1FloorA, true);
 
-            NoticeMap(idx, "<Frostbane Fortress> You have 20 minutes to complete the dungeon.");
-            NoticeMap(idx, "<Frostbane Fortress> Eliminate all monsters to summon the low boss.");
+            NoticeMap(d, "<Frostbane Fortress> You have 20 minutes to complete the dungeon.");
+            NoticeMap(d, "<Frostbane Fortress> Eliminate all monsters to summon the low boss.");
             return 0;
         }
 
-        long OnTimeout(int32_t idx)
+        int64_t OnTimeout(entt::entity d)
         {
-            const entt::entity d = CDungeonManager::instance().FindByMapIndex(idx);
+            if (!DungeonSystem::IsValid(d)) return 0;
+            const auto map = DungeonSystem::Find(d)->mapHandle;
+            const int32_t idx = DungeonSystem::GetMapIndex(d);
             if (d == entt::null)
             {
-                evTimeout.erase(idx);
+
                 return 0;
             }
 
             if (DungeonSystem::GetFlag(d, kFlagCompleted) != 0)
             {
-                evTimeout.erase(idx);
+
                 return 0;
             }
 
@@ -602,54 +558,57 @@ namespace
             const int32_t limit = DungeonSystem::GetFlag(d, kFlagTimeLimit);
             if (limit <= 0)
             {
-                evTimeout.erase(idx);
+
                 return 0;
             }
 
             if (now >= limit)
             {
-                evTimeout.erase(idx);
+
                 DungeonSystem::SetFlag(d, kFlagBlockRejoin, 1);
-                NoticeMap(idx, "<Frostbane Fortress> Time expired.");
-                NoticeMap(idx, "<Frostbane Fortress> You will be teleported out of the dungeon.");
-                CancelAll(idx);
-                WarpAllOut(idx);
+                NoticeMap(d, "<Frostbane Fortress> Time expired.");
+                NoticeMap(d, "<Frostbane Fortress> You will be teleported out of the dungeon.");
+                CancelAll(d);
+                WarpAllOut(d);
                 return 0;
             }
 
             char tmp[64];
             FormatDuration(limit - now, tmp, sizeof(tmp));
-            NoticeMap(idx, "<Frostbane Fortress> Time remaining: %s.", tmp);
+            NoticeMap(d, "<Frostbane Fortress> Time remaining: %s.", tmp);
             return PASSES_PER_SEC(kTimeOutNoticeStepSec);
         }
 
-        long OnFloor1Check(int32_t idx)
+        int64_t OnFloor1Check(entt::entity d)
         {
-            const entt::entity d = CDungeonManager::instance().FindByMapIndex(idx);
+            if (!DungeonSystem::IsValid(d)) return 0;
+            const auto map = DungeonSystem::Find(d)->mapHandle;
+            const int32_t idx = DungeonSystem::GetMapIndex(d);
             if (d == entt::null)
             {
-                evFloor1Check.erase(idx);
+
                 return 0;
             }
             if (DungeonSystem::GetFlag(d, kFlagFloor) != 1)
             {
-                evFloor1Check.erase(idx);
+
                 return 0;
             }
 
             if (DungeonSystem::CountMonster(d) > 0)
                 return PASSES_PER_SEC(kPhaseCheckIntervalSec);
 
-            evFloor1Check.erase(idx);
             DungeonSystem::SpawnMob(d, kFloor1LowBossVnum, kFloor1LowBossPos.x, kFloor1LowBossPos.y, kFloor1LowBossPos.dir);
-            NoticeMap(idx, "<Frostbane Fortress> The low boss has been summoned. Kill him to proceed.");
+            NoticeMap(d, "<Frostbane Fortress> The low boss has been summoned. Kill him to proceed.");
             return 0;
         }
 
-        long OnFloor1MainBoss(int32_t idx)
+        int64_t OnFloor1MainBoss(entt::entity d)
         {
-            evFloor1Boss.erase(idx);
-            const entt::entity d = CDungeonManager::instance().FindByMapIndex(idx);
+
+            if (!DungeonSystem::IsValid(d)) return 0;
+            const auto map = DungeonSystem::Find(d)->mapHandle;
+            const int32_t idx = DungeonSystem::GetMapIndex(d);
             if (d == entt::null)
                 return 0;
 
@@ -658,29 +617,32 @@ namespace
             const entt::entity boss = DungeonSystem::SpawnMob(d, kFloor1MainBossVnum, kFloor1MainBossPos.x, kFloor1MainBossPos.y, kFloor1MainBossPos.dir);
             if (boss != entt::null)
 	DungeonSystem::SetUnique(d, "vk_main_boss", ecs::PlayerRuntime::GetPacketVID(boss));
-            ScheduleFloor1BossHp(idx);
-            BigNoticeMap(idx, "<Frostbane Fortress> The first main boss has appeared!");
+            if (!ecs::DungeonMapCurrent(d, map)) return 0;
+            ScheduleFloor1BossHp(d);
+            BigNoticeMap(d, "<Frostbane Fortress> The first main boss has appeared!");
             return 0;
         }
 
-        long OnFloor1BossHp(int32_t idx)
+        int64_t OnFloor1BossHp(entt::entity d)
         {
-            const entt::entity d = CDungeonManager::instance().FindByMapIndex(idx);
+            if (!DungeonSystem::IsValid(d)) return 0;
+            const auto map = DungeonSystem::Find(d)->mapHandle;
+            const int32_t idx = DungeonSystem::GetMapIndex(d);
             if (d == entt::null)
             {
-                evFloor1BossHp.erase(idx);
+
                 return 0;
             }
             if (DungeonSystem::GetFlag(d, kFlagFloor) != 2)
             {
-                evFloor1BossHp.erase(idx);
+
                 return 0;
             }
 
             const entt::entity boss = FindUnique(d, "vk_main_boss");
             if (!ecs::IsCharacter(boss) || CombatSystem::IsDead(boss))
             {
-                evFloor1BossHp.erase(idx);
+
                 return 0;
             }
 
@@ -696,28 +658,30 @@ namespace
             {
                 DungeonSystem::SetFlag(d, kFlagMainBossStage, 1);
                 DungeonSystem::SpawnRegen(d, kRegen1FloorB, true);
-                NoticeMap(idx, "<Frostbane Fortress> The boss summoned many monsters. Be careful.");
+                NoticeMap(d, "<Frostbane Fortress> The boss summoned many monsters. Be careful.");
             }
             else if (stage == 1)
             {
                 DungeonSystem::SetFlag(d, kFlagMainBossStage, 2);
-                ApplyMapHpPctDamage(idx, 35);
-                NoticeMap(idx, "<Frostbane Fortress> The boss cast a dungeon-wide damage spell.");
+                ApplyMapHpPctDamage(d, 35);
+                NoticeMap(d, "<Frostbane Fortress> The boss cast a dungeon-wide damage spell.");
             }
             else if (stage == 2)
             {
                 DungeonSystem::SetFlag(d, kFlagMainBossStage, 3);
                 CombatSystem::SetDamageMultiplier(boss, 0.5f);
-                NoticeMap(idx, "<Frostbane Fortress> The boss reduced incoming damage by half.");
+                NoticeMap(d, "<Frostbane Fortress> The boss reduced incoming damage by half.");
             }
 
             return PASSES_PER_SEC(1);
         }
 
-        long OnFloor2Timer(int32_t idx)
+        int64_t OnFloor2Timer(entt::entity d)
         {
-            evFloor2Timer.erase(idx);
-            const entt::entity d = CDungeonManager::instance().FindByMapIndex(idx);
+
+            if (!DungeonSystem::IsValid(d)) return 0;
+            const auto map = DungeonSystem::Find(d)->mapHandle;
+            const int32_t idx = DungeonSystem::GetMapIndex(d);
             if (d == entt::null)
                 return 0;
             if (DungeonSystem::GetFlag(d, kFlagFloor) != 3)
@@ -726,55 +690,62 @@ namespace
             if (DungeonSystem::GetFlag(d, kFlagFloor2Remain) > 0)
                 DungeonSystem::SetFlag(d, kFlagFinalPenalty, 1);
 
-            NoticeMap(idx, "<Frostbane Fortress> You didn't destroy all stones in time.");
-            NoticeMap(idx, "<Frostbane Fortress> Final boss will get double HP.");
+            NoticeMap(d, "<Frostbane Fortress> You didn't destroy all stones in time.");
+            NoticeMap(d, "<Frostbane Fortress> Final boss will get double HP.");
             return 0;
         }
 
-        long OnFloor2Transition(int32_t idx)
+        int64_t OnFloor2Transition(entt::entity d)
         {
-            evFloor2Transition.erase(idx);
-            const entt::entity d = CDungeonManager::instance().FindByMapIndex(idx);
+
+            if (!DungeonSystem::IsValid(d)) return 0;
+            const auto map = DungeonSystem::Find(d)->mapHandle;
+            const int32_t idx = DungeonSystem::GetMapIndex(d);
             if (d == entt::null || DungeonSystem::GetFlag(d, kFlagCompleted) != 0)
                 return 0;
 
-            Cancel(evFloor1BossHp, idx);
+            Cancel(evFloor1BossHp, d);
             ClearDungeonNonPlayers(d);
 
             DungeonSystem::SetFlag(d, kFlagFloor, 3);
             DungeonSystem::SetFlag(d, kFlagFloor2Remain, 4);
 
-            for (int i = 0; i < 4; ++i)
+            for (int i = 0; i < 4 && ecs::DungeonMapCurrent(d, map); ++i)
                 DungeonSystem::SpawnMob(d, kFloor2StoneVnum, kFloor2Stones[i].x, kFloor2Stones[i].y, kFloor2Stones[i].dir);
 
             const entt::entity gate = DungeonSystem::SpawnMob(d, kGateNpc, kGatePos2.x, kGatePos2.y, kGatePos2.dir);
             if (gate != entt::null)
 		DungeonSystem::SetUnique(d, "vk_gate_2", ecs::PlayerRuntime::GetPacketVID(gate));
 
-            ScheduleFloor2Timer(idx);
-            NoticeMap(idx, "<Frostbane Fortress> Destroy all second-floor stones within 4 minutes.");
+            if (!ecs::DungeonMapCurrent(d, map)) return 0;
+            ScheduleFloor2Timer(d);
+            NoticeMap(d, "<Frostbane Fortress> Destroy all second-floor stones within 4 minutes.");
             return 0;
         }
 
-        long OnFloor4Transition(int32_t idx)
+        int64_t OnFloor4Transition(entt::entity d)
         {
-            evFloor4Transition.erase(idx);
-            const entt::entity d = CDungeonManager::instance().FindByMapIndex(idx);
+
+            if (!DungeonSystem::IsValid(d)) return 0;
+            const auto map = DungeonSystem::Find(d)->mapHandle;
+            const int32_t idx = DungeonSystem::GetMapIndex(d);
             if (d == entt::null || DungeonSystem::GetFlag(d, kFlagCompleted) != 0)
                 return 0;
 
-            Cancel(evFloor2Timer, idx);
+            Cancel(evFloor2Timer, d);
             ClearDungeonNonPlayers(d);
             SpawnFloor4Setup(d);
-            NoticeMap(idx, "<Frostbane Fortress> All second-floor stones were destroyed.");
-            NoticeMap(idx, "<Frostbane Fortress> Kill the protecting bosses, get the rune item, and use it on the memorial.");
+            NoticeMap(d, "<Frostbane Fortress> All second-floor stones were destroyed.");
+            NoticeMap(d, "<Frostbane Fortress> Kill the protecting bosses, get the rune item, and use it on the memorial.");
             return 0;
         }
 
-        long OnFinalSpawn(int32_t idx)
+        int64_t OnFinalSpawn(entt::entity d)
         {
-            evFinalSpawn.erase(idx);
-            const entt::entity d = CDungeonManager::instance().FindByMapIndex(idx);
+
+            if (!DungeonSystem::IsValid(d)) return 0;
+            const auto map = DungeonSystem::Find(d)->mapHandle;
+            const int32_t idx = DungeonSystem::GetMapIndex(d);
             if (d == entt::null || DungeonSystem::GetFlag(d, kFlagCompleted) != 0)
                 return 0;
 
@@ -788,29 +759,32 @@ namespace
                 ecs::PlayerRuntime::SetHP(boss, hp);
 	DungeonSystem::SetUnique(d, "vk_final_boss", ecs::PlayerRuntime::GetPacketVID(boss));
             }
-            ScheduleFinalHp(idx);
-            BigNoticeMap(idx, "<Frostbane Fortress> The final boss has appeared!");
+            if (!ecs::DungeonMapCurrent(d, map)) return 0;
+            ScheduleFinalHp(d);
+            BigNoticeMap(d, "<Frostbane Fortress> The final boss has appeared!");
             return 0;
         }
 
-        long OnFinalHp(int32_t idx)
+        int64_t OnFinalHp(entt::entity d)
         {
-            const entt::entity d = CDungeonManager::instance().FindByMapIndex(idx);
+            if (!DungeonSystem::IsValid(d)) return 0;
+            const auto map = DungeonSystem::Find(d)->mapHandle;
+            const int32_t idx = DungeonSystem::GetMapIndex(d);
             if (d == entt::null)
             {
-                evFinalHp.erase(idx);
+
                 return 0;
             }
             if (DungeonSystem::GetFlag(d, kFlagFloor) != 5)
             {
-                evFinalHp.erase(idx);
+
                 return 0;
             }
 
             const entt::entity boss = FindUnique(d, "vk_final_boss");
             if (!ecs::IsCharacter(boss) || CombatSystem::IsDead(boss))
             {
-                evFinalHp.erase(idx);
+
                 return 0;
             }
 
@@ -826,156 +800,138 @@ namespace
             {
                 DungeonSystem::SetFlag(d, kFlagFinalBossStage, 1);
                 DungeonSystem::SpawnRegen(d, kRegen2FloorA, true);
-                NoticeMap(idx, "<Frostbane Fortress> The final boss summoned many monsters. Be careful.");
+                NoticeMap(d, "<Frostbane Fortress> The final boss summoned many monsters. Be careful.");
             }
             else if (stage == 1)
             {
                 DungeonSystem::SetFlag(d, kFlagFinalBossStage, 2);
-                ApplyMapHpPctDamage(idx, 40);
-                NoticeMap(idx, "<Frostbane Fortress> The final boss cast a dungeon-wide damage spell.");
+                ApplyMapHpPctDamage(d, 40);
+                NoticeMap(d, "<Frostbane Fortress> The final boss cast a dungeon-wide damage spell.");
             }
             else if (stage == 2)
             {
                 DungeonSystem::SetFlag(d, kFlagFinalBossStage, 3);
                 CombatSystem::SetDamageMultiplier(boss, 0.5f);
-                NoticeMap(idx, "<Frostbane Fortress> The final boss reduced incoming damage by half.");
+                NoticeMap(d, "<Frostbane Fortress> The final boss reduced incoming damage by half.");
             }
 
             return PASSES_PER_SEC(1);
         }
 
-        long OnComplete(int32_t idx)
+        int64_t OnComplete(entt::entity d)
         {
-            evComplete.erase(idx);
-            const entt::entity d = CDungeonManager::instance().FindByMapIndex(idx);
+
+            if (!DungeonSystem::IsValid(d)) return 0;
+            const auto map = DungeonSystem::Find(d)->mapHandle;
+            const int32_t idx = DungeonSystem::GetMapIndex(d);
             if (d == entt::null)
                 return 0;
 
-            CancelAll(idx);
+            CancelAll(d);
 
-            ForEachPcOnMap(idx, [&](entt::entity member){
+            ecs::ForEachDungeonPC(d, [&](entt::entity member){
                 SetCooldown(member);
             });
 
             ClearDungeonNonPlayers(d);
             //    DungeonSystem::SetUnique(d, "vk_entry_npc", ecs::PlayerRuntime::GetPacketVID(entryNpc));
 
-            BigNoticeMap(idx, "<Frostbane Fortress> Dungeon completed!");
-            NoticeMap(idx, "<Frostbane Fortress> Click the entry NPC if you want to restart immediately.");
-            NoticeMap(idx, "<Frostbane Fortress> You will be teleported out in 2 minutes.");
-            ScheduleOut(idx);
+            BigNoticeMap(d, "<Frostbane Fortress> Dungeon completed!");
+            NoticeMap(d, "<Frostbane Fortress> Click the entry NPC if you want to restart immediately.");
+            NoticeMap(d, "<Frostbane Fortress> You will be teleported out in 2 minutes.");
+            ScheduleOut(d);
             return 0;
         }
 
-        long OnOut(int32_t idx)
+        int64_t OnOut(entt::entity d)
         {
-            evOut.erase(idx);
-            const entt::entity d = CDungeonManager::instance().FindByMapIndex(idx);
+
+            if (!DungeonSystem::IsValid(d)) return 0;
+            const auto map = DungeonSystem::Find(d)->mapHandle;
+            const int32_t idx = DungeonSystem::GetMapIndex(d);
             if (d != entt::null)
                 DungeonSystem::SetFlag(d, kFlagBlockRejoin, 1);
-            NoticeMap(idx, "<Frostbane Fortress> You are getting teleported out of the dungeon.");
-            WarpAllOut(idx);
+            NoticeMap(d, "<Frostbane Fortress> You are getting teleported out of the dungeon.");
+            WarpAllOut(d);
             return 0;
         }
     };
 
     CVikingDungeonImpl s_viking;
 
-    EVENTFUNC(viking_start_event)
+    int64_t viking_start_event(ecs::activity::Handle handle, const ecs::activity::Payload& task)
     {
-        auto* info = dynamic_cast<viking_event_info*>(event->info);
-        if (!info)
-            return 0;
-        return s_viking.OnStart(info->mapIndex);
+        if (!ecs::IsDungeonActivityCurrent(handle, task)) return 0;
+        return s_viking.OnStart(task.owner);
     }
 
-    EVENTFUNC(viking_timeout_event)
+    int64_t viking_timeout_event(ecs::activity::Handle handle, const ecs::activity::Payload& task)
     {
-        auto* info = dynamic_cast<viking_event_info*>(event->info);
-        if (!info)
-            return 0;
-        return s_viking.OnTimeout(info->mapIndex);
+        if (!ecs::IsDungeonActivityCurrent(handle, task)) return 0;
+        return s_viking.OnTimeout(task.owner);
     }
 
-    EVENTFUNC(viking_floor1_check_event)
+    int64_t viking_floor1_check_event(ecs::activity::Handle handle, const ecs::activity::Payload& task)
     {
-        auto* info = dynamic_cast<viking_event_info*>(event->info);
-        if (!info)
-            return 0;
-        return s_viking.OnFloor1Check(info->mapIndex);
+        if (!ecs::IsDungeonActivityCurrent(handle, task)) return 0;
+        return s_viking.OnFloor1Check(task.owner);
     }
 
-    EVENTFUNC(viking_floor1_mainboss_event)
+    int64_t viking_floor1_mainboss_event(ecs::activity::Handle handle, const ecs::activity::Payload& task)
     {
-        auto* info = dynamic_cast<viking_event_info*>(event->info);
-        if (!info)
-            return 0;
-        return s_viking.OnFloor1MainBoss(info->mapIndex);
+        if (!ecs::IsDungeonActivityCurrent(handle, task)) return 0;
+        return s_viking.OnFloor1MainBoss(task.owner);
     }
 
-    EVENTFUNC(viking_floor1_bosshp_event)
+    int64_t viking_floor1_bosshp_event(ecs::activity::Handle handle, const ecs::activity::Payload& task)
     {
-        auto* info = dynamic_cast<viking_event_info*>(event->info);
-        if (!info)
-            return 0;
-        return s_viking.OnFloor1BossHp(info->mapIndex);
+        if (!ecs::IsDungeonActivityCurrent(handle, task)) return 0;
+        return s_viking.OnFloor1BossHp(task.owner);
     }
 
-    EVENTFUNC(viking_floor2_timer_event)
+    int64_t viking_floor2_timer_event(ecs::activity::Handle handle, const ecs::activity::Payload& task)
     {
-        auto* info = dynamic_cast<viking_event_info*>(event->info);
-        if (!info)
-            return 0;
-        return s_viking.OnFloor2Timer(info->mapIndex);
+        if (!ecs::IsDungeonActivityCurrent(handle, task)) return 0;
+        return s_viking.OnFloor2Timer(task.owner);
     }
 
-    EVENTFUNC(viking_floor2_transition_event)
+    int64_t viking_floor2_transition_event(ecs::activity::Handle handle, const ecs::activity::Payload& task)
     {
-        auto* info = dynamic_cast<viking_event_info*>(event->info);
-        if (!info)
-            return 0;
-        return s_viking.OnFloor2Transition(info->mapIndex);
+        if (!ecs::IsDungeonActivityCurrent(handle, task)) return 0;
+        return s_viking.OnFloor2Transition(task.owner);
     }
 
-    EVENTFUNC(viking_floor4_transition_event)
+    int64_t viking_floor4_transition_event(ecs::activity::Handle handle, const ecs::activity::Payload& task)
     {
-        auto* info = dynamic_cast<viking_event_info*>(event->info);
-        if (!info)
-            return 0;
-        return s_viking.OnFloor4Transition(info->mapIndex);
+        if (!ecs::IsDungeonActivityCurrent(handle, task)) return 0;
+        return s_viking.OnFloor4Transition(task.owner);
     }
 
-    EVENTFUNC(viking_finalboss_spawn_event)
+    int64_t viking_finalboss_spawn_event(ecs::activity::Handle handle, const ecs::activity::Payload& task)
     {
-        auto* info = dynamic_cast<viking_event_info*>(event->info);
-        if (!info)
-            return 0;
-        return s_viking.OnFinalSpawn(info->mapIndex);
+        if (!ecs::IsDungeonActivityCurrent(handle, task)) return 0;
+        return s_viking.OnFinalSpawn(task.owner);
     }
 
-    EVENTFUNC(viking_finalboss_hp_event)
+    int64_t viking_finalboss_hp_event(ecs::activity::Handle handle, const ecs::activity::Payload& task)
     {
-        auto* info = dynamic_cast<viking_event_info*>(event->info);
-        if (!info)
-            return 0;
-        return s_viking.OnFinalHp(info->mapIndex);
+        if (!ecs::IsDungeonActivityCurrent(handle, task)) return 0;
+        return s_viking.OnFinalHp(task.owner);
     }
 
-    EVENTFUNC(viking_complete_event)
+    int64_t viking_complete_event(ecs::activity::Handle handle, const ecs::activity::Payload& task)
     {
-        auto* info = dynamic_cast<viking_event_info*>(event->info);
-        if (!info)
-            return 0;
-        return s_viking.OnComplete(info->mapIndex);
+        if (!ecs::IsDungeonActivityCurrent(handle, task)) return 0;
+        return s_viking.OnComplete(task.owner);
     }
 
-    EVENTFUNC(viking_out_event)
+    int64_t viking_out_event(ecs::activity::Handle handle, const ecs::activity::Payload& task)
     {
-        auto* info = dynamic_cast<viking_event_info*>(event->info);
-        if (!info)
-            return 0;
-        return s_viking.OnOut(info->mapIndex);
+        if (!ecs::IsDungeonActivityCurrent(handle, task)) return 0;
+        return s_viking.OnOut(task.owner);
     }
+
+
 }
 
 CVikingDungeon& CVikingDungeon::instance()
@@ -1052,8 +1008,8 @@ void CVikingDungeon::OnPlayerLogin(entt::entity character)
         if (compass != entt::null)
 	DungeonSystem::SetUnique(d, "vk_compass", ecs::PlayerRuntime::GetPacketVID(compass));
 
-        NoticeMap(idx, "<Frostbane Fortress> Starting in 10 seconds. Get ready.");
-        s_viking.ScheduleStart(idx);
+        NoticeMap(d, "<Frostbane Fortress> Starting in 10 seconds. Get ready.");
+        s_viking.ScheduleStart(d);
     }
 
     if (ecs::QuestSystem::GetFlag(character, kQfDisconnect) > 0)
@@ -1301,7 +1257,7 @@ bool CVikingDungeon::OnClickNpc(entt::entity character, entt::entity npc)
     else
         DungeonSystem::Join_Coords(d, character, kEnterGlobalX, kEnterGlobalY, ecs::PlayerRuntime::GetMapIndex(character));
 
-    BigNoticeMap(dungeonMapIdx, "<Frostbane Fortress> Dungeon instance created.");
+    BigNoticeMap(d, "<Frostbane Fortress> Dungeon instance created.");
         };return plan;
     };
     if (!quickRestart)
@@ -1328,22 +1284,22 @@ if(npcVnum==kCompassEmptyNpc && DungeonSystem::GetFlag(d,kFlagCompassState)==0){
 DungeonSystem::SetFlag(d, kFlagCompassState, 1);
             ReplaceCompass(d, npc, kCompassSmallNpc);
             DungeonSystem::SpawnRegen(d, kRegen1FloorA, true);
-            s_viking.ScheduleFloor1Check(idx);
-            NoticeMap(idx, "<Frostbane Fortress> Compass activated. Clear the monsters again.");
+            s_viking.ScheduleFloor1Check(d);
+            NoticeMap(d, "<Frostbane Fortress> Compass activated. Clear the monsters again.");
 }};}
 if(npcVnum==kCompassSmallNpc && DungeonSystem::GetFlag(d,kFlagCompassState)==1){return TypedDungeonAction{2, [=]()mutable{
 DungeonSystem::SetFlag(d, kFlagCompassState, 2);
             ReplaceCompass(d, npc, kCompassMediumNpc);
             DungeonSystem::SpawnRegen(d, kRegen1FloorA, true);
-            s_viking.ScheduleFloor1Check(idx);
-            NoticeMap(idx, "<Frostbane Fortress> Compass empowered further. Clear the monsters again.");
+            s_viking.ScheduleFloor1Check(d);
+            NoticeMap(d, "<Frostbane Fortress> Compass empowered further. Clear the monsters again.");
 }};}
 if(npcVnum==kCompassMediumNpc && DungeonSystem::GetFlag(d,kFlagCompassState)==2){return TypedDungeonAction{3, [=]()mutable{
 DungeonSystem::SetFlag(d, kFlagCompassState, 3);
             ReplaceCompass(d, npc, kCompassLargeNpc);
-            NoticeMap(idx, "<Frostbane Fortress> The compass was ignited successfully.");
-            NoticeMap(idx, "<Frostbane Fortress> The first main boss will appear soon.");
-            s_viking.ScheduleFloor1Boss(idx);
+            NoticeMap(d, "<Frostbane Fortress> The compass was ignited successfully.");
+            NoticeMap(d, "<Frostbane Fortress> The first main boss will appear soon.");
+            s_viking.ScheduleFloor1Boss(d);
 }};}
  }
  if(floor==4&&role==R::VikingRune&&DungeonSystem::GetFlag(d,kFlagCanUseRune)==1&&(npcVnum==kMemorialNpc1||npcVnum==kMemorialNpc2||npcVnum==kMemorialNpc3)){
@@ -1374,13 +1330,13 @@ return TypedDungeonAction{100+static_cast<std::uint64_t>(DungeonSystem::GetFlag(
         if (stage < 3)
         {
             RespawnFloor3StonesFromProtectors(d);
-            NoticeMap(idx, "<Frostbane Fortress> The stones are vulnerable again. Destroy them to proceed.");
+            NoticeMap(d, "<Frostbane Fortress> The stones are vulnerable again. Destroy them to proceed.");
         }
         else
         {
-            NoticeMap(idx, "<Frostbane Fortress> The last rune was summoned.");
-            NoticeMap(idx, "<Frostbane Fortress> The final boss will appear in 10 seconds.");
-            s_viking.ScheduleFinalSpawn(idx);
+            NoticeMap(d, "<Frostbane Fortress> The last rune was summoned.");
+            NoticeMap(d, "<Frostbane Fortress> The final boss will appear in 10 seconds.");
+            s_viking.ScheduleFinalSpawn(d);
         }
 }};
  }return {};
@@ -1419,15 +1375,15 @@ void CVikingDungeon::OnMobKilled(entt::entity killer, entt::entity victim)
             return;
         }
         QueueTypedItemGrant(killer, {*key, 0, 1});
-        NoticeMap(idx, "<Frostbane Fortress> %s received the required item. Use it on the compass.", ecs::PlayerRuntime::GetName(killer).data());
+        NoticeMap(d, "<Frostbane Fortress> %s received the required item. Use it on the compass.", ecs::PlayerRuntime::GetName(killer).data());
         return;
     }
 
     if (floor == 2 && vnum == kFloor1MainBossVnum)
     {
-        s_viking.Cancel(s_viking.evFloor1BossHp, idx);
-        NoticeMap(idx, "<Frostbane Fortress> The first main boss was defeated.");
-        s_viking.ScheduleFloor2Transition(idx);
+        s_viking.Cancel(CVikingDungeonImpl::evFloor1BossHp, d);
+        NoticeMap(d, "<Frostbane Fortress> The first main boss was defeated.");
+        s_viking.ScheduleFloor2Transition(d);
         return;
     }
 
@@ -1437,11 +1393,11 @@ void CVikingDungeon::OnMobKilled(entt::entity killer, entt::entity victim)
         DungeonSystem::SetFlag(d, kFlagFloor2Remain, remain);
         if (remain > 0)
         {
-            NoticeMap(idx, "<Frostbane Fortress> Remaining stones: %d.", remain);
+            NoticeMap(d, "<Frostbane Fortress> Remaining stones: %d.", remain);
             return;
         }
 
-        s_viking.ScheduleFloor4Transition(idx);
+        s_viking.ScheduleFloor4Transition(d);
         return;
     }
 
@@ -1459,7 +1415,7 @@ void CVikingDungeon::OnMobKilled(entt::entity killer, entt::entity victim)
         if (boss != entt::null)
 		DungeonSystem::SetUnique(d, "vk_floor3_boss", ecs::PlayerRuntime::GetPacketVID(boss));
         DungeonSystem::SetFlag(d, kFlagCanKillFloor3Boss, 1);
-        NoticeMap(idx, "<Frostbane Fortress> The protecting boss appeared. Kill it to proceed.");
+        NoticeMap(d, "<Frostbane Fortress> The protecting boss appeared. Kill it to proceed.");
         return;
     }
 
@@ -1476,7 +1432,7 @@ void CVikingDungeon::OnMobKilled(entt::entity killer, entt::entity victim)
                 return;
             }
             QueueTypedItemGrant(killer, {*key, 0, 1});
-            NoticeMap(idx, "<Frostbane Fortress> %s received the rune item. Use it on the memorial.", ecs::PlayerRuntime::GetName(killer).data());
+            NoticeMap(d, "<Frostbane Fortress> %s received the rune item. Use it on the memorial.", ecs::PlayerRuntime::GetName(killer).data());
         }
         return;
     }
@@ -1504,8 +1460,8 @@ void CVikingDungeon::OnMobKilled(entt::entity killer, entt::entity victim)
 
         DungeonSystem::SetFlag(d, kFlagCompleted, 1);
         DungeonSystem::SetFlag(d, kFlagBlockRejoin, 1);
-        AurigaMissionPass::Events::Complete(idx);
-        s_viking.ScheduleComplete(idx);
+        ecs::CompleteDungeonRun(d);
+        s_viking.ScheduleComplete(d);
         return;
     }
 }

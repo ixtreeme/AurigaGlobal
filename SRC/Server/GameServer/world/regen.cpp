@@ -31,7 +31,7 @@ bool Current(const Definition& definition) {
         maps.Find(definition.mapIndex) != definition.map) return false;
     if (definition.dungeon != entt::null) {
         const auto* dungeon = DungeonSystem::Find(definition.dungeon);
-        if (!dungeon || dungeon->mapHandle != definition.map) return false;
+        if (!dungeon || dungeon->mapHandle != definition.map || !DungeonSystem::IsValid(definition.dungeon)) return false;
     }
     return true;
 }

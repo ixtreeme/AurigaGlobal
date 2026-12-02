@@ -1,5 +1,8 @@
 #include "../../SRC/Server/GameServer/core/stdafx.h"
 #include "../../SRC/Server/GameServer/world/OXEvent.h"
+#include "../../SRC/Server/GameServer/ecs/services/MapWorld.hpp"
+#include "../../SRC/Server/GameServer/ecs/services/MapActivityService.hpp"
+#include "../../SRC/Server/GameServer/ecs/map/MapBootstrap.hpp"
 #include "../../SRC/Server/GameServer/quest/questmanager.h"
 #include "../../SRC/Server/GameServer/core/log.h"
 #include "../../SRC/Server/GameServer/combat/affect.h"
@@ -19,8 +22,11 @@
 #include <stdexcept>
 
 entt::registry g_registry;
+ecs::MapWorld::MapWorld() = default;
+ecs::MapWorld::~MapWorld() = default;
 namespace {
 HEART oxHeart {};
+int64_t pulseBase{};
 int checks=0, status=OXEVENT_OPEN;
 struct Player { uint32_t pid; int32_t map=OXEVENT_MAP_INDEX, x=896500, y=24600; };
 std::vector<entt::entity> warps, audience, winners;
@@ -33,10 +39,10 @@ void Check(bool value,const char* why) { ++checks;if(!value)throw std::runtime_e
 Player& Data(entt::entity e) { Check(g_registry.valid(e) && g_registry.all_of<Player>(e),"service received retired/non-player entity");return g_registry.get<Player>(e); }
 void Invoke(const std::function<void(entt::entity)>& callback,entt::entity e) {if(callback){auto copy=callback;copy(e);}}
 entt::entity Make(uint32_t pid=1) {const auto e=g_registry.create();g_registry.emplace<Player>(e,pid);return e;}
-int Run(int pulse) {oxHeart.pulse=pulse;return event_process(pulse);}
+int Run(int pulse) {oxHeart.pulse=static_cast<int>(pulseBase+pulse);const auto events=event_process(oxHeart.pulse);ecs::UpdateMapActivities(oxHeart.pulse);return events;}
 void Reset(COXEventManager& ox) {
     onWarp=onEffect=onView=onShow=onChat=onLog={};onNotice={};
-    ox.Initialize();g_registry.clear();event_destroy();oxHeart.pulse=0;oxHeart.passes_per_sec=25;
+    ox.Initialize();g_registry.clear();event_destroy();pulseBase=ecs::MapWorld::instance().Activities().Pulse();oxHeart.pulse=static_cast<int>(pulseBase);oxHeart.passes_per_sec=25;
     status=OXEVENT_OPEN;warps.clear();audience.clear();winners.clear();
     notices.clear();effects.clear();chats=views=0;
 }
@@ -123,11 +129,54 @@ void PublicationAndTimers(COXEventManager& ox) {
     ox.CheckAnswer(true);onEffect={};ox.WarpToAudience();
     Check(effects.size()==2 && audience.size()==2,"nested answer evaluation lost an elimination batch");
 }
+void DelayedClosure(COXEventManager& ox) {
+    Reset(ox); const auto actor=Make(1); ox.Enter(actor);
+    Check(ox.ScheduleClose(125),"delayed OX closure was not scheduled");
+    Run(124); Check(warps.empty(),"OX delayed closure ran early");
+    Run(125); Check(warps==std::vector<entt::entity>{actor}&&ox.GetAttenderCount()==0,
+        "OX delayed closure did not return its cohort");
+    Reset(ox); const auto other=Make(2); ox.Enter(other); ox.ScheduleClose(125);
+    ox.SetStatus(OXEVENT_OPEN); Run(125);
+    Check(warps.empty()&&ox.GetAttenderCount()==1,"old delayed closure closed a newly opened OX round");
+    ox.ScheduleClose(125); ox.Initialize(); Run(250);
+    Check(warps.empty(),"Initialize left delayed OX closure active");
+    Reset(ox); const auto oldActor=Make(3);ox.Enter(oldActor);ox.ScheduleClose(125);
+    auto& maps=ecs::MapWorld::instance().MapRuntime();const auto old=maps.Find(OXEVENT_MAP_INDEX);
+    Check(maps.BeginDrain(old)&&maps.Retire(old),"delayed OX map retirement failed");
+    Check(bool(ecs::map::Bootstrap(maps).Create(OXEVENT_MAP_INDEX,OXEVENT_MAP_INDEX,{0,0,6400,6400,50})),"delayed OX replacement failed");
+    Run(125);Check(warps.empty(),"delayed OX closure entered replacement map generation");
+}
+
+void ControllerGenerations(COXEventManager& ox) {
+    Reset(ox);ox.AddQuiz(0,"100",true);Check(ox.Quiz(0,15),"owner-generation quiz fixture failed");
+    const auto retiredOwner=ox.StateEntity();const auto noticeCount=notices.size();
+    g_registry.destroy(retiredOwner);const auto replacement=g_registry.create();
+    Check(replacement!=retiredOwner,"OX controller entity generation was reused");
+    Run(1);Check(notices.size()==noticeCount,"stale controller timer published a quiz notice");
+    Reset(ox);ox.AddQuiz(0,"100",true);Check(ox.Quiz(0,15),"map-generation quiz fixture failed");
+    auto& runtime=ecs::MapWorld::instance().MapRuntime();const auto old=runtime.Find(OXEVENT_MAP_INDEX);
+    Check(runtime.BeginDrain(old)&&runtime.Retire(old),"OX map retirement fixture failed");
+    const auto fresh=ecs::map::Bootstrap(runtime).Create(OXEVENT_MAP_INDEX,OXEVENT_MAP_INDEX,{0,0,6400,6400,50});
+    Check(fresh&&fresh.map!=old,"OX replacement map generation did not change");
+    const auto before=notices.size();Run(1);
+    Check(notices.size()==before,"stale quiz timer entered a replacement map generation");
+    Reset(ox); ox.AddQuiz(0,"100",true);Check(ox.Quiz(0,15),"reentrant quiz fixture failed");
+    Run(1);const auto noticeBefore=notices.size();
+    onNotice=[&](uint32_t id) {
+        if(id!=580)return;
+        const auto current=runtime.Find(OXEVENT_MAP_INDEX);
+        Check(runtime.BeginDrain(current)&&runtime.Retire(current),"notice-time OX map retirement failed");
+        Check(bool(ecs::map::Bootstrap(runtime).Create(OXEVENT_MAP_INDEX,OXEVENT_MAP_INDEX,{0,0,6400,6400,50})),"notice-time OX replacement failed");
+    };
+    Run(251);Check(notices.size()==noticeBefore+1&&notices.back()==580,"old quiz callback published into replacement map");
+    onNotice={};
+}
 } // namespace
 
 // Production OX manager, event scheduler and packet buffers; game/quest/DB
 // services are controlled doubles. There are no CHARACTER allocations.
 LPHEART thecore_heart=&oxHeart;
+int64_t thecore_pulse(){return oxHeart.pulse;}
 int passes_per_sec=25;
 uint32_t g_start_position[4][2]={{0,0},{100,200},{300,400},{500,600}};
 void ContinueOnFatalError() {throw std::runtime_error("fatal event");}
@@ -175,9 +224,12 @@ std::expected<unsigned,ItemPersistenceError> EnqueueCharacterNativeAwards(CAsync
 {throw std::logic_error("Unexpected OX award write");}
 }
 int main() {
+    ecs::MapWorld world;
+    const auto map=ecs::map::Bootstrap(world.MapRuntime()).Create(OXEVENT_MAP_INDEX,OXEVENT_MAP_INDEX,{0,0,6400,6400,50});
+    if(!map)throw std::runtime_error("OX fixture map publication failed");
     quest::CQuestManager quest;LogManager log;COXEventManager ox;
     try {
-        Membership(ox);Answers(ox);PublicationAndTimers(ox);Reset(ox);
+        Membership(ox);Answers(ox);PublicationAndTimers(ox);DelayedClosure(ox);ControllerGenerations(ox);Reset(ox);
         std::cout<<"OX runtime: "<<checks<<" checks passed\n";
     } catch(const std::exception& error) {std::cerr<<error.what()<<'\n';Reset(ox);return 1;}
 }

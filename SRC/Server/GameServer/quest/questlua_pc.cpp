@@ -1253,7 +1253,7 @@ namespace quest
         AffectSystem::RemoveAffect(chEntity, AFFECT_MOUNT);
         AffectSystem::RemoveAffect(chEntity, AFFECT_MOUNT_BONUS);
 #ifdef ENABLE_NEWSTUFF
-        if (g_NoMountAtGuildWar && ecs::SocialSystem::GetWarMap(chEntity))
+        if (g_NoMountAtGuildWar && ecs::SocialSystem::GetWarMap(chEntity) != entt::null)
         {
             if (MountSystem::IsRiding(chEntity))
                 MountSystem::StopRiding(chEntity);
@@ -1416,8 +1416,8 @@ namespace quest
 	{
 		// migrated from CHARACTER::GetWarMap
 		const entt::entity e = CQuestManager::instance().GetPCEntity(L);
-		CWarMap* pWarMap = ecs::SocialSystem::GetWarMap(e);
-		lua_pushnumber(L, pWarMap ? pWarMap->GetMapIndex() : 0);
+		const auto warMap = ecs::SocialSystem::GetWarMap(e);
+		lua_pushnumber(L, warMap != entt::null ? WarMapSystem::GetMapIndex(warMap) : 0);
 		return 1;
 	}
 
@@ -2659,7 +2659,7 @@ teleport_area:
 	{
 		// migrated from CHARACTER::GetArena
 		const entt::entity e = CQuestManager::instance().GetPCEntity(L);
-		lua_pushboolean(L, ecs::SocialSystem::GetWarMap(e) != nullptr ? 1 : 0);
+		lua_pushboolean(L, ecs::SocialSystem::GetWarMap(e) != entt::null ? 1 : 0);
 		return 1;
 	}
 

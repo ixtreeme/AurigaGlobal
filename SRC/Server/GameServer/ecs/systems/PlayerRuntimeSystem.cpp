@@ -855,20 +855,11 @@ bool GetArenaObserverMode(entt::entity e)
 
 
 
-CArena* GetArena(entt::entity e)
+entt::entity GetArena(entt::entity e)
 {
-	if (e == entt::null || !g_registry.valid(e))
-		return nullptr;
-
-	const auto* membership = g_registry.try_get<ecs::ArenaMembership>(e);
-	if (!membership || membership->arena == nullptr)
-		return nullptr;
-
-	// A relation that outlived its arena reads as no arena.
-	if (!CArenaManager::instance().IsLiveArena(membership->arena))
-		return nullptr;
-
-	return membership->arena;
+    if (e == entt::null || !g_registry.valid(e)) return entt::null;
+    const auto* membership = g_registry.try_get<ecs::ArenaMembership>(e);
+    return membership && ArenaSystem::IsLive(membership->arena) ? membership->arena : entt::null;
 }
 
 namespace {
@@ -971,7 +962,7 @@ int GetPotionLimit(entt::entity e)
     return membership ? membership->potionLimit : 0;
 }
 
-void SetArena(entt::entity e, CArena* arena)
+void SetArena(entt::entity e, entt::entity arena)
 {
 	if (e == entt::null || !g_registry.valid(e))
 		return;

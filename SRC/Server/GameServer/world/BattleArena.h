@@ -1,3 +1,8 @@
+#pragma once
+#include "../ecs/map/MapActivityHandle.hpp"
+#include "../ecs/map/MapHandles.hpp"
+#include <entt/entt.hpp>
+
 
 const static int nBATTLE_ARENA_MAP[] = { 0, 190, 191, 192 };
 const static std::string strRegen[] =
@@ -15,28 +20,29 @@ enum BATTLEARENA_STATUS
 	STATUS_END,
 };
 
-class CBattleArena : public singleton<CBattleArena>
-{
-	private :
-		LPEVENT m_pEvent;
-		BATTLEARENA_STATUS m_status;
-		int m_nMapIndex;
-		int m_nEmpire;
-		bool m_bForceEnd;
-
-	public :
-		CBattleArena();
-
-		static bool IsBattleArenaMap(int nMapIndex);
-
-		bool IsRunning();
-		void SetStatus(BATTLEARENA_STATUS status);
-
-		bool Start(int nEmpire);
-		void ForceEnd();
-		void End();
-
-		void SpawnLastBoss();
-		void SpawnRandomStone();
+namespace ecs {
+struct BattleArenaState {
+    static constexpr bool in_place_delete = true;
+    activity::Handle event{};
+    map::MapHandle map;
+    BATTLEARENA_STATUS status{STATUS_CLOSE};
+    int mapIndex{}, empire{};
+    bool forceEnd{};
 };
-
+}
+class CBattleArena : public singleton<CBattleArena> {
+    entt::entity state_{entt::null};
+    ecs::BattleArenaState& State();
+public:
+    CBattleArena() = default;
+    ~CBattleArena();
+    entt::entity StateEntity() const { return state_; }
+    static bool IsBattleArenaMap(int map);
+    bool IsRunning();
+    void SetStatus(BATTLEARENA_STATUS status);
+    bool Start(int empire);
+    void ForceEnd();
+    void End();
+    void SpawnLastBoss();
+    void SpawnRandomStone();
+};

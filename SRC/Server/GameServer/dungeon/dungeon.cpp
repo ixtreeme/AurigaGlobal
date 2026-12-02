@@ -1,5 +1,6 @@
 #include "stdafx.h"
 #include "../ecs/services/MapInstanceService.hpp"
+#include "../ecs/services/MapActivityService.hpp"
 #include "../ecs/SpatialHelpers.hpp"
 #include "../ecs/components/character_runtime_components.hpp"
 #include <Core/Logging.hpp>
@@ -29,62 +30,45 @@
 #include "../ecs/components/dirty_components.hpp"
 #include "../ecs/components/spatial_components.hpp"
 #include "../ecs/events.hpp"
-
-EVENTINFO(dungeon_id_info)
-{
-	entt::entity dungeon { entt::null };
-
-	dungeon_id_info()
-	{
-	}
-};
-
-EVENTFUNC(dungeon_dead_event);
+#include <utility>
 
 namespace
 {
+	int64_t DungeonDead(ecs::activity::Handle task, const ecs::activity::Payload& payload)
+	{
+		auto* state = DungeonSystem::Find(payload.owner);
+		if (!state || state->deadEvent != task || state->mapHandle != payload.map)
+			return 0;
+		// The actual ECS map membership remains authoritative over the tracked
+		// member set, including players that never registered their relation.
+		if (DungeonSystem::HasLivePlayers(payload.owner))
+			return PASSES_PER_SEC(3);
+		state = DungeonSystem::Find(payload.owner);
+		if (!state || state->deadEvent != task || state->mapHandle != payload.map)
+			return 0;
+		state->deadEvent = {};
+		const uint32_t id = state->id;
+		CDungeonManager::instance().Destroy(id);
+		g_dispatcher.trigger(ecs::EvDungeonDead{payload.owner});
+		return 0;
+	}
+	void CancelDeadEvent(ecs::DungeonState& state)
+	{
+		const auto task = std::exchange(state.deadEvent, {});
+		if (auto* world = ecs::MapWorld::instance_ptr()) world->Activities().Cancel(task);
+	}
 	// The retired instance's relations are cleared by the system, so the only
 	// thing the death callback needs is a re-arm while players still stand on
 	// the private map.
 	void ArmDeadEvent(entt::entity dungeon, ecs::DungeonState& state)
 	{
-		dungeon_id_info* info = AllocEventInfo<dungeon_id_info>();
-		info->dungeon = dungeon;
-
-		event_cancel(&state.deadEvent);
-
+		CancelDeadEvent(state);
 		const int iSec = state.completed ? 3 : 300;
-		state.deadEvent = event_create(dungeon_dead_event, info, PASSES_PER_SEC(iSec));
+		ecs::activity::Payload payload;
+		payload.map = state.mapHandle; payload.owner = dungeon; payload.kind = 1;
+		state.deadEvent = ecs::MapWorld::instance().Activities().Schedule(std::move(payload),
+			ecs::MapActivityDeadline(PASSES_PER_SEC(iSec)), DungeonDead);
 	}
-}
-
-EVENTFUNC(dungeon_dead_event)
-{
-	dungeon_id_info* info = dynamic_cast<dungeon_id_info*>( event->info );
-
-	if ( info == nullptr)
-	{
-		LOG_ERROR("dungeon_dead_event> <Factor> Null pointer");
-		return 0;
-	}
-
-	ecs::DungeonState* state = DungeonSystem::Find(info->dungeon);
-
-	// A cancelled or replaced callback cannot act on a recycled instance.
-	if (!state || state->deadEvent != event)
-		return 0;
-
-	// The member set can be wrong (a member never tracked, a stale handle); the
-	// map is the source of truth. Never tear it down under live players.
-	if (DungeonSystem::HasLivePlayers(info->dungeon))
-		return PASSES_PER_SEC(3);
-
-	state->deadEvent = nullptr;
-
-	const uint32_t id = state->id;
-	CDungeonManager::instance().Destroy(id);
-	g_dispatcher.trigger(ecs::EvDungeonDead { info->dungeon });
-	return 0;
 }
 
 namespace DungeonSystem
@@ -92,7 +76,7 @@ namespace DungeonSystem
 	bool IsValid(entt::entity dungeon)
 	{
 		const auto* state = Find(dungeon);
-		return state && ecs::MapInstances().Current(state->mapHandle);
+		return state && !state->destroying && ecs::MapInstances().Current(state->mapHandle);
 	}
 
 	IdType GetId(entt::entity dungeon)
@@ -114,63 +98,48 @@ namespace DungeonSystem
 			return;
 
 		state->completed = false;
-		state->deadEvent = nullptr;
+		CancelDeadEvent(*state);
 	}
 
 	void Destroy(entt::entity dungeon)
 	{
-		ecs::DungeonState* state = Find(dungeon);
-		if (!state)
-			return;
-
-		// Drop the party handles first: the members' own cleanup below must not
-		// walk a dying instance's party counters.
+		auto* state = Find(dungeon);
+		if (!state || state->destroying) return;
+		const auto id = state->id;
+		const auto map = state->mapHandle;
+		// Capture every relation before callbacks, then close entry to this
+		// instance. Party/DirtyTag observers may retire or replace the owner.
 		std::vector<entt::entity> parties;
 		parties.reserve(state->partyCounts.size());
-		for (const auto& row : state->partyCounts)
-			parties.push_back(row.first);
-
-		state->partyCounts.clear();
-
-		for (const entt::entity party : parties)
-		{
-			if (party != entt::null && g_registry.valid(party))
-				PartySystem::SetDungeon(party, entt::null);
-		}
-
-		// Members and monsters: clear the membership directly. The dec
-		// bookkeeping of a dying instance is meaningless and would re-enter
-		// the teardown.
-		auto clearMembership = [](entt::entity e)
-		{
-			if (e == entt::null || !g_registry.valid(e))
-				return;
-
-			if (auto* membership = g_registry.try_get<ecs::DungeonMembership>(e))
-			{
-				membership->dungeon = entt::null;
-				g_registry.emplace_or_replace<ecs::DirtyTag>(e);
-			}
-		};
-
-		for (const entt::entity member : state->members)
-			clearMembership(member);
-
-		for (const entt::entity monster : state->monsters)
-			clearMembership(monster);
-
-		state->members.clear();
-		state->monsters.clear();
-
+		for (const auto& row : state->partyCounts) parties.push_back(row.first);
+		std::vector<entt::entity> members;
+		members.reserve(state->members.size() + state->monsters.size());
+		members.insert(members.end(), state->members.begin(), state->members.end());
+		members.insert(members.end(), state->monsters.begin(), state->monsters.end());
+		state->destroying = true;
+		state->partyCounts.clear(); state->members.clear(); state->monsters.clear();
+		CancelDeadEvent(*state);
 		ClearRegen(dungeon);
+		ecs::MapWorld::instance().Activities().CancelOwner(dungeon);
 
-		state = Find(dungeon);
-		if (!state)
-			return;
-
-		event_cancel(&state->deadEvent);
-
-		g_registry.destroy(dungeon);
+		for (const auto party : parties)
+		{
+			if (!g_registry.valid(party)) continue;
+			const auto* relation = g_registry.try_get<ecs::PartyState>(party);
+			if (!relation || relation->dungeon == dungeon) PartySystem::SetDungeon(party, entt::null);
+		}
+		for (const auto member : members)
+		{
+			if (!g_registry.valid(member)) continue;
+			auto* relation = g_registry.try_get<ecs::DungeonMembership>(member);
+			if (!relation || relation->dungeon != dungeon) continue;
+			relation->dungeon = entt::null;
+			g_registry.emplace_or_replace<ecs::DirtyTag>(member);
+		}
+		// A replacement component or entity belongs to its creating callback.
+		const auto* current = Find(dungeon);
+		if (current && current->destroying && current->id == id && current->mapHandle == map)
+			g_registry.destroy(dungeon);
 	}
 
 	bool HasLivePlayers(entt::entity dungeon)
@@ -201,18 +170,18 @@ namespace DungeonSystem
 	void IncMember(entt::entity dungeon, entt::entity character)
 	{
 		ecs::DungeonState* state = Find(dungeon);
-		if (!state || character == entt::null)
+		if (!state || state->destroying || character == entt::null)
 			return;
 
 		state->members.insert(character);
 
-		event_cancel(&state->deadEvent);
+		CancelDeadEvent(*state);
 	}
 
 	void DecMember(entt::entity dungeon, entt::entity character)
 	{
 		ecs::DungeonState* state = Find(dungeon);
-		if (!state)
+		if (!state || state->destroying)
 			return;
 
 		auto it = state->members.find(character);
@@ -229,7 +198,7 @@ namespace DungeonSystem
 	void IncPartyMember(entt::entity dungeon, entt::entity pParty, entt::entity character)
 	{
 		ecs::DungeonState* state = Find(dungeon);
-		if (!state)
+		if (!state || state->destroying)
 			return;
 
 		auto it = state->partyCounts.find(pParty);
@@ -245,7 +214,7 @@ namespace DungeonSystem
 	void DecPartyMember(entt::entity dungeon, entt::entity pParty, entt::entity character)
 	{
 		ecs::DungeonState* state = Find(dungeon);
-		if (!state)
+		if (!state || state->destroying)
 			return;
 
 		auto it = state->partyCounts.find(pParty);

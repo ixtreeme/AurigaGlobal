@@ -2,6 +2,7 @@
 
 #include <cstdint>
 #include "../map/MapHandles.hpp"
+#include "../map/MapActivityHandle.hpp"
 #include <ctime>
 #include <map>
 #include <memory>
@@ -17,7 +18,6 @@
 #include "../../core/typedef.h"
 
 class CWheelDestiny;
-class CArena;
 
 
 namespace ecs {
@@ -78,12 +78,8 @@ struct DungeonMembership {
     // The sector attribute the quest scripts are told about on the way in and
     // out. CHARACTER::m_iEventAttr held it and this was written by nothing.
     int eventAttr { 0 };
-    // The guild war map this character is counted against. The war map stays a
-    // service object, so the durable map index is kept beside the pointer: the
-    // liveness check looks the map up by index and never dereferences the
-    // pointer first.
-    CWarMap* warMap { nullptr };
-    int32_t warMapIndex { 0 };
+    // The controller generation, independently of the map's routing index.
+    entt::entity warMap { entt::null };
 };
 
 // Guild ids whose name this viewer has already been sent. The client only
@@ -94,7 +90,7 @@ struct KnownGuilds {
 };
 
 struct ArenaMembership {
-    CArena* arena { nullptr };
+    entt::entity arena { entt::null };
     int potionLimit { 0 };
 };
 
@@ -142,11 +138,12 @@ struct WeddingMapState {
     uint32_t pid1 { 0 };
     uint32_t pid2 { 0 };
     std::unordered_set<entt::entity> members;
-    LPEVENT endEvent { nullptr };
+    activity::Handle endEvent{};
     bool isDark { false };
     bool isSnow { false };
     bool isMusic { false };
     std::string musicFileName;
+    bool destroying{};
 };
 
 struct ShopState {

@@ -8,6 +8,16 @@ parser.add_argument('--root', type=Path, required=True)
 root = parser.parse_args().root
 game = root / 'SRC/Server/GameServer'
 errors = []
+activity_files = {
+    'world/arena.cpp', 'world/arena.h', 'world/war_map.cpp', 'world/war_map.h',
+    'world/BattleArena.cpp', 'world/BattleArena.h', 'world/OXEvent.cpp', 'world/OXEvent.h',
+    'social/wedding.cpp', 'social/wedding.h', 'dungeon/dungeon.cpp', 'dungeon/dungeon.h',
+    'quest/questlua_oxevent.cpp',
+}
+ecs_controller_files = {
+    'dungeon/DungeonUi.cpp', 'mission_pass/MissionPassSystem.cpp',
+    'story/CaravanQuestSystem.cpp', 'story/SpyQuestSystem.cpp', 'raid/EclipseRaidSystem.cpp',
+}
 for path in (*game.rglob('*'), *(root / 'tests/server').rglob('*')):
     if path.suffix not in ('.h', '.hpp', '.cpp', '.inc'):
         continue
@@ -28,6 +38,13 @@ for path in (*game.rglob('*'), *(root / 'tests/server').rglob('*')):
             errors.append(relative + ': retired diagnostic attachment API')
         if re.search(r'\b(?:LPREGEN|LPREGEN_EXCEPTION|REGEN|REGEN_EXCEPTION|regen_event_info|dungeon_regen_event_info|regen_list|regen_exception_list)\b', code):
             errors.append(relative + ': retired pointer-based spawn state')
+        if re.search(r'\b(?:CWarMap|CArenaMap|CArena|quest_server_event_info|warp_all_to_village_event|warp_all_to_map_my_empire_event)\b', code):
+            errors.append(relative + ': retired map controller or delayed-event adapter')
+        gameplay_relative = path.relative_to(game).as_posix() if path.is_relative_to(game) else ''
+        if (gameplay_relative in activity_files or gameplay_relative.startswith('dungeon/')) and re.search(r'\b(?:LPEVENT|EVENTINFO|EVENTFUNC|event_create|event_cancel|event_reset_time)\b', code):
+            errors.append(relative + ': generic event backend returned to map activities')
+        if gameplay_relative in ecs_controller_files and re.search(r'std::(?:map|unordered_map|vector)<[^;]*\b(?:Run|RunState|Recruit|RecruitState)\s*>\s+(?:runs|retired|recruits)\s*[;{=]|std::(?:map|unordered_map)<[^;]+>\s+(?:fixtures|draining|returnRetry)\s*[;{=]', code):
+            errors.append(relative + ': owning legacy controller collection returned')
         if (relative.endswith('/world/regen.cpp') or '/ecs/map/Spawn' in relative) and re.search(r'\b(?:LPEVENT|event_create|event_cancel|event_reset_time)\b', code):
             errors.append(relative + ': generic event timer returned to ECS spawn scheduling')
 for name in ('sectree.h', 'sectree.cpp', 'sectree_map.cpp', 'sectree_manager.h', 'sectree_manager.cpp', 'MapNativeAdapter.hpp', 'MapNativeAdapter.cpp'):
@@ -41,4 +58,4 @@ if (root / 'tests/server/NativeMapViews.hpp').exists():
     errors.append('tests/server/NativeMapViews.hpp: retired native map views returned')
 if errors:
     raise SystemExit('\n'.join(errors))
-print('MAP_ECS_BOUNDARY_PASSED gameplay_native_map_dependencies=0')
+print('MAP_ECS_BOUNDARY_PASSED gameplay_native_map_dependencies=0 legacy_map_controllers=0')

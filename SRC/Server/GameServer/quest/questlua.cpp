@@ -73,13 +73,6 @@ namespace quest
 		}
 	}
 
-	void FWarpEmpire::operator() (entt::entity character) const
-	{
-		if ((ecs::PlayerRuntime::IsPC(character)) && ecs::PlayerRuntime::GetEmpire(character) == m_bEmpire)
-		{
-			ecs::MovementSystem::WarpSet(character, m_x, m_y, m_lMapIndexTo);
-		}
-	}
 	bool FPartyCheckFlagLt::operator() (entt::entity chEntity) const
 	{
 		if (!(ecs::PlayerRuntime::IsPC(chEntity)))

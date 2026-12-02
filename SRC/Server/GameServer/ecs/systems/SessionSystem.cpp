@@ -429,9 +429,9 @@ void Disconnect(entt::entity e, const char* c_pszReason)
         ecs::SocialSystem::SetShop(e, entt::null);
     }
 
-    if (ecs::PlayerRuntime::GetArena(e) != nullptr)
+    if (ecs::PlayerRuntime::GetArena(e) != entt::null)
     {
-        ecs::PlayerRuntime::GetArena(e)->OnDisconnect(ecs::PlayerRuntime::GetPlayerID(e));
+        ArenaSystem::OnDisconnect(ecs::PlayerRuntime::GetArena(e), ecs::PlayerRuntime::GetPlayerID(e));
     }
 
     const entt::entity party = ecs::SocialSystem::GetParty(e);
@@ -449,8 +449,8 @@ void Disconnect(entt::entity e, const char* c_pszReason)
     P2P_MANAGER::instance().Send(&p, sizeof(TPacketGGLogout));
     LogManager::instance().CharLog(e, 0, "LOGOUT", "");
 
-    if (ecs::SocialSystem::GetWarMap(e))
-        ecs::SocialSystem::SetWarMap(e, nullptr);
+    if (ecs::SocialSystem::GetWarMap(e) != entt::null)
+        ecs::SocialSystem::SetWarMap(e, entt::null);
 
     if (ecs::SocialSystem::GetWeddingMap(e) != entt::null)
         ecs::SocialSystem::SetWeddingMap(e, entt::null);

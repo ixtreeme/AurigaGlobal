@@ -489,10 +489,8 @@ struct TSkillUseInfo
 
 typedef struct packet_party_update TPacketGCPartyUpdate;
 class CSkillProto;
-class CWarMap;
 class CAffect;
 class CGuild;
-class CArena;
 
 
 

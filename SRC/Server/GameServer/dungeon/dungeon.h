@@ -2,6 +2,7 @@
 #define __INC_METIN_II_GAME_DUNGEON_H
 
 #include "../ecs/services/MapWorld.hpp"
+#include "../ecs/map/MapActivityHandle.hpp"
 #include "../ecs/Registry.hpp"
 
 #include <entt/entt.hpp>
@@ -38,9 +39,10 @@ namespace ecs
 		std::unordered_map<entt::entity, int> partyCounts;
 		std::map<std::string, entt::entity> uniqueMobs;
 
-		LPEVENT deadEvent { nullptr };
+		activity::Handle deadEvent{};
 
 		bool completed { false };
+		bool destroying { false };
 #ifdef __DEFENSE_WAVE__
 		entt::entity mast { entt::null };
 #endif

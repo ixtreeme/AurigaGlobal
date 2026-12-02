@@ -9,6 +9,13 @@ elindult a meglévő tick- és multithreading-munkára építve. Ennek aktuális
 határai a [map ECS átállás leírásában](map_system_ecs_migration.md) szerepelnek.
 A teljes CH-folyamatösszevonás és dinamikus zónaszimuláció továbbra is későbbi lépés.
 
+2026-12-02-i felhasználói sorrend: előbb teljesen ki kell vezetni a maphoz
+kapcsolódó régi gameplay-vezérlőket és időzítő backendeket, és vissza kell
+ellenőrizni a működésüket. A dinamikus zónák implementálása csak e munka lezárása
+után kezdődhet. Addig a meglévő tick- és worker-fejlesztésekre építünk, új
+zónatulajdonlási vagy split/merge kódot nem vezetünk be. A mapindexek későbbre
+egyeztetett TemplateId/InstanceId szétválasztása továbbra is külön lépés.
+
 ## A felhasználó által pontosított cél
 
 A régi map–core felosztás helyett a térképek a CH-hoz tartozzanak.

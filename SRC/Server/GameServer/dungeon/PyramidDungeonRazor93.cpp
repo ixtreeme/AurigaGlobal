@@ -1,3 +1,4 @@
+#include "../ecs/services/DungeonActivityService.hpp"
 #include "stdafx.h"
 #include "../ecs/SpatialHelpers.hpp"
 #include "../item/TypedDungeonEntry.hpp"
@@ -97,104 +98,51 @@ namespace
     constexpr const char* kQfCooldown = "dungeonpyramid_razor93.cooldown";
 
 
-    // Iterate all PCs on a specific map (used to replace Lua d.notice/syschat).
-    static void ForEachPcOnMap(int32_t mapIndex, const std::function<void(entt::entity)>& fn)
-    {
-        const auto map = ecs::MapHandleForIndex(mapIndex);
-        if (!map)
-            return;
-
-        ecs::ForEachInMap(g_registry, map, [&](entt::entity c) {
-            if (ecs::IsCharacter(c) && ecs::PlayerRuntime::IsPC(c)) fn(c);
-        });
-    }
-
-    // Forward-declare the event callback used by event_create.
-    EVENTFUNC(pyramid_prepare_event);
-
-    struct pyramid_event_info : public event_info_data
-    {
-        int32_t mapIndex;
-    };
-
+    constexpr uint32_t kPrepareActivity = 0x1800;
     class CPyramidDungeonImpl
     {
     public:
-        void Clear(int32_t mapIndex)
+        void Clear(entt::entity d)
         {
-            CancelPrepare(mapIndex);
-
-            const entt::entity d = CDungeonManager::instance().FindByMapIndex(mapIndex);
-            if (d == entt::null)
-                return;
-
+            ecs::CancelDungeonActivity(d, kPrepareActivity);
+            if (!DungeonSystem::IsValid(d)) return;
+            const auto map = DungeonSystem::Find(d)->mapHandle;
             DungeonSystem::SetFlag(d, kFlagWasCompleted, 1);
             DungeonSystem::KillAll(d);
+            if (!ecs::DungeonMapCurrent(d, map)) return;
             DungeonSystem::ClearRegen(d);
             DungeonSystem::ExitAllLobby(d, 1);
         }
-
-        void SchedulePrepare(int32_t mapIndex, int32_t delaySec)
+        static void StartPrepare(entt::entity d)
         {
-            if (m_evPrepare.count(mapIndex))
-                return;
-
-            pyramid_event_info* info = AllocEventInfo<pyramid_event_info>();
-            info->mapIndex = mapIndex;
-            m_evPrepare[mapIndex] = event_create(pyramid_prepare_event, info, PASSES_PER_SEC(delaySec));
-        }
-
-        void CancelPrepare(int32_t mapIndex)
-        {
-            auto it = m_evPrepare.find(mapIndex);
-            if (it == m_evPrepare.end())
-                return;
-
-            event_cancel(&it->second);
-            m_evPrepare.erase(it);
-        }
-
-        void StartPrepare(int32_t mapIndex)
-        {
-            const entt::entity d = CDungeonManager::instance().FindByMapIndex(mapIndex);
-            if (d == entt::null)
-                return;
-
+            if (!DungeonSystem::IsValid(d)) return;
+            const auto map = DungeonSystem::Find(d)->mapHandle;
             DungeonSystem::SetFlag(d, kFlagFloor, 2);
             DungeonSystem::SetFlag(d, kFlagStep, 7);
             DungeonSystem::SetFlag(d, kFlagBossSpawned, 0);
             DungeonSystem::SetFlag(d, kFlagWasCompleted, 0);
-
-            // Clean + spawn 7 metins
             DungeonSystem::KillAll(d);
+            if (!ecs::DungeonMapCurrent(d, map)) return;
             DungeonSystem::ClearRegen(d);
-
-            for (int i = 0; i < 7; ++i)
+            for (int i = 0; i < 7 && ecs::DungeonMapCurrent(d, map); ++i)
                 DungeonSystem::SpawnMob(d, kMetinVnum, kMetinPos[i][0], kMetinPos[i][1]);
-
-            // English notice
-            ForEachPcOnMap(mapIndex, [](entt::entity pc){
+            ecs::ForEachDungeonPC(d, [](entt::entity pc) {
                 if (ecs::PlayerRuntime::IsValid(pc)) ecs::ChatSystem::Send(pc, CHAT_TYPE_NOTICE, "[Pyramid] Destroy all metins!");
+            });
+        }
+        void SchedulePrepare(entt::entity d, int32_t delaySec)
+        {
+            if (const auto* slots = g_registry.valid(d) ? g_registry.try_get<ecs::DungeonActivitySlots>(d) : nullptr;
+                slots && slots->values.contains(kPrepareActivity)) return;
+            ecs::ScheduleDungeonActivity(d, kPrepareActivity, PASSES_PER_SEC(delaySec),
+                [](ecs::activity::Handle handle, const ecs::activity::Payload& task) -> int64_t {
+                    if (!ecs::IsDungeonActivityCurrent(handle, task)) return 0;
+                    StartPrepare(task.owner);
+                    return 0;
                 });
         }
-
-        std::unordered_map<int32_t, LPEVENT> m_evPrepare;
     };
-
     static CPyramidDungeonImpl s_pyr;
-
-    EVENTFUNC(pyramid_prepare_event)
-    {
-        // Avoid RTTI/dynamic_cast (many cores build with -fno-rtti).
-        pyramid_event_info* info = (pyramid_event_info*)event->info;
-        if (!info)
-            return 0;
-
-        const int32_t mapIndex = info->mapIndex;
-        s_pyr.m_evPrepare.erase(mapIndex);
-        s_pyr.StartPrepare(mapIndex);
-        return 0;
-    }
 
     // ---- Party functors (must be lvalues for your CParty::ForEachOnMapMember signature) ----
     struct FLevelCheck
@@ -333,7 +281,7 @@ void CPyramidDungeonRazor93::OnPlayerLogin(entt::entity character)
         DungeonSystem::SetFlag(d, kFlagFloor, 2);
         DungeonSystem::SetFlag(d, kFlagWasCompleted, 0);
         DungeonSystem::SetFlag(d, kFlagBossSpawned, 0);
-        s_pyr.SchedulePrepare(mapIdx, 1);
+        s_pyr.SchedulePrepare(d, 1);
     }
 }
 
@@ -554,14 +502,14 @@ void CPyramidDungeonRazor93::OnMobKilled(entt::entity killer, entt::entity victi
         s -= 1;
         DungeonSystem::SetFlag(d, kFlagStep, s);
 
-        ForEachPcOnMap(mapIdx, [s](entt::entity pc){
+        ecs::ForEachDungeonPC(d, [s](entt::entity pc){
             if (ecs::PlayerRuntime::IsValid(pc)) ecs::ChatSystem::Send(pc, CHAT_TYPE_NOTICE, "[Pyramid] Metins remaining: %d", s);
             });
 
         if (s == 0)
         {
             DungeonSystem::SpawnMob(d, kStoneVnum, kStoneX, kStoneY);
-            ForEachPcOnMap(mapIdx, [](entt::entity pc){
+            ecs::ForEachDungeonPC(d, [](entt::entity pc){
                 if (ecs::PlayerRuntime::IsValid(pc)) ecs::ChatSystem::Send(pc, CHAT_TYPE_NOTICE, "[Pyramid] The stone has appeared!");
                 });
         }
@@ -574,7 +522,7 @@ void CPyramidDungeonRazor93::OnMobKilled(entt::entity killer, entt::entity victi
         DungeonSystem::SetFlag(d, kFlagBossSpawned, 0);
         DungeonSystem::SpawnRegen(d, kRegen3, true);
 
-        ForEachPcOnMap(mapIdx, [](entt::entity pc){
+        ecs::ForEachDungeonPC(d, [](entt::entity pc){
             if (ecs::PlayerRuntime::IsValid(pc)) ecs::ChatSystem::Send(pc, CHAT_TYPE_NOTICE, "[Pyramid] Kill all monsters!");
             });
         return;
@@ -593,7 +541,7 @@ void CPyramidDungeonRazor93::OnMobKilled(entt::entity killer, entt::entity victi
         {
             DungeonSystem::SetFlag(d, kFlagBossSpawned, 1);
             DungeonSystem::SpawnMob(d, kBossVnum, kBossX, kBossY);
-            ForEachPcOnMap(mapIdx, [](entt::entity pc){
+            ecs::ForEachDungeonPC(d, [](entt::entity pc){
                 if (ecs::PlayerRuntime::IsValid(pc)) ecs::ChatSystem::Send(pc, CHAT_TYPE_NOTICE, "-------- Kill the Boss! --------");
                 });
         }
@@ -608,7 +556,7 @@ void CPyramidDungeonRazor93::OnMobKilled(entt::entity killer, entt::entity victi
             DungeonSystem::SetFlag(d, kFlagWasCompleted, 1);
 
             // Global notice
-            AurigaMissionPass::Events::Complete(mapIdx);
+            ecs::CompleteDungeonRun(d);
             if (const entt::entity killerParty = ecs::SocialSystem::GetParty(killer); killerParty != entt::null)
             {
                 const entt::entity leader = PartySystem::GetLeader(killerParty);
@@ -629,7 +577,7 @@ void CPyramidDungeonRazor93::OnMobKilled(entt::entity killer, entt::entity victi
             if (number(1, 100) <= bonus)
                 DungeonSystem::SpawnMob(d, kBonusMobVnum, kStoneX, kStoneY);
 
-            ForEachPcOnMap(mapIdx, [](entt::entity pc){
+            ecs::ForEachDungeonPC(d, [](entt::entity pc){
                 if (ecs::PlayerRuntime::IsValid(pc)) ecs::ChatSystem::Send(pc, CHAT_TYPE_NOTICE, "[Pyramid] Dungeon completed!");
                 });
         }

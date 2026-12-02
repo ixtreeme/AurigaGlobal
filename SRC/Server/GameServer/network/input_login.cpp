@@ -901,7 +901,7 @@ void CInputLogin::Entergame(LPDESC d, const char* data)
 	ecs::ChatSystem::Send(ch, CHAT_TYPE_COMMAND, "equipview %lld", static_cast<long long>(ecs::QuestSystem::GetFlag(ch, BLOCK_EQUIPMENT_)));
 #endif
 #ifdef BLOCK_RIDING_INSIDE_WAR
-	if (ecs::SocialSystem::GetWarMap(ch)) {
+	if (ecs::SocialSystem::GetWarMap(ch) != entt::null) {
 		const entt::entity rider = ch;
 		if (MountSystem::IsHorseRiding(rider)) {
 			MountSystem::StopRiding(rider);

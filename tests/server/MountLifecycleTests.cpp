@@ -335,9 +335,8 @@ void ecs::PointSystem::ApplyPoint(entt::entity e, uint8_t, double value) {
     ++clearCalls;
     lastClearValue = value;
 }
-CWarMap* ecs::SocialSystem::GetWarMap(entt::entity e) {
-    static int marker;
-    return State(e).war ? reinterpret_cast<CWarMap*>(&marker) : nullptr;
+entt::entity ecs::SocialSystem::GetWarMap(entt::entity e) {
+    return State(e).war ? entt::entity{1} : entt::null;
 }
 entt::entity ecs::SocialSystem::GetDungeon(entt::entity e) {
     // A live stand-in handle; the pet code only compares it against null.

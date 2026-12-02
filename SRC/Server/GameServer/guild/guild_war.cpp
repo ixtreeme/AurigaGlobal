@@ -203,10 +203,10 @@ void CGuild::SetWarScoreAgainstTo(uint32_t dwOppGID, int iScore)
 		if (it->second.type != GUILD_WAR_TYPE_FIELD)
 		{
 			CGuild * gOpp = CGuildManager::instance().TouchGuild(dwOppGID);
-			CWarMap * pMap = CWarMapManager::instance().Find(it->second.map_index);
+			const auto pMap = CWarMapManager::instance().Find(it->second.map_index);
 
-			if (pMap && gOpp)
-				pMap->UpdateScore(dwSelfGID, iScore, dwOppGID, gOpp->GetWarScoreAgainstTo(dwSelfGID));
+			if (pMap != entt::null && gOpp)
+				WarMapSystem::UpdateScore(pMap, dwSelfGID, iScore, dwOppGID, gOpp->GetWarScoreAgainstTo(dwSelfGID));
 		}
 		else
 		{
@@ -607,10 +607,10 @@ void CGuild::EndWar(uint32_t dwOppGID)
 
 	if (it != m_EnemyGuild.end())
 	{
-		CWarMap * pMap = CWarMapManager::instance().Find(it->second.map_index);
+		const auto pMap = CWarMapManager::instance().Find(it->second.map_index);
 
-		if (pMap)
-			pMap->SetEnded();
+		if (pMap != entt::null)
+			WarMapSystem::SetEnded(pMap);
 
 		GuildWarPacket(dwOppGID, it->second.type, GUILD_WAR_END);
 		m_EnemyGuild.erase(it);

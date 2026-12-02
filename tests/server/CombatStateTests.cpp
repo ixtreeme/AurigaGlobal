@@ -589,8 +589,8 @@ void DBManager::SendMoneyLog(unsigned char,unsigned int,int64_t) { UnexpectedSer
 unsigned int DBManager::EscapeString(char *,uint64_t,char const *,unsigned int) { UnexpectedService(__func__); }
 void CAsyncSQL::ReturnQuery(char const *,void *) { UnexpectedService(__func__); }
 bool ecs::PlayerRuntime::IsArenaObserverMode(entt::entity) { UnexpectedService(__func__); }
-CArena* ecs::PlayerRuntime::GetArena(entt::entity) { UnexpectedService(__func__); }
-void CArena::SendPacketToObserver(const void*,int) { UnexpectedService(__func__); }
+entt::entity ecs::PlayerRuntime::GetArena(entt::entity) { UnexpectedService(__func__); }
+void ArenaSystem::SendPacketToObserver(entt::entity,const void*,int) { UnexpectedService(__func__); }
 float GetDegreeFromPositionXY(int,int,int,int) { UnexpectedService(__func__); }
 void GetDeltaByDegree(float,float distance,float* x,float* y) {
     if (!followGeometry) UnexpectedService(__func__);

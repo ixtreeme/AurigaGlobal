@@ -27,7 +27,7 @@
 #include "../ecs/services/MapWorld.hpp"
 #include "dungeon.h"
 #include "questmanager.h"
-#include "event.h"
+#include "../ecs/services/DungeonActivityService.hpp"
 #include "../ecs/Registry.hpp"
 #include "../ecs/EntityFactory.hpp"
 #include "../ecs/CharacterAccessors.hpp"
@@ -173,29 +173,7 @@ namespace
         return v >= lo && v < hi;
     }
 
-    template <typename F>
-    void ForEachPcOnMap(int32_t mapIndex, F&& fn)
-    {
-        const auto pMap = ecs::MapHandleForIndex(mapIndex);
-        if (!pMap)
-            return;
-
-        struct FEach
-        {
-            FEach(F& f) : m_f(f) {}
-            F& m_f;
-            void operator()(entt::entity ch)
-            {
-                if (!ecs::IsCharacter(ch) || !ecs::PlayerRuntime::IsPC(ch))
-                    return;
-                    m_f(ch);
-            }
-        } each(fn);
-
-        ecs::ForEachInMap(g_registry, pMap, each);
-    }
-
-    void NoticeMap(int32_t mapIndex, const char* fmt, ...)
+    void NoticeMap(entt::entity d, const char* fmt, ...)
     {
         char buf[CHAT_MAX_LEN + 64];
         va_list ap;
@@ -203,13 +181,13 @@ namespace
         vsnprintf(buf, sizeof(buf), fmt, ap);
         va_end(ap);
 
-        ForEachPcOnMap(mapIndex, [&](entt::entity pc){
+        ecs::ForEachDungeonPC(d, [&](entt::entity pc){
             if (ecs::PlayerRuntime::IsValid(pc))
                 ecs::ChatSystem::Send(pc, CHAT_TYPE_NOTICE, "%s", buf);
         });
     }
 
-    void BigNoticeMap(int32_t mapIndex, const char* fmt, ...)
+    void BigNoticeMap(entt::entity d, const char* fmt, ...)
     {
         char buf[CHAT_MAX_LEN + 64];
         va_list ap;
@@ -217,7 +195,7 @@ namespace
         vsnprintf(buf, sizeof(buf), fmt, ap);
         va_end(ap);
 
-        ForEachPcOnMap(mapIndex, [&](entt::entity pc){
+        ecs::ForEachDungeonPC(d, [&](entt::entity pc){
             if (ecs::PlayerRuntime::IsValid(pc))
                 ecs::ChatSystem::Send(pc, CHAT_TYPE_BIG_NOTICE, "%s", buf);
         });
@@ -278,9 +256,9 @@ namespace
         ecs::MovementSystem::WarpSet(ch, x * 100, y * 100, GetOutsideMapByEmpire(ecs::PlayerRuntime::GetEmpire(ch)));
     }
 
-    void WarpAllOut(int32_t mapIndex)
+    void WarpAllOut(entt::entity d)
     {
-        ForEachPcOnMap(mapIndex, [&](entt::entity pc){
+        ecs::ForEachDungeonPC(d, [&](entt::entity pc){
             WarpOut(pc);
         });
     }
@@ -392,15 +370,14 @@ namespace
         DungeonSystem::SpawnRegen(d, kFloor1StatuesRegen);
     }
 
-    void SpawnFirstBoss(int32_t mapIndex)
+    void SpawnFirstBoss(entt::entity d)
     {
-        const entt::entity d = CDungeonManager::instance().FindByMapIndex(mapIndex);
         if (d == entt::null)
             return;
 
         DungeonSystem::SpawnMob(d, kFirstBossVnum, kFirstBossPos.x, kFirstBossPos.y);
-        NoticeMap(mapIndex, "<Bloody cathedral> You have damaged all cursed stones.");
-        NoticeMap(mapIndex, "<Bloody cathedral> Kill the first boss to obtain the required item.");
+        NoticeMap(d, "<Bloody cathedral> You have damaged all cursed stones.");
+        NoticeMap(d, "<Bloody cathedral> Kill the first boss to obtain the required item.");
     }
 
     void ReplaceUniqueCalyx(entt::entity d, entt::entity npc)
@@ -421,76 +398,40 @@ namespace
         }
     }
 
-    EVENTINFO(halloween2022_event_info)
-    {
-        int32_t mapIndex;
-        halloween2022_event_info() : mapIndex(0) {}
-    };
-
-    EVENTFUNC(halloween2022_timeout_event);
-    EVENTFUNC(halloween2022_final_boss_event);
-    EVENTFUNC(halloween2022_out_event);
+    constexpr uint32_t kTimeoutActivity = 0x1500, kFinalBossActivity = 0x1501, kOutActivity = 0x1502;
+    int64_t halloween2022_timeout_event(ecs::activity::Handle, const ecs::activity::Payload&);
+    int64_t halloween2022_final_boss_event(ecs::activity::Handle, const ecs::activity::Payload&);
+    int64_t halloween2022_out_event(ecs::activity::Handle, const ecs::activity::Payload&);
 
     class CHalloween2022DungeonImpl
     {
     public:
-        std::unordered_map<int32_t, LPEVENT> m_evTimeout;
-        std::unordered_map<int32_t, LPEVENT> m_evFinalBoss;
-        std::unordered_map<int32_t, LPEVENT> m_evOut;
-
-        void Cancel(std::unordered_map<int32_t, LPEVENT>& map, int32_t idx)
+        void Cancel(uint32_t slot, entt::entity d) { ecs::CancelDungeonActivity(d, slot); }
+        void CancelAll(entt::entity d)
         {
-            auto it = map.find(idx);
-            if (it == map.end())
-                return;
-            if (it->second)
-                event_cancel(&it->second);
-            map.erase(it);
+            Cancel(kTimeoutActivity, d); Cancel(kFinalBossActivity, d); Cancel(kOutActivity, d);
         }
+        void ScheduleTimeout(entt::entity d)
+        { ecs::ScheduleDungeonActivity(d, kTimeoutActivity, PASSES_PER_SEC(kTimeOutNoticeStep), halloween2022_timeout_event); }
+        void ScheduleFinalBoss(entt::entity d, int32_t seconds)
+        { ecs::ScheduleDungeonActivity(d, kFinalBossActivity, PASSES_PER_SEC(seconds), halloween2022_final_boss_event); }
+        void ScheduleOut(entt::entity d, int32_t seconds)
+        { ecs::ScheduleDungeonActivity(d, kOutActivity, PASSES_PER_SEC(seconds), halloween2022_out_event); }
 
-        void CancelAll(int32_t idx)
+        int64_t OnTimeout(entt::entity d)
         {
-            Cancel(m_evTimeout, idx);
-            Cancel(m_evFinalBoss, idx);
-            Cancel(m_evOut, idx);
-        }
-
-        void ScheduleTimeout(int32_t idx)
-        {
-            Cancel(m_evTimeout, idx);
-            halloween2022_event_info* info = AllocEventInfo<halloween2022_event_info>();
-            info->mapIndex = idx;
-            m_evTimeout[idx] = event_create(halloween2022_timeout_event, info, PASSES_PER_SEC(kTimeOutNoticeStep));
-        }
-
-        void ScheduleFinalBoss(int32_t idx, int32_t sec)
-        {
-            Cancel(m_evFinalBoss, idx);
-            halloween2022_event_info* info = AllocEventInfo<halloween2022_event_info>();
-            info->mapIndex = idx;
-            m_evFinalBoss[idx] = event_create(halloween2022_final_boss_event, info, PASSES_PER_SEC(sec));
-        }
-
-        void ScheduleOut(int32_t idx, int32_t sec)
-        {
-            Cancel(m_evOut, idx);
-            halloween2022_event_info* info = AllocEventInfo<halloween2022_event_info>();
-            info->mapIndex = idx;
-            m_evOut[idx] = event_create(halloween2022_out_event, info, PASSES_PER_SEC(sec));
-        }
-
-        long OnTimeout(int32_t idx)
-        {
-            const entt::entity d = CDungeonManager::instance().FindByMapIndex(idx);
+            if (!DungeonSystem::IsValid(d)) return 0;
+            const auto map = DungeonSystem::Find(d)->mapHandle;
+            const int32_t idx = DungeonSystem::GetMapIndex(d);
             if (d == entt::null)
             {
-                m_evTimeout.erase(idx);
+
                 return 0;
             }
 
             if (DungeonSystem::GetFlag(d, kFlagCompleted) != 0)
             {
-                m_evTimeout.erase(idx);
+
                 return 0;
             }
 
@@ -498,30 +439,32 @@ namespace
             const int32_t limit = DungeonSystem::GetFlag(d, kFlagTimeLimit);
             if (limit <= 0)
             {
-                m_evTimeout.erase(idx);
+
                 return 0;
             }
 
             if (now >= limit)
             {
-                m_evTimeout.erase(idx);
-                NoticeMap(idx, "<Bloody cathedral> Time expired.");
-                NoticeMap(idx, "<Bloody cathedral> You will be teleported out of the dungeon.");
-                CancelAll(idx);
-                WarpAllOut(idx);
+
+                NoticeMap(d, "<Bloody cathedral> Time expired.");
+                NoticeMap(d, "<Bloody cathedral> You will be teleported out of the dungeon.");
+                CancelAll(d);
+                WarpAllOut(d);
                 return 0;
             }
 
             char tmp[64];
             FormatDuration(limit - now, tmp, sizeof(tmp));
-            NoticeMap(idx, "<Bloody cathedral> Time remaining: %s.", tmp);
+            NoticeMap(d, "<Bloody cathedral> Time remaining: %s.", tmp);
             return PASSES_PER_SEC(kTimeOutNoticeStep);
         }
 
-        long OnFinalBossSpawn(int32_t idx)
+        int64_t OnFinalBossSpawn(entt::entity d)
         {
-            m_evFinalBoss.erase(idx);
-            const entt::entity d = CDungeonManager::instance().FindByMapIndex(idx);
+
+            if (!DungeonSystem::IsValid(d)) return 0;
+            const auto map = DungeonSystem::Find(d)->mapHandle;
+            const int32_t idx = DungeonSystem::GetMapIndex(d);
             if (d == entt::null)
                 return 0;
             if (DungeonSystem::GetFlag(d, kFlagCompleted) != 0)
@@ -532,44 +475,41 @@ namespace
             if (boss != entt::null)
 		DungeonSystem::SetUnique(d, "hw22_final_boss", ecs::PlayerRuntime::GetPacketVID(boss));
 
-            BigNoticeMap(idx, "<Bloody cathedral> The final boss has appeared!");
+            BigNoticeMap(d, "<Bloody cathedral> The final boss has appeared!");
             return 0;
         }
 
-        long OnOut(int32_t idx)
+        int64_t OnOut(entt::entity d)
         {
-            m_evOut.erase(idx);
-            NoticeMap(idx, "<Bloody cathedral> You are getting teleported out of the dungeon.");
-            WarpAllOut(idx);
+            if (!DungeonSystem::IsValid(d)) return 0;
+
+            NoticeMap(d, "<Bloody cathedral> You are getting teleported out of the dungeon.");
+            WarpAllOut(d);
             return 0;
         }
     };
 
     CHalloween2022DungeonImpl s_hw22;
 
-    EVENTFUNC(halloween2022_timeout_event)
+    int64_t halloween2022_timeout_event(ecs::activity::Handle handle, const ecs::activity::Payload& task)
     {
-        auto* info = dynamic_cast<halloween2022_event_info*>(event->info);
-        if (!info)
-            return 0;
-        return s_hw22.OnTimeout(info->mapIndex);
+        if (!ecs::IsDungeonActivityCurrent(handle, task)) return 0;
+        return s_hw22.OnTimeout(task.owner);
     }
 
-    EVENTFUNC(halloween2022_final_boss_event)
+    int64_t halloween2022_final_boss_event(ecs::activity::Handle handle, const ecs::activity::Payload& task)
     {
-        auto* info = dynamic_cast<halloween2022_event_info*>(event->info);
-        if (!info)
-            return 0;
-        return s_hw22.OnFinalBossSpawn(info->mapIndex);
+        if (!ecs::IsDungeonActivityCurrent(handle, task)) return 0;
+        return s_hw22.OnFinalBossSpawn(task.owner);
     }
 
-    EVENTFUNC(halloween2022_out_event)
+    int64_t halloween2022_out_event(ecs::activity::Handle handle, const ecs::activity::Payload& task)
     {
-        auto* info = dynamic_cast<halloween2022_event_info*>(event->info);
-        if (!info)
-            return 0;
-        return s_hw22.OnOut(info->mapIndex);
+        if (!ecs::IsDungeonActivityCurrent(handle, task)) return 0;
+        return s_hw22.OnOut(task.owner);
     }
+
+
 }
 
 CHalloween2022Dungeon& CHalloween2022Dungeon::instance()
@@ -843,14 +783,14 @@ bool CHalloween2022Dungeon::OnClickNpc(entt::entity character, entt::entity npc)
         PartySystem::ForEachOnMapMember(party, prepareMember, originMapForWarp);
 
     SetDungeonReady(d);
-    s_hw22.ScheduleTimeout(dungeonMapIdx);
+    s_hw22.ScheduleTimeout(d);
 
     if (party != entt::null)
         DungeonSystem::JoinParty_Coords(d, party, kEnterGlobalX, kEnterGlobalY, originMapForWarp);
     else
         DungeonSystem::Join_Coords(d, character, kEnterGlobalX, kEnterGlobalY, kOriginalMap);
 
-    BigNoticeMap(dungeonMapIdx, "<Bloody cathedral> You have 30 minutes to complete the dungeon.");
+    BigNoticeMap(d, "<Bloody cathedral> You have 30 minutes to complete the dungeon.");
         };return plan;
     };
     if(!BeginTypedDungeonEntry(character,"dungeon.halloween.entry",kEntryTicketCode,kEntryItemCount,[](entt::entity pc){const auto level=ecs::PointSystem::GetLevel(pc);return level>=kMinLevel && level<=kMaxLevel && CooldownRemain(pc)==0;},prepare))
@@ -884,7 +824,7 @@ void CHalloween2022Dungeon::OnMobKilled(entt::entity killer, entt::entity victim
     {
         const int32_t damaged = DungeonSystem::GetFlag(d, kFlagFirstStoneDamaged) + 1;
         DungeonSystem::SetFlag(d, kFlagFirstStoneDamaged, damaged);
-        NoticeMap(idx, "<Bloody cathedral> This stone is under a spell now!");
+        NoticeMap(d, "<Bloody cathedral> This stone is under a spell now!");
 
         for (int i = 0; i < 5; ++i)
         {
@@ -907,7 +847,7 @@ void CHalloween2022Dungeon::OnMobKilled(entt::entity killer, entt::entity victim
         {
             DungeonSystem::SetFlag(d, kFlagCanDestroyFirstStone, 0);
             DungeonSystem::SetFlag(d, kFlagKillFirstBoss, 1);
-            SpawnFirstBoss(idx);
+            SpawnFirstBoss(d);
         }
         return;
     }
@@ -923,13 +863,13 @@ void CHalloween2022Dungeon::OnMobKilled(entt::entity killer, entt::entity victim
         {
             DungeonSystem::SetFlag(d, kFlagCanDestroyStatue, 1);
             DropProgressionItem(victim, killer, auriga::item::DungeonUseRole::CathedralCross);
-            NoticeMap(idx, "<Bloody cathedral> Use the dropped item on an Angel Statue.");
+            NoticeMap(d, "<Bloody cathedral> Use the dropped item on an Angel Statue.");
         }
         else
         {
             DungeonSystem::SetFlag(d, kFlagCanActivateSeal, 1);
             DropProgressionItem(victim, killer, auriga::item::DungeonUseRole::CathedralSeal);
-            NoticeMap(idx, "<Bloody cathedral> Use the dropped item on the next seal.");
+            NoticeMap(d, "<Bloody cathedral> Use the dropped item on the next seal.");
         }
         return;
     }
@@ -943,7 +883,7 @@ void CHalloween2022Dungeon::OnMobKilled(entt::entity killer, entt::entity victim
         {
             DungeonSystem::SetFlag(d, kFlagCanDestroySecondStone, 0);
             DungeonSystem::SetFlag(d, kFlagKillFirstBoss, 1);
-            SpawnFirstBoss(idx);
+            SpawnFirstBoss(d);
         }
         return;
     }
@@ -964,7 +904,7 @@ void CHalloween2022Dungeon::OnMobKilled(entt::entity killer, entt::entity victim
             DungeonSystem::ClearRegen(d);
             DungeonSystem::KillAllMonsters(d);
 
-            NoticeMap(idx, "<Bloody cathedral> Wave %d vanquished.", waveNum);
+            NoticeMap(d, "<Bloody cathedral> Wave %d vanquished.", waveNum);
             if (DungeonSystem::GetFlag(d, kFlagFloor1WavesKilled) == 1)
             {
                 DungeonSystem::SetFlag(d, kFlagFloor1Monsters, 1);
@@ -974,7 +914,7 @@ void CHalloween2022Dungeon::OnMobKilled(entt::entity killer, entt::entity victim
             {
                 DungeonSystem::SetFlag(d, kFlagCanActivateSeal, 1);
                 DropProgressionItem(victim, killer, auriga::item::DungeonUseRole::CathedralSeal);
-                NoticeMap(idx, "<Bloody cathedral> Use the dropped item on the next seal.");
+                NoticeMap(d, "<Bloody cathedral> Use the dropped item on the next seal.");
             }
         }
         return;
@@ -986,7 +926,7 @@ void CHalloween2022Dungeon::OnMobKilled(entt::entity killer, entt::entity victim
         DungeonSystem::SetFlag(d, kFlagCanKillSecondBoss, 0);
         DungeonSystem::SetFlag(d, kFlagCanFillCalyx, 1);
         DropProgressionItem(victim, killer, auriga::item::DungeonUseRole::CathedralBlood);
-        NoticeMap(idx, "<Bloody cathedral> You got the required item. Fill a calyx now.");
+        NoticeMap(d, "<Bloody cathedral> You got the required item. Fill a calyx now.");
         return;
     }
 
@@ -999,7 +939,7 @@ void CHalloween2022Dungeon::OnMobKilled(entt::entity killer, entt::entity victim
             DungeonSystem::SetFlag(d, kFlagCanDestroySecondFloorStone, 0);
             DungeonSystem::SetFlag(d, kFlagCanFillCalyx, 1);
             DropProgressionItem(victim, killer, auriga::item::DungeonUseRole::CathedralBlood);
-            NoticeMap(idx, "<Bloody cathedral> You may fill another calyx now.");
+            NoticeMap(d, "<Bloody cathedral> You may fill another calyx now.");
             return;
         }
         else if (stoneMode == 2)
@@ -1012,7 +952,7 @@ void CHalloween2022Dungeon::OnMobKilled(entt::entity killer, entt::entity victim
                 DungeonSystem::SetFlag(d, kFlagCanFillCalyx, 1);
                 DungeonSystem::ClearRegen(d);
                 DropProgressionItem(victim, killer, auriga::item::DungeonUseRole::CathedralBlood);
-                NoticeMap(idx, "<Bloody cathedral> You destroyed all required stones. Fill another calyx.");
+                NoticeMap(d, "<Bloody cathedral> You destroyed all required stones. Fill another calyx.");
             }
             return;
         }
@@ -1031,7 +971,7 @@ void CHalloween2022Dungeon::OnMobKilled(entt::entity killer, entt::entity victim
             DungeonSystem::ClearRegen(d);
             DungeonSystem::KillAllMonsters(d);
             DropProgressionItem(victim, killer, auriga::item::DungeonUseRole::CathedralBlood);
-            NoticeMap(idx, "<Bloody cathedral> You killed all monsters. Fill another calyx.");
+            NoticeMap(d, "<Bloody cathedral> You killed all monsters. Fill another calyx.");
         }
         return;
     }
@@ -1041,25 +981,25 @@ void CHalloween2022Dungeon::OnMobKilled(entt::entity killer, entt::entity victim
     {
         DungeonSystem::SetFlag(d, kFlagFinalBossActive, 0);
         DungeonSystem::SetFlag(d, kFlagCompleted, 1);
-        AurigaMissionPass::Events::Complete(idx);
+        ecs::CompleteDungeonRun(d);
         DungeonSystem::ClearRegen(d);
         DungeonSystem::KillAllMonsters(d);
 
-        s_hw22.Cancel(s_hw22.m_evTimeout, idx);
+        s_hw22.Cancel(kTimeoutActivity, d);
 
-        ForEachPcOnMap(idx, [&](entt::entity pc){
+        ecs::ForEachDungeonPC(d, [&](entt::entity pc){
             SetCooldown(pc);
             ClearRejoinFlags(pc);
         });
 
         DungeonSystem::SpawnMob(d, kEntryNpcVnum, kRewardChestPos.x + 4, kRewardChestPos.y, kRewardChestPos.dir);
         DungeonSystem::SpawnMob(d, kRewardChestVnum, kRewardChestPos.x, kRewardChestPos.y, kRewardChestPos.dir);
-       // NoticeMap(idx, "<Bloody cathedral> You can now take your reward from the chest.");
+       // NoticeMap(d, "<Bloody cathedral> You can now take your reward from the chest.");
 
         char tmp[64];
         FormatDuration(kOutRoomSec, tmp, sizeof(tmp));
-        NoticeMap(idx, "<Bloody cathedral> You will be teleported out in %s.", tmp);
-        s_hw22.ScheduleOut(idx, kOutRoomSec);
+        NoticeMap(d, "<Bloody cathedral> You will be teleported out in %s.", tmp);
+        s_hw22.ScheduleOut(d, kOutRoomSec);
         return;
     }
 }
@@ -1085,7 +1025,7 @@ DungeonSystem::SetFlag(d, kFlagCanDestroyStatue, 0);
                 DungeonSystem::KillUnique(d, key);
                 DungeonSystem::SpawnMob(d, kStoneHalfVnum, kStonePos[i].x, kStonePos[i].y, kStonePos[i].dir);
             }
-            NoticeMap(idx, "<Bloody cathedral> You broke the spell! Destroy the stones!");
+            NoticeMap(d, "<Bloody cathedral> You broke the spell! Destroy the stones!");
         }
         else
         {
@@ -1094,7 +1034,7 @@ DungeonSystem::SetFlag(d, kFlagCanDestroyStatue, 0);
                 QueueTypedItemGrant(from, {*key, 0, 1});
             else
                 LOG_ERROR("Bloody Cathedral: missing typed Vampire Amulet");
-            NoticeMap(idx, "<Bloody cathedral> Use the item on the first seal.");
+            NoticeMap(d, "<Bloody cathedral> Use the item on the first seal.");
         }
 }};}
 if(floor == 1 && npcVnum == kSealSmallNpc && DungeonSystem::GetFlag(d, kFlagCanActivateSeal) == 1 && role == R::CathedralSeal){return TypedDungeonAction{2000+static_cast<std::uint64_t>(DungeonSystem::GetFlag(d,kFlagSealState)), [=]()mutable{
@@ -1104,7 +1044,7 @@ DungeonSystem::SetFlag(d, kFlagCanActivateSeal, 0);
         DungeonSystem::SpawnMob(d, kSealMiddleNpc, kSealPos.x, kSealPos.y, kSealPos.dir);
         CHARACTER_MANAGER::instance().DestroyCharacter(npc);
         DungeonSystem::SpawnRegen(d, kFloor1Monsters1Regen);
-        NoticeMap(idx, "<Bloody cathedral> The first wave has begun.");
+        NoticeMap(d, "<Bloody cathedral> The first wave has begun.");
 }};}
 if(floor == 1 && npcVnum == kSealMiddleNpc && DungeonSystem::GetFlag(d, kFlagCanActivateSeal) == 1 && role == R::CathedralSeal){return TypedDungeonAction{3000+static_cast<std::uint64_t>(DungeonSystem::GetFlag(d,kFlagSealState)), [=]()mutable{
 DungeonSystem::SetFlag(d, kFlagCanActivateSeal, 0);
@@ -1134,8 +1074,8 @@ DungeonSystem::SetFlag(d, kFlagCanActivateSeal, 0);
         DungeonSystem::SpawnMob(d, kSecondBossVnum, kSecondBossPos.x, kSecondBossPos.y, kSecondBossPos.dir);
         DungeonSystem::SetFlag(d, kFlagCanKillSecondBoss, 1);
 
-        NoticeMap(idx, "<Bloody cathedral> Fill all calyxes with blood to summon the final enemy.");
-        //NoticeMap(idx, "<Bloody cathedral> Note: the original Lua quest text mentions an order, but the provided script does not actually enforce any order.");
+        NoticeMap(d, "<Bloody cathedral> Fill all calyxes with blood to summon the final enemy.");
+        //NoticeMap(d, "<Bloody cathedral> Note: the original Lua quest text mentions an order, but the provided script does not actually enforce any order.");
 }};}
 if(floor == 2 && npcVnum == kCalyxEmptyNpc && DungeonSystem::GetFlag(d, kFlagCanFillCalyx) == 1 && role == R::CathedralBlood){return TypedDungeonAction{5000+static_cast<std::uint64_t>(DungeonSystem::GetFlag(d,kFlagCalyxFilled)), [=]()mutable{
 DungeonSystem::SetFlag(d, kFlagCanFillCalyx, 0);
@@ -1148,14 +1088,14 @@ DungeonSystem::SetFlag(d, kFlagCanFillCalyx, 0);
             DungeonSystem::SetFlag(d, kFlagCanDestroySecondFloorStone, 1);
             DungeonSystem::SetFlag(d, kFlagSecondFloorStoneCount, 0);
             DungeonSystem::SpawnMob(d, kSecondStoneVnum, kSecondStonePos.x, kSecondStonePos.y, kSecondStonePos.dir);
-            NoticeMap(idx, "<Bloody cathedral> Correct. Destroy the spawned stone now.");
+            NoticeMap(d, "<Bloody cathedral> Correct. Destroy the spawned stone now.");
         }
         else if (filled == 2)
         {
             DungeonSystem::SetFlag(d, kFlagSecondFloorMonsters, 1);
             DungeonSystem::SetFlag(d, kFlagSecondFloorKilled, 0);
             DungeonSystem::SpawnRegen(d, kFloor2MonstersRegen);
-            NoticeMap(idx, "<Bloody cathedral> Kill all monsters to proceed.");
+            NoticeMap(d, "<Bloody cathedral> Kill all monsters to proceed.");
         }
         else if (filled == 3)
         {
@@ -1163,14 +1103,14 @@ DungeonSystem::SetFlag(d, kFlagCanFillCalyx, 0);
             DungeonSystem::SetFlag(d, kFlagSecondFloorStoneCount, 0);
             DungeonSystem::ClearRegen(d);
             DungeonSystem::SpawnRegen(d, kFloor2StonesRegen);
-            NoticeMap(idx, "<Bloody cathedral> Destroy all required stones to proceed.");
+            NoticeMap(d, "<Bloody cathedral> Destroy all required stones to proceed.");
         }
         else if (filled >= 4)
         {
             DungeonSystem::KillAllMonsters(d);
             DungeonSystem::ClearRegen(d);
-            NoticeMap(idx, "<Bloody cathedral> You filled all calyxes. The final boss is coming!");
-            s_hw22.ScheduleFinalBoss(idx, kFinalBossSpawnDelaySec);
+            NoticeMap(d, "<Bloody cathedral> You filled all calyxes. The final boss is coming!");
+            s_hw22.ScheduleFinalBoss(d, kFinalBossSpawnDelaySec);
         }
 }};}
  return {};

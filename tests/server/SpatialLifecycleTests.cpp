@@ -2,6 +2,7 @@
 #include "../../SRC/Server/GameServer/core/stdafx.h"
 #include "../../SRC/Server/GameServer/item/TypedEquipment.hpp"
 #include "../../SRC/Server/GameServer/story/CaravanQuestSystem.hpp"
+#include "../../SRC/Server/GameServer/story/SpyQuestState.hpp"
 #include "../../SRC/Server/GameServer/ecs/services/MapWorld.hpp"
 #include "../../SRC/Server/GameServer/entity/char_manager.h"
 #include "../../SRC/Server/GameServer/network/desc_manager.h"
@@ -1928,7 +1929,10 @@ void RangeQueryMatchesTheSnapshotScan() {
         "story fixture spawn");
     // Added after spawning: the fixture's Refresh cannot resolve an actor's owner.
     g_registry.emplace<ecs::PlayerID>(owner, 4242u);
-    g_registry.emplace<SpyQuest::Actor>(actor).owner = 4242;
+    const auto controller = g_registry.create();
+    SpyQuest::State::Run run; run.owner=controller; run.pid=4242; run.map=map.index; run.mapHandle=map.handle;
+    g_registry.emplace<SpyQuest::State::Run>(controller,std::move(run));
+    g_registry.emplace<SpyQuest::Actor>(actor,SpyQuest::Actor{4242,0,false,{},controller});
     const auto detached = Entity(ecs::SpatialKind::Character);
     g_registry.emplace<ecs::Position>(detached, 9050, 3000, 0);
     g_registry.emplace<ecs::MapIndex>(detached, 1);
@@ -1962,6 +1966,56 @@ void RangeQueryMatchesTheSnapshotScan() {
         Check(std::adjacent_find(native.begin(), native.end()) == native.end(), "native viewer list repeated an entity");
     }
     g_registry.remove<SpyQuest::Actor>(actor);
+    g_registry.destroy(controller);
+}
+
+// CanView is also PacketView's final per-recipient story guard. Exercise it
+// with real map retirement/reuse and controller generations, while range
+// gathering proves that physically nearby same-PID actors are not admitted.
+// This does not claim coverage of the fixture's movement PacketView double.
+void SpyOwnerGenerationsFilterRecipients() {
+    Reset(); MapFixture map(3);
+    const auto owner=Entity(ecs::SpatialKind::Character),actor=Entity(ecs::SpatialKind::Character),
+        bystander=Entity(ecs::SpatialKind::Character);
+    Check(Spawn(owner,3,100,100)&&Spawn(actor,3,200,100)&&Spawn(bystander,3,300,100),"generation story fixture spawn");
+    g_registry.emplace<ecs::PlayerID>(owner,4242u);
+    const auto controller=g_registry.create();
+    SpyQuest::State::Run run;run.owner=controller;run.pid=4242;run.map=3;run.mapHandle=map.handle;
+    g_registry.emplace<SpyQuest::State::Run>(controller,std::move(run));
+    const SpyQuest::Actor relation{4242,0,false,{},controller};
+    g_registry.emplace<SpyQuest::Actor>(actor,relation);
+    auto reachesOwner=[&]{const auto recipients=ecs::VisibilityService::GetViewersOf(g_registry,actor);
+        return std::find(recipients.begin(),recipients.end(),owner)!=recipients.end();};
+    Check(SpyQuest::CanView(g_registry,actor,owner)&&reachesOwner()&&!SpyQuest::CanView(g_registry,actor,bystander),
+        "live generation lost owner or admitted bystander");
+
+    // Detach before retiring a populated Bootstrap-owned map. Keeping the same
+    // character entities lets the test reinsert them into the same-index map.
+    for(auto entity:{owner,actor,bystander})ecs::SpatialService::RemoveEntity(g_registry,entity);
+    auto& runtime=ecs::MapWorld::instance().MapRuntime();const auto original=map.handle;
+    Check(runtime.BeginDrain(original),"story map drain failed");
+    Check(!SpyQuest::CanView(g_registry,actor,owner),"draining story map kept PacketView recipient authority");
+    Check(runtime.Retire(original),"story map retirement failed");
+    const auto replacement=ecs::map::Bootstrap(runtime).Create(3,3,{0,0,4*SECTREE_SIZE,2*SECTREE_SIZE,CELL_SIZE});
+    Check(replacement&&replacement.map!=original,"story map did not change generation");map.handle=replacement.map;
+    // As in the range fixture above, attach the story relation after Show; its
+    // native movement leaf is deliberately not a PlayerID lookup integration.
+    g_registry.remove<SpyQuest::Actor>(actor);
+    Check(Spawn(owner,3,100,100)&&Spawn(actor,3,200,100)&&Spawn(bystander,3,300,100),"story replacement placement failed");
+    g_registry.emplace<SpyQuest::Actor>(actor,relation);
+    Check(!SpyQuest::CanView(g_registry,actor,owner)&&!reachesOwner(),"same-index map revived stale story recipient");
+    g_registry.get<SpyQuest::State::Run>(controller).mapHandle=replacement.map;
+    Check(SpyQuest::CanView(g_registry,actor,owner)&&reachesOwner(),"fresh story map authority did not admit its nearby owner");
+
+    g_registry.destroy(controller);
+    const auto successor=g_registry.create();
+    SpyQuest::State::Run fresh;fresh.owner=successor;fresh.pid=4242;fresh.map=3;fresh.mapHandle=replacement.map;
+    g_registry.emplace<SpyQuest::State::Run>(successor,std::move(fresh));
+    Check(successor!=controller&&!SpyQuest::CanView(g_registry,actor,owner)&&!reachesOwner(),
+        "same-PID controller reuse revived old NPC recipient relation");
+    g_registry.get<SpyQuest::Actor>(actor).controller=successor;
+    Check(SpyQuest::CanView(g_registry,actor,owner)&&reachesOwner(),"current NPC/controller relation rejected owner");
+    g_registry.remove<SpyQuest::Actor>(actor);g_registry.destroy(successor);
 }
 // Refresh leaves out the pairs beyond every view distance. Every pair must
 // still end where the visibility rule puts it, and an edge left half in place
@@ -2043,6 +2097,7 @@ int main(int argc, char** argv) {
             return 0;
         }
         ecs::MapWorld maps; CHARACTER_MANAGER characters; DESC_MANAGER descriptors; CMotionManager motionManager;
+        SpyQuest::Hooks::mapRuntime=[]{const auto* world=ecs::MapWorld::instance_ptr();return world?&world->MapRuntime():nullptr;};
         ecs::VisibilitySystem::Init(g_registry);
         auto recoveryConnection = entt::scoped_connection(g_dispatcher.sink<ecs::EvRecovery>().connect<&Recovered>());
         if (argc == 2 && (std::string_view(argv[1]) == "--benchmark-visibility-load" || std::string_view(argv[1]) == "--verify-visibility-load" || std::string_view(argv[1]) == "--profile-visibility")) {
@@ -2076,6 +2131,7 @@ int main(int argc, char** argv) {
         NativeRecoveryTimers();
         BulkCharacterRetirement();
         RangeQueryMatchesTheSnapshotScan();
+        SpyOwnerGenerationsFilterRecipients();
         ReservedTypedLootPublication();
         RefreshKeepsEveryPairExact();
         Reset(); ecs::VisibilitySystem::Shutdown(g_registry);

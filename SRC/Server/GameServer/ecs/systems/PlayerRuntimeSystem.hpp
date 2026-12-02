@@ -9,7 +9,6 @@
 #include "../map/SpawnHandle.hpp"
 #include "../components/session_components.hpp"
 
-class CArena;
 
 class CWheelDestiny;
 
@@ -222,7 +221,7 @@ void RankingSubcategory(entt::entity e, int iArg);
 std::string GetLang(entt::entity e);
 #endif
 bool IsArenaObserverMode(entt::entity e);
-CArena* GetArena(entt::entity e);
+entt::entity GetArena(entt::entity e);
 void SetArenaObserverMode(entt::entity e, bool flag);
 bool GetArenaObserverMode(entt::entity e);
 const ecs::MobileAuth& GetMobileAuth(entt::entity e);
@@ -231,7 +230,7 @@ void SetMobilePhone(entt::entity e, const char* phone);
 void SendGreetMessage(entt::entity e);
 // Reads the loaded player row into this character's components.
 void SetPlayerProto(entt::entity e, const TPlayerTable* t);
-void SetArena(entt::entity e, CArena* arena);
+void SetArena(entt::entity e, entt::entity arena);
 bool CanWarp(entt::entity e);
 bool IsHack(entt::entity e, bool sendMessage, bool checkShopOwner, int limitTime);
 bool IsHack(entt::entity e, bool sendMessage = true, bool checkShopOwner = true);

@@ -587,7 +587,7 @@ ACMD(do_cmd)
 
 	int nExitLimitTime = 10;
 
-	if (ecs::PlayerRuntime::IsHack(character, false, true, nExitLimitTime) && (!ecs::SocialSystem::GetWarMap(character) || ecs::SocialSystem::GetWarMap(character)->GetType() == GUILD_WAR_TYPE_FLAG)) {
+	if (ecs::PlayerRuntime::IsHack(character, false, true, nExitLimitTime) && (ecs::SocialSystem::GetWarMap(character) == entt::null || WarMapSystem::GetType(ecs::SocialSystem::GetWarMap(character)) == GUILD_WAR_TYPE_FLAG)) {
 		return;
 	}
 
@@ -635,7 +635,7 @@ ACMD(do_restart)
 		{
 			return;
 		}
-		else if (subcmd != SCMD_RESTART_TOWN && (!ecs::SocialSystem::GetWarMap(character) || ecs::SocialSystem::GetWarMap(character)->GetType() == GUILD_WAR_TYPE_FLAG))
+		else if (subcmd != SCMD_RESTART_TOWN && (ecs::SocialSystem::GetWarMap(character) == entt::null || WarMapSystem::GetType(ecs::SocialSystem::GetWarMap(character)) == GUILD_WAR_TYPE_FLAG))
 		{
 			return;
 		}
@@ -651,10 +651,10 @@ ACMD(do_restart)
 
 	int32_t mapidx = ecs::PlayerRuntime::GetMapIndex(character);
 
-	if (ecs::SocialSystem::GetWarMap(character) && !ecs::PlayerRuntime::IsObserverMode(character))
+	if (ecs::SocialSystem::GetWarMap(character) != entt::null && !ecs::PlayerRuntime::IsObserverMode(character))
 	{
-		CWarMap * pMap = ecs::SocialSystem::GetWarMap(character);
-		uint32_t dwGuildOpponent = pMap ? pMap->GetGuildOpponent(character) : 0;
+		const auto pMap = ecs::SocialSystem::GetWarMap(character);
+		uint32_t dwGuildOpponent = WarMapSystem::GetGuildOpponent(pMap, character);
 		if (dwGuildOpponent)
 		{
 			switch (subcmd)
@@ -1463,7 +1463,7 @@ ACMD(do_pvp)
 	if (!ecs::PlayerRuntime::IsPC(character))
 		return;
 
-	if (ecs::PlayerRuntime::GetArena(character) != nullptr || CArenaManager::instance().IsArenaMap(ecs::PlayerRuntime::GetMapIndex(character)) == true)
+	if (ecs::PlayerRuntime::GetArena(character) != entt::null || CArenaManager::instance().IsArenaMap(ecs::PlayerRuntime::GetMapIndex(character)) == true)
 	{
 #ifdef TEXTS_IMPROVEMENT
 		ecs::ChatSystem::SendNew(character, CHAT_TYPE_INFO, 303, "");
@@ -1485,7 +1485,7 @@ ACMD(do_pvp)
 	if (ecs::PlayerRuntime::IsNPC(victim))
 		return;
 
-	if (ecs::PlayerRuntime::GetArena(victim) != nullptr) {
+	if (ecs::PlayerRuntime::GetArena(victim) != entt::null) {
 		return;
 	}
 
@@ -1630,7 +1630,7 @@ ACMD(do_pvp_advanced)
 	if (!ecs::PlayerRuntime::IsValid(character))
 		return;
 
-	if (ecs::PlayerRuntime::GetArena(character) != nullptr || CArenaManager::instance().IsArenaMap(ecs::PlayerRuntime::GetMapIndex(character)) == true)
+	if (ecs::PlayerRuntime::GetArena(character) != entt::null || CArenaManager::instance().IsArenaMap(ecs::PlayerRuntime::GetMapIndex(character)) == true)
 	{
 #ifdef TEXTS_IMPROVEMENT
 		ecs::ChatSystem::SendNew(character, CHAT_TYPE_INFO, 303, "");
@@ -1651,7 +1651,7 @@ ACMD(do_pvp_advanced)
 	if (ecs::PlayerRuntime::IsNPC(victim))
 		return;
 
-	if (ecs::PlayerRuntime::GetArena(victim) != nullptr) {
+	if (ecs::PlayerRuntime::GetArena(victim) != entt::null) {
 		return;
 	}
 
@@ -2214,7 +2214,7 @@ ACMD(do_messenger_auth)
 {
 	if (!ecs::PlayerRuntime::IsValid(character))
 		return;
-	if (ecs::PlayerRuntime::GetArena(character))
+	if (ecs::PlayerRuntime::GetArena(character) != entt::null)
 	{
 #ifdef TEXTS_IMPROVEMENT
 		ecs::ChatSystem::SendNew(character, CHAT_TYPE_INFO, 303, "");
@@ -2273,17 +2273,17 @@ ACMD(do_observer_exit)
 {
 	if (ecs::PlayerRuntime::IsObserverMode(character))
 	{
-		if (ecs::SocialSystem::GetWarMap(character))
-			ecs::SocialSystem::SetWarMap(character, nullptr);
+		if (ecs::SocialSystem::GetWarMap(character) != entt::null)
+			ecs::SocialSystem::SetWarMap(character, entt::null);
 
-		if (ecs::PlayerRuntime::GetArena(character) != nullptr || ecs::PlayerRuntime::GetArenaObserverMode(character) == true)
+		if (ecs::PlayerRuntime::GetArena(character) != entt::null || ecs::PlayerRuntime::GetArenaObserverMode(character) == true)
 		{
 			ecs::PlayerRuntime::SetArenaObserverMode(character, false);
 
-			if (ecs::PlayerRuntime::GetArena(character) != nullptr)
-				ecs::PlayerRuntime::GetArena(character)->RemoveObserver((ecs::PlayerRuntime::GetPlayerID(character)));
+			if (ecs::PlayerRuntime::GetArena(character) != entt::null)
+				ArenaSystem::RemoveObserver(ecs::PlayerRuntime::GetArena(character), (ecs::PlayerRuntime::GetPlayerID(character)));
 
-			ecs::PlayerRuntime::SetArena(character, nullptr);
+			ecs::PlayerRuntime::SetArena(character, entt::null);
 			ecs::MovementSystem::WarpSet(character, ARENA_RETURN_POINT_X((ecs::PlayerRuntime::GetEmpire(character))), ARENA_RETURN_POINT_Y((ecs::PlayerRuntime::GetEmpire(character))));
 		}
 		else
@@ -2320,7 +2320,7 @@ ACMD(do_view_equip)
 
 ACMD(do_party_request)
 {
-	if (ecs::PlayerRuntime::GetArena(character))
+	if (ecs::PlayerRuntime::GetArena(character) != entt::null)
 	{
 #ifdef TEXTS_IMPROVEMENT
 		ecs::ChatSystem::SendNew(character, CHAT_TYPE_INFO, 303, "");
@@ -2575,7 +2575,7 @@ ACMD(do_click_safebox)
 {
 	if (!ecs::PlayerRuntime::IsPC(character))
 		return;
-	if (ecs::SocialSystem::GetDungeon(character) != entt::null || ecs::SocialSystem::GetWarMap(character))
+	if (ecs::SocialSystem::GetDungeon(character) != entt::null || ecs::SocialSystem::GetWarMap(character) != entt::null)
 	{
 #ifdef TEXTS_IMPROVEMENT
 		ecs::ChatSystem::SendNew(character, CHAT_TYPE_INFO, 731, "");

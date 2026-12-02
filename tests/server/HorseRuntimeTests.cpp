@@ -259,7 +259,7 @@ bool IsPolymorphed(entt::entity e) { CheckLive(e); return polymorphed; }
 bool RemoveAffect(entt::entity e,uint32_t) { CheckLive(e); return true; }
 }
 bool CArenaManager::IsArenaMap(uint32_t) { return arena; }
-CWarMap* ecs::SocialSystem::GetWarMap(entt::entity e) { CheckLive(e); return war ? reinterpret_cast<CWarMap*>(uintptr_t(1)) : nullptr; }
+entt::entity ecs::SocialSystem::GetWarMap(entt::entity e) { CheckLive(e); return war ? entt::entity{1} : entt::null; }
 namespace auriga::item::runtime {
 std::shared_ptr<const ItemCatalog> CurrentCatalog() noexcept { return catalog; }
 }

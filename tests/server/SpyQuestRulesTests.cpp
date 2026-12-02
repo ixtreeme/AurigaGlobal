@@ -1,6 +1,7 @@
 #include "../../SRC/Server/GameServer/story/SpyQuestRules.hpp"
 #include "../../SRC/Server/GameServer/story/SpyQuestSystem.hpp"
 #include "../../SRC/Server/GameServer/story/SpyQuestNavigation.hpp"
+#include "../../SRC/Server/GameServer/ecs/map/MapBootstrap.hpp"
 #include <sstream>
 #include <iostream>
 #include <stdexcept>
@@ -8,6 +9,8 @@ entt::registry g_registry;
 #define CHECK(x) do{if(!(x))throw std::runtime_error(#x);}while(false)
 int main(){try{
  using namespace SpyQuest;
+ ecs::map::Runtime maps;ecs::map::Bootstrap bootstrap{maps};const auto map=bootstrap.Create(93,93,{0,0,6400,6400,50});
+ static const ecs::map::Runtime* currentMaps{};currentMaps=&maps;Hooks::mapRuntime=[]{return currentMaps;};
  auto bridge=[](Cell c){return c.x>=0&&c.x<=20&&c.y>=0&&c.y<=20&&(c.x!=10||c.y==7);};
  RouteSearch search({1,1},{19,19},bridge);int ticks=0;while(search.Step(4)==RouteSearch::Result::Searching&&ticks++<10000){}
  CHECK(search.result==RouteSearch::Result::Found);bool crossed=false;
@@ -23,9 +26,10 @@ int main(){try{
  auto owner=g_registry.create(),other=g_registry.create(),actor=g_registry.create();
  g_registry.emplace<ecs::PlayerID>(owner,ecs::PlayerID{7});g_registry.emplace<ecs::TagPC>(owner);
  g_registry.emplace<ecs::PlayerID>(other,ecs::PlayerID{8});g_registry.emplace<ecs::TagPC>(other);
- g_registry.emplace<Actor>(actor,Actor{7,0,false,{}});CHECK(CanView(g_registry,actor,owner));CHECK(!CanView(g_registry,actor,other));
+ auto controller=g_registry.create();State::Run run;run.pid=7;run.owner=controller;run.map=93;run.mapHandle=map.map;g_registry.emplace<State::Run>(controller,std::move(run));
+ g_registry.emplace<Actor>(actor,Actor{7,0,false,{},controller});CHECK(CanView(g_registry,actor,owner));CHECK(!CanView(g_registry,actor,other));
  CHECK(!AllowCombat(owner,actor));g_registry.get<Actor>(actor).fighting=true;CHECK(AllowCombat(owner,actor));CHECK(AllowCombat(actor,owner));CHECK(!AllowCombat(other,actor));
- g_registry.emplace<CinematicLock>(owner);CHECK(!AllowCombat(owner,actor));CHECK(!AllowCombat(actor,owner));g_registry.remove<CinematicLock>(owner);CHECK(AllowCombat(owner,actor));
+ g_registry.emplace<CinematicLock>(owner,controller);CHECK(!AllowCombat(owner,actor));CHECK(!AllowCombat(actor,owner));g_registry.remove<CinematicLock>(owner);CHECK(AllowCombat(owner,actor));
  CHECK(AllowCombat(owner,other));g_registry.clear();
  std::cout<<"SPY_QUEST_RULES=PASS bridge=ok corners=ok suspicion=ok owner_visibility=ok owner_combat=ok cinematic_lock=ok\n";return 0;
  }catch(const std::exception& e){std::cerr<<e.what()<<'\n';return 1;}}

@@ -471,7 +471,10 @@ bool Show(entt::entity e, int32_t lMapIndex, int32_t x, int32_t y, int32_t z, bo
         return false;
     }
     // Commit membership changes only after a real destination was accepted.
-    AurigaMissionPass::Events::Enter(e,lMapIndex);
+    const auto destinationMap = ecs::MapWorld::instance().MapRuntime().ReadSector(destinationSector).map;
+    AurigaMissionPass::Events::Enter(e,destinationMap,lMapIndex);
+    if (!IsValid(e) || !ecs::MapWorld::instance().MapRuntime().Valid(destinationSector) ||
+        ecs::MapWorld::instance().MapRuntime().IsDraining(destinationMap)) return false;
     // Saving an exit location must leave pc.in_dungeon() true during the run.
     if (ecs::PlayerRuntime::IsPC(e))
         ecs::SocialSystem::ClearDungeonIfOtherMap(e, lMapIndex);

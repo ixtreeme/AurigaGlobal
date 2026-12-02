@@ -1,16 +1,17 @@
 # Map system to ECS
 
 Date: 2026-12-01. Updated: 2026-12-02. Branch: `map-system-to-ecs`.
-Status: directory, sector storage, map catalog, queries, membership/activation,
-terrain, bootstrap, private-map lifetime and spawn/respawn state/deadlines are
-implemented in ECS services.
-Native map/sector facades and their optional runtime attachment APIs are removed
-from both gameplay and diagnostic fixtures. Pointer-linked `REGEN` records and
-their generic-event timers are also retired. Platform file I/O, unrelated gameplay
-events and interserver map routing remain. CH/zone management is later.
-The eighteenth checkpoint records the current removal and validation status;
-earlier checkpoints describe the architecture and checks at their historical
-stage. This is not a completed playable release.
+Status: map/sector storage, catalog, queries, membership/activation, terrain,
+bootstrap, private-map lifetime, spawn/respawn and map-owned gameplay controllers,
+runs and deadlines are implemented in ECS services/components.
+Native map/sector facades, diagnostic attachments and pointer-linked `REGEN`
+records are retired. Map gameplay no longer owns its old generic-event controller
+backends or map-index-only run state. Actor/account/session event timers,
+platform file I/O, integer content APIs and interserver routing remain by scope.
+The nineteenth checkpoint passed 96 native tests, 126 local Unity TLS checks,
+pinned compilation and seven sanitizer groups. Broader content/multiplayer
+acceptance remains; dynamic zones must wait for that gate too. Earlier
+checkpoints describe their historical stage. This is not a deployed release.
 
 ## Baseline and workspace
 
@@ -679,6 +680,60 @@ See [the spawn retirement report](../reports/map_ecs_spawn_retirement_2026-12-02
 for the final evidence and remaining gates. No protocol, SQL schema, runtime client
 source, adaptive worker algorithm or general tick policy changes are introduced.
 
+## Nineteenth checkpoint: retire map gameplay controller backends
+
+`ecs::MapWorld` owns a generation-scoped ECS activity/deadline runtime. It replaces
+map-owned generic-event fields and payloads in war maps, arenas, battle arena,
+OX, dungeon/wedding lifecycle, dungeon content phases, quest server timers and
+delayed whole-map warps. Its heap is an index over ECS schedules. Callback values
+are copied, explicit cancellation/rescheduling wins, finish erases before cleanup,
+and late updates do not replay missed periods. Owner/map invalidation cancels the
+original task; cleanup cannot remove a callback-created successor.
+
+Dungeon UI and mission dungeon runs, recruitment, Caravan, Spy and Eclipse/ICC
+controller state now belong to ECS components. Non-owning directories can map
+public IDs/PIDs or map indices to complete controller entities. Archived dungeon
+results retain unsaved statistics and confirmed late loot independently of a
+retired map. Full map/controller generations govern actor relations, callback
+traversal, source runtimes and same-index reuse. Leased controllers detach before
+teardown callbacks and survive until outer operations unwind.
+
+Enter/complete/reset notifications propagate the captured map generation through
+fan-out. A callback that retires a map cannot credit its replacement through a
+later integer-only sink. Delayed warps and dungeon PC walks check the original
+source again around callback leaves. Constructor observers can remove, replace
+or recursively publish a winner; guarded ECS publication revalidates the result
+without an unconditional post-signal component-reference lookup.
+
+The heartbeat now orders generic `event_process`, ECS map activities, then ECS
+spawns. Stable ties within a deadline queue do not preserve the old interleaved
+same-pulse ordering across generic events, map gameplay and respawns. A generic
+death-disposal event may free a slot before refill on that pulse. Gameplay delay,
+interval/jitter and no-catch-up policies are distinct from this ordering change.
+World mutation remains serial on the owner; inherited tick/worker algorithms,
+wire layouts/codecs, SQL schemas and LZO/terrain file formats are retained.
+
+The final Release build and all 96 selected native CTests passed (14.62 s),
+including the twelve source encounter adapters and real map lifecycle fixtures.
+AddressSanitizer passed activity kernel 77, Dungeon UI 17, Caravan 544, Lost Castle
+22, mission dungeon 19, Spy 108 and Eclipse 35 checks. Unity 6000.3.27f1 compiled
+the matching 2078-source-file snapshot with its 25 pinned packages. The final
+fresh TLS flow passed 126 checks: respawn, eight movement broadcasts, four
+cross-core warps, private entry and delayed village return, arena 2+2+2,
+Spy offer/cancel replacement, raid entry/first boss/reset/leave/rejoin/leave.
+Five owned server children and the isolated SQL clone stopped normally; all
+18 temporary fixture files were restored or removed. See
+[the map gameplay retirement report](../reports/map_ecs_gameplay_retirement_2026-12-02.md)
+for evidence under `E:/AurigaBuilds/map-gameplay-ecs-20261202` and the unplayed
+full content/multiplayer flows. No normal-installation or VPS deployment occurred.
+
+The retained actor/account/session event engine, routing registration and integer
+map-index encoding do not restore a legacy map backend. Dynamic zone work stays
+deferred until the remaining content/multiplayer acceptance checks are complete.
+Ownership flags alone cannot make concurrent writes to the shared
+actor EnTT registry safe; storage isolation or owner-side commit and transfer
+barriers remain future architecture work.
+
 ## Alternatives and next checkpoints
 
 Keeping an ECS mirror beside the native map index would allow the two to drift.
@@ -697,15 +752,23 @@ map storage work from the remaining services and concurrency changes:
 3. **Respawn state and scheduling:** implemented in a map-world-owned ECS runtime,
    replacing pointer-linked `REGEN` records and timers. Confirmed actor-origin
    links govern population release; dedicated correctness and playable-flow
-   verification accompany the eighteenth checkpoint. Other gameplay event types
-   still use the existing general event system.
-4. **Zone ownership:** introduce one authoritative writer for each simulation
-   zone, boundary read snapshots and validated command application. Define
-   transfer barriers before allowing parallel mutation. Reuse the existing
-   worker pool and deadline rules rather than giving each map its own threads.
-5. **CH/core management:** adapt startup, routing, map registration and manager
+   verification accompany the eighteenth checkpoint.
+4. **Map gameplay retirement and verification:** controller/run ownership and
+   map-bound activity timers are now ECS. The nineteenth checkpoint passed its
+   targeted native/Unity/sanitizer checks; complete broader multiplayer/content
+   acceptance before starting dynamic zones. Generic
+   actor/account/session timers remain in scope for the existing event engine;
+   routing and integer identity formats remain separate architecture work.
+5. **Zone ownership, after the retirement gate:** introduce one authoritative
+   writer per zone, boundary read snapshots, validated commands and transfer
+   barriers. Choose storage isolation or owner-side commit before allowing worker
+   mutation of live state. Reuse the worker pool and deadline rules; an owner flag
+   does not make parallel writes to the shared actor registry safe.
+6. **CH/core management:** adapt startup, routing, map registration and manager
    configuration to the channel-scoped process model. The fixed 64-map setup
-   packet and DB registration require a coordinated protocol change first.
+   packet and DB registration require a coordinated protocol change. Separate
+   `TemplateId`/`InstanceId` semantics remain deferred; current content/save/warp
+   indices and the `template * 10000 + slot` encoding are retained.
 
 The earlier direction in `channel_zone_runtime_direction.md` remains the target:
 one GameServer process per CH, dynamically partitioned simulation zones and a
@@ -725,9 +788,14 @@ future work; this checkpoint does not implement them.
 - Spawn tests cover capacity and origin release, confirmed-link exceptions,
   deadline/reset ordering, no catch-up bursts, zero-time/one-shot policy, nested
   creation, stale map/dungeon generations, owner guards and real actor respawn.
-- A Unity compilation, validators and real login/movement/warp/dungeon flow are
-  required before deploying or calling this migration a completed playable
-  change. Native checks alone do not satisfy that integration gate.
+- Map activity/controller tests cover full owner/map generations, stable ties,
+  late dispatch, reentrant cancel/reschedule/finish, constructor publication,
+  teardown replacement, archived persistence and domain/source-runtime cleanup.
+- A Unity compilation, validators and real login/movement/warp/dungeon flow,
+  together with the affected arena/story/raid paths, are required before deploying
+  or calling this migration a completed playable change. Native checks alone do
+  not satisfy that integration gate. The nineteenth checkpoint records the
+  targeted passed flows and the remaining unplayed content before zone work.
 
 First-checkpoint logs are under `E:/AurigaBuilds/map-ecs-20261201`; second-checkpoint
 logs are under `E:/AurigaBuilds/sector-ecs-20261201`; catalog-checkpoint logs are under
@@ -741,3 +809,5 @@ are under `E:/AurigaBuilds/map-live-20261201`. Server deployment is separate fro
 architecture checkpoints.
 
 Spawn/respawn retirement evidence is under `E:/AurigaBuilds/map-spawn-ecs-20261202`.
+
+Map gameplay retirement evidence is under `E:/AurigaBuilds/map-gameplay-ecs-20261202`.

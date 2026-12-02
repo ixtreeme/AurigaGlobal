@@ -1,4 +1,6 @@
 #include "stdafx.h"
+#include "../ecs/services/DungeonActivityService.hpp"
+#include <utility>
 #include "../ecs/SpatialHelpers.hpp"
 #include "../item/TypedDungeonEntry.hpp"
 #include "../mission_pass/MissionPassEvents.hpp"
@@ -15,7 +17,6 @@
 #ifdef ENABLE_CPP_DUNGEON_RAZOR93
 
 #include <cmath>
-#include <unordered_map>
 #include <functional>
 #include <memory>
 
@@ -34,6 +35,11 @@
 #include "db.h"
 #include "log.h"
 
+
+namespace {
+constexpr uint32_t kActivityPrepare = 0x1400;
+constexpr uint32_t kActivityEnd = 0x1401;
+}
 
 namespace
 {
@@ -87,25 +93,20 @@ namespace
 
     inline bool IsInRange(int32_t v, int32_t lo, int32_t hi) { return v >= lo && v < hi; }
 
-    struct FForEachPC
-    {
-        std::function<void(entt::entity)> fn;
-        void operator()(entt::entity ch)
-        {
-            if (!ecs::IsCharacter(ch) || !ecs::PlayerRuntime::IsPC(ch))
-                return;
-            fn(ch);
-        }
-    };
 
-    inline void ForEachPcOnMap(int32_t mapIndex, const std::function<void(entt::entity)>& fn)
+
+    inline void ForEachPcOnMap(ecs::map::MapHandle mapHandle, const std::function<void(entt::entity)>& fn)
     {
-        const auto map = ecs::MapHandleForIndex(mapIndex);
-        if (!map)
-            return;
-        FForEachPC f{ fn };
-        ecs::ForEachInMap(g_registry, map, f);
+        const auto snapshot = ecs::MapWorld::instance().MapRuntime().Capture(mapHandle);
+        if (!snapshot.map) return;
+        const auto dungeon = CDungeonManager::instance().FindByMapIndex(snapshot.identity.index);
+        if (ecs::DungeonMapCurrent(dungeon, mapHandle)) ecs::ForEachDungeonPC(dungeon, fn);
     }
+    inline void ForEachPcOnMap(int32_t index, const std::function<void(entt::entity)>& fn)
+    {
+        ForEachPcOnMap(ecs::MapHandleForIndex(index), fn);
+    }
+
 
 
     struct FCooldownCheck
@@ -200,41 +201,22 @@ namespace
 
 // ------------------ Event plumbing ------------------
 
-namespace
-{
-    EVENTINFO(triton_temple_event_info)
-    {
-        int32_t mapIndex;
-        triton_temple_event_info() : mapIndex(0) {}
-    };
-}
-
 class CTritonTempleDungeonImpl
 {
 public:
-    std::unordered_map<int32_t, LPEVENT> m_evPrepare;
-    std::unordered_map<int32_t, LPEVENT> m_evEnd;
 
-    void CancelEvent(std::unordered_map<int32_t, LPEVENT>& m, int32_t mapIndex)
+    void CancelAll(entt::entity d)
     {
-        auto it = m.find(mapIndex);
-        if (it == m.end())
-            return;
-        event_cancel(&it->second);
-        m.erase(it);
+        ecs::CancelDungeonActivity(d, kActivityPrepare);
+        ecs::CancelDungeonActivity(d, kActivityEnd);
     }
 
-    void CancelAll(int32_t mapIndex)
+    void ClearDungeon(entt::entity d)
     {
-        CancelEvent(m_evPrepare, mapIndex);
-        CancelEvent(m_evEnd, mapIndex);
-    }
-
-    void ClearDungeon(int32_t mapIndex)
-    {
-        CancelAll(mapIndex);
-
-        const entt::entity d = CDungeonManager::instance().FindByMapIndex(mapIndex);
+        if (!DungeonSystem::IsValid(d)) return;
+        const int32_t mapIndex = DungeonSystem::GetMapIndex(d);
+        const auto mapHandle = DungeonSystem::Find(d)->mapHandle;
+        CancelAll(d);
         if (d == entt::null)
             return;
 
@@ -242,14 +224,16 @@ public:
         DungeonSystem::KillAll(d);
         DungeonSystem::ClearRegen(d);
         DungeonSystem::ExitAllLobby(d, 1);
-    }
+        }
 
-    void StartPrepare(int32_t mapIndex)
+    void StartPrepare(entt::entity d)
     {
-        const entt::entity d = CDungeonManager::instance().FindByMapIndex(mapIndex);
+        if (!DungeonSystem::IsValid(d)) return;
+        const int32_t mapIndex = DungeonSystem::GetMapIndex(d);
+        const auto mapHandle = DungeonSystem::Find(d)->mapHandle;
         if (d == entt::null)
         {
-            CancelAll(mapIndex);
+            CancelAll(d);
             return;
         }
 
@@ -286,7 +270,7 @@ public:
                 , true
 #endif
             );
-            ClearDungeon(mapIndex);
+            ClearDungeon(d);
             return;
         }
 
@@ -300,7 +284,7 @@ public:
 #endif
         );
 
-        ScheduleEnd(mapIndex, kEndSeconds);
+        ScheduleEnd(d, kEndSeconds);
 
         DungeonSystem::Notice(d, 
 #ifdef TEXTS_IMPROVEMENT
@@ -311,11 +295,13 @@ public:
             , true
 #endif
         );
-    }
+        }
 
-    void EndDungeon(int32_t mapIndex)
+    void EndDungeon(entt::entity d)
     {
-        const entt::entity d = CDungeonManager::instance().FindByMapIndex(mapIndex);
+        if (!DungeonSystem::IsValid(d)) return;
+        const int32_t mapIndex = DungeonSystem::GetMapIndex(d);
+        const auto mapHandle = DungeonSystem::Find(d)->mapHandle;
         if (d != entt::null)
         {
             DungeonSystem::Notice(d, 
@@ -337,53 +323,46 @@ public:
 #endif
             );
         }
-        ClearDungeon(mapIndex);
-    }
+        ClearDungeon(d);
+        }
 
-    void SchedulePrepare(int32_t mapIndex, int32_t seconds);
-    void ScheduleEnd(int32_t mapIndex, int32_t seconds);
+    void SchedulePrepare(entt::entity d, int32_t seconds);
+
+    void ScheduleEnd(entt::entity d, int32_t seconds);
 };
 
 static CTritonTempleDungeonImpl s_triton;
 
-EVENTFUNC(triton_temple_prepare_event)
+int64_t triton_temple_prepare_event(ecs::activity::Handle handle, const ecs::activity::Payload& task)
 {
-    auto* info = dynamic_cast<triton_temple_event_info*>(event->info);
-    if (!info)
-        return 0;
-    const int32_t mapIndex = info->mapIndex;
-    s_triton.m_evPrepare.erase(mapIndex);
-    s_triton.StartPrepare(mapIndex);
-    g_dispatcher.trigger(ecs::EvDungeonPrepare { CDungeonManager::instance().FindByMapIndex(mapIndex) });
+    if (!ecs::IsDungeonActivityCurrent(handle, task)) return 0;
+    const auto d = task.owner;
+    const int32_t mapIndex = DungeonSystem::GetMapIndex(d);
+    const auto mapHandle = task.map;
+    s_triton.StartPrepare(d);
+    if (DungeonSystem::IsValid(d)) g_dispatcher.trigger(ecs::EvDungeonPrepare { d });
     return 0;
 }
 
-EVENTFUNC(triton_temple_end_event)
+int64_t triton_temple_end_event(ecs::activity::Handle handle, const ecs::activity::Payload& task)
 {
-    auto* info = dynamic_cast<triton_temple_event_info*>(event->info);
-    if (!info)
-        return 0;
-    const int32_t mapIndex = info->mapIndex;
-    s_triton.m_evEnd.erase(mapIndex);
-    s_triton.EndDungeon(mapIndex);
-    g_dispatcher.trigger(ecs::EvDungeonEnd { CDungeonManager::instance().FindByMapIndex(mapIndex) });
+    if (!ecs::IsDungeonActivityCurrent(handle, task)) return 0;
+    const auto d = task.owner;
+    const int32_t mapIndex = DungeonSystem::GetMapIndex(d);
+    const auto mapHandle = task.map;
+    s_triton.EndDungeon(d);
+    if (DungeonSystem::IsValid(d)) g_dispatcher.trigger(ecs::EvDungeonEnd { d });
     return 0;
 }
 
-void CTritonTempleDungeonImpl::SchedulePrepare(int32_t mapIndex, int32_t seconds)
+void CTritonTempleDungeonImpl::SchedulePrepare(entt::entity d, int32_t seconds)
 {
-    CancelEvent(m_evPrepare, mapIndex);
-    auto* info = AllocEventInfo<triton_temple_event_info>();
-    info->mapIndex = mapIndex;
-    m_evPrepare[mapIndex] = event_create(triton_temple_prepare_event, info, PASSES_PER_SEC(seconds));
+    ecs::ScheduleDungeonActivity(d, kActivityPrepare, PASSES_PER_SEC(seconds), triton_temple_prepare_event);
 }
 
-void CTritonTempleDungeonImpl::ScheduleEnd(int32_t mapIndex, int32_t seconds)
+void CTritonTempleDungeonImpl::ScheduleEnd(entt::entity d, int32_t seconds)
 {
-    CancelEvent(m_evEnd, mapIndex);
-    auto* info = AllocEventInfo<triton_temple_event_info>();
-    info->mapIndex = mapIndex;
-    m_evEnd[mapIndex] = event_create(triton_temple_end_event, info, PASSES_PER_SEC(seconds));
+    ecs::ScheduleDungeonActivity(d, kActivityEnd, PASSES_PER_SEC(seconds), triton_temple_end_event);
 }
 
 // ------------------ Public facade ------------------
@@ -435,7 +414,7 @@ void CTritonTempleDungeon::OnPlayerLogin(entt::entity character)
     {
         DungeonSystem::SetFlag(d, kFlagFloor, 2);
         DungeonSystem::SetFlag(d, kFlagWasCompleted, 0);
-        s_triton.SchedulePrepare(idx, 1);
+        s_triton.SchedulePrepare(d, 1);
     }
 }
 
@@ -473,7 +452,7 @@ void CTritonTempleDungeon::OnMobKilled(entt::entity killer, entt::entity victim)
             DungeonSystem::SetFlag(d, kFlagWasCompleted, 1);
 
             DungeonCompleteForMap(idx, kTritonOriginalMap, kBossVnum, kCooldownSeconds, kQfEnterTime, kQfCh, kQfCooldown);
-            AurigaMissionPass::Events::Complete(idx);
+            ecs::CompleteDungeonRun(d);
 
 #ifdef TEXTS_IMPROVEMENT
             if (const entt::entity killerParty = ecs::SocialSystem::GetParty(killer); killerParty != entt::null)
@@ -537,7 +516,7 @@ void CTritonTempleDungeon::OnMobKilled(entt::entity killer, entt::entity victim)
                     , true
 #endif
                 );
-                s_triton.ClearDungeon(idx);
+                s_triton.ClearDungeon(d);
             }
             else
             {

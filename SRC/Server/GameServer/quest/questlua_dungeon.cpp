@@ -1247,7 +1247,8 @@ ALUA(dungeon_update_rank)
 		const int32_t cooldown = (int32_t)lua_tonumber(L, 2);
 		const int32_t idx = (int32_t)lua_tonumber(L, 3);
 		const std::string questname = lua_tostring(L, 4);
-		DungeonUi::Events::Complete(ecs::PlayerRuntime::GetMapIndex(chEntity));
+		const auto completedIndex = ecs::PlayerRuntime::GetMapIndex(chEntity);
+		DungeonUi::Events::Complete(ecs::MapHandleForIndex(completedIndex), completedIndex);
 
 		const entt::entity party = ecs::SocialSystem::GetParty(chEntity);
 		if (party != entt::null)

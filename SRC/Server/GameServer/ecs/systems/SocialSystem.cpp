@@ -17,6 +17,7 @@
 #include "../../network/db.h"
 #include "../../guild/guild.h"
 #include "../../guild/guild_manager.h"
+#include "../../world/war_map.h"
 #include "../../core/log.h"
 #include "../../social/marriage.h"
 #include "../../social/wedding.h"
@@ -91,29 +92,7 @@ void ClearDungeonIfOtherMap(entt::entity e, int32_t mapIndex)
     DungeonSystem::ClearMemberDungeonIfOtherMap(e, mapIndex);
 }
 
-// The guild war map this character is counted against. CHARACTER::m_pWarMap
-// held it and DungeonMembership::warMap was written by nothing, so GetWarMap
-// and the two quest bindings over it answered "no war map" for everyone.
-void SetWarMap(entt::entity e, CWarMap* pWarMap)
-{
-    if (e == entt::null || !g_registry.valid(e))
-        return;
-
-    auto& membership = g_registry.get_or_emplace<ecs::DungeonMembership>(e);
-
-    // The previous relation may already point at a destroyed war map; only
-    // re-enter the live one.
-    if (membership.warMap && GetWarMap(e))
-        membership.warMap->DecMember(e);
-
-    membership.warMap = pWarMap;
-    membership.warMapIndex = pWarMap ? pWarMap->GetMapIndex() : 0;
-
-    if (membership.warMap)
-        membership.warMap->IncMember(e);
-
-    g_registry.emplace_or_replace<ecs::DirtyTag>(e);
-}
+void SetWarMap(entt::entity e, entt::entity warMap) { WarMapSystem::SetMemberMap(e, warMap); }
 
 // Who this character is married to, while both are online. CHARACTER held it
 // in m_pkChrMarried and MarriageState::partner was written by nothing, which
@@ -155,22 +134,13 @@ entt::entity GetWeddingMap(entt::entity e)
     return marriage::WeddingSystem::GetMemberMap(e);
 }
 
-CWarMap* GetWarMap(entt::entity e)
+entt::entity GetWarMap(entt::entity e)
 {
     if (e == entt::null || !g_registry.valid(e))
-        return nullptr;
+        return entt::null;
 
     const auto* membership = g_registry.try_get<ecs::DungeonMembership>(e);
-    if (!membership || !membership->warMap || membership->warMapIndex == 0)
-        return nullptr;
-
-    // A destroyed war map is deleted; the manager map is the liveness check.
-    // The lookup uses the index stored at Set time, so a stale relation never
-    // dereferences freed memory to find its key.
-    if (CWarMapManager::instance().Find(membership->warMapIndex) != membership->warMap)
-        return nullptr;
-
-    return membership->warMap;
+    return membership && WarMapSystem::IsValid(membership->warMap) ? membership->warMap : entt::null;
 }
 
 

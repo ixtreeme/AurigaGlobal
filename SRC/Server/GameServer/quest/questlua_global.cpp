@@ -1,6 +1,7 @@
 #include "stdafx.h"
 #include "../ecs/SpatialHelpers.hpp"
 #include "../ecs/services/SpatialService.hpp"
+#include "../ecs/services/MapWarpService.hpp"
 #include <Core/Logging.hpp>
 #include <Core/Time.h>
 #include <ctime>
@@ -193,7 +194,7 @@ namespace quest
 
 		int timernpc = q.LoadTimerScript(name);
 
-		LPEVENT event = quest_create_server_timer_event(name, t, timernpc, false, arg);
+		const auto event = quest_create_server_timer_event(name, t, timernpc, false, arg);
 		q.AddServerTimer(name, arg, event);
 		return 0;
 	}
@@ -219,7 +220,7 @@ namespace quest
 
 		int timernpc = q.LoadTimerScript(name);
 
-		LPEVENT event = quest_create_server_timer_event(name, t, timernpc, true, arg);
+		const auto event = quest_create_server_timer_event(name, t, timernpc, true, arg);
 		q.AddServerTimer(name, arg, event);
 		return 0;
 	}
@@ -987,58 +988,6 @@ namespace quest
 		return 1;
 	}
 
-	EVENTINFO(warp_all_to_village_event_info)
-	{
-		uint32_t dwWarpMapIndex;
-
-		warp_all_to_village_event_info()
-		: dwWarpMapIndex( 0 )
-		{
-		}
-	};
-
-	struct FWarpAllToVillage
-	{
-		FWarpAllToVillage() {};
-		void operator()(entt::entity character)
-		{
-			if (!ecs::IsCharacter(character))
-				return;
-
-			if ((ecs::PlayerRuntime::IsPC(character)))
-			{
-				uint8_t bEmpire =  ecs::PlayerRuntime::GetEmpire(character);
-				if ( bEmpire == 0 )
-				{
-					sys_err("Unkonwn Empire {} {} ", ecs::PlayerRuntime::GetName(character).data(), (ecs::PlayerRuntime::GetPlayerID(character)));
-					return;
-				}
-
-				ecs::MovementSystem::WarpSet(character,  g_start_position[bEmpire][0], g_start_position[bEmpire][1] );
-			}
-		}
-	};
-
-	EVENTFUNC(warp_all_to_village_event)
-	{
-		warp_all_to_village_event_info * info = dynamic_cast<warp_all_to_village_event_info *>(event->info);
-
-		if ( info == nullptr)
-		{
-			sys_err("warp_all_to_village_event> <Factor> Null pointer");
-			return 0;
-		}
-
-		const auto pSecMap = ecs::MapHandleForIndex( info->dwWarpMapIndex );
-
-		if (pSecMap)
-		{
-			FWarpAllToVillage f;
-			ecs::ForEachInMap(g_registry, pSecMap, f);
-		}
-
-		return 0;
-	}
 
 	ALUA(_warp_all_to_village)
 	{
@@ -1047,11 +996,7 @@ namespace quest
 		int iMapIndex 	= static_cast<int>(lua_tonumber(L, 1));
 		int iSec		= static_cast<int>(lua_tonumber(L, 2));
 
-		warp_all_to_village_event_info* info = AllocEventInfo<warp_all_to_village_event_info>();
-
-		info->dwWarpMapIndex = iMapIndex;
-
-		event_create(warp_all_to_village_event, info, PASSES_PER_SEC(iSec));
+        ecs::QueueVillageWarp(ecs::MapHandleForIndex(iMapIndex), int64_t(iSec) * passes_per_sec);
 #ifdef TEXTS_IMPROVEMENT
 		SendNoticeNew(CHAT_TYPE_NOTICE, 0, iMapIndex, 586, "");
 #endif
@@ -1169,32 +1114,6 @@ namespace quest
 		return 1;
 	}
 
-	EVENTFUNC(warp_all_to_map_my_empire_event)
-	{
-		warp_all_to_map_my_empire_event_info * info = dynamic_cast<warp_all_to_map_my_empire_event_info *>(event->info);
-
-		if ( info == nullptr)
-		{
-			sys_err("warp_all_to_map_my_empire_event> <Factor> Null pointer");
-			return 0;
-		}
-
-		const auto pSecMap = ecs::MapHandleForIndex( info->m_lMapIndexFrom );
-
-		if (pSecMap)
-		{
-			FWarpEmpire f;
-
-			f.m_lMapIndexTo = info->m_lMapIndexTo;
-			f.m_x			= info->m_x;
-			f.m_y			= info->m_y;
-			f.m_bEmpire		= info->m_bEmpire;
-
-			ecs::ForEachInMap(g_registry, pSecMap, f);
-		}
-
-		return 0;
-	}
 
 	ALUA(_block_chat)
 	{

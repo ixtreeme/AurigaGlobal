@@ -40,6 +40,7 @@
 #include "../ecs/services/MapWorld.hpp"
 #include "regen.h"
 #include "../ecs/services/SpawnService.hpp"
+#include "../ecs/services/MapActivityService.hpp"
 #include "skill.h"
 #include "pvp.h"
 #include "party.h"
@@ -260,6 +261,7 @@ void heartbeat(LPHEART ht, int pulse)
 
 	t = get_dword_time();
 	num_events_called += event_process(pulse);
+    ecs::UpdateMapActivities(pulse);
     ecs::UpdateSpawns(pulse);
 	s_dwProfiler[PROF_EVENT] += (get_dword_time() - t);
 
@@ -522,6 +524,9 @@ int main(int argc, char **argv)
 	ecs::VisibilitySystem::Init(g_registry);
 
     ecs::ai_runtime::Configure(gameConfig.server.aiWorkers,gameConfig.server.aiBatch,gameConfig.server.aiScheduler);
+    // ECS encounter sources retain map/actor ownership guards. Retire them
+    // before the local world/managers unwind; workers must finish first.
+    struct RaidShutdownGuard { ~RaidShutdownGuard() { EclipseRaid::Clear(); } } raidShutdown;
     struct AIShutdownGuard { ~AIShutdownGuard() { ecs::ai_runtime::Shutdown(); } } aiShutdown;
 
 	LOG_INFO("AI runtime: scheduler={}, batch={}, workers={}",gameConfig.server.aiScheduler,gameConfig.server.aiBatch,gameConfig.server.aiWorkers);
@@ -534,6 +539,7 @@ int main(int argc, char **argv)
 	g_bShutdown = true;
 	AurigaMissionPass::Flush();
 	g_bNoMoreClient = true;
+	EclipseRaid::Clear();
 
 	LOG_INFO("<shutdown> Destroying CArenaManager...");
 	arena_manager.Destroy();
@@ -762,6 +768,7 @@ void destroy()
 
 	LOG_INFO("<shutdown> regen_free()...");
 	regen_free();
+    ecs::ClearMapActivities();
 
 	LOG_INFO("<shutdown> Closing acceptors...");
 	DESC_MANAGER::instance().CloseAcceptors();
