@@ -50,7 +50,8 @@
 #include "horsename_manager.h"
 #include "../ecs/CharacterAccessors.hpp"
 #include "gm.h"
-#include "map_location.h"
+#include "../ecs/services/MapRoutingService.hpp"
+#include "MapRouteAnnouncements.hpp"
 
 
 #include "shutdown_manager.h"
@@ -87,9 +88,11 @@ bool GetServerLocation(TAccountTable & rTab, uint8_t bEmpire)
 		bFound = true;
 		int32_t lIndex = 0;
 
-		if (!CMapLocation::instance().Get(
+		if (!ecs::map_routing::ResolveAt(
 #ifdef ENABLE_GENERAL_CH
 rTab.bChannel,
+#else
+0,
 #endif
 player.x,
 player.y,
@@ -104,9 +107,11 @@ player.wPort))
 
 			lIndex = 0;
 
-			if (!CMapLocation::instance().Get(
+			if (!ecs::map_routing::ResolveAt(
 #ifdef ENABLE_GENERAL_CH
 rTab.bChannel,
+#else
+0,
 #endif
 player.x, player.y, lIndex, player.lAddr, player.wPort))
 			{
@@ -224,9 +229,11 @@ void CInputDB::PlayerCreateSuccess(LPDESC d, const char * data)
 
 	int32_t lIndex;
 
-	if (!CMapLocation::instance().Get(
+	if (!ecs::map_routing::ResolveAt(
 #ifdef ENABLE_GENERAL_CH
 d->GetAccountTable().bChannel,
+#else
+0,
 #endif
 				pPacketDB->player.x,
 				pPacketDB->player.y,
@@ -769,32 +776,6 @@ void CInputDB::EmpireSelect(LPDESC d, const char * c_pData)
 	d->SendLoginSuccessPacket();
 }
 
-void CInputDB::MapLocations(const char * c_pData)
-{
-	uint8_t bCount = *(uint8_t *) (c_pData++);
-
-	LOG_TRACE("InputDB::MapLocations {}", bCount);
-
-	TMapLocation * pLoc = (TMapLocation *) c_pData;
-
-	while (bCount--)
-	{
-		for (int i = 0; i < MAP_ALLOW_LIMIT; ++i)
-		{
-			if (0 == pLoc->alMaps[i])
-				break;
-
-			CMapLocation::instance().Insert(pLoc->alMaps[i], pLoc->szHost, pLoc->wPort
-#ifdef ENABLE_GENERAL_CH
-			                                , pLoc->bChannel
-#endif
-			);
-		}
-
-		pLoc++;
-	}
-}
-
 void CInputDB::P2P(const char * c_pData)
 {
 	TPacketDGP2P * p = (TPacketDGP2P *) c_pData;
@@ -1080,8 +1061,9 @@ int CInputDB::Analyze(LPDESC d, uint8_t bHeader, const char * c_pData)
 		break;
 
 	case HEADER_DG_MAP_LOCATIONS:
-		MapLocations(c_pData);
-		break;
+        // Only Process owns the payload size needed to validate this frame.
+        LOG_ERROR("Map-location payload requires bounded Database dispatch");
+        return -1;
 
 	case HEADER_DG_P2P:
 		P2P(c_pData);
@@ -1368,7 +1350,17 @@ bool CInputDB::Process(LPDESC d, const void * orig, int bytes, int & r_iBytesPro
 		const char * pRealData = (c_pData + 9);
 
         int analyzed = 0;
-        if (bHeader == HEADER_DG_PLAYER_SESSION_HELLO)
+        if (bHeader == HEADER_DG_MAP_LOCATIONS)
+        {
+            if (d != db_clientdesc || !ecs::map_routing::RegisterAnnouncements(
+                {reinterpret_cast<const std::byte*>(pRealData), size_t(iSize)}))
+            {
+                LOG_ERROR("Invalid Database map-location payload refused");
+                d->SetPhase(PHASE_CLOSE);
+                return false;
+            }
+        }
+        else if (bHeader == HEADER_DG_PLAYER_SESSION_HELLO)
         {
             auto link = auriga::player_session::DecodeHello(
                 {reinterpret_cast<const uint8_t*>(pRealData), size_t(iSize)}, true);

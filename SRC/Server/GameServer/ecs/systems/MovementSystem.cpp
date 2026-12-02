@@ -59,7 +59,7 @@
 #include "../components/character_runtime_components.hpp"
 #include "../events.hpp"
 #include "../EventDispatcher.hpp"
-#include "../../world/map_location.h"
+#include "../services/MapRoutingService.hpp"
 #include "../../network/p2p.h"
 #include "../../core/log.h"
 #include "../services/EntityNetworkDispatch.hpp"
@@ -721,7 +721,7 @@ static bool WarpSetImpl(entt::entity e, int32_t x, int32_t y, int32_t lPrivateMa
 #ifdef ENABLE_GENERAL_CH
     uint8_t ch = ecs::PlayerRuntime::GetDesc(e) ? ecs::PlayerRuntime::GetDesc(e)->GetAccountTable().bChannel : 0;
     ch=auriga::world::WarpChannel(ch,g_bChannel,lPrivateMapIndex,lPrivateMapIndex>=10000&&ecs::MapWorld::instance().MapRuntime().GeometryOf(lPrivateMapIndex)!=nullptr);
-    if (!CMapLocation::instance().Get(ch, x, y, lMapIndex, lAddr, wPort)) {
+    if (!ecs::map_routing::ResolveAt(ch, x, y, lMapIndex, lAddr, wPort)) {
         LOG_ERROR("cannot find map location index {} x {} y {} name {}", lMapIndex, x, y, ecs::PlayerRuntime::GetName(e).data());
         return false;
     }
@@ -735,7 +735,7 @@ static bool WarpSetImpl(entt::entity e, int32_t x, int32_t y, int32_t lPrivateMa
         lMapIndex = lPrivateMapIndex;
     }
 #else
-    if (!CMapLocation::instance().Get(x, y, lMapIndex, lAddr, wPort))
+    if (!ecs::map_routing::ResolveAt(0, x, y, lMapIndex, lAddr, wPort))
     {
         LOG_ERROR("cannot find map location index {} x {} y {} name {}", lMapIndex, x, y, ecs::PlayerRuntime::GetName(e).data());
         return false;

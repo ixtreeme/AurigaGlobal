@@ -23,7 +23,7 @@
 #include "../entity/char_manager.h"
 #include "../network/desc.h"
 #include "../ecs/services/MapWorld.hpp"
-#include "../world/map_location.h"
+#include "../ecs/services/MapRoutingService.hpp"
 #include "../world/arena.h"
 #include "../world/fishing.h"
 #include "../quest/questpc.h"
@@ -44,9 +44,9 @@ entt::entity Current(std::uint32_t pid,std::uint64_t token){const auto e=CHARACT
 bool Route(const item::RecallPosition& p,entt::entity e){std::int32_t map=0;std::uint32_t address=0;std::uint16_t port=0;
 #ifdef ENABLE_GENERAL_CH
     const auto* desc=P::GetDesc(e);if(!desc)return false;
-    const bool found=CMapLocation::instance().Get(desc->GetAccountTable().bChannel,p.x,p.y,map,address,port);
+    const bool found=ecs::map_routing::ResolveAt(desc->GetAccountTable().bChannel,p.x,p.y,map,address,port);
 #else
-    const bool found=CMapLocation::instance().Get(p.x,p.y,map,address,port);
+    const bool found=ecs::map_routing::ResolveAt(0,p.x,p.y,map,address,port);
 #endif
     return found && map==p.map && address && port;
 }

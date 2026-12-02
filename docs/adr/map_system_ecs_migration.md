@@ -8,10 +8,11 @@ Native map/sector facades, diagnostic attachments, pointer-linked `REGEN`
 records, the owning guild-land `CLand` backend and event-owned quest targets are
 retired. The old terrain-region API is removed too. Map gameplay no longer owns
 its old generic-event controller backends or map-index-only run state.
-The legacy CMapLocation endpoint directory, actor/account/session event timers,
-platform file I/O, integer content APIs and interserver routing remain by scope.
-The twenty-sixth checkpoint passed 111 native tests, 88 local Unity TLS checks,
-pinned compilation and 2170 terrain/building sanitizer checks. The preceding
+The map-to-endpoint directory and its legacy API are retired as well.
+Actor/account/session event timers, platform file I/O, integer content APIs and
+interserver wire/peer-lifetime policy remain by scope. The twenty-seventh
+checkpoint passed 116 native tests, 71 local Unity TLS checks,
+pinned compilation and 5111 routing/announcement sanitizer checks. The preceding
 checkpoints record the broader map gameplay and guild-land suites. Broader content/
 multiplayer acceptance remains; dynamic zones must wait for that gate too. Earlier
 checkpoints describe their historical stage. This is not a deployed release.
@@ -974,6 +975,38 @@ See [the terrain region report](../reports/terrain_region_ecs_retirement_2026-12
 for SQL/cleanup evidence and the unplayed Lost Castle progression/rendering
 limits. Normal installation and VPS deployment remain separate.
 
+## Twenty-seventh checkpoint: map endpoint directory
+
+`CMapLocation` and `world/map_location.h/.cpp` are removed. A separate EnTT route
+runtime owns endpoint records; its non-owning hash index resolves full entity
+handles. Coordinate lookup uses the existing ECS catalog independently of hosted
+simulation maps. Login/character creation, movement/warp, recall validation and
+Lost Castle routing use the new owner-checked service directly. First registration,
+feature-OFF policy, feature-ON exact-CH/CH99 lookup, endpoint byte order and the
+private-map local-core override remain.
+
+Database announcements keep their native count/TMapLocation layouts (274 bytes
+OFF, 275 ON). Bounded dispatch requires the Database descriptor and validates a
+complete frame before registration. Empty/auth rows and the first-zero map
+sentinel retain their existing policy. A malformed frame publishes nothing;
+later allocation failure on a valid batch may still leave a valid prefix.
+Peer withdrawal/generations and reconnect replacement policy remain deferred.
+
+The Release build and 116 selected native tests passed (23.34 s).
+Frozen-input ASAN runs passed 2615 route, 1245 feature-OFF announcement and 1251
+feature-ON announcement checks. Unity 6000.3.27f1 compiled 2078 matching code files
+with 25 pinned packages. The two-client feature-OFF TLS flow passed 71 checks:
+two advertised endpoint redirects from bootstrap core 50054 to owner core 50078,
+eight character-list checks, eight movements, four cross-core warps and a private
+map round trip. Five owned children and SQL stopped normally; three content files
+were restored. Full malformed dispatcher/socket behavior is source-reviewed;
+executable native tests cover the actual decoder/service. See
+[the routing report](../reports/map_routing_ecs_retirement_2026-12-02.md)
+for evidence and unplayed content limits. Normal installation and VPS deployment
+remain separate. No additional native map owner was found; coordinate aliases
+and unused MapWorld APIs are the next small compatibility cleanup. Dynamic zones
+remain gated by broader multiplayer/content acceptance.
+
 ## Alternatives and next checkpoints
 
 Keeping an ECS mirror beside the native map index would allow the two to drift.
@@ -997,15 +1030,17 @@ map storage work from the remaining services and concurrency changes:
    map-bound activity timers, guild lands, quest targets and calendar-controlled
    map waves, NPC proximity triggers, temporary actor lifetimes and ground loot
    runtime ownership/deadlines, terrain-region writes and building collision
-   cleanup are now ECS. The nineteenth through twenty-sixth
-   checkpoints record their targeted checks;
+   cleanup and the endpoint directory are now ECS. The nineteenth through
+   twenty-seventh checkpoints record their targeted checks;
    complete broader multiplayer/content acceptance before starting dynamic zones.
    Generic actor/account/session timers remain in scope for the existing event engine;
-   routing and integer identity formats remain separate architecture work.
-5. **Remaining endpoint directory:** `CMapLocation` still owns the map-to-endpoint
-   vector/map. Its storage/API can move to ECS while preserving first registration,
-   exact-CH/CH99 lookup and existing packet formats. Peer-generation/withdrawal
-   policy and protocol redesign remain distinct later architecture work.
+   interserver wire/peer policy and integer identity formats remain separate
+   architecture work.
+5. **Coordinate/API compatibility cleanup:** retire the remaining `SECTREEID`
+   and coordinate aliases using the existing package-coordinate helper, preserving
+   signed16 and file-format semantics; remove unused MapWorld query APIs. The
+   endpoint directory itself is ECS. Peer-generation/withdrawal policy and protocol
+   redesign remain distinct later architecture work.
 6. **Zone ownership, after the retirement gate:** introduce one authoritative
    writer per zone, boundary read snapshots, validated commands and transfer
    barriers. Choose storage isolation or owner-side commit before allowing worker

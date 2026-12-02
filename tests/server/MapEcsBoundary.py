@@ -27,6 +27,10 @@ for path in (*game.rglob('*'), *(root / 'tests/server').rglob('*')):
     text = path.read_bytes().decode('utf-8', errors='replace')
     if re.search(r'\bSECTREE_MANAGER\b|sectree_manager\.h', text):
         errors.append(relative + ': retired manager reference')
+    if path.is_relative_to(game) and path.name in ('map_location.h', 'map_location.cpp'):
+        errors.append(relative + ': retired map route directory implementation returned')
+    if re.search(r'\b(?:CMapLocation|g_mapLocations)\b|\bmap_location\.(?:h|cpp)\b', text):
+        errors.append(relative + ': retired map route directory reference')
     for line in text.splitlines():
         if line.lstrip().startswith('//'):
             continue
@@ -68,10 +72,13 @@ for name in ('sectree.h', 'sectree.cpp', 'sectree_map.cpp', 'sectree_manager.h',
         errors.append('world/' + name + ': native implementation returned to production')
 if (game / 'ecs/map/MapAllocation.hpp').exists():
     errors.append('ecs/map/MapAllocation.hpp: retired diagnostic lease returned')
-if 'MapDiagnostics/' in (game / 'CMakeLists.txt').read_text():
+game_cmake = (game / 'CMakeLists.txt').read_text()
+if 'MapDiagnostics/' in game_cmake:
     errors.append('CMakeLists.txt: retired diagnostic implementation linked')
+if re.search(r'\bmap_location\.(?:h|cpp)\b', game_cmake):
+    errors.append('CMakeLists.txt: retired map route directory implementation linked')
 if (root / 'tests/server/NativeMapViews.hpp').exists():
     errors.append('tests/server/NativeMapViews.hpp: retired native map views returned')
 if errors:
     raise SystemExit('\n'.join(errors))
-print('MAP_ECS_BOUNDARY_PASSED gameplay_native_map_dependencies=0 legacy_map_controllers=0 legacy_land_objects=0 legacy_quest_target_events=0 legacy_static_map_waves=0 legacy_warp_npc_events=0 legacy_actor_lifetime_events=0 legacy_ground_loot_tables=0 legacy_terrain_region_api=0')
+print('MAP_ECS_BOUNDARY_PASSED gameplay_native_map_dependencies=0 legacy_map_controllers=0 legacy_land_objects=0 legacy_quest_target_events=0 legacy_static_map_waves=0 legacy_warp_npc_events=0 legacy_actor_lifetime_events=0 legacy_ground_loot_tables=0 legacy_terrain_region_api=0 legacy_map_route_directory=0')

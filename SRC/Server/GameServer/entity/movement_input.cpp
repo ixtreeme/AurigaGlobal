@@ -28,7 +28,6 @@
 #include "constants.h"
 #include "desc.h"
 #include "log.h"
-#include "map_location.h"
 #include "motion.h"
 #include "packet.h"
 #include "protocol.h"

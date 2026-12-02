@@ -1,0 +1,76 @@
+--- a/Assets/Metin2/Editor/Metin2MapRuntimeLiveValidator.cs
++++ b/Assets/Metin2/Editor/Metin2MapRuntimeLiveValidator.cs
+@@ -47,6 +47,8 @@
+             public int QuestTargetNpcVnum, QuestTargetWorldX, QuestTargetWorldY;
+             public bool LandRequired;
+             public bool TerrainRegionsRequired;
++            public bool RoutingRequired;
++            public int RoutingBootstrapPort;
+             public int TerrainProbeX, TerrainProbeY;
+             public uint LandId, OtherLandId, LandGuildId;
+             public int LandBuildVnum, LandBuildX, LandBuildY;
+@@ -59,6 +61,8 @@
+             public int Checks, MovementBroadcasts, Warps;
+             public int LandOwnerUpdates, LandBuildingAdds, LandBuildingDeletes;
+             public int TerrainProbes, TerrainOverlapRequests;
++            public int RouteRedirects, RouteCharacterLists;
++            public List<int> RouteBootstrapPorts = new List<int>(), RouteSelectedPorts = new List<int>();
+             public List<int> TerrainRotations = new List<int>();
+             public List<uint> TerrainAttributes = new List<uint>();
+             public int WaveInitialMembers, WaveRefillMembers, WaveReloads, WaveStops, WaveStatusUpdates;
+@@ -121,6 +125,9 @@
+                     "Owned localhost fixture required");
+                 foreach (int port in new[] { config.AuthPort, config.GamePort, config.WarpGamePort })
+                     Check(port >= 40000 && port <= 65535, "Isolated endpoint required");
++                if (config.RoutingRequired)
++                    Check(config.RoutingBootstrapPort >= 40000 && config.RoutingBootstrapPort <= 65535 &&
++                        config.RoutingBootstrapPort != config.GamePort, "Separate isolated bootstrap endpoint required");
+                 for (int i = 0; i < 2; ++i)
+                     Check(config.Accounts[i].Login == "codexnet" + config.Token + i, "Dedicated account required");
+                 Check(Application.unityVersion == "6000.3.27f1", "Pinned Unity Editor required");
+@@ -1343,7 +1350,29 @@
+                 }
+                 finally { Metin2AuthSession.Hwid = previousHwid; }
+             }
+-            await Enter(client, config.GamePort, token);
++            int entryPort = config.GamePort;
++            if (config.RoutingRequired)
++            {
++                // Follow the same advertised character endpoint as the production
++                // bootstrap, reusing the login key before character selection.
++                using var discovery = new Metin2AuthSession(Policy());
++                await discovery.ConnectGameEndpointAsync(config.Host, config.RoutingBootstrapPort, token);
++                await discovery.SendLoginByKeyAsync(client.Account.Login, client.Key, client.Cipher, "hu", token);
++                var routes = await discovery.ReceiveGameLoginAsync(token);
++                Check(routes.Success && routes.CharacterList.Characters[0].Id == client.Account.Pid,
++                    "Bootstrap character identity differs");
++                var character = routes.CharacterList.Characters[0];
++                Check(character.Address == 0x0100007f && character.Port == config.GamePort,
++                    "Bootstrap did not advertise the fixture character's owning core");
++                Check(character.X == config.StartX * 100 && character.Y == config.StartY * 100,
++                    "Bootstrap character coordinates differ");
++                proof.RouteBootstrapPorts.Add(config.RoutingBootstrapPort);
++                proof.RouteSelectedPorts.Add(character.Port);
++                ++proof.RouteRedirects;
++                entryPort = character.Port;
++                Stage("advertised character endpoint verified");
++            }
++            await Enter(client, entryPort, token);
+             proof.LoginMs.Add(clock.Elapsed.TotalMilliseconds);
+         }
+         static async Task Enter(Client client, int port, CancellationToken token)
+@@ -1353,6 +1382,14 @@
+             await client.Game.SendLoginByKeyAsync(client.Account.Login, client.Key, client.Cipher, "hu", token);
+             var list = await client.Game.ReceiveGameLoginAsync(token);
+             Check(list.Success && list.CharacterList.Characters[0].Id == client.Account.Pid, "Fixture character identity differs");
++            if (config.RoutingRequired)
++            {
++                var character = list.CharacterList.Characters[0];
++                Check(character.Address == 0x0100007f &&
++                    (character.Port == config.GamePort || character.Port == config.WarpGamePort),
++                    "Character list advertised an endpoint outside the owned fixture");
++                ++proof.RouteCharacterLists;
++            }
+             await client.Game.SendCharacterSelectAsync(0, token);
+             await client.Game.WaitForGamePhaseAsync(Metin2ProtocolCodec.PhaseLoading, token);
+             client.Main = Metin2GamePacketCodec.ReadMainCharacter(await client.Game.WaitForMainCharacterAsync(token));

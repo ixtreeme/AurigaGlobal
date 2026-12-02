@@ -29,7 +29,7 @@
 #include <item/DungeonEntryBindings.hpp>
 #include <item/DungeonItems.hpp>
 #include "../world/LocalWarp.hpp"
-#include "../world/map_location.h"
+#include "../ecs/services/MapRoutingService.hpp"
 #include "../ecs/services/MapWorld.hpp"
 #include "../ecs/systems/AffectSystem.hpp"
 #include <openssl/rand.h>
@@ -96,9 +96,11 @@ bool HasLostCastleEntranceRoute()
         return true;
 
     auto route = [](int map, std::uint32_t& address, std::uint16_t& port) {
-        return CMapLocation::instance().Get(
+        return ecs::map_routing::Resolve(
 #ifdef ENABLE_GENERAL_CH
             g_bChannel,
+#else
+            0,
 #endif
             map, address, port);
     };

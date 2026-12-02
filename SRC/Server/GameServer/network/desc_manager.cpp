@@ -19,7 +19,6 @@
 #include "dev_log.h"
 #include <Core/Logging.hpp>
 #ifdef ENABLE_GENERAL_CH
-#include "map_location.h"
 #endif
 
 struct valid_ip

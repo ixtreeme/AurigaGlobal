@@ -50,7 +50,7 @@
 #include <stdexcept>
 #include <limits>
 #include <random>
-#include "../../SRC/Server/GameServer/world/map_location.h"
+#include "../../SRC/Server/GameServer/ecs/services/MapRoutingService.hpp"
 #include "../../SRC/Server/GameServer/ecs/EcsDiagnostics.hpp"
 #include "../../SRC/Server/GameServer/network/desc.h"
 #include "../../SRC/Server/GameServer/core/log.h"
@@ -309,7 +309,7 @@ int number_ex(int, int, const char*, int) { Unexpected(); }
 bool PlayerItemActions::CanHandleItems(entt::entity, bool, bool) { Unexpected(); }
 bool ecs::PlayerRuntime::IsHack(entt::entity, bool, bool, int) { Unexpected(); }
 bool ecs::PlayerRuntime::IsHack(entt::entity, bool, bool) { Unexpected(); }
-bool CMapLocation::Get(int, int, int&, uint32_t&, uint16_t&) { Unexpected(); }
+bool ecs::map_routing::ResolveAt(uint8_t, int32_t, int32_t, int32_t&, uint32_t&, uint16_t&) { Unexpected(); }
 
 void DESC::Packet(const void*, int) { Unexpected(); }
 // Real descriptor/input objects for the packet-to-movement integration case.

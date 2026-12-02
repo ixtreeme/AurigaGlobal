@@ -30,7 +30,6 @@
 #include "../../world/arena.h"
 #include "../../guild/guild.h"
 #include "../../core/log.h"
-#include "../../world/map_location.h"
 #include "../../social/marriage.h"
 #include "../../social/messenger_manager.h"
 #include "../../entity/mob_manager.h"

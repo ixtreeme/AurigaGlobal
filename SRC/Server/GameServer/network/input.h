@@ -186,7 +186,6 @@ protected:
 	virtual int	Analyze(LPDESC d, uint8_t bHeader, const char * c_pData);
 
 protected:
-	void		MapLocations(const char * c_pData);
 	void		LoginSuccess(uint32_t dwHandle, const char *data);
 	void		PlayerCreateFailure(LPDESC d, uint8_t bType);
 	void		PlayerDeleteSuccess(LPDESC d, const char * data);

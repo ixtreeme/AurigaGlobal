@@ -24,7 +24,6 @@
 #include "protocol.h"
 #include "utils.h"
 #include "fishing.h"
-#include "map_location.h"
 #include "../ecs/services/MapWorld.hpp"
 #include "start_position.h"
 #include "regen.h"
