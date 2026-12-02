@@ -584,6 +584,26 @@ void ViewCallbacks() {
         if (action == 2) Check(Visible(item, player) && Visible(item, other), "same-location respawn lost visibility");
     }
 }
+void ExistingVisibilityEdgeRepair() {
+    Reset(); MapFixture map;
+    const auto a = Entity(ecs::SpatialKind::Character), b = Entity(ecs::SpatialKind::Character);
+    Check(Spawn(a) && Spawn(b), "edge repair setup failed");
+    packets.clear();
+    g_registry.get<ecs::ViewerMap>(a).viewers.erase(b);
+    ecs::VisibilitySystem::Refresh(g_registry, a);
+    Check(Visible(a, b) && packets.empty(), "reverse edge repair resent an existing insert");
+    g_registry.get<ecs::ViewMap>(b).visible.erase(a);
+    ecs::VisibilitySystem::Refresh(g_registry, a);
+    Check(Visible(a, b) && packets.size() == 1 && packets[0].add &&
+        packets[0].source == a && packets[0].viewer == b, "missing forward edge was not republished");
+    packets.clear();
+    g_registry.remove<ecs::ViewerMap>(a);
+    ecs::VisibilitySystem::Refresh(g_registry, a);
+    Check(Visible(a, b) && packets.empty(), "missing edge component was not repaired");
+    g_registry.emplace<ecs::StatusFlags>(a).isObserverMode = true;
+    ecs::VisibilitySystem::Refresh(g_registry, a);
+    Check(!Visible(a, b) && Visible(b, a), "existing edge skipped an observer change");
+}
 void PreparationAndPCs() {
     Reset(); MapFixture map;
     const auto npc = Entity(ecs::SpatialKind::Character);
@@ -2015,6 +2035,7 @@ void RefreshKeepsEveryPairExact() {
 #include "SectorMembershipBenchmark.inc"
 #include "SectorTerrainBenchmark.inc"
 #include "DenseMapBenchmark.inc"
+#include "VisibilityLoadBenchmark.inc"
 int main(int argc, char** argv) {
     try {
         if (argc == 2 && std::string_view(argv[1]) == "--attribute-sharing") {
@@ -2024,6 +2045,10 @@ int main(int argc, char** argv) {
         ecs::MapWorld maps; CHARACTER_MANAGER characters; DESC_MANAGER descriptors; CMotionManager motionManager;
         ecs::VisibilitySystem::Init(g_registry);
         auto recoveryConnection = entt::scoped_connection(g_dispatcher.sink<ecs::EvRecovery>().connect<&Recovered>());
+        if (argc == 2 && (std::string_view(argv[1]) == "--benchmark-visibility-load" || std::string_view(argv[1]) == "--verify-visibility-load" || std::string_view(argv[1]) == "--profile-visibility")) {
+            BenchmarkVisibilityLoad(std::string_view(argv[1]) != "--verify-visibility-load", std::string_view(argv[1]) == "--profile-visibility");
+            ecs::VisibilitySystem::Shutdown(g_registry); return 0;
+        }
         if (argc == 2 && (std::string_view(argv[1]) == "--benchmark-dense-map" || std::string_view(argv[1]) == "--verify-dense-map")) {
             BenchmarkDenseMap(std::string_view(argv[1]) == "--benchmark-dense-map");
             ecs::VisibilitySystem::Shutdown(g_registry); return 0;
@@ -2038,7 +2063,7 @@ int main(int argc, char** argv) {
         }
         AttributeSharing();
 
-        MembershipAndSnapshots(); VisibilityRoundTrip(); ViewCallbacks(); PreparationAndPCs();
+        MembershipAndSnapshots(); VisibilityRoundTrip(); ViewCallbacks(); ExistingVisibilityEdgeRepair(); PreparationAndPCs();
         LifetimeAndObservers(); RemovalCallbacksAndTeardown(); PreparationMutationAndIteration();
         NativeBuildingIdentityAndPlacement();
         NativeMovement(); MovementPacketInitializesTheCommand(); ElapsedMovementTiming(); WalkModeOwnership(); MovementVisibilityAndBounds(); MovementCallbackLifetime();

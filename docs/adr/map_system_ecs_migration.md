@@ -547,6 +547,23 @@ client runtime code are unchanged. CH consolidation, dynamic zones and parallel
 world mutation remain deferred. See [the ECS-only world report](../reports/map_ecs_world_facade_retirement_2026-12-01.md)
 for measured validation and remaining playthrough/profiling gates.
 
+## Fifteenth checkpoint: dense visibility refresh
+
+Visibility keeps complete, still-visible mutual edges through a callback-free
+read path. It shares the existing directed predicate after proving both actors
+active, while incomplete edges, publication/removal and component/packet
+callbacks retain the guarded mutation path. Recipient collection reserves a
+bounded capacity hint from ECS sector membership; it does not cache recipients.
+
+A production-code load harness covers 300/400 active PCs in one cell, across
+eight sectors and at a four-sector seam. Counterbalanced before/after runs show
+47.5–59.4% less steady refresh time and 5.2–9.2% less recipient-gathering time.
+These are complete player-sweep CPU phase timings with recording transport
+leaves. They do not measure a server tick, 400 TLS clients, combat or rendering;
+dense visibility remains quadratic. Owner-thread guards and the inherited tick
+and worker scheduling are retained. See [the visibility report](../reports/visibility_dense_load_2026-12-02.md)
+for the profile, paired samples, correctness and Unity integration evidence.
+
 ## Alternatives and next checkpoints
 
 Keeping an ECS mirror beside the native map index would allow the two to drift.

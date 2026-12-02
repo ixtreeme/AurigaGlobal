@@ -38,7 +38,7 @@ inline std::vector<entt::entity> GetEntitiesInRange(entt::registry& reg, entt::e
         return result;
 
     // Resolve from position/map so a detached source can still notify nearby
-    // clients. Membership of each recipient is checked by native enumeration.
+    // clients. Recipients come from the guarded ECS membership walk.
     const auto* sourcePos = reg.try_get<ecs::Position>(source);
     const auto* sourceMap = reg.try_get<ecs::MapIndex>(source);
     if (!sourcePos || !sourceMap)
@@ -46,6 +46,13 @@ inline std::vector<entt::entity> GetEntitiesInRange(entt::registry& reg, entt::e
     const auto sector = ecs::SectorHandleAt(sourceMap->value, sourcePos->x, sourcePos->y);
     if (!sector)
         return result;
+
+    auto& runtime = ecs::MapWorld::instance().MapRuntime();
+    // Dense broadcasts used to grow this vector once for every power of two.
+    // The local population is a cheap hint; bound speculative allocation when
+    // a sector is full of loot, and let the vector grow for larger populations.
+    if (const auto* members = runtime.ReadMembers(sector))
+        result.reserve(std::min<size_t>(members->values.size(), 512));
 
     const auto origin = *sourcePos;
     const int32_t mapIndex = sourceMap->value;
@@ -55,7 +62,7 @@ inline std::vector<entt::entity> GetEntitiesInRange(entt::registry& reg, entt::e
     const bool storyActor = reg.all_of<SpyQuest::Actor>(source);
     bool sourceListed = false;
     // ECS membership lists each member once; the guarded walk cannot repeat it.
-    map::queries::VisitAround(ecs::MapWorld::instance().MapRuntime(), reg, sector, [&](entt::entity e) {
+    map::queries::VisitAround(runtime, reg, sector, [&](entt::entity e) {
         if (!kinds.contains(e) || kinds.get(e).kind != ecs::SpatialKind::Character) return;
         if (!positions.contains(e) || !maps.contains(e) || maps.get(e).value != mapIndex) return;
         const auto& pos = positions.get(e);

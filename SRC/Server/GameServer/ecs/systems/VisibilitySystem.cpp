@@ -56,10 +56,11 @@ int64_t PairReach(entt::registry& reg, entt::entity a, entt::entity b) {
     if((bId&&reg.any_of<CaravanQuest::Actor,CaravanQuest::Rider>(a))||(aId&&reg.any_of<CaravanQuest::Actor,CaravanQuest::Rider>(b)))return StoryReach;
     return VIEW_RANGE + VIEW_BONUS_RANGE;
 }
-bool CanSee(entt::registry& reg, entt::entity source, entt::entity viewer) {
+// Both entities must already be Active, and distinct. Refresh can reuse that
+// proof across a read-only pair; packet/component callbacks invalidate it.
+bool CanSeeActive(entt::registry& reg, entt::entity source, entt::entity viewer) {
     if(!SpyQuest::CanView(reg,source,viewer))return false;
-    if (source == viewer || !Active(reg, source) || !Active(reg, viewer) ||
-        reg.get<SpatialKindTag>(viewer).kind != SpatialKind::Character ||
+    if (reg.get<SpatialKindTag>(viewer).kind != SpatialKind::Character ||
         reg.get<MapIndex>(source).value != reg.get<MapIndex>(viewer).value) return false;
     // A reserved owned-item drop already has sector membership while its SQL
     // result is pending. It must acquire no view edges before publication.
@@ -72,6 +73,14 @@ bool CanSee(entt::registry& reg, entt::entity source, entt::entity viewer) {
         return std::abs(int64_t(a.x / map::SectorSize) - b.x / map::SectorSize) <= 1 &&
             std::abs(int64_t(a.y / map::SectorSize) - b.y / map::SectorSize) <= 1;
     return Distance(a, b) <= PairReach(reg, source, viewer);
+}
+bool CanSee(entt::registry& reg, entt::entity source, entt::entity viewer) {
+    return source != viewer && Active(reg, source) && Active(reg, viewer) && CanSeeActive(reg, source, viewer);
+}
+bool CompleteEdge(entt::registry& reg, entt::entity source, entt::entity viewer) {
+    const auto* reverse = reg.try_get<ViewerMap>(source);
+    const auto* view = reg.try_get<ViewMap>(viewer);
+    return reverse && view && reverse->viewers.contains(viewer) && view->visible.contains(source);
 }
 // True when the pair has no view edge in either direction and CanSee is
 // false both ways on distance alone. Edge(.., false) is then a no-op for
@@ -111,6 +120,11 @@ Snapshot Capture(entt::registry& reg, entt::entity e) {
 void Edge(entt::registry& reg, entt::entity source, entt::entity viewer, bool add) {
     if (!reg.valid(source) || !reg.valid(viewer)) return;
     if (add) {
+        // CanSee was just evaluated by Refresh. A complete existing edge needs
+        // neither component construction nor another predicate/set insertion.
+        // Missing halves still take the repair path below; fresh edges retain
+        // the recheck after Prepare's potentially reentrant component hooks.
+        if (CompleteEdge(reg, source, viewer)) return;
         if (!Prepare<ViewerMap>(reg, source) || !Prepare<ViewMap>(reg, viewer) ||
             !reg.valid(source) || !reg.all_of<ViewerMap>(source) || !CanSee(reg, source, viewer)) return;
         auto& views = reg.get<ViewMap>(viewer).visible;
@@ -174,6 +188,12 @@ void Refresh(entt::registry& reg, entt::entity e) {
             if (auto* viewers = reg.try_get<ViewerMap>(e)) viewers->viewers.erase(other);
             continue;
         }
+        // No callback can run while checking a complete, unchanged pair. The
+        // snapshot above proves e Active; resolve other once for both directed
+        // predicates, then retain all four published edge halves as they are.
+        // Any missing/changed edge uses the reentrant mutation path below.
+        if (other != e && CompleteEdge(reg, e, other) && CompleteEdge(reg, other, e) &&
+            Active(reg, other) && CanSeeActive(reg, e, other) && CanSeeActive(reg, other, e)) continue;
         Edge(reg, e, other, CanSee(reg, e, other));
         if (!snapshot.Matches(reg)) return;
         Edge(reg, other, e, CanSee(reg, other, e));
