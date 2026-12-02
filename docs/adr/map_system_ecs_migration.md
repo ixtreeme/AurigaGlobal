@@ -10,8 +10,8 @@ retired. Map gameplay no longer owns its old generic-event controller backends
 or map-index-only run state.
 Actor/account/session event timers,
 platform file I/O, integer content APIs and interserver routing remain by scope.
-The twenty-third checkpoint passed 101 native tests, 87 local Unity TLS checks,
-pinned compilation and 905 warp-trigger sanitizer checks. The preceding
+The twenty-fourth checkpoint passed 103 native tests, 79 local Unity TLS checks,
+pinned compilation and 422 actor-lifetime sanitizer checks. The preceding
 checkpoints record the broader map gameplay and guild-land suites. Broader content/
 multiplayer acceptance remains; dynamic zones must wait for that gate too. Earlier
 checkpoints describe their historical stage. This is not a deployed release.
@@ -870,6 +870,40 @@ General actor/account/session events and separate loot/item domain state are
 outside this trigger checkpoint. Dynamic zones still wait for broader content
 and multiplayer acceptance; this does not enable parallel world mutation.
 
+## Twenty-fourth checkpoint: temporary actor lifetimes
+
+Idle NPC, ore and campfire lifetime tasks now use independent ECS kind slots
+and the existing map activity queue. The old generic events, PlayerRuntime
+start wrappers and Mining/DestroyWhenIdle event fields are removed. Original
+300-second idle/retry, 420..900-second ore and 40-second campfire policies remain.
+Task/entity/map identities fence retirement, constructor/removal callbacks and
+successors. Combat started during final slot removal preserves the actor and
+arms another idle deadline. The production PreparedCampfire helper validates
+the captured map generation around asynchronous SQL completion and Show; its
+actual cleanup/publication code is directly covered by the native fixture.
+
+The natural Unity test exposed inherited heartbeat drift: a configured 25-Hz
+clock delivered approximately 21 pulses/s and the 40-second fire lasted
+47.723 seconds. The core now advances fixed consumed boundaries, preserves
+fractional phase and retains the 30-second catch-up cap. Isolated real-source
+probes restored 24.976/24.987 pulses/s with zero/requested8-ms extra sleep work;
+this measures pacing, not GameServer throughput. The HEART public layout and
+the existing worker architecture remain.
+
+GameServer, Database and LoginServer were rebuilt. The native regression suite
+passed 103/103 tests (18.51 s), including deterministic heartbeat phase/cap and
+quantized long-run regressions. The actor/actual-campfire-helper ASAN fixture
+passed 422 checks; its 29 source/header/integration inputs are unchanged by the
+separate clock fix. Unity 6000.3.27f1 compilation and the calendar regression
+validator passed. The full natural-lifetime/two-client flow passed 79 checks:
+fire at 40.031 s, idle NPC at 300.017 s and ore at 692.645 s, followed by eight
+movement broadcasts, four cross-core warps and a private-map round trip. All
+five owned children and SQL stopped; five fixture files and dedicated quest
+rows were restored. Campfire item count returned to its original zero.
+See [the actor lifetime report](../reports/actor_lifetime_ecs_retirement_2026-12-02.md)
+for the final evidence and scope. No normal installation or VPS is deployed.
+Dynamic zones remain deferred.
+
 ## Alternatives and next checkpoints
 
 Keeping an ECS mirror beside the native map index would allow the two to drift.
@@ -891,8 +925,8 @@ map storage work from the remaining services and concurrency changes:
    verification accompany the eighteenth checkpoint.
 4. **Map gameplay retirement and verification:** controller/run ownership,
    map-bound activity timers, guild lands, quest targets and calendar-controlled
-   map waves and NPC proximity triggers are now ECS. The nineteenth through
-   twenty-third checkpoints record their targeted checks;
+   map waves, NPC proximity triggers and temporary actor lifetimes are now ECS.
+   The nineteenth through twenty-fourth checkpoints record their targeted checks;
    complete broader multiplayer/content acceptance before starting dynamic zones.
    Generic actor/account/session timers remain in scope for the existing event engine;
    routing and integer identity formats remain separate architecture work.

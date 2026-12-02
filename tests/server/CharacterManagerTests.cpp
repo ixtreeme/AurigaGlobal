@@ -4,6 +4,9 @@
 #include "../../SRC/Server/GameServer/core/config.h"
 #include "../../SRC/Server/GameServer/core/shutdown_manager.h"
 #include "../../SRC/Server/GameServer/ecs/Registry.hpp"
+#include "../../SRC/Server/GameServer/ecs/services/ActorLifetimeService.hpp"
+#include "../../SRC/Server/GameServer/ecs/services/MapWorld.hpp"
+#include "../../SRC/Server/GameServer/ecs/services/MapActivityService.hpp"
 #include "../../SRC/Server/GameServer/ecs/AIHelpers.hpp"
 #include "../../SRC/Server/GameServer/ecs/EntityFactory.hpp"
 #include "../../SRC/Server/GameServer/ecs/VIDRegistry.hpp"
@@ -46,6 +49,9 @@ void Check(bool value, const char* message) { ++checks; if (!value) throw std::r
 entt::entity Actor(CHARACTER_MANAGER& manager, uint32_t id, bool pc = true) {
     const auto e = g_registry.create();
     g_registry.emplace<ActorData>(e);
+    g_registry.emplace<ecs::TagCharacter>(e);g_registry.emplace<ecs::Position>(e,100,100,0);
+    g_registry.emplace<ecs::CharacterType>(e,uint8_t(pc?CHAR_TYPE_PC:CHAR_TYPE_MONSTER));
+    g_registry.emplace<ecs::RaceState>(e,0u,0u);
     g_registry.emplace<ecs::VIDComponent>(e, id);
     g_registry.emplace<ecs::PlayerName>(e, "player" + std::to_string(id));
     g_registry.emplace<ecs::MapIndex>(e, 1);
@@ -56,6 +62,7 @@ entt::entity Actor(CHARACTER_MANAGER& manager, uint32_t id, bool pc = true) {
         CPIDRegistry::Instance().Register(id, e);
         manager.GetPCMap()[g_registry.get<ecs::PlayerName>(e).value] = e;
     } else g_registry.emplace<ecs::TagMonster>(e);
+    if(auto* world=ecs::MapWorld::instance_ptr())Check(world->MembershipOps().Insert(world->SectorAt(1,100,100),e),"manager actor map placement failed");
     return e;
 }
 entt::entity Item(uint32_t vnum, uint32_t count = 1) {
@@ -65,6 +72,7 @@ entt::entity Item(uint32_t vnum, uint32_t count = 1) {
 }
 void Reset(CHARACTER_MANAGER& manager) {
     onView = onDestroy = onUpdate = onSave = onVictim = {}; onRetire = {};
+    if(auto* world=ecs::MapWorld::instance_ptr())world->Activities().Clear();
     event_destroy(); despawnHeart.pulse = 0; despawnHeart.passes_per_sec = 25;
     manager.ClearEventData();
     manager.Destroy();
@@ -226,6 +234,7 @@ void UpdateChecks(CHARACTER_MANAGER& manager) {
 }
 
 LPHEART thecore_heart = &despawnHeart;
+int64_t thecore_pulse(){return despawnHeart.pulse;}
 void ContinueOnFatalError() { Unexpected(); }
 
 std::shared_ptr<spdlog::logger> logging::GetErrorLogger() {
@@ -377,6 +386,8 @@ entt::entity CPartyManager::CreateParty(entt::entity) { Unexpected(); }
 void PartySystem::Join(entt::entity, uint32_t) { Unexpected(); }
 void PartySystem::Link(entt::entity, entt::entity) { Unexpected(); }
 
+namespace ecs {MapWorld::MapWorld()=default;MapWorld::~MapWorld()=default;}
+
 bool ecs::MapWorld::GetMovablePosition(int32_t, int32_t, int32_t, PIXEL_POSITION&) { Unexpected(); }
 
 void DungeonSystem::DeadCharacter(entt::entity, entt::entity) { Unexpected(); }
@@ -401,106 +412,76 @@ void CLIENT_DESC::Packet(const void*, int) { Unexpected(); }
 
 
 namespace {
-LPEVENT DespawnTimer(entt::entity e, bool ore) {
-    const auto* events = g_registry.try_get<ecs::LegacyCharEvents>(e);
-    return events ? (ore ? events->mining : events->destroyWhenIdle) : nullptr;
-}
-void StartDespawn(entt::entity e, bool ore) {
-    if (ore) ecs::PlayerRuntime::StartOreDespawnEvent(e);
-    else ecs::PlayerRuntime::StartDestroyWhenIdleEvent(e);
-}
-void DespawnRun(int pulse) { despawnHeart.pulse = pulse; event_process(pulse); }
-void DespawnChecks(CHARACTER_MANAGER& manager) {
-    for (bool ore : {false, true}) {
-        const int delay = 25 * (ore ? 900 : 300);
-        const auto actor = [&] { auto e = Actor(manager, 100, false); g_registry.get<ActorData>(e).race = 20047; return e; };
-        Reset(manager); auto e = actor(); StartDespawn(e, ore); auto timer = DespawnTimer(e, ore);
-        Check(timer && event_time(timer) == delay, "native despawn cadence changed");
-        StartDespawn(e, ore);
-        Check(DespawnTimer(e, ore) == timer && event_count() == 1, "despawn start duplicated/reset timer");
-        onDestroy = [&](entt::entity current) {
-            Check(!DespawnTimer(current, ore), "timer not detached before destruction");
-            manager.DestroyCharacter(current);
-        };
-        DespawnRun(delay);
-        Check(!g_registry.valid(e) && !timer->q_el && destroys == 1 && manager.FindEntity(100) == entt::null,
-            "native despawn did not retire through manager");
+namespace lifetime=ecs::actor_lifetime;
+lifetime::Kind DespawnKind(bool ore){return ore?lifetime::Kind::Ore:lifetime::Kind::Idle;}
+ecs::activity::Handle DespawnTimer(entt::entity e,bool ore){const auto state=lifetime::Read(e,DespawnKind(ore));return state?state->task:ecs::activity::Handle{};}
+void StartDespawn(entt::entity e,bool ore){if(ore)lifetime::StartOre(e);else lifetime::StartIdle(e);}
+void DespawnRun(int delay){const auto pulse=ecs::MapWorld::instance().Activities().Pulse()+delay;despawnHeart.pulse=pulse;ecs::UpdateMapActivities(pulse);}
+void DespawnChecks(CHARACTER_MANAGER& manager){
+    auto& activities=ecs::MapWorld::instance().Activities();
+    for(bool ore:{false,true}){
+        const int delay=25*(ore?900:300);
+        const auto actor=[&]{const auto e=Actor(manager,100,false);g_registry.get<ActorData>(e).race=20047;g_registry.get<ecs::RaceState>(e).baseRace=20047;return e;};
+        Reset(manager);auto e=actor();StartDespawn(e,ore);const auto timer=DespawnTimer(e,ore);
+        Check(bool(timer)&&activities.Valid(timer),"native ECS despawn did not arm");StartDespawn(e,ore);
+        Check(DespawnTimer(e,ore)==timer&&activities.Size()==1,"ECS despawn start duplicated/reset timer");
+        onDestroy=[&](entt::entity current){Check(!DespawnTimer(current,ore),"ECS lifetime not detached before manager destruction");manager.DestroyCharacter(current);};
+        DespawnRun(delay-1);Check(g_registry.valid(e)&&destroys==0,"native despawn cadence shortened");DespawnRun(1);
+        Check(!g_registry.valid(e)&&!activities.Valid(timer)&&destroys==1&&manager.FindEntity(100)==entt::null,"native ECS despawn did not retire through real manager");
 
-        Reset(manager); e = actor(); StartDespawn(e, ore); timer = DespawnTimer(e, ore);
-        manager.DestroyCharacter(e); const auto replacement = actor();
-        Check(replacement != e && entt::to_entity(replacement) == entt::to_entity(e), "fixture did not recycle generation");
-        DespawnRun(delay);
-        Check(g_registry.valid(replacement) && destroys == 1 && !timer->q_el, "old timer retired recycled character");
+        Reset(manager);e=actor();StartDespawn(e,ore);const auto recycledTask=DespawnTimer(e,ore);manager.DestroyCharacter(e);const auto replacement=actor();
+        Check(replacement!=e&&entt::to_entity(replacement)==entt::to_entity(e),"fixture did not recycle generation");DespawnRun(delay);
+        Check(g_registry.valid(replacement)&&destroys==1&&!activities.Valid(recycledTask),"old ECS timer retired recycled character");
 
-        Reset(manager); e = actor(); StartDespawn(e, ore); timer = DespawnTimer(e, ore);
-        auto& slots = g_registry.get<ecs::LegacyCharEvents>(e);
-        (ore ? slots.mining : slots.destroyWhenIdle) = nullptr;
-        StartDespawn(e, ore); auto newer = DespawnTimer(e, ore);
-        Check(timer->func(timer, 0) == 0 && DespawnTimer(e, ore) == newer && g_registry.valid(e),
-            "stale callback cleared replacement slot");
-        event_cancel(&newer);
-        DespawnRun(delay); Check(g_registry.valid(e) && destroys == 0, "cancelled/superseded timer destroyed character");
+        Reset(manager);e=actor();StartDespawn(e,ore);const auto old=DespawnTimer(e,ore);DespawnRun(1);
+        g_registry.get<lifetime::State>(e).slots[size_t(DespawnKind(ore))].task={};StartDespawn(e,ore);const auto newer=DespawnTimer(e,ore);
+        Check(newer&&newer!=old,"replacement lifetime did not get a fresh task");DespawnRun(delay-1);
+        Check(!activities.Valid(old)&&DespawnTimer(e,ore)==newer&&g_registry.valid(e),"stale ECS callback cleared replacement slot");
+        activities.Cancel(newer);DespawnRun(1);Check(g_registry.valid(e)&&destroys==0,"cancelled/superseded lifetime destroyed character");
 
-        for (bool removeSlot : {false, true}) {
-            Reset(manager); e = actor(); StartDespawn(e, ore); timer = DespawnTimer(e, ore);
-            if (removeSlot) g_registry.remove<ecs::LegacyCharEvents>(e);
-            else g_registry.remove<ecs::TagMonster>(e);
-            DespawnRun(delay);
-            Check(g_registry.valid(e) && !DespawnTimer(e, ore) && !timer->q_el,
-                "removed/untyped timer owner was recreated/retired");
+        for(bool removeSlot:{false,true}){
+            Reset(manager);e=actor();StartDespawn(e,ore);const auto removed=DespawnTimer(e,ore);
+            if(removeSlot)g_registry.remove<lifetime::State>(e);else g_registry.remove<ecs::TagMonster>(e);
+            DespawnRun(delay);Check(g_registry.valid(e)&&!DespawnTimer(e,ore)&&!activities.Valid(removed),"removed/untyped ECS lifetime owner was recreated/retired");
         }
-        for (int action = 0; action < 3; ++action) {
-            Reset(manager); e = actor();
-            struct Observer {
-                std::function<void(entt::registry&, entt::entity)> fn;
-                void Run(entt::registry& reg, entt::entity current) { fn(reg, current); }
-            } observer {[&](entt::registry& reg, entt::entity current) {
-                if (action == 0) manager.DestroyCharacter(current);
-                if (action == 1) reg.remove<ecs::LegacyCharEvents>(current);
-                if (action == 2) StartDespawn(current, ore);
+        for(int action=0;action<3;++action){
+            Reset(manager);e=actor();
+            struct Observer{std::function<void(entt::registry&,entt::entity)> fn;void Run(entt::registry& reg,entt::entity current){fn(reg,current);}} observer{[&](entt::registry& reg,entt::entity current){
+                if(action==0)manager.DestroyCharacter(current);if(action==1)reg.remove<lifetime::State>(current);if(action==2)StartDespawn(current,ore);
             }};
-            entt::scoped_connection connection = g_registry.on_construct<ecs::LegacyCharEvents>().connect<&Observer::Run>(observer);
-            StartDespawn(e, ore);
-            Check(event_count() == (action == 2 ? 1 : 0), "construction callback produced invalid/duplicate timer");
+            {entt::scoped_connection connection=g_registry.on_construct<lifetime::State>().connect<&Observer::Run>(observer);StartDespawn(e,ore);}
+            Check(activities.Size()==(action==2?1u:0u),"ECS construction callback produced invalid/duplicate lifetime");
         }
     }
-    Reset(manager); auto e = Actor(manager, 110, false), enemy = Actor(manager, 111);
-    g_registry.emplace<ecs::CombatTarget>(e).target = enemy;
-    StartDespawn(e, false); auto timer = DespawnTimer(e, false); DespawnRun(7500);
-    Check(g_registry.valid(e) && event_time(timer) == 7500, "fighting character did not postpone despawn");
-    g_registry.remove<ecs::CombatTarget>(e); DespawnRun(15000);
-    Check(!g_registry.valid(e), "idle character was not retired on retry");
+    Reset(manager);auto e=Actor(manager,110,false),enemy=Actor(manager,111);g_registry.emplace<ecs::CombatTarget>(e).target=enemy;
+    StartDespawn(e,false);const auto retry=DespawnTimer(e,false);DespawnRun(7500);
+    Check(g_registry.valid(e)&&DespawnTimer(e,false)==retry,"fighting character did not postpone ECS despawn");
+    g_registry.remove<ecs::CombatTarget>(e);DespawnRun(7499);Check(g_registry.valid(e),"idle retry expired early");DespawnRun(1);
+    Check(!g_registry.valid(e),"idle character was not retired on ECS retry");
 
-    for (int action = 0; action < 4; ++action) {
-        Reset(manager); e = Actor(manager, 120, false); StartDespawn(e, false); timer = DespawnTimer(e, false);
-        LPEVENT newer;
-        onVictim = [&](entt::entity current) {
-            onVictim = {};
-            if (action == 0) manager.DestroyCharacter(current);
-            if (action == 1) g_registry.remove<ecs::LegacyCharEvents>(current);
-            if (action == 2) {
-                event_cancel(&g_registry.get<ecs::LegacyCharEvents>(current).destroyWhenIdle);
-                StartDespawn(current, false); newer = DespawnTimer(current, false);
-            }
-            if (action == 3) throw std::runtime_error("injected victim lookup failure");
-        };
-        bool caught = false; try { DespawnRun(7500); } catch (const std::runtime_error&) { caught = true; }
-        Check(!timer->q_el && destroys == (action == 0 ? 1 : 0), "victim callback caused stale/double destruction");
-        if (action == 2) Check(DespawnTimer(e, false) == newer, "victim callback replacement was cleared");
-        if (action == 3) Check(caught && !DespawnTimer(e, false), "throwing lookup stranded timer");
+    for(int action=0;action<4;++action){
+        Reset(manager);e=Actor(manager,120,false);StartDespawn(e,false);const auto timer=DespawnTimer(e,false);ecs::activity::Handle newer;
+        onVictim=[&](entt::entity current){onVictim={};if(action==0)manager.DestroyCharacter(current);if(action==1)g_registry.remove<lifetime::State>(current);
+            if(action==2){lifetime::Stop(current,lifetime::Kind::Idle);StartDespawn(current,false);newer=DespawnTimer(current,false);}
+            if(action==3)throw std::runtime_error("injected victim lookup failure");};
+        bool caught{};try{DespawnRun(7500);}catch(const std::runtime_error&){caught=true;}
+        Check(!activities.Valid(timer)&&destroys==(action==0?1:0),"victim callback caused stale/double ECS destruction");
+        if(action==2)Check(DespawnTimer(e,false)==newer,"victim callback replacement was cleared");
+        if(action==3)Check(caught&&!DespawnTimer(e,false),"throwing lookup stranded ECS lifetime");
     }
-    Reset(manager); e = Actor(manager, 130, false);
-    StartDespawn(e, true); Check(!DespawnTimer(e, true), "non-ore started ore timer");
-    g_registry.get<ActorData>(e).race = 20047; StartDespawn(e, true); timer = DespawnTimer(e, true);
-    g_registry.get<ActorData>(e).race = 0; DespawnRun(22500);
-    Check(g_registry.valid(e) && !DespawnTimer(e, true), "changed prototype retired by old ore timer");
-    Reset(manager); e = g_registry.create();
-    StartDespawn(e, false); StartDespawn(e, true); StartDespawn(entt::null, false);
-    Check(event_count() == 0, "invalid entity gained timer");
+    Reset(manager);e=Actor(manager,130,false);StartDespawn(e,true);Check(!DespawnTimer(e,true),"non-ore started ore lifetime");
+    g_registry.get<ActorData>(e).race=20047;g_registry.get<ecs::RaceState>(e).baseRace=20047;StartDespawn(e,true);
+    g_registry.get<ActorData>(e).race=0;g_registry.get<ecs::RaceState>(e).baseRace=0;DespawnRun(22500);
+    Check(g_registry.valid(e)&&!DespawnTimer(e,true),"changed prototype retired by old ore lifetime");
+    Reset(manager);e=g_registry.create();StartDespawn(e,false);StartDespawn(e,true);StartDespawn(entt::null,false);
+    Check(activities.Size()==0&&event_count()==0,"invalid entity gained a timer");
 }
 }
 int main() {
     try {
+        ecs::MapWorld world;
+        ecs::map::SectorBinding binding{ecs::map::SectorPackageAt(0,0),nullptr};
+        Check(bool(world.MapRuntime().Publish(1,1,{0,0,6400,6400,50},std::span(&binding,1))),"manager fixture map publication failed");
         CHARACTER_MANAGER manager;
 
         CShutdownManager shutdown;

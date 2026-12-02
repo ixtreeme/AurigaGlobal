@@ -14,6 +14,7 @@ activity_files = {
     'social/wedding.cpp', 'social/wedding.h', 'dungeon/dungeon.cpp', 'dungeon/dungeon.h',
     'quest/questlua_oxevent.cpp',
     'entity/target.cpp', 'entity/target.h', 'quest/questlua_target.cpp',
+    'item/TypedWorldUtilities.cpp', 'item/PreparedCampfire.hpp',
 }
 ecs_controller_files = {
     'dungeon/DungeonUi.cpp', 'mission_pass/MissionPassSystem.cpp',
@@ -49,6 +50,8 @@ for path in (*game.rglob('*'), *(root / 'tests/server').rglob('*')):
             errors.append(relative + ': retired static VID-owned map wave backend')
         if re.search(r'\b(?:warp_npc_event|FuncCheckWarp|StartWarpNPCEvent|warpNPC|WarpNPC)\b', code):
             errors.append(relative + ': retired generic-event warp NPC polling')
+        if re.search(r'\b(?:destroy_when_idle_event|kill_ore_load_event|kill_campfire_event|StartDestroyWhenIdleEvent|StartOreDespawnEvent|DespawnSlot|FindDespawnSlot|OwnsDespawnEvent|ProcessDespawnEvent|StartDespawnEvent|destroyWhenIdle)\b|\bCharEvent::Mining\b|\bLPEVENT\s+mining\b', code):
+            errors.append(relative + ': retired generic-event world actor lifetime')
         gameplay_relative = path.relative_to(game).as_posix() if path.is_relative_to(game) else ''
         if (gameplay_relative in activity_files or gameplay_relative.startswith('dungeon/')) and re.search(r'\b(?:LPEVENT|EVENTINFO|EVENTFUNC|event_create|event_cancel|event_reset_time)\b', code):
             errors.append(relative + ': generic event backend returned to map activities')
@@ -67,4 +70,4 @@ if (root / 'tests/server/NativeMapViews.hpp').exists():
     errors.append('tests/server/NativeMapViews.hpp: retired native map views returned')
 if errors:
     raise SystemExit('\n'.join(errors))
-print('MAP_ECS_BOUNDARY_PASSED gameplay_native_map_dependencies=0 legacy_map_controllers=0 legacy_land_objects=0 legacy_quest_target_events=0 legacy_static_map_waves=0 legacy_warp_npc_events=0')
+print('MAP_ECS_BOUNDARY_PASSED gameplay_native_map_dependencies=0 legacy_map_controllers=0 legacy_land_objects=0 legacy_quest_target_events=0 legacy_static_map_waves=0 legacy_warp_npc_events=0 legacy_actor_lifetime_events=0')

@@ -109,6 +109,17 @@ if(MSVC)
 endif()
 add_test(NAME warp_trigger_lifecycle COMMAND WarpTriggerLifecycleTests)
 set_tests_properties(warp_trigger_lifecycle PROPERTIES LABELS "server;map" TIMEOUT 60)
+add_executable(ActorLifetimeLifecycleTests EXCLUDE_FROM_ALL ${CMAKE_SOURCE_DIR}/tests/server/ActorLifetimeLifecycleTests.cpp ecs/services/ActorLifetimeService.cpp ecs/services/MapActivityService.cpp)
+target_link_libraries(ActorLifetimeLifecycleTests PRIVATE SERVER EnTT::EnTT LUA S_Core S_Base AurigaMapRuntime AurigaItemCatalog AurigaItemDomain)
+if(MSVC)
+    target_compile_options(ActorLifetimeLifecycleTests PRIVATE /Gy)
+    target_link_options(ActorLifetimeLifecycleTests PRIVATE /OPT:REF /OPT:NOICF)
+endif()
+add_test(NAME actor_lifetime_lifecycle COMMAND ActorLifetimeLifecycleTests)
+set_tests_properties(actor_lifetime_lifecycle PROPERTIES LABELS "server;map" TIMEOUT 60)
+add_executable(HeartTimingTests EXCLUDE_FROM_ALL ${CMAKE_SOURCE_DIR}/tests/server/HeartTimingTests.cpp)
+add_test(NAME heart_timing COMMAND HeartTimingTests)
+set_tests_properties(heart_timing PROPERTIES LABELS server TIMEOUT 60)
 add_executable(WarMapLifecycleTests EXCLUDE_FROM_ALL ${CMAKE_SOURCE_DIR}/tests/server/WarMapLifecycleTests.cpp world/war_map.cpp ecs/services/MapActivityService.cpp)
 target_link_libraries(WarMapLifecycleTests PRIVATE SERVER EnTT::EnTT LUA S_Core S_Base AurigaMapRuntime AurigaItemCatalog AurigaItemDomain)
 add_test(NAME war_map_lifecycle COMMAND WarMapLifecycleTests)
@@ -1011,6 +1022,8 @@ add_executable(CharacterManagerTests EXCLUDE_FROM_ALL
     ${CMAKE_SOURCE_DIR}/tests/server/CharacterManagerTests.cpp
     entity/char_manager.cpp
     ecs/services/MapWaveService.cpp
+    ecs/services/ActorLifetimeService.cpp
+    ecs/services/MapActivityService.cpp
     ecs/VIDRegistry.cpp
     ecs/PIDRegistry.cpp
     world/event.cpp

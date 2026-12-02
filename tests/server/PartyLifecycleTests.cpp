@@ -5,6 +5,7 @@
 #include "../../SRC/Server/GameServer/entity/char_manager.h"
 #include "../../SRC/Server/GameServer/network/p2p.h"
 #include "../../SRC/Server/GameServer/ecs/services/MapWorld.hpp"
+#include "../../SRC/Server/GameServer/ecs/services/ActorLifetimeService.hpp"
 #include "../../SRC/Server/GameServer/dungeon/dungeon.h"
 #include "../../SRC/Server/GameServer/world/event.h"
 #include "../../SRC/Server/GameServer/core/config.h"
@@ -237,7 +238,10 @@ const TMobTable* GetMobTable(entt::entity e) {
     table.dwVnum = a->mobVnum;
     return &table;
 }
-void StartDestroyWhenIdleEvent(entt::entity) { ++idleDestroyRequests; }
+}
+
+namespace ecs::actor_lifetime {
+bool StartIdle(entt::entity) { ++idleDestroyRequests; return true; }
 }
 
 namespace ecs::SocialSystem {

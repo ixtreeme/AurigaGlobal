@@ -33,8 +33,6 @@ struct LegacyCharEvents {
     LPEVENT timed { nullptr };
     LPEVENT warp { nullptr };
     LPEVENT drop { nullptr };
-    LPEVENT mining { nullptr };
-    LPEVENT destroyWhenIdle { nullptr };
     LPEVENT save { nullptr };
 };
 

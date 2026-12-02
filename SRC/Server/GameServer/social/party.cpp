@@ -1,5 +1,6 @@
 #include "TypedUniqueAccessories.hpp"
 #include "stdafx.h"
+#include "../ecs/services/ActorLifetimeService.hpp"
 #include "../ecs/systems/CombatSystem.hpp"
 #include <Core/Logging.hpp>
 #include "../ecs/systems/PlayerRuntimeSystem.hpp"
@@ -440,7 +441,7 @@ namespace PartySystem
 				else
 				{
 					CombatSystem::SetLastAttacked(member, dwTime);
-					ecs::PlayerRuntime::StartDestroyWhenIdleEvent(member);
+					ecs::actor_lifetime::StartIdle(member);
 				}
 
 				ecs::SocialSystem::SetParty(member, entt::null);

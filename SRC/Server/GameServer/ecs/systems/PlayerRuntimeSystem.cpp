@@ -40,6 +40,7 @@
 #include "../services/SpatialService.hpp"
 #include "../services/MapWorld.hpp"
 #include "../services/WarpTriggerService.hpp"
+#include "../services/ActorLifetimeService.hpp"
 #include "../map/SectorQueries.hpp"
 
 #include <algorithm>
@@ -879,8 +880,6 @@ LPEVENT* CharEventSlot(entt::entity e, ecs::PlayerRuntime::CharEvent slot)
     case ecs::PlayerRuntime::CharEvent::Timed:    return &events.timed;
     case ecs::PlayerRuntime::CharEvent::Warp:     return &events.warp;
     case ecs::PlayerRuntime::CharEvent::Drop: return &events.drop;
-    case ecs::PlayerRuntime::CharEvent::Mining: return &events.mining;
-    case ecs::PlayerRuntime::CharEvent::DestroyWhenIdle: return &events.destroyWhenIdle;
     case ecs::PlayerRuntime::CharEvent::Save: return &events.save;
     }
     // An enumerator without a case above has nowhere to be stored or cancelled.
@@ -2351,6 +2350,7 @@ void DestroyCharacterStatePre(entt::entity character)
     SkillSystem::StopGyeongGongEvent(character);
 #endif
     ecs::warp_trigger::Stop(character);
+    ecs::actor_lifetime::Stop(character);
     ecs::PlayerRuntime::CancelCharEvent(character, ecs::PlayerRuntime::CharEvent::Recovery);
     ecs::PlayerRuntime::CancelCharEvent(character, ecs::PlayerRuntime::CharEvent::Dead);
     ecs::PlayerRuntime::CancelCharEvent(character, ecs::PlayerRuntime::CharEvent::Save);
@@ -2364,7 +2364,6 @@ void DestroyCharacterStatePre(entt::entity character)
     ActivitySystem::StopFishing(character);
 #endif
 
-    ecs::PlayerRuntime::CancelCharEvent(character, ecs::PlayerRuntime::CharEvent::Mining);
 #ifdef ENABLE_BLOCK_MULTIFARM
     ecs::PlayerRuntime::CancelCharEvent(character, ecs::PlayerRuntime::CharEvent::Drop);
 #endif
@@ -2372,7 +2371,6 @@ void DestroyCharacterStatePre(entt::entity character)
     SkillSystem::CancelAllMobSkillEvents(character);
     AffectSystem::ClearAffect(character, false);
 
-    ecs::PlayerRuntime::CancelCharEvent(character, ecs::PlayerRuntime::CharEvent::DestroyWhenIdle);
 
 
 
@@ -2629,7 +2627,7 @@ void ecs::PlayerRuntime::SetProto(entt::entity e, const CMob* pkMob)
 
     CHARACTER_MANAGER::instance().RegisterRaceNumMap(e);
 
-    ecs::PlayerRuntime::StartOreDespawnEvent(e);
+    ecs::actor_lifetime::StartOre(e);
 }
 
 const CMob* ecs::PlayerRuntime::GetProto(entt::entity e)
