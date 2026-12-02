@@ -29,6 +29,9 @@
 #include "locale_service.h"
 #include "shutdown_manager.h"
 #include "../ecs/services/MapWorld.hpp"
+#ifdef ENABLE_EVENT_MANAGER
+#include "../ecs/services/MapWaveService.hpp"
+#endif
 #include "cmd.h"
 #include <common/CommonDefines.h>
 #include <common/service.h>
@@ -135,222 +138,11 @@ namespace
 	// vdelmek + utols llapot
 	static bool g_bPrevDungeonTicketActive = false;
 	static int  g_iPrevDungeonTicketExtraCount = -1;
-	// ------------------------------------------------------------
-	// Map1 Mass Spawn events (event_table.sql driven)
-	//  - TANAKA_EVENT: vnum 5000
-	//  - GOLDEN_FROG_EVENT: vnum 124
-	// New wave spawns ONLY when previous wave is fully cleared.
-	// Positions are based on the old Lua grid (tile coords).
-	// ------------------------------------------------------------
-// NOTE:
-// TANAKA_EVENT and GOLDEN_FROG_EVENT are part of the Event Manager enum (tables.h).
-// Do NOT define them as preprocessor macros here, otherwise the numeric indices can
-// drift and you'll end up triggering the wrong scheduled event from event_table.sql.
-
-	struct TMap1WaveEventState
-	{
-		uint8_t eventIndex;
-		uint32_t mobVnum;
-		const char* name;
-		int32_t mapIndex;
-		int32_t defaultWaveCount;
-
-		bool wasActive = false;
-		bool hadWave = false;
-		time_t nextRetryTime = 0;
-
-		std::unordered_set<uint32_t> aliveVIDs;
-	};
-
-	static TMap1WaveEventState s_TanakaWave{ TANAKA_EVENT, 5000u, "Tanaka", 1, 300 };
-	static TMap1WaveEventState s_GoldenFrogWave{ GOLDEN_FROG_EVENT, 124u, "Golden Frogs", 1, 300 };
-
-	// Lua tile grid
-	constexpr int32_t kWaveStartX = 81;
-	constexpr int32_t kWaveEndX = 450;
-	constexpr int32_t kWaveStartY = 66;
-	constexpr int32_t kWaveEndY = 450;
-	constexpr int32_t kWaveStep = 20;
-
-	// GM safe zone (do not spawn inside)
-	constexpr int32_t kGmX1 = 249;
-	constexpr int32_t kGmY1 = 233;
-	constexpr int32_t kGmX2 = 298;
-	constexpr int32_t kGmY2 = 278;
-
-	static void Map1Wave_Prune(CHARACTER_MANAGER& mgr, TMap1WaveEventState& st)
-	{
-		if (st.aliveVIDs.empty())
-			return;
-
-		std::vector<uint32_t> toErase;
-		toErase.reserve(st.aliveVIDs.size());
-
-		for (const uint32_t vid : st.aliveVIDs)
-		{
-			const entt::entity character = mgr.FindEntity(vid);
-			if (character == entt::null)
-			{
-				toErase.push_back(vid);
-				continue;
-			}
-
-			if (CombatSystem::IsDead(character) || ecs::PlayerRuntime::GetMapIndex(character) != st.mapIndex || ecs::PlayerRuntime::GetRaceNum(character) != st.mobVnum)
-			{
-				toErase.push_back(vid);
-				continue;
-			}
-		}
-
-		for (const uint32_t vid : toErase)
-			st.aliveVIDs.erase(vid);
-	}
-
-	static void Map1Wave_Cleanup(CHARACTER_MANAGER& mgr, TMap1WaveEventState& st)
-	{
-		const auto aliveVIDs = std::exchange(st.aliveVIDs, {});
-		for (const uint32_t vid : aliveVIDs)
-		{
-			const entt::entity character = mgr.FindEntity(vid);
-			if (character != entt::null && ecs::PlayerRuntime::GetRaceNum(character) == st.mobVnum
-				&& ecs::PlayerRuntime::GetMapIndex(character) == st.mapIndex)
-				mgr.DestroyCharacter(character);
-		}
-		st.hadWave = false;
-		st.nextRetryTime = 0;
-	}
-
-	static int32_t Map1Wave_GetWaveCount(const TMap1WaveEventState& st, const TEventManagerData* ev)
-	{
-		int32_t waveCount = st.defaultWaveCount;
-
-		// Optional: event_table value[0] can override wave size (0 -> default).
-		if (ev && ev->value[0] > 0)
-			waveCount = static_cast<int32_t>(ev->value[0]);
-
-		if (waveCount < 1) waveCount = 1;
-		if (waveCount > 1000) waveCount = 1000;
-		return waveCount;
-	}
-
-	static int32_t Map1Wave_SpawnWave(CHARACTER_MANAGER& mgr, TMap1WaveEventState& st, const TEventManagerData* ev)
-	{
-		PIXEL_POSITION base;
-		if (!ecs::MapWorld::instance().MapRuntime().Metadata().Base(st.mapIndex, base))
-		{
-			LOG_ERROR("Map1Wave_SpawnWave: cannot find base position for map {}", st.mapIndex);
-			return 0;
-		}
-
-		st.aliveVIDs.clear();
-
-		const int32_t targetCount = Map1Wave_GetWaveCount(st, ev);
-		int32_t spawned = 0;
-
-		for (int32_t tx = kWaveStartX; tx <= kWaveEndX && spawned < targetCount; tx += kWaveStep)
-		{
-			for (int32_t ty = kWaveStartY; ty <= kWaveEndY && spawned < targetCount; ty += kWaveStep)
-			{
-				const bool inGmZone = (tx >= kGmX1 && tx <= kGmX2 && ty >= kGmY1 && ty <= kGmY2);
-				if (inGmZone)
-					continue;
-
-				const int32_t x = base.x + (tx * 100);
-				const int32_t y = base.y + (ty * 100);
-
-				if (const entt::entity mob = mgr.SpawnMobEntity(st.mobVnum, st.mapIndex, x, y, 0, true, -1, true);
-					ecs::PlayerRuntime::IsValid(mob))
-				{
-					st.aliveVIDs.insert(ecs::PlayerRuntime::GetPacketVID(mob));
-					++spawned;
-				}
-			}
-		}
-
-		if (spawned > 0)
-		{
-			char buf[256];
-			snprintf(buf, sizeof(buf), "[Event] %d %s have been spawned!", spawned, st.name);
-			SendNoticeMap(buf, st.mapIndex, true);
-			SendNoticeMap("No new spawns will occur until you kill the last one!", st.mapIndex, true);
-			BroadcastNotice("!! EVENT STARTED!! ENTER:MAP1-->URIEL!!", true);
-
-		}
-
-		return spawned;
-	}
-
-	static void Map1Wave_UpdateOne(CHARACTER_MANAGER& mgr, TMap1WaveEventState& st, int iPulse)
-	{
-		const TEventManagerData* ev = mgr.CheckEventIsActive(st.eventIndex, 0);
-		const bool active = (ev != nullptr);
-
-		if (!active)
-		{
-			if (st.wasActive)
-			{
-				// Event ended -> cleanup remaining spawned mobs
-				Map1Wave_Cleanup(mgr, st);
-			}
-
-			st.wasActive = false;
-			return;
-		}
-
-		st.wasActive = true;
-
-		// run once per second
-		if (0 != (iPulse % PASSES_PER_SEC(1)))
-			return;
-
-		const time_t now = get_global_time();
-		if (st.nextRetryTime != 0 && now < st.nextRetryTime)
-			return;
-
-		const size_t before = st.aliveVIDs.size();
-		Map1Wave_Prune(mgr, st);
-
-		// If previous wave just got cleared -> notice
-		if (st.hadWave && before > 0 && st.aliveVIDs.empty())
-		{
-			SendNoticeMap("[Event] Event map clear!", st.mapIndex, true);
-		}
-
-		// Spawn new wave only if there are no alive mobs from this event
-		if (st.aliveVIDs.empty())
-		{
-			const int32_t spawned = Map1Wave_SpawnWave(mgr, st, ev);
-			if (spawned > 0)
-			{
-				st.hadWave = true;
-				st.nextRetryTime = 0;
-			}
-			else
-			{
-				// If spawn was blocked everywhere, do not spam every second
-				st.nextRetryTime = now + 5;
-			}
-		}
-	}
-
-	static void Map1MassSpawnEvents_Update(CHARACTER_MANAGER& mgr, int iPulse)
-	{
-		Map1Wave_UpdateOne(mgr, s_TanakaWave, iPulse);
-		Map1Wave_UpdateOne(mgr, s_GoldenFrogWave, iPulse);
-	}
 
 #endif
 
 }
 
-#ifdef ENABLE_EVENT_MANAGER
-// Called from CHARACTER::Dead (char_battle.cpp) to decrement wave counters
-void Map1MassSpawnEvent_OnMobDead(uint32_t vid)
-{
-	s_TanakaWave.aliveVIDs.erase(vid);
-	s_GoldenFrogWave.aliveVIDs.erase(vid);
-}
-#endif
 
 
 CHARACTER_MANAGER::CHARACTER_MANAGER() :
@@ -385,6 +177,9 @@ void CHARACTER_MANAGER::Destroy()
 
 	// Shutdown must drain deferred requests before walking the live index.
 	FlushPendingDestroy();
+#ifdef ENABLE_EVENT_MANAGER
+    ecs::wave::Clear();
+#endif
 
 	if (CVIDRegistry::Instance().Snapshot().empty())
 		return;
@@ -1161,7 +956,7 @@ void CHARACTER_MANAGER::Update(int iPulse)
 		g_iPrevDungeonTicketExtraCount = nowExtraCount;
 	}
 	// Map1 mass spawn events (Tanaka / Golden Frog)
-	Map1MassSpawnEvents_Update(*this, iPulse);
+	ecs::wave::Update(iPulse);
 #endif
 
 	const bool resetChat = (iPulse % PASSES_PER_SEC(5)) == 0;

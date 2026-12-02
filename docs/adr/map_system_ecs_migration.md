@@ -10,8 +10,8 @@ retired. Map gameplay no longer owns its old generic-event controller backends
 or map-index-only run state.
 Actor/account/session event timers,
 platform file I/O, integer content APIs and interserver routing remain by scope.
-The twenty-first checkpoint passed 99 native tests, 72 local Unity TLS checks,
-pinned compilation and 769 quest-target sanitizer checks. The preceding
+The twenty-second checkpoint passed 100 native tests, 71 local Unity TLS checks,
+pinned compilation and 18,760 wave-lifecycle sanitizer checks. The preceding
 checkpoints record the broader map gameplay and guild-land suites. Broader content/
 multiplayer acceptance remains; dynamic zones must wait for that gate too. Earlier
 checkpoints describe their historical stage. This is not a deployed release.
@@ -802,6 +802,43 @@ four temporary content files were restored or removed. No normal-installation
 or VPS deployment occurred. Rendered marker/map/atlas appearance is unverified.
 Dynamic zones and CH changes remain deferred.
 
+## Twenty-second checkpoint: map event wave ownership
+
+The static Tanaka/Golden Frog map-1 wave controllers and numeric VID member sets
+are removed. `ecs::wave::State` and full entity/controller/map Member relations
+own population, copied calendar metadata, retries and polling state. The service
+index is non-owning. Existing calendar persistence, event IDs, grid/GM exclusion,
+size policy and death/prune notice behavior remain; only the wave runtime moves.
+
+Calendar reload preserves living waves. Spawn/lookup/notice/destruction callbacks
+revalidate generations; Clear wins over outer activation replacement and an
+actor transferred from a Member-removal callback survives the old cleanup.
+Constructor rollback, raw destruction, same-VID/map reuse, exception cleanup and
+owner/read-only guards have dedicated native regressions.
+
+The inherited main loop batches heartbeats before one character update. Exact
+`pulse % passes_per_sec == 0` polling could therefore starve events. An aligned
+ECS deadline now handles crossed/late updates once, with no catch-up burst, and
+extends the 32-bit pulse counter through wrap. Initial timing and the existing
+five-second failed-fill retry are preserved.
+
+Unity now applies the existing individual calendar status packet, previously
+ignored by its LOAD-only handler. A production-dispatch validator and the fresh
+TLS flow cover that change together with monster/stone wave packets. The final
+Release build and 100 selected native tests passed (17.97 s). The final isolated
+12-translation-unit ASAN fixture passed 18,760 checks; feature-off MSVC syntax
+verification and Unity 6000.3.27f1 compilation also passed. See
+[the wave retirement report](../reports/map_ecs_wave_retirement_2026-12-02.md)
+for live results, artifacts and rendering/combat limits. The fresh two-client
+flow passed 71 checks: simultaneous waves, active calendar reload, purge/refill,
+independent stops with four status updates, eight movement broadcasts, four
+cross-core warps and a private-map round trip. Dynamic zone work is
+still deferred; warp/goto polling and ordinary actor/world utility lifetimes
+remain later generic-event retirement candidates.
+The owned SQL clone's original event rows/AUTO_INCREMENT were restored; all
+five test children and SQL stopped normally. No normal installation or VPS
+deployment was performed.
+
 ## Alternatives and next checkpoints
 
 Keeping an ECS mirror beside the native map index would allow the two to drift.
@@ -822,8 +859,9 @@ map storage work from the remaining services and concurrency changes:
    links govern population release; dedicated correctness and playable-flow
    verification accompany the eighteenth checkpoint.
 4. **Map gameplay retirement and verification:** controller/run ownership,
-   map-bound activity timers, guild lands and quest targets are now ECS. The
-   nineteenth through twenty-first checkpoints record their targeted checks;
+   map-bound activity timers, guild lands, quest targets and calendar-controlled
+   map waves are now ECS. The nineteenth through twenty-second checkpoints
+   record their targeted checks;
    complete broader multiplayer/content acceptance before starting dynamic zones.
    Generic actor/account/session timers remain in scope for the existing event engine;
    routing and integer identity formats remain separate architecture work.

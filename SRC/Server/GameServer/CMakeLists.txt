@@ -1002,6 +1002,7 @@ add_test(NAME event_lifecycle COMMAND EventLifecycleTests)
 add_executable(CharacterManagerTests EXCLUDE_FROM_ALL
     ${CMAKE_SOURCE_DIR}/tests/server/CharacterManagerTests.cpp
     entity/char_manager.cpp
+    ecs/services/MapWaveService.cpp
     ecs/VIDRegistry.cpp
     ecs/PIDRegistry.cpp
     world/event.cpp
@@ -1012,6 +1013,18 @@ if(WIN32)
     target_link_libraries(CharacterManagerTests PRIVATE ws2_32 bcrypt secur32 crypt32 shlwapi)
 endif()
 add_test(NAME character_manager COMMAND CharacterManagerTests)
+
+add_executable(MapWaveLifecycleTests EXCLUDE_FROM_ALL
+    ${CMAKE_SOURCE_DIR}/tests/server/MapWaveLifecycleTests.cpp
+    ecs/services/MapWaveService.cpp
+)
+target_link_libraries(MapWaveLifecycleTests PRIVATE SERVER EnTT::EnTT LUA S_Core AurigaMapRuntime AurigaItemCatalog)
+if(MSVC)
+    target_compile_options(MapWaveLifecycleTests PRIVATE /Gy)
+    target_link_options(MapWaveLifecycleTests PRIVATE /OPT:REF /OPT:NOICF)
+endif()
+add_test(NAME map_wave_lifecycle COMMAND MapWaveLifecycleTests)
+set_tests_properties(map_wave_lifecycle PROPERTIES LABELS server TIMEOUT 60)
 
 
 add_executable(GmCommandTests EXCLUDE_FROM_ALL

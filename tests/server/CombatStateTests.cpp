@@ -23,6 +23,7 @@
 #include "../../SRC/Server/GameServer/ecs/systems/QuestSystem.hpp"
 #include "../../SRC/Server/GameServer/ecs/systems/MountSystem.hpp"
 #include "../../SRC/Server/GameServer/ecs/systems/SessionSystem.hpp"
+#include "../../SRC/Server/GameServer/ecs/services/MapWaveService.hpp"
 #include "../../SRC/Server/GameServer/ecs/components/dirty_components.hpp"
 #include "../../SRC/Server/GameServer/ecs/components/movement_components.hpp"
 #include "../../SRC/Server/GameServer/ecs/components/vital_components.hpp"
@@ -628,7 +629,9 @@ CVikingDungeon & CVikingDungeon::instance(void) { UnexpectedService(__func__); }
 void CVikingDungeon::OnMobKilled(entt::entity,entt::entity) { UnexpectedService(__func__); }
 CEasterDungeon & CEasterDungeon::instance(void) { UnexpectedService(__func__); }
 void CEasterDungeon::OnMobKilled(entt::entity,entt::entity) { UnexpectedService(__func__); }
-void Map1MassSpawnEvent_OnMobDead(unsigned int) { UnexpectedService(__func__); }
+// Wave population has its own lifecycle fixture; combat state tests must not
+// silently manufacture a successful encounter transition.
+void ecs::wave::NotifyDeath(entt::entity) { UnexpectedService(__func__); }
 
 
 double ecs::PointSystem::GetPolymorphPoint(entt::entity e, uint8_t p) { return static_cast<int>(Get(e,p)); }

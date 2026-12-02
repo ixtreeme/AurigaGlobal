@@ -118,7 +118,7 @@
 #endif
 
 #ifdef ENABLE_EVENT_MANAGER
-extern void Map1MassSpawnEvent_OnMobDead(uint32_t vid);
+#include "../services/MapWaveService.hpp"
 #endif
 
 
@@ -2228,13 +2228,10 @@ void Dead(entt::entity victim, entt::entity killer, bool immediate)
 	}
 
 #ifdef ENABLE_EVENT_MANAGER
-	// Map1 mass-spawn wave tracking (Tanaka / Golden Frog)
-	if (ecs::PlayerRuntime::IsMonster(victim) && ecs::PlayerRuntime::GetMapIndex(victim) == 1)
-	{
-		const uint32_t vnum = ecs::PlayerRuntime::GetRaceNum(victim);
-		if (vnum == 5000u || vnum == 124u)
-			Map1MassSpawnEvent_OnMobDead(ecs::PlayerRuntime::GetPacketVID(victim));
-	}
+	// The captured ECS relation identifies the original monster wave. Stone
+	// population keeps its existing prune-time clear/notice behavior.
+	if (ecs::PlayerRuntime::IsMonster(victim))
+		ecs::wave::NotifyDeath(victim);
 #endif
 
 
