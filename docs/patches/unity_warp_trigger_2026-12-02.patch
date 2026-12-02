@@ -1,0 +1,142 @@
+--- a/Assets/Metin2/Editor/Metin2MapRuntimeLiveValidator.cs
++++ b/Assets/Metin2/Editor/Metin2MapRuntimeLiveValidator.cs
+@@ -31,6 +31,9 @@
+             public bool RaidRequired;
+             public bool SpyRequired;
+             public bool WavesRequired;
++            public bool WarpTriggersRequired;
++            public int TriggerWarpVnum, TriggerGotoVnum, TriggerGotoApproachX, TriggerWarpApproachX, TriggerGotoTargetX, TriggerGotoTargetY;
++            public int TriggerWarpWorldX, TriggerGotoWorldX, TriggerWorldY;
+             public ushort TanakaEventId, FrogEventId;
+             public bool QuestTargetsRequired;
+             public int QuestTargetNpcVnum, QuestTargetWorldX, QuestTargetWorldY;
+@@ -46,6 +49,8 @@
+             public int Checks, MovementBroadcasts, Warps;
+             public int LandOwnerUpdates, LandBuildingAdds, LandBuildingDeletes;
+             public int WaveInitialMembers, WaveRefillMembers, WaveReloads, WaveStops, WaveStatusUpdates;
++            public int NpcGotoTriggers, NpcWarpTriggers, NpcWarpReturns;
++            public double NpcGotoMs, NpcWarpMs;
+             public int QuestTargetCreates, QuestTargetUpdates, QuestTargetDeletes, QuestTargetArrivals, QuestTargetClicks, QuestTargetDeaths, QuestTargetReplacements;
+             public int PrivateMapCreations, PrivateMapWarps;
+             public int ArenaEntries, ArenaDuelStarts, ArenaReturns;
+@@ -112,6 +117,8 @@
+                     "Observer is outside the movement fixture");
+                 await Task.Delay(1000, token);
+                 Stage("two independent sessions entered");
++                if (config.WarpTriggersRequired)
++                    await VerifyWarpTriggers(actor, observer, token);
+                 if (config.WavesRequired)
+                     await VerifyWaves(actor, observer, token);
+                 if (config.QuestTargetsRequired)
+@@ -206,6 +213,111 @@
+                     File.WriteAllText(Path.Combine(config.OutputRoot, "result.json"), JsonUtility.ToJson(proof, true));
+                 EditorApplication.Exit(exit);
+             }
++        }
++        sealed class TriggerCapture
++        {
++            public readonly HashSet<ushort> Gates = new HashSet<ushort>();
++            public int GotoArrivals;
++            public int SelfDeletes, GotoDeleteBaseline;
++            public Metin2GamePacketCodec.WarpDestination? Warp;
++        }
++        static async Task CaptureTriggers(Client client, uint watchedPlayer, TriggerCapture capture, CancellationToken token)
++        {
++            try
++            {
++                while (!token.IsCancellationRequested)
++                {
++                    var packet = await client.Game.ReceiveGamePacketAsync(token);
++                    if (packet[0] == 1)
++                    {
++                        var add = Metin2GamePacketCodec.ReadEntityAdd(packet);
++                        if (add.Race == config.TriggerWarpVnum || add.Race == config.TriggerGotoVnum)
++                        {
++                            Check(add.Type == (add.Race == config.TriggerWarpVnum ? 3 : 9), "Fixture gate has the wrong native character type");
++                            Check(add.X == (add.Race == config.TriggerWarpVnum ? config.TriggerWarpWorldX : config.TriggerGotoWorldX) && add.Y == config.TriggerWorldY,
++                                "Fixture gate has an unexpected authoritative position");
++                            if (capture.Gates.Add(add.Race))
++                                Stage("proximity gate race=" + add.Race + " type=" + add.Type + " pos=" + add.X + "," + add.Y + " client=" + client.Account.Login);
++                        }
++                        if (add.Vid == watchedPlayer && add.X == config.TriggerGotoTargetX && add.Y == config.TriggerGotoTargetY)
++                        {
++                            if (client.Main.Vid == watchedPlayer)
++                                Check(capture.SelfDeletes > capture.GotoDeleteBaseline, "Goto position reset did not follow a self DELETE");
++                            ++capture.GotoArrivals;
++                        }
++                        if (add.Vid == watchedPlayer && client.Main.Vid == watchedPlayer)
++                            Stage("proximity player reset pos=" + add.X + "," + add.Y + " deletes=" + capture.SelfDeletes);
++                    }
++                    else if (packet[0] == 2 && Metin2GamePacketCodec.ReadEntityDelete(packet) == watchedPlayer)
++                        ++capture.SelfDeletes;
++                    else if (packet[0] == 65)
++                    {
++                        capture.Warp = Metin2GamePacketCodec.ReadWarp(packet);
++                        return;
++                    }
++                }
++            }
++            catch (OperationCanceledException) when (token.IsCancellationRequested) { }
++        }
++        static async Task VerifyWarpTriggers(Client actor, Client observer, CancellationToken token)
++        {
++            Check(config.TriggerWarpVnum > 0 && config.TriggerGotoVnum > 0 && config.TriggerWarpVnum != config.TriggerGotoVnum,
++                "Two dedicated warp/goto fixture prototypes required");
++            Check(config.TriggerGotoTargetX != actor.Main.X || config.TriggerGotoTargetY != actor.Main.Y,
++                "Goto must have a distinct authoritative destination");
++            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
++            timeout.CancelAfter(TimeSpan.FromSeconds(30));
++            using var readers = CancellationTokenSource.CreateLinkedTokenSource(timeout.Token);
++            var a = new TriggerCapture(); var b = new TriggerCapture();
++            var ar = CaptureTriggers(actor, actor.Main.Vid, a, readers.Token);
++            var br = CaptureTriggers(observer, actor.Main.Vid, b, readers.Token);
++            try
++            {
++                await WaitSpawn(() => a.Gates.Count == 2 && b.Gates.Count == 2, ar, br, timeout.Token);
++                await Task.Delay(750, timeout.Token);
++                Check(!a.Warp.HasValue && !b.Warp.HasValue && a.GotoArrivals == 0, "A gate triggered outside its proximity radius");
++                Stage("both proximity gates observed; idle outside radius verified");
++                a.GotoDeleteBaseline = a.SelfDeletes;
++                var clock = Stopwatch.StartNew();
++                await actor.Game.SendMoveAsync(0, 0, 0, config.TriggerGotoApproachX, actor.Main.Y, actor.Game.ServerTimeMilliseconds, 0, timeout.Token);
++                Stage("ordinary movement sent toward goto " + config.TriggerGotoApproachX + "," + actor.Main.Y);
++                await WaitSpawn(() => a.GotoArrivals > 0, ar, br, timeout.Token);
++                Check(!a.Warp.HasValue && !b.Warp.HasValue, "Local goto unexpectedly requested a connection transfer");
++                proof.NpcGotoMs = clock.Elapsed.TotalMilliseconds; ++proof.NpcGotoTriggers;
++                Stage("NPC proximity goto produced an authoritative local position reset");
++                await Task.Delay(750, timeout.Token);
++                clock.Restart();
++                await actor.Game.SendMoveAsync(0, 0, 0, config.TriggerWarpApproachX, config.TriggerGotoTargetY, actor.Game.ServerTimeMilliseconds, 0, timeout.Token);
++                await WaitSpawn(() => a.Warp.HasValue, ar, br, timeout.Token);
++                var destination = a.Warp.Value;
++                Check(destination.Port == config.WarpGamePort && destination.Address == 0x0100007f,
++                    "NPC warp selected an unexpected endpoint");
++                Check(destination.X == config.WarpX * 100 && destination.Y == config.WarpY * 100,
++                    "NPC warp coordinates differ from the absolute gate destination");
++                Check(!b.Warp.HasValue, "Gate warped the observer outside its radius");
++                readers.Cancel(); await Task.WhenAll(ar, br);
++                actor.Dispose(); await Enter(actor, destination.Port, timeout.Token);
++                Check(Math.Abs(actor.Main.X - destination.X) < 100 && Math.Abs(actor.Main.Y - destination.Y) < 100,
++                    "NPC warp login position differs from its packet");
++                proof.NpcWarpMs = clock.Elapsed.TotalMilliseconds; ++proof.NpcWarpTriggers;
++                Stage("NPC proximity warp reconnected to the other game core");
++            }
++            finally { readers.Cancel(); await Task.WhenAll(ar, br); }
++            // Return explicitly after the automatic trigger, then continue the
++            // ordinary four-warp/private-map regression from its original core.
++            await actor.Game.SendChatAsync(0, "/warp " + config.StartX + " " + config.StartY, token);
++            Metin2GamePacketCodec.WarpDestination back;
++            while (true)
++            {
++                var packet = await actor.Game.ReceiveGamePacketAsync(token);
++                if (packet[0] != 65) continue;
++                back = Metin2GamePacketCodec.ReadWarp(packet); break;
++            }
++            Check(back.Port == config.GamePort && back.Address == 0x0100007f, "NPC fixture return left its original core");
++            actor.Dispose(); await Enter(actor, back.Port, token);
++            Check(Math.Abs(actor.Main.X - config.StartX * 100) < 100 && Math.Abs(actor.Main.Y - config.StartY * 100) < 100,
++                "NPC fixture return position differs");
++            ++proof.NpcWarpReturns;
+         }
+         sealed class WaveCapture : IDisposable
+         {

@@ -39,6 +39,7 @@
 #include "../components/visibility_components.hpp"
 #include "../services/SpatialService.hpp"
 #include "../services/MapWorld.hpp"
+#include "../services/WarpTriggerService.hpp"
 #include "../map/SectorQueries.hpp"
 
 #include <algorithm>
@@ -877,7 +878,6 @@ LPEVENT* CharEventSlot(entt::entity e, ecs::PlayerRuntime::CharEvent slot)
     case ecs::PlayerRuntime::CharEvent::Fishing:  return &events.fishing;
     case ecs::PlayerRuntime::CharEvent::Timed:    return &events.timed;
     case ecs::PlayerRuntime::CharEvent::Warp:     return &events.warp;
-    case ecs::PlayerRuntime::CharEvent::WarpNPC:  return &events.warpNPC;
     case ecs::PlayerRuntime::CharEvent::Drop: return &events.drop;
     case ecs::PlayerRuntime::CharEvent::Mining: return &events.mining;
     case ecs::PlayerRuntime::CharEvent::DestroyWhenIdle: return &events.destroyWhenIdle;
@@ -2350,7 +2350,7 @@ void DestroyCharacterStatePre(entt::entity character)
 #ifdef ENABLE_NEW_GYEONGGONG_SKILL
     SkillSystem::StopGyeongGongEvent(character);
 #endif
-    ecs::PlayerRuntime::CancelCharEvent(character, ecs::PlayerRuntime::CharEvent::WarpNPC);
+    ecs::warp_trigger::Stop(character);
     ecs::PlayerRuntime::CancelCharEvent(character, ecs::PlayerRuntime::CharEvent::Recovery);
     ecs::PlayerRuntime::CancelCharEvent(character, ecs::PlayerRuntime::CharEvent::Dead);
     ecs::PlayerRuntime::CancelCharEvent(character, ecs::PlayerRuntime::CharEvent::Save);
@@ -2624,7 +2624,7 @@ void ecs::PlayerRuntime::SetProto(entt::entity e, const CMob* pkMob)
 
     if (ecs::PlayerRuntime::IsWarp(e) || ecs::PlayerRuntime::IsGoto(e))
     {
-        ecs::MovementSystem::StartWarpNPCEvent(e);
+        ecs::warp_trigger::Start(e);
     }
 
     CHARACTER_MANAGER::instance().RegisterRaceNumMap(e);

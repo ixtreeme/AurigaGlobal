@@ -10,8 +10,8 @@ retired. Map gameplay no longer owns its old generic-event controller backends
 or map-index-only run state.
 Actor/account/session event timers,
 platform file I/O, integer content APIs and interserver routing remain by scope.
-The twenty-second checkpoint passed 100 native tests, 71 local Unity TLS checks,
-pinned compilation and 18,760 wave-lifecycle sanitizer checks. The preceding
+The twenty-third checkpoint passed 101 native tests, 87 local Unity TLS checks,
+pinned compilation and 905 warp-trigger sanitizer checks. The preceding
 checkpoints record the broader map gameplay and guild-land suites. Broader content/
 multiplayer acceptance remains; dynamic zones must wait for that gate too. Earlier
 checkpoints describe their historical stage. This is not a deployed release.
@@ -839,6 +839,37 @@ The owned SQL clone's original event rows/AUTO_INCREMENT were restored; all
 five test children and SQL stopped normally. No normal installation or VPS
 deployment was performed.
 
+## Twenty-third checkpoint: warp/goto NPC proximity triggers
+
+Warp/goto NPC polling now uses an ECS State relation and the existing map-world
+activity registry/deadline heap. `warp_npc_event`, `FuncCheckWarp`, the
+`StartWarpNPCEvent` API and the character event enum/storage slot are removed.
+The original half-second cadence, approximate radius, empire, anti-hack and
+item/action admission remain. Absolute WARP and map-base-relative GOTO use the
+existing movement protocols. Delayed polling repeats from the current pulse
+without catch-up bursts; full actor/task/map generations fence all callbacks.
+
+Raw state/entity destruction and map teardown retire the matching activity.
+Reentrant stop/restart preserves the new generation. A gate configuration
+change aborts the current fan-out and is captured afresh on the next poll.
+After GOTO's Show, an expected movement revision and cleared timing/destination
+prevent outer Stop from overwriting a callback's newer command.
+
+The final Release build and 101 selected native tests passed (20.49 s). The
+isolated 13-TU ASAN fixture passed 905 checks with seven watched headers and no
+sanitizer report. Unity 6000.3.27f1 compilation and the production-dispatch
+calendar regression validator passed, with 2078 matching code files and 25
+package pins. A fresh two-client TLS flow passed 87 checks: proximity-only
+GOTO and automatic WARP, eight movement broadcasts, four ordinary core warps
+and a private-map410000 round trip. All owned children and SQL stopped; original
+prototype rows and fixture content were restored. The ordinary installation
+and VPS were not deployed. Rendered scene/FPS and crowd combat are untested by
+this checkpoint. See [the trigger retirement report](../reports/warp_trigger_ecs_retirement_2026-12-02.md).
+
+General actor/account/session events and separate loot/item domain state are
+outside this trigger checkpoint. Dynamic zones still wait for broader content
+and multiplayer acceptance; this does not enable parallel world mutation.
+
 ## Alternatives and next checkpoints
 
 Keeping an ECS mirror beside the native map index would allow the two to drift.
@@ -860,8 +891,8 @@ map storage work from the remaining services and concurrency changes:
    verification accompany the eighteenth checkpoint.
 4. **Map gameplay retirement and verification:** controller/run ownership,
    map-bound activity timers, guild lands, quest targets and calendar-controlled
-   map waves are now ECS. The nineteenth through twenty-second checkpoints
-   record their targeted checks;
+   map waves and NPC proximity triggers are now ECS. The nineteenth through
+   twenty-third checkpoints record their targeted checks;
    complete broader multiplayer/content acceptance before starting dynamic zones.
    Generic actor/account/session timers remain in scope for the existing event engine;
    routing and integer identity formats remain separate architecture work.

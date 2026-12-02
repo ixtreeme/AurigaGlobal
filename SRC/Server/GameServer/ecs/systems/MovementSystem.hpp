@@ -44,7 +44,6 @@ void Sitdown(entt::entity e, int isGround);
 int32_t GetCurrentDestX(entt::entity e);
 int32_t GetCurrentDestY(entt::entity e);
 void WarpEnd(entt::entity e);
-void StartWarpNPCEvent(entt::entity e);
 void SaveExitLocation(entt::entity e);
 void ExitToSavedLocation(entt::entity e);
 // x and y in map cells; SetWarpLocationRaw takes them already in world units.
