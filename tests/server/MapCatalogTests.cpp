@@ -67,11 +67,11 @@ void Lifetime() {
     Check(c.Npcs(1).at(0).name == "merchant" && c.Bosses(1).at(0).nameId == 402 && c.Bosses(1).at(0).time == 60, "atlas data not owned/preserved");
     const auto records = c.RecordCount();
     Check(c.Npcs(77).empty() && c.Bosses(77).empty() && c.Areas(77).empty() && !c.Region(77) && c.RecordCount() == records, "read created empty metadata");
-    auto base = runtime.Publish(1, 1, pinned->geometry, reinterpret_cast<void*>(16), {});
+    auto base = runtime.Publish(1, 1, pinned->geometry, {});
     const auto* geometry = runtime.GeometryOf(base);
     for (int n = 0; n < 512; ++n) {
         const int index = 10000 + n;
-        auto handle = runtime.Publish(index, 1, pinned->geometry, reinterpret_cast<void*>(32), {});
+        auto handle = runtime.Publish(index, 1, pinned->geometry, {});
         c.AddNpc(index, 1, uint32_t(n), n, n);
         c.AddBoss(index, 2, "instance boss", 1, 2, 3);
         c.AddArea(index, "instance", {}); c.SetRestart(index, 1, {1, 2, 3});

@@ -20,8 +20,7 @@ struct SectorNeighbor {
 struct SectorNeighborhood {
     static constexpr bool in_place_delete = true;
     std::vector<SectorNeighbor> values;
-    // Indices into values, frozen at topology bootstrap to preserve the
-    // historical activation callback order without gameplay pointer hashing.
+    // Indices into values, frozen at bootstrap in origin/neighbor order.
     std::vector<uint32_t> activationOrder;
     uint64_t revision{1};
 };
@@ -41,15 +40,6 @@ struct SectorLifecycle {
     bool destroying{}, closed{};
 };
 
-// Standalone/constructing sectors stage their components until map publication.
-// Published sectors have no staging copy: the world registry owns all state.
-struct SectorStaging {
-    SectorMembers members;
-    SectorNeighborhood neighborhood;
-    SectorActivation activation;
-    SectorTerrain terrain;
-    SectorLifecycle lifecycle;
-};
 struct SectorSeed {
     SectorNeighborhood neighborhood;
     SectorTerrain terrain;

@@ -15,12 +15,6 @@ list(FILTER _game_sources EXCLUDE REGEX "/ecs/map/(MapRuntime|MapCatalog|SectorQ
 set_property(TARGET GameServer PROPERTY SOURCES ${_game_sources})
 target_link_libraries(GameServer PRIVATE EnTT::EnTT)
 target_sources(GameServer PRIVATE ecs/ai/AISearchBatch.cpp ecs/ai/AISearchSnapshot.cpp ecs/ai/AIRuntime.cpp benchmark/AISearchExperiment.cpp)
-# Offline diagnostic facade regressions only; normal worlds publish ECS entities.
-target_sources(GameServer PRIVATE
-    ${CMAKE_SOURCE_DIR}/tests/server/MapDiagnostics/SectorFacade.cpp
-    ${CMAKE_SOURCE_DIR}/tests/server/MapDiagnostics/MapFacade.cpp
-    ${CMAKE_SOURCE_DIR}/tests/server/MapDiagnostics/AllocationAdapter.cpp
-)
 target_link_libraries(GameServer PRIVATE Threads::Threads)
 if(WIN32)
     target_link_libraries(GameServer PRIVATE psapi)
@@ -829,9 +823,6 @@ add_test(NAME quickslots COMMAND QuickslotTests)
 add_executable(SpatialLifecycleTests EXCLUDE_FROM_ALL
     ${CMAKE_SOURCE_DIR}/tests/server/SpatialLifecycleTests.cpp
     entity/movement_input.cpp
-    ${CMAKE_SOURCE_DIR}/tests/server/MapDiagnostics/SectorFacade.cpp
-    ${CMAKE_SOURCE_DIR}/tests/server/MapDiagnostics/MapFacade.cpp
-    ${CMAKE_SOURCE_DIR}/tests/server/MapDiagnostics/AllocationAdapter.cpp
     ecs/services/MapWorldHooks.cpp
     ecs/CBuildingRegistry.cpp
     ecs/services/SpatialService.cpp

@@ -5,10 +5,10 @@ int RunPureMapWorldChecks(const std::string& fixtureRoot) {
     PrepareMaps(std::filesystem::absolute(fixtureRoot), maps);
     auto& runtime = maps.MapRuntime();
     const auto source = runtime.Find(9001);
-    Require(source && !runtime.Resolve(source), "production map has an external facade");
+    Require(bool(source), "production map generation missing");
     const auto sectors = runtime.Capture(source).sectors;
     for (auto sector : sectors) {
-        Require(runtime.Valid(sector) && !runtime.Resolve(sector), "production sector has an external facade");
+        Require(runtime.Valid(sector), "production sector generation missing");
         Require(maps.TerrainOps().Bind(sector, std::vector<uint32_t>(ecs::map::TerrainPage::Cells)), "pure terrain bind failed");
     }
     PIXEL_POSITION position{}; int32_t index{};
@@ -22,9 +22,9 @@ int RunPureMapWorldChecks(const std::string& fixtureRoot) {
     Require(maps.ForAttrRegion(9001, 100, 100, 200, 200, 0, ATTR_OBJECT, ATTR_REGION_MODE_CHECK), "pure region collision missing");
     Require(!maps.IsMovablePosition(9001, 100, 100), "pure terrain collision ignored");
     const auto first = ecs::MapInstances().Create(source);
-    Require(first && !runtime.Resolve(first.map), "production private clone allocated a native map");
+    Require(bool(first), "production private clone missing");
     const auto target = maps.SectorAt(first.index, 100, 100);
-    Require(target && !runtime.Resolve(target), "production private sector allocated a facade");
+    Require(bool(target), "production private sector generation missing");
     Require(maps.ForAttrRegion(first.index, 100, 100, 200, 200, 0, ATTR_OBJECT, ATTR_REGION_MODE_REMOVE), "pure private unlock failed");
     Require(maps.IsMovablePosition(first.index, 100, 100) && !maps.IsMovablePosition(9001, 100, 100), "pure private region modified template");
     Require(maps.ForAttrRegion(first.index, 500, 500, 700, 800, 45, ATTR_OBJECT, ATTR_REGION_MODE_SET), "rotated region failed");

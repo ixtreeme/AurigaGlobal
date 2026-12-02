@@ -1,5 +1,5 @@
-#include "MapDiagnostics/MapFacade.hpp"
 #include "../../SRC/Server/GameServer/core/stdafx.h"
+#include "../../SRC/Server/GameServer/ecs/map/SectorQueries.hpp"
 #include "../../SRC/Server/GameServer/network/desc.h"
 #include "../../SRC/Server/GameServer/core/packet.h"
 #include "../../SRC/Server/GameServer/entity/char_manager.h"
@@ -46,7 +46,6 @@ uint32_t now = 1000;
 std::map<const DESC*, std::vector<std::vector<uint8_t>>> wire;
 std::map<const DESC*, std::vector<uint8_t>> bufferedWire;
 std::function<void(const DESC*)> onWire;
-SECTREE* updateSector = nullptr;
 std::vector<entt::entity> updateMembers;
 struct PacketPoints { std::array<int64_t, POINT_MAX_NUM> values {}; };
 void Check(bool value, const char* message) {
@@ -67,11 +66,10 @@ template<class T> T Packet(const DESC& desc, size_t index, uint8_t header) {
 struct UpdateWorld {
     ecs::map::MapHandle map;
     ecs::map::SectorHandle sector;
-    explicit UpdateWorld(SECTREE& tree) {
-        updateSector=&tree;
+    UpdateWorld() {
         auto& world=ecs::MapWorld::instance().MapRuntime();
-        ecs::map::SectorBinding binding{0,&tree};
-        map=world.Publish(3,3,{},reinterpret_cast<SECTREE_MAP*>(16),std::span(&binding,1));
+        ecs::map::SectorBinding binding{0};
+        map=world.Publish(3,3,{},std::span(&binding,1));
         sector=world.Sector(map,0);
         Check(bool(sector),"packet fixture failed ECS publication");
     }
@@ -287,8 +285,7 @@ void ExpiredAndMissingSession() {
 }
 void UpdateAfterVisibilityRemoval() {
     DESC ownerDesc, observerDesc;
-    SECTREE tree;
-    UpdateWorld world(tree);
+    UpdateWorld world;
     const auto owner = Character(800, true, &ownerDesc);
     const auto observer = Character(801, true, &observerDesc);
     const auto follower = Character(802, false);
@@ -330,7 +327,7 @@ void UpdateAfterVisibilityRemoval() {
     }
     std::cerr << "active standalone AdditionalInfo=" << activeAdditional
         << ", packets after visibility removal=" << afterRemoval << '\n';
-    updateMembers.clear(); updateSector = nullptr; g_registry.clear(); wire.clear();
+    updateMembers.clear(); g_registry.clear(); wire.clear();
     Check(afterRemoval == 0, "UpdatePacket emitted packets after visibility removal (ghost mount resurrection)");
     Check(activeAdditional == 0, "active UPDATE emitted append-only AdditionalInfo without ADD");
 }
@@ -347,8 +344,7 @@ size_t DriftLines(spdlog::sinks::ringbuffer_sink_mt& sink) {
 }
 void RetiredSourceBroadcasts() {
     DESC viewerDesc, sourceDesc;
-    SECTREE tree;
-    UpdateWorld world(tree);
+    UpdateWorld world;
     const auto viewer = Character(1100, true, &viewerDesc);
     const auto source = Character(1101, true, &sourceDesc);
     const auto npc = Character(1102, false);
@@ -399,12 +395,11 @@ void RetiredSourceBroadcasts() {
     ecs::ViewSystem::PacketView(source, &now, sizeof(now));
     Check(wire.size() == 2 && wire.at(&viewerDesc).size() == 1, "restored source lost its range viewers");
     Check(g_registry.valid(viewer) && g_registry.all_of<ecs::SpatialEntity>(viewer), "fixture retired the viewer");
-    updateMembers.clear(); updateSector = nullptr; g_registry.clear(); wire.clear();
+    updateMembers.clear(); g_registry.clear(); wire.clear();
 }
 void NativeMoveBroadcastRouting() {
     DESC ownerDesc, observerDesc, sourceDesc;
-    SECTREE tree;
-    UpdateWorld world(tree);
+    UpdateWorld world;
     const auto owner = Character(900, true, &ownerDesc);
     const auto observer = Character(901, true, &observerDesc);
     const auto follower = Character(902, false);
@@ -471,12 +466,11 @@ void NativeMoveBroadcastRouting() {
     g_registry.destroy(follower);
     ecs::ViewSystem::PacketView(follower, &move, sizeof(move), follower);
     Check(wire.empty(), "retired source broadcast MOVE");
-    updateMembers.clear(); updateSector = nullptr; g_registry.clear(); wire.clear();
+    updateMembers.clear(); g_registry.clear(); wire.clear();
 }
 void CommittedStatePublication() {
     DESC ownerDesc, observerDesc, distantDesc;
-    SECTREE tree;
-    UpdateWorld world(tree);
+    UpdateWorld world;
     const auto owner = Character(1000, true, &ownerDesc);
     const auto observer = Character(1001, true, &observerDesc);
     const auto distant = Character(1002, true, &distantDesc);
@@ -573,7 +567,7 @@ void CommittedStatePublication() {
     NetworkSyncSystem::PointsPacket(owner);
     NetworkSyncSystem::UpdatePacket(owner);
     Check(wire.empty(), "retired owner emitted state packets");
-    updateMembers.clear(); updateSector = nullptr; g_registry.clear(); wire.clear();
+    updateMembers.clear(); g_registry.clear(); wire.clear();
 }
 }
 
@@ -685,10 +679,6 @@ void SendSnapshot(entt::entity source, entt::entity viewer) { Live(source); Live
 // linked, but must never supply behavior to these direct encoding tests.
 int VIEW_RANGE = 5000, VIEW_BONUS_RANGE = 500;
 void ecs::ViewSystem::ViewCleanup(entt::entity) { Unexpected(); }
-SECTREE::SECTREE() = default;
-SECTREE::~SECTREE() = default;
-// ECS fixtures must fail if packet dispatch returns to the native fallback.
-bool SECTREE::Contains(entt::entity) const { Unexpected(); }
 ecs::MapWorld::MapWorld() = default;
 ecs::MapWorld::~MapWorld() = default;
 int MINMAX(int, int, int) { Unexpected(); }

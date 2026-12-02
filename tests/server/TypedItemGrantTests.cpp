@@ -1,4 +1,3 @@
-#include "MapDiagnostics/MapFacade.hpp"
 #include "../../SRC/Server/GameServer/item/TypedMoney.hpp"
 // Exercise the real grant completion against logout/relogin. The SQL boundary
 // is controlled here; the planner, ECS login fence and completion are real.

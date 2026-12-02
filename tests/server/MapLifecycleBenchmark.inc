@@ -4,7 +4,7 @@ int BenchmarkMapLifecycle(ecs::MapWorld& maps) {
     auto& runtime = maps.MapRuntime(); auto terrain = maps.TerrainOps();
     for (const int source : {9001, 9002}) {
         const auto base = runtime.Find(source);
-        Require(base && !runtime.Resolve(base), "lifecycle benchmark requires an ECS-only world");
+        Require(bool(base), "lifecycle benchmark source generation missing");
         const auto geometry = *runtime.GeometryOf(base);
         const auto initialMaps = maps.MapRuntime().MapCount(), initialSectors = maps.MapRuntime().SectorCount();
         const auto baseSectors = runtime.Capture(base).sectors;

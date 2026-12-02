@@ -15,7 +15,6 @@ class MapWorld : public singleton<MapWorld>
 {
 	public:
 		MapWorld();
-        explicit MapWorld(map::MapAdapters verificationAdapters);
 		virtual ~MapWorld();
 
         map::SectorHandle SectorAt(int32_t index, int32_t x, int32_t y) const {
@@ -28,8 +27,6 @@ class MapWorld : public singleton<MapWorld>
             return *membership_;
         }
         const ecs::map::Runtime& MapRuntime() const { return mapRuntime_; }
-        // Only native diagnostic fixtures inject facades. Normal worlds allocate ECS entities only.
-        map::MapAdapters BootstrapAdapters() const { return verificationAdapters_; }
 
 		int		LoadSettingFile(int32_t lIndex, const char * c_pszSettingFileName, ecs::map::MapSettings & r_setting);
 		bool		LoadMapRegion(const char * c_pszFileName, ecs::map::MapSettings & r_Setting, const char * c_pszMapName);
@@ -64,7 +61,6 @@ class MapWorld : public singleton<MapWorld>
 		static uint16_t			current_sectree_version;
 		ecs::map::Runtime mapRuntime_;
         std::unique_ptr<ecs::map::Membership> membership_;
-        map::MapAdapters verificationAdapters_{};
 
 };
 

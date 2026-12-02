@@ -6,7 +6,12 @@
 #include <unordered_set>
 
 namespace ecs::map {
-namespace { std::atomic<uint64_t> nextWorld{1}; struct PrivateCursor { int next{}; }; }
+namespace {
+std::atomic<uint64_t> nextWorld{1};
+struct PrivateCursor { int next{}; };
+// Bootstrapped maps must drain their gameplay membership before retirement.
+struct BootstrapOwned {};
+}
 Runtime::Runtime()
     : sectorIndices_(&registry_.storage<SectorIndex>()),
       sectorIdentities_(&registry_.storage<SectorIdentity>()),
@@ -29,22 +34,24 @@ bool Runtime::HasSector(SectorHandle sector) const {
         registry_.all_of<SectorIdentity>(sector.entity);
 }
 MapHandle Runtime::Publish(int32_t index, int32_t sourceIndex, Geometry geometry,
-    void* facade, std::span<const SectorBinding> sectors, MapAllocation* allocation, MapHandle templateMap) {
+    std::span<const SectorBinding> sectors, MapHandle templateMap) {
+    return PublishImpl(index, sourceIndex, geometry, sectors, templateMap, false);
+}
+MapHandle Runtime::PublishOwned(int32_t index, int32_t sourceIndex, Geometry geometry,
+    std::span<const SectorBinding> sectors, MapHandle templateMap) {
+    return PublishImpl(index, sourceIndex, geometry, sectors, templateMap, true);
+}
+MapHandle Runtime::PublishImpl(int32_t index, int32_t sourceIndex, Geometry geometry,
+    std::span<const SectorBinding> sectors, MapHandle templateMap, bool bootstrapOwned) {
     Owner();
     queries::RequireMutable();
     if (index <= 0 || sourceIndex <= 0 || index_.contains(index)) return {};
     if (templateMap && (!HasMap(templateMap) || IsDraining(templateMap) || sourceIndex >= 10000 ||
         registry_.get<Identity>(templateMap.entity).index != sourceIndex || index < 10000 || index / 10000 != sourceIndex)) return {};
-    if (allocation && (allocation->map != facade || (facade ? allocation->sectors.size() != sectors.size() : !allocation->sectors.empty()))) return {};
-    if (allocation && facade) for (size_t i = 0; i < sectors.size(); ++i)
-        if (allocation->sectors[i] != sectors[i].facade) return {};
     // Validate before allocating any ECS state; a failed publication is invisible.
     std::unordered_set<uint32_t> packages;
-    std::unordered_set<void*> pointers;
     for (const auto& sector : sectors)
-        if (!packages.insert(sector.package).second ||
-            (facade && (!sector.facade || !pointers.insert(sector.facade).second)) ||
-            (!facade && sector.facade)) return {};
+        if (!packages.insert(sector.package).second) return {};
     MapHandle map{registry_.create(), world_};
     std::vector<entt::entity> created;
     try {
@@ -53,14 +60,13 @@ MapHandle Runtime::Publish(int32_t index, int32_t sourceIndex, Geometry geometry
         registry_.emplace<Geometry>(map.entity, geometry);
         registry_.emplace<Lifecycle>(map.entity);
         registry_.emplace<PrivateCursor>(map.entity);
-        if (facade) registry_.emplace<MapFacade>(map.entity, facade);
+        if (bootstrapOwned) registry_.emplace<BootstrapOwned>(map.entity);
         auto& table = registry_.emplace<SectorIndex>(map.entity).values;
         created.reserve(sectors.size());
         for (const auto& binding : sectors) {
             auto entity = registry_.create();
             created.push_back(entity);
             registry_.emplace<SectorIdentity>(entity, map, binding.package);
-            if (binding.facade) registry_.emplace<SectorFacade>(entity, binding.facade);
             registry_.emplace<SectorMembers>(entity);
             registry_.emplace<SectorNeighborhood>(entity);
             registry_.emplace<SectorActivation>(entity);
@@ -76,7 +82,6 @@ MapHandle Runtime::Publish(int32_t index, int32_t sourceIndex, Geometry geometry
             }
             table.emplace(binding.package, SectorHandle{entity, world_});
         }
-        if (allocation) registry_.emplace<MapAllocation>(map.entity, std::move(*allocation));
         index_.emplace(index, map);
     } catch (...) {
         for (auto entity : created) registry_.destroy(entity);
@@ -125,20 +130,6 @@ const Geometry* Runtime::GeometryOf(MapHandle map) const {
     Owner(); return map.world == world_ ? registry_.try_get<Geometry>(map.entity) : nullptr;
 }
 const Geometry* Runtime::GeometryOf(int32_t index) const { return GeometryOf(Find(index)); }
-void* Runtime::Resolve(MapHandle map) const {
-    Owner();
-    if (map.world != world_) return nullptr;
-    // EnTT try_get checks the complete generation. The private registry only
-    // exposes fully published maps; checking every metadata pool again in each
-    // spatial lookup repeats work for every actor in the neighbourhood.
-    const auto* facade = registry_.try_get<MapFacade>(map.entity);
-    return facade ? facade->value : nullptr;
-}
-void* Runtime::Resolve(SectorHandle sector) const {
-    Owner(); if (sector.world != world_) return nullptr;
-    const auto* attachment = registry_.try_get<SectorFacade>(sector.entity);
-    return attachment ? attachment->value : nullptr;
-}
 SectorAccess Runtime::Access(SectorHandle sector) {
     queries::RequireMutable();
     Owner(); if (sector.world != world_ || !sectorMembers_->contains(sector.entity)) return {};
@@ -247,10 +238,9 @@ bool Runtime::Retire(MapHandle map) {
     Owner(); if (!HasMap(map) || registry_.get<Lifecycle>(map.entity).phase != Phase::Draining) return false;
     const auto index = registry_.get<Identity>(map.entity).index;
     const auto& sectors = registry_.get<SectorIndex>(map.entity).values;
-    // Every bootstrapped map, including a world with no external allocations,
-    // must finish draining before its ECS rows/optional attachments are released.
+    // Every bootstrapped map must finish draining before its ECS rows are released.
     // Low-level unowned identity fixtures retain their explicit retirement API.
-    if (registry_.all_of<MapAllocation>(map.entity))
+    if (registry_.all_of<BootstrapOwned>(map.entity))
         for (const auto& [key, sector] : sectors)
             if (!sectorMembers_->get(sector.entity).values.empty()) return false;
     for (const auto& [key, sector] : sectors) registry_.destroy(sector.entity);

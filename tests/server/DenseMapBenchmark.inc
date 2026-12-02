@@ -8,7 +8,7 @@ struct DenseWorldMapFixture {
         auto& world=ecs::MapWorld::instance().MapRuntime();
         const auto created=ecs::map::Bootstrap(world).Create(1,1,{0,0,4*SECTREE_SIZE,2*SECTREE_SIZE,CELL_SIZE});
         Check(bool(created), "pure dense map bootstrap failed");handle=created.map;
-        Check(!world.Resolve(handle), "pure dense map retained a native facade");
+        Check(world.Valid(handle), "pure dense map publication is invalid");
     }
     ~DenseWorldMapFixture() {
         auto& maps=ecs::MapWorld::instance();auto& world=maps.MapRuntime();

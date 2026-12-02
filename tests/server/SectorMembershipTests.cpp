@@ -14,7 +14,6 @@ namespace {
 using namespace ecs::map;
 int checks{};
 void Check(bool value, const char* message) { ++checks; if (!value) throw std::runtime_error(message); }
-template<class T> T* Opaque(uintptr_t n) { return reinterpret_cast<T*>(n); }
 struct World {
     Runtime runtime;
     entt::registry actors;
@@ -42,8 +41,8 @@ struct World {
     }
     World() : service(runtime, actors, Hooks(this)) { Publish(); }
     void Publish() {
-        SectorBinding bindings[]{{0, Opaque<void>(16)}, {1, Opaque<void>(32)}, {2, Opaque<void>(48)}};
-        map = runtime.Publish(1, 1, {}, Opaque<void>(64), bindings);
+        SectorBinding bindings[]{{0}, {1}, {2}};
+        map = runtime.Publish(1, 1, {}, bindings);
         a = runtime.Sector(map, 0); b = runtime.Sector(map, 1); c = runtime.Sector(map, 2);
         for (auto handle : {a, b, c}) {
             auto n = runtime.Access(handle).neighborhood;

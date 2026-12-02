@@ -14,7 +14,6 @@ using namespace ecs::map;
 namespace q = ecs::map::queries;
 int checks{};
 void Check(bool value, const char* message) { ++checks; if (!value) throw std::runtime_error(message); }
-template<class T> T* Opaque(uintptr_t value) { return reinterpret_cast<T*>(value); }
 struct World {
     ecs::MapWorld manager;
     Runtime& runtime = manager.MapRuntime();
@@ -22,8 +21,8 @@ struct World {
     SectorHandle a, b;
     World() { Publish(); }
     void Publish() {
-        const SectorBinding bindings[]{{0, Opaque<void>(16)}, {1, Opaque<void>(32)}};
-        map = runtime.Publish(3, 3, {}, Opaque<void>(48), bindings);
+        const SectorBinding bindings[]{{0}, {1}};
+        map = runtime.Publish(3, 3, {}, bindings);
         Check(bool(map), "helper fixture publication failed");
         a = runtime.Sector(map, 0); b = runtime.Sector(map, 1);
         runtime.Access(a).neighborhood->values = {{a}, {b}};
@@ -49,7 +48,7 @@ void PublishedOwnership() {
     Check(ecs::SectorHandleAt(3, 100, 100) == w.a && ecs::SectorHandleAt(3, 6500, 100) == w.b,
         "coordinate lookup did not return ECS sector identities");
     Check(!ecs::SectorHandleAt(99, 100, 100), "missing map produced a sector");
-    Check(w.Walk(actor) == 2, "helper required native neighborhood pointers");
+    Check(w.Walk(actor) == 2, "helper failed to query ECS neighbors");
     for (const SectorHandle invalid : {SectorHandle{}, w.b, SectorHandle{w.a.entity, w.a.world + 1}}) {
         g_registry.get<ecs::SectorPlacement>(actor).owner = invalid;
         Check(w.Walk(actor) == 0, "invalid ownership recovered from coordinates or another sector");
@@ -93,7 +92,7 @@ void CallbackAndReuse() {
     Check(w.runtime.BeginDrain(w.map) && w.runtime.Retire(w.map), "unowned fixture retirement failed");
     w.Publish();
     const auto replacement = w.Add(w.a);
-    Check(w.a != staleOwner && w.Walk(staleActor) == 0, "map/address reuse revived an old owner");
+    Check(w.a != staleOwner && w.Walk(staleActor) == 0, "map index reuse revived an old owner");
     ecs::RemoveFromSector(g_registry, staleActor);
     Check(q::Owner(w.runtime, g_registry, replacement) == w.a, "stale removal detached a replacement map member");
     g_registry.destroy(staleActor);
@@ -104,8 +103,8 @@ void WholeMapQueries() {
     World w;
     const auto a = w.Add(w.a), b = w.Add(w.b);
     Check(ecs::MapHandleForIndex(3) == w.map && !ecs::MapHandleForIndex(99), "map lookup did not use ECS identity");
-    const SectorBinding binding{0, Opaque<void>(64)};
-    const auto otherMap = w.runtime.Publish(99, 99, {}, Opaque<void>(80), std::span(&binding, 1));
+    const SectorBinding binding{0};
+    const auto otherMap = w.runtime.Publish(99, 99, {}, std::span(&binding, 1));
     const auto foreign = g_registry.create();
     g_registry.emplace<ecs::Position>(foreign, 100, 100, 0); g_registry.emplace<ecs::MapIndex>(foreign, 99);
     Check(w.manager.MembershipOps().Insert(w.runtime.Sector(otherMap, 0), foreign), "second map fixture insertion failed");
@@ -147,7 +146,7 @@ void WholeMapQueries() {
     Check(retirementVisits == 1 && retired != w.map, "callback queried a replacement map generation");
     size_t staleVisits{};
     ecs::ForEachInMap(g_registry, retired, [&](entt::entity) { ++staleVisits; });
-    Check(staleVisits == 0, "retired map handle recovered through index/address reuse");
+    Check(staleVisits == 0, "retired map handle recovered through index reuse");
     Check(q::Owner(w.runtime, g_registry, foreign) == w.runtime.Sector(otherMap, 0), "map retirement detached a foreign member");
     g_registry.clear();
 }

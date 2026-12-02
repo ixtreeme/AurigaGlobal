@@ -1,4 +1,3 @@
-#include "MapDiagnostics/MapFacade.hpp"
 #include "../../SRC/Server/GameServer/core/stdafx.h"
 #include "../../SRC/Server/GameServer/item/TypedBooks.hpp"
 #include "../../SRC/Server/GameServer/item/TypedUniqueAccessories.hpp"
@@ -824,8 +823,6 @@ void CPartyManager::DeleteParty(entt::entity) { Unexpected(); }
 void PartySystem::Quit(entt::entity, unsigned int) { Unexpected(); }
 unsigned int PartySystem::GetMemberCount(entt::entity) { Unexpected(); }
 unsigned int PartySystem::GetNearMemberCount(entt::entity) { Unexpected(); }
-unsigned int SECTREE::GetAttribute(int,int) { Unexpected(); }
-std::vector<LPSECTREE> SECTREE_MAP::Sectors() const { Unexpected(); }
 
 bool ecs::MapWorld::SaveAttributeToImage(int,char const *) { Unexpected(); }
 void MountSystem::SummonHorse(entt::entity,bool,bool,unsigned int,char const *) { Unexpected(); }

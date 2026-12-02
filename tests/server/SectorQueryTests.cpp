@@ -10,18 +10,16 @@ using namespace ecs::map;
 namespace q = ecs::map::queries;
 int checks{};
 void Check(bool value, const char* message) { ++checks; if (!value) throw std::runtime_error(message); }
-template<class T> T* Opaque(uintptr_t n) { return reinterpret_cast<T*>(n); }
 struct World {
     Runtime runtime;
     entt::registry actors;
     MapHandle map;
     SectorHandle a, b, c;
     World() {
-        SectorBinding bindings[]{{1, Opaque<void>(16)}, {2, Opaque<void>(32)}, {3, Opaque<void>(48)}};
-        map = runtime.Publish(1, 1, {}, Opaque<void>(64), bindings);
+        SectorBinding bindings[]{{1}, {2}, {3}};
+        map = runtime.Publish(1, 1, {}, bindings);
         a = runtime.Sector(map, 1); b = runtime.Sector(map, 2); c = runtime.Sector(map, 3);
-        // The walk uses handles, including duplicate and missing neighbors;
-        // the opaque diagnostic addresses above must never be dereferenced.
+        // The walk uses generations, including duplicate and missing neighbors.
         runtime.Access(a).neighborhood->values = {{a}, {b}, {b}, {{}}};
         runtime.Access(b).neighborhood->values = {{a}, {c}};
         runtime.Access(c).neighborhood->values = {{b}};
@@ -61,11 +59,11 @@ void OrderingAndIsolation() {
     Check(Visit(w, q::Around(w.runtime, w.actors, w.a, 20)) == expected, "cycle/repeated edge duplicated members");
     Check(q::Around(w.runtime, w.actors, w.a, -1).values.empty() && q::Around(w.runtime, w.actors, {}).values.empty(), "invalid origin/ring accepted");
     Check(q::Contains(w.runtime, w.actors, w.a, a1) && !q::Contains(w.runtime, w.actors, w.b, a1), "membership identity differs");
-    SectorBinding binding{4, Opaque<void>(80)};
-    const auto other = w.runtime.Publish(2, 2, {}, Opaque<void>(96), std::span(&binding, 1));
+    SectorBinding binding{4};
+    const auto other = w.runtime.Publish(2, 2, {}, std::span(&binding, 1));
     const auto remote = w.runtime.Sector(other, 4); const auto outsider = w.Add(remote);
     Runtime different;
-    auto alienMap = different.Publish(3, 3, {}, Opaque<void>(112), std::span(&binding, 1));
+    auto alienMap = different.Publish(3, 3, {}, std::span(&binding, 1));
     auto alien = different.Sector(alienMap, 4);
     w.runtime.Access(w.a).neighborhood->values.push_back({remote});
     w.runtime.Access(w.a).neighborhood->values.push_back({alien});
@@ -90,8 +88,8 @@ void MutatingCallbacks() {
     };
     captured.ForEach(w.runtime, w.actors, retire);
     Check(calls == 1 && Visit(w, captured).empty(), "callback accessed retired cached component");
-    SectorBinding replacement{1, Opaque<void>(16)};
-    auto next = w.runtime.Publish(1, 1, {}, Opaque<void>(64), std::span(&replacement, 1));
+    SectorBinding replacement{1};
+    auto next = w.runtime.Publish(1, 1, {}, std::span(&replacement, 1));
     Check(next != w.map && Visit(w, captured).empty(), "same address/index revived stale query");
 
     World moving; moving.Add(moving.a); moving.Add(moving.a); moving.Add(moving.a);
@@ -125,9 +123,9 @@ void OwnerAndReadScope() {
 }
 void ReuseDuringCallback() {
     World w;
-    SectorBinding binding{42, Opaque<void>(128)};
+    SectorBinding binding{42};
     for (int n = 0; n < 512; ++n) {
-        const auto map = w.runtime.Publish(10000, 1, {}, Opaque<void>(144), std::span(&binding, 1));
+        const auto map = w.runtime.Publish(10000, 1, {}, std::span(&binding, 1));
         const auto sector = w.runtime.Sector(map, 42);
         const auto first = w.Add(sector), second = w.Add(sector);
         const auto captured = q::Around(w.runtime, w.actors, sector);
@@ -135,7 +133,7 @@ void ReuseDuringCallback() {
         auto replace = [&](entt::entity) {
             ++calls;
             Check(w.runtime.BeginDrain(map) && w.runtime.Retire(map), "stress callback retirement failed");
-            replacement = w.runtime.Publish(10000, 1, {}, Opaque<void>(144), std::span(&binding, 1));
+            replacement = w.runtime.Publish(10000, 1, {}, std::span(&binding, 1));
             next = w.runtime.Sector(replacement, 42);
             for (const auto actor : {first, second}) {
                 w.actors.get<ecs::SectorPlacement>(actor).owner = next;
@@ -173,8 +171,8 @@ void ActorOwnership() {
     Check(w.runtime.ReadLifecycle(w.a)->closed, "ECS lifecycle lost sector closure");
     Check(w.runtime.Retire(w.map) && !q::Owner(w.runtime, w.actors, actor) && !w.runtime.ReadLifecycle(w.a),
         "retired map left a readable owner or lifecycle");
-    SectorBinding binding{1, Opaque<void>(16)};
-    const auto replacement = w.runtime.Publish(1, 1, {}, Opaque<void>(64), std::span(&binding, 1));
+    SectorBinding binding{1};
+    const auto replacement = w.runtime.Publish(1, 1, {}, std::span(&binding, 1));
     Check(replacement != w.map && !q::Owner(w.runtime, w.actors, actor), "map/address reuse revived an owner");
 }
 }

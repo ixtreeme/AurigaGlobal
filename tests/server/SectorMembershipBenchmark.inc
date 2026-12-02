@@ -30,7 +30,7 @@ void BenchmarkSectorMembership(bool measure) {
                 auto& position = g_registry.get<ecs::Position>(e);
                 const int targetX = scenario == "pc_overlap" ? SECTREE_SIZE + 100 : 3 * SECTREE_SIZE + 100;
                 position.x = position.x == 100 ? targetX : 100;
-                Check(map.At(position.x,position.y)->InsertEntity(e), "membership benchmark transfer failed");
+                Check(Insert(map.At(position.x,position.y), e), "membership benchmark transfer failed");
             }
             const double elapsed = std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-start).count();
             uint64_t checksum = 1469598103934665603ull;
@@ -43,7 +43,7 @@ void BenchmarkSectorMembership(bool measure) {
                 mix(awake.contains(e));
             }
             for (int y=0;y<2;++y) for (int x=0;x<4;++x) {
-                const auto state = ecs::MapWorld::instance().MapRuntime().CaptureSector(map.At(x*SECTREE_SIZE+100,y*SECTREE_SIZE+100)->RuntimeHandle());
+                const auto state = ecs::MapWorld::instance().MapRuntime().CaptureSector(map.At(x*SECTREE_SIZE+100,y*SECTREE_SIZE+100));
                 mix(state.members.size()); mix(state.nearbyPlayers);
             }
             if (sample >= 0) std::cout << "MEMBERSHIP," << scenario << ',' << sample << ',' << steps << ',' << elapsed << ',' << checksum << ',' << awake.size() << '\n';

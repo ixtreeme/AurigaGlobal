@@ -1,11 +1,14 @@
 # Map system to ECS
 
-Date: 2026-12-01. Branch: `map-system-to-ecs`.
+Date: 2026-12-01. Updated: 2026-12-02. Branch: `map-system-to-ecs`.
 Status: directory, sector storage, map catalog, queries, membership/activation,
-terrain, bootstrap and allocation ownership are implemented in ECS services.
-Public player/service `GetSectree` APIs are retired; remaining map/sector facades,
-platform I/O and manager adapters are separate checkpoints. CH/zone management is later.
-This is not a completed playable release.
+terrain, bootstrap and private-map lifetime are implemented in ECS services.
+Native map/sector facades and their optional runtime attachment APIs are removed
+from both gameplay and diagnostic fixtures. Platform file I/O, legacy respawn
+records/events and interserver map routing remain. CH/zone management is later.
+The seventeenth checkpoint records the current removal and validation status;
+earlier checkpoints describe the architecture and checks at their historical
+stage. This is not a completed playable release.
 
 ## Baseline and workspace
 
@@ -535,10 +538,11 @@ cache; the unused runtime pointer lookup cache/sector-vector API is removed.
 Normal activation order is deterministic topology order, rather than allocator
 pointer-hash order. Gameplay hook setup belongs to the world constructor.
 
-Legacy facades are isolated in `tests/server/MapDiagnostics` for offline native
-comparison and allocation/order regressions. They remain linked for the test CLI;
-normal gameplay does not allocate or call them. A boundary test rejects their
-return to gameplay source. Pure-world loader/terrain/location/export, owned drain,
+At this checkpoint legacy facades were isolated in `tests/server/MapDiagnostics`
+for offline native comparison and allocation/order regressions. They remained
+linked for the test CLI; normal gameplay did not allocate or call them. The
+seventeenth checkpoint removes these facades and their attachment APIs entirely.
+A boundary test rejects their return. Pure-world loader/terrain/location/export, owned drain,
 AI and dense spatial tests cover the ordinary ECS-only path. Unity integration
 requires fresh ECS-only startup proof from each test game process.
 
@@ -582,27 +586,69 @@ profile before a stable crowd/VPS capacity claim or further parallel mutation.
 See [the real TLS crowd report](../reports/tls_crowd_load_2026-12-02.md) for raw
 metrics, failed setup/ramp attempts, workload limits and final verification.
 
+## Seventeenth checkpoint: remove diagnostic map attachments
+
+The six files under `tests/server/MapDiagnostics` and `NativeMapViews.hpp` are
+deleted, together with their GameServer and spatial-test build entries. No new
+facade, mirror world or replacement diagnostic executable is introduced. Existing
+standalone regression binaries and the offline GameServer CLI now use ECS map
+handles, membership, terrain and lifecycle services directly. Historical native
+comparisons remain available in Git and the previous measurement artifacts.
+
+The map kernel no longer exposes `MapAdapters`, `MapAllocation`, `MapFacade`,
+`SectorFacade`, pointer-valued bindings or `Resolve`. `MapWorld` has no diagnostic
+constructor or bootstrap adapter accessor. Bootstrap and private instances only
+publish ECS state, and the unused standalone `SectorStaging` aggregate is removed.
+An empty private `BootstrapOwned` component replaces the old allocation-lease
+ownership marker: occupied bootstrapped maps still cannot retire before membership
+drains. It is inserted inside the publication transaction and rollback boundary.
+
+Regression fixtures retain real callback reentry, all-sector closure, rejected
+entry during drain, generation/cross-world rejection, private-index churn, terrain
+COW and owner/read-scope guards. Fake native allocator callbacks and their injected
+`bad_alloc` cases are removed with the API; validation rejection tests do not claim
+allocation-exception injection coverage. The architecture boundary scans production
+and C++/include-fragment test code, with no offline benchmark exception.
+
+The affected Release build and all 47 selected native CTests passed, including
+300/400-PC visibility correctness. AddressSanitizer bootstrap/private-map runs
+passed 963/149 checks. The pinned Unity 6000.3.27f1 Editor reopen exited 0 with
+matching assemblies, all 2078 production code files and 25 pinned packages; this
+reused Library state and was not a clean C# compilation. A fresh isolated live
+Unity run passed 56 checks: two TLS sessions, eight movement broadcasts, four
+cross-core warps, private-map creation and entry/return. All three game worlds
+proved ECS-only; all five child processes and the owned SQL clone stopped cleanly.
+Normal installations were preserved. Fresh TLS crowd combat, rendering and VPS
+tests were not repeated. See [the adapter retirement report](../reports/map_ecs_adapter_retirement_2026-12-02.md)
+for evidence and remaining gates.
+
+Tick scheduling, adaptive workers, packet codecs/layouts, SQL and LZO file I/O are
+unchanged. Legacy `REGEN` records/events, integer content/routing indices, the
+64-map interserver registration capacity, CH consolidation and dynamic zone
+ownership/split/merge/parallel mutation remain separate work.
+
 ## Alternatives and next checkpoints
 
 Keeping an ECS mirror beside the native map index would allow the two to drift.
-The selected approach transfers the published directory to ECS and leaves the
-native facade for existing callers. Rewriting all gameplay and sector storage
-at once would combine lifetime, ordering and concurrency changes in one patch.
-The following checkpoints separate those risks:
+The migration transferred the published directory and state to ECS incrementally,
+then retired gameplay facades and finally their diagnostic attachments. The live
+map world now has one ECS authority. The following checkpoints separate completed
+map storage work from the remaining services and concurrency changes:
 
-1. **Map/sector identity and lifetime:** this checkpoint; native regression tests
-   cover actual clone, terrain sharing, teardown callbacks and the retained AI
-   runtime. It is an architectural change, not a promised speedup.
-2. **Sector storage and queries:** sector state and map/region/spawn/atlas metadata
-   are now in ECS, with separate callback-safe and read-only query paths. Remaining
-   work includes profiling visibility/movement in a live Unity flow. Native facade
-   allocation/lifetime now belongs to ECS leases. Keep callback-safe enumeration separate
-   from immutable worker snapshots.
-3. **Zone ownership:** introduce one authoritative writer for each simulation
+1. **Map/sector identity, state and lifetime:** implemented in ECS, with no native
+   map/sector facade or attachment lease. Regression tests cover clone, terrain
+   sharing, teardown callbacks, generation reuse and the retained AI runtime.
+2. **Queries and profiling:** callback-safe enumeration and read-only worker
+   snapshots remain separate. Dense visibility and real TLS movement/combat have
+   been profiled; combat fan-out tails and off-host/VPS capacity remain unresolved.
+   These measurements do not establish parallel world mutation safety.
+3. **Respawn state and scheduling:** migrate the remaining pointer-linked `REGEN`
+   records and legacy events while preserving actual spawning and content behavior.
+4. **Zone ownership:** introduce one authoritative writer for each simulation
    zone, boundary read snapshots and validated command application. Define
    transfer barriers before allowing parallel mutation. Reuse the existing
    worker pool and deadline rules rather than giving each map its own threads.
-4. **CH/core management:** adapt startup, routing, map registration and manager
+5. **CH/core management:** adapt startup, routing, map registration and manager
    configuration to the channel-scoped process model. The fixed 64-map setup
    packet and DB registration require a coordinated protocol change first.
 

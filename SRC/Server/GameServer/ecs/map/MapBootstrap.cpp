@@ -3,9 +3,7 @@
 #include "SectorQueries.hpp"
 #include <algorithm>
 #include <array>
-#include <memory>
 #include <set>
-#include <unordered_set>
 
 namespace ecs::map {
 namespace {
@@ -25,7 +23,7 @@ std::vector<uint32_t> Bootstrap::Grid(const Geometry& geometry) {
     return {packages.begin(), packages.end()};
 }
 PublishedMap Bootstrap::Create(int32_t index, int32_t sourceIndex, const Geometry& geometry) {
-    queries::RequireMutable(); runtime_.Find(index); // Owner check precedes all preparation/allocation hooks.
+    queries::RequireMutable(); runtime_.RequireOwner();
     if (index <= 0 || sourceIndex <= 0 || runtime_.Find(index)) return {};
     const auto preparedGeometry = geometry;
     const auto packages = Grid(preparedGeometry); if (packages.empty()) return {};
@@ -39,8 +37,8 @@ PublishedMap Bootstrap::Clone(MapHandle source, int capacity) {
     const auto index = runtime_.PrivateCandidate(source, capacity);
     if (!snapshot.map || !index) return {};
     std::vector<Seed> seeds; seeds.reserve(snapshot.sectors.size());
-    // Capture every page before calling allocation adapters. Reentrant source
-    // writes detach from this coherent point-in-time clone input.
+    // Clone inputs share a coherent set of terrain pages. Subsequent writes
+    // detach through terrain copy-on-write.
     for (auto sector : snapshot.sectors) {
         const auto package = runtime_.PackageOf(sector);
         const auto* terrain = runtime_.ReadTerrain(sector);
@@ -54,25 +52,8 @@ PublishedMap Bootstrap::Clone(MapHandle source, int capacity) {
 }
 PublishedMap Bootstrap::Publish(int32_t index, int32_t sourceIndex, const Geometry& geometry,
     std::vector<Seed>& seeds, const Snapshot* source) {
-    const bool native = adapters_.newMap || adapters_.newSector || adapters_.freeMap || adapters_.freeSector || adapters_.bindMap || adapters_.bindSector;
-    if (native && (!adapters_.newMap || !adapters_.newSector || !adapters_.freeMap || !adapters_.freeSector ||
-        !adapters_.bindMap || !adapters_.bindSector)) return {};
-    MapAllocation allocation;
-    allocation.context = adapters_.context; allocation.freeMap = adapters_.freeMap; allocation.freeSector = adapters_.freeSector;
-    if (native) allocation.sectors.reserve(seeds.size());
     std::vector<SectorBinding> bindings; bindings.reserve(seeds.size());
-    std::unordered_set<void*> unique; if (native) unique.reserve(seeds.size());
-    if (native) { allocation.map = adapters_.newMap(adapters_.context); if (!allocation.map) return {}; }
-    for (auto& seed : seeds) {
-        if (!native) { bindings.push_back({seed.package, nullptr, &seed.state}); continue; }
-        auto* sector = adapters_.newSector(adapters_.context); if (!sector) return {};
-        if (static_cast<void*>(sector) == static_cast<void*>(allocation.map)) return {};
-        const auto release = [&](void* value) { adapters_.freeSector(adapters_.context, value); };
-        std::unique_ptr<void, decltype(release)> pending(sector, release);
-        if (!unique.insert(sector).second) { pending.release(); return {}; }
-        allocation.sectors.push_back(pending.release());
-        bindings.push_back({seed.package, sector, &seed.state});
-    }
+    for (auto& seed : seeds) bindings.push_back({seed.package, &seed.state});
     if ((source && !runtime_.Current(*source)) || runtime_.Find(index)) return {};
     // Topology is derived from ECS input packages, never native map lookups.
     for (size_t i = 0; i < seeds.size(); ++i) {
@@ -92,40 +73,20 @@ PublishedMap Bootstrap::Publish(int32_t index, int32_t sourceIndex, const Geomet
                 neighbors.values.push_back({{}});
             }
         }
-        // Normal worlds use deterministic topology order for activation effects.
-        // Offline diagnostics additionally preserve the historical pointer order.
-        if (!native) {
-            for (uint32_t j = 0; j < neighbors.values.size(); ++j) neighbors.activationOrder.push_back(j);
-            continue;
-        }
-        // Diagnostic order is derived from transient allocation addresses;
-        // no address cache enters the ECS neighborhood component.
-        std::vector<void*> addresses;
-        for (size_t j=0;j<neighbors.values.size();++j) {
-            const auto package=seeds[i].neighborPackages[j];
-            const auto binding=std::lower_bound(bindings.begin(),bindings.end(),package,
-                [](const auto& value,uint32_t key){return value.package<key;});
-            addresses.push_back(binding->facade);
-        }
-        std::unordered_set<void*> order;
-        for (auto* address : addresses) order.insert(address);
-        for (auto* value : order) neighbors.activationOrder.push_back(uint32_t(std::find(addresses.begin(),addresses.end(),value)-addresses.begin()));
-
+        // Activation effects follow the deterministic origin/neighbor order.
+        for (uint32_t j = 0; j < neighbors.values.size(); ++j) neighbors.activationOrder.push_back(j);
     }
-    const auto map = runtime_.Publish(index, sourceIndex, geometry, allocation.map, bindings, &allocation, source ? source->map : MapHandle{});
+    const auto map = runtime_.PublishOwned(index, sourceIndex, geometry, bindings, source ? source->map : MapHandle{});
     if (!map) return {};
-    // Publication performed every fallible allocation. Binding adapters only
-    // assign borrowed rows and must not run gameplay or registry callbacks.
-    const auto* mapGeometry = runtime_.GeometryOf(map);
+    // Publication performed every fallible allocation. Finish topology with
+    // generation-bearing handles; these assignments cannot run callbacks.
     for (size_t i = 0; i < bindings.size(); ++i) {
         const auto& binding = bindings[i];
         const auto sector = runtime_.Sector(map, binding.package);
         const auto state = runtime_.Access(sector);
         for (size_t j = 0; j < state.neighborhood->values.size(); ++j)
             state.neighborhood->values[j].sector = runtime_.Sector(map, seeds[i].neighborPackages[j]);
-        if (native) adapters_.bindSector(binding.facade, binding.package, sector, state);
     }
-    if (native) adapters_.bindMap(runtime_.Resolve(map), runtime_, map, mapGeometry);
     return {map, index};
 }
 bool Bootstrap::Retire(MapHandle map, bool recyclePrivateIndex) {

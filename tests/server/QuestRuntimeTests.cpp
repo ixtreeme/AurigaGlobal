@@ -1,5 +1,5 @@
-#include "MapDiagnostics/MapFacade.hpp"
 #include "../../SRC/Server/GameServer/core/stdafx.h"
+#include "../../SRC/Server/GameServer/ecs/map/SectorQueries.hpp"
 #include "../../SRC/Server/GameServer/quest/questmanager.h"
 #include "../../SRC/Server/GameServer/quest/quest_runtime.h"
 #include "../../SRC/Server/GameServer/quest/questevent.h"
@@ -701,8 +701,8 @@ void NativeVictimSearch() {
     ecs::MapWorld maps;
     struct ResetSearch { ~ResetSearch(){searchActive=false;searchRuntime=nullptr;searchSector={};} } resetSearch;
     searchRuntime=&maps.MapRuntime();
-    ecs::map::SectorBinding binding{0,reinterpret_cast<SECTREE*>(16)};
-    const auto map=searchRuntime->Publish(1,1,{},reinterpret_cast<SECTREE_MAP*>(32),std::span(&binding,1));
+    ecs::map::SectorBinding binding{0};
+    const auto map=searchRuntime->Publish(1,1,{},std::span(&binding,1));
     searchSector=searchRuntime->Sector(map,0);searchActive=true;
     const auto self=Target(CHAR_TYPE_MONSTER,0);
     g_registry.emplace<ecs::AIFlags>(self,ecs::AIFlags{});

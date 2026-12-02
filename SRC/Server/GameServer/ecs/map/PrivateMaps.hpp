@@ -11,9 +11,9 @@ struct InstanceEvents {
 };
 class Instances {
 public:
-    Instances(Runtime& runtime, Membership& membership, MapAdapters adapters,
+    Instances(Runtime& runtime, Membership& membership,
         InstanceOptions options = {}, InstanceEvents events = {})
-        : runtime_(runtime), membership_(membership), bootstrap_(runtime, adapters), options_(options), events_(events) {}
+        : runtime_(runtime), membership_(membership), bootstrap_(runtime), options_(options), events_(events) {}
     static int Capacity(int32_t sourceIndex, bool testServer);
     PublishedMap Create(MapHandle source);
     bool Current(MapHandle instance) const;

@@ -1,4 +1,3 @@
-#include "MapDiagnostics/MapFacade.hpp"
 #include "../../SRC/Server/GameServer/core/stdafx.h"
 #include "../../SRC/Server/GameServer/social/wedding.h"
 #include "../../SRC/Server/GameServer/network/desc_manager.h"
@@ -121,7 +120,7 @@ const std::string& LocaleService_GetMapPath() { static const std::string path = 
 
 namespace ecs {
 map::Instances MapInstances() {
-    return {sectree_manager.MapRuntime(), sectree_manager.MembershipOps(), privateFixture.Adapters(), {false, true},
+    return {sectree_manager.MapRuntime(), sectree_manager.MembershipOps(), {false, true},
         {nullptr, [](void*, map::InstanceEvent event, map::PublishedMap instance) noexcept {
             if (event == map::InstanceEvent::Created) { ++privateMapsCreated; privateFixture.Track(instance); }
             if (event == map::InstanceEvent::Retired) { ++privateMapsDestroyed; destroyedMapIndices.push_back(instance.index); }

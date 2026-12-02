@@ -1,4 +1,3 @@
-#include "MapDiagnostics/MapFacade.hpp"
 #include "../../SRC/Server/GameServer/core/stdafx.h"
 #include "../../SRC/Server/GameServer/entity/char.h"
 #include "../../SRC/Server/GameServer/core/config.h"
@@ -18,7 +17,6 @@
 #include <limits>
 #include "../../SRC/Server/GameServer/ecs/components/character_runtime_components.hpp"
 #include "../../SRC/Server/GameServer/ecs/systems/MovementSystem.hpp"
-#include "MapDiagnostics/SectorFacade.hpp"
 #include <stdexcept>
 #include "../../SRC/Server/GameServer/ecs/systems/ViewSystem.hpp"
 #include "../../SRC/Server/GameServer/ecs/systems/AffectSystem.hpp"
@@ -505,8 +503,6 @@ void PartySystem::SendMessage(entt::entity, entt::entity, unsigned char, unsigne
 int PartySystem::GetExpBonusPercent(entt::entity) { UnexpectedService(__func__); }
 entt::entity PartySystem::GetNextOwnership(entt::entity, entt::entity, int, int) { UnexpectedService(__func__); }
 int PartySystem::GetExpDistributionMode(entt::entity) { UnexpectedService(__func__); }
-unsigned int SECTREE::GetAttribute(int,int) { UnexpectedService(__func__); }
-bool SECTREE::IsAttr(int,int,unsigned int) { UnexpectedService(__func__); }
 bool ecs::MapWorld::GetMovablePosition(int,int,int,pixel_position_s &) { UnexpectedService(__func__); }
 bool ecs::MapWorld::IsMovablePosition(int,int,int) { UnexpectedService(__func__); }
 

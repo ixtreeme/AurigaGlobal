@@ -1,11 +1,8 @@
-#include "NativeMapViews.hpp"
 #include "../../SRC/Server/GameServer/ecs/services/MapWorldHooks.hpp"
-#include "MapDiagnostics/MapFacade.hpp"
 #include "../../SRC/Server/GameServer/core/stdafx.h"
 #include "../../SRC/Server/GameServer/item/TypedEquipment.hpp"
 #include "../../SRC/Server/GameServer/story/CaravanQuestSystem.hpp"
 #include "../../SRC/Server/GameServer/ecs/services/MapWorld.hpp"
-#include "MapDiagnostics/AllocationAdapter.hpp"
 #include "../../SRC/Server/GameServer/entity/char_manager.h"
 #include "../../SRC/Server/GameServer/network/desc_manager.h"
 #include "../../SRC/Server/GameServer/ecs/SpatialHelpers.hpp"
@@ -94,7 +91,6 @@ void RecoveryCallback(entt::entity e, int stage) {
 void Recovered(const ecs::EvRecovery& ev) { ++recoveryNotices; RecoveryCallback(ev.entity, 3); }
 void Check(bool good, const char* why) { ++checks; if (!good) throw std::runtime_error(why); }
 [[noreturn]] void Unexpected() { throw std::runtime_error("unexpected legacy spatial service"); }
-std::map<std::tuple<int, int, int>, SECTREE*> sectors;
 std::unordered_set<entt::entity> awake;
 struct Packet { bool add; entt::entity source, viewer; };
 std::vector<Packet> packets;
@@ -122,17 +118,12 @@ std::map<entt::entity, Placement> placements;
 struct MapFixture {
     int index;
     ecs::map::MapHandle handle;
-    SECTREE_MAP* map{};
     explicit MapFixture(int id = 1) : index(id) {
         auto& world = ecs::MapWorld::instance().MapRuntime();
-        const auto created = ecs::map::Bootstrap(world, MapNativeAdapter::Hooks()).Create(id, id,
+        const auto created = ecs::map::Bootstrap(world).Create(id, id,
             {0, 0, 4 * SECTREE_SIZE, 2 * SECTREE_SIZE, CELL_SIZE});
         Check(bool(created), "spatial fixture ECS bootstrap failed");
-        handle = created.map; map = static_cast<SECTREE_MAP*>(world.Resolve(handle));
-        for (auto* tree : map->Sectors()) {
-            const auto package = tree->GetID();
-            sectors[{id, int(package.coord.x), int(package.coord.y)}] = tree;
-        }
+        handle = created.map;
     }
     ~MapFixture() {
         // Drain while lookup and every neighbor are live. ECS owns deletion.
@@ -143,11 +134,21 @@ struct MapFixture {
             ecs::map::lifecycle::Drain(world, ecs::MapWorld::instance().MembershipOps(), handle);
             world.Retire(handle);
         }
-        for (auto it = sectors.begin(); it != sectors.end();)
-            if (std::get<0>(it->first) == index) it = sectors.erase(it); else ++it;
     }
-    SECTREE* At(int x = 100, int y = 100) { return NativeSector(ecs::MapWorld::instance(), index, x, y); }
+    ecs::map::SectorHandle At(int x = 100, int y = 100) {
+        return ecs::MapWorld::instance().SectorAt(index, x, y);
+    }
 };
+bool Contains(ecs::map::SectorHandle sector, entt::entity entity) {
+    const auto* members = ecs::MapWorld::instance().MapRuntime().ReadMembers(sector);
+    return members && members->values.contains(entity);
+}
+bool Insert(ecs::map::SectorHandle sector, entt::entity entity) {
+    return ecs::MapWorld::instance().MembershipOps().Insert(sector, entity);
+}
+void Drain(ecs::map::SectorHandle sector) {
+    ecs::MapWorld::instance().MembershipOps().Drain(sector);
+}
 
 entt::entity Entity(ecs::SpatialKind kind = ecs::SpatialKind::TypedLoot, bool published = true) {
     const auto e = g_registry.create();
@@ -196,29 +197,29 @@ void ContinueOnFatalError() { Unexpected(); }
 // ownership must keep it alive when the origin map goes first.
 void AttributeSharing() {
     constexpr auto side = SECTREE_SIZE / CELL_SIZE;
-    auto* origin = new SECTREE;
-    auto* clone = new SECTREE;
-    origin->BindTerrain(std::vector<uint32_t>(side * side));
-    clone->CloneAttribute(origin);
-    const auto* shared = origin->GetAttributePtr();
-    Check(shared && clone->GetAttributePtr() == shared, "private-map clone did not share the attribute");
-    delete origin;
-    Check(clone->GetAttributePtr() == shared, "attribute died with the origin sector");
-    delete clone;
+    using ecs::map::Terrain;
+    auto origin = std::make_unique<ecs::map::SectorTerrain>();
+    ecs::map::SectorTerrain clone;
+    Terrain::Bind(*origin, std::vector<uint32_t>(side * side));
+    Terrain::Share(clone, *origin);
+    const auto* shared = origin->attributes.get();
+    Check(shared && clone.attributes.get() == shared, "private-map clone did not share the attribute");
+    origin.reset();
+    Check(clone.attributes.get() == shared, "attribute died with the origin sector");
 
-    SECTREE base, first, second;
-    base.BindTerrain(std::vector<uint32_t>(side * side));
-    base.SetAttribute(2, 3, ATTR_WATER);
-    first.CloneAttribute(&base);
-    second.CloneAttribute(&base);
-    first.SetAttribute(2, 3, ATTR_BLOCK);
-    Check(first.GetAttribute(2 * CELL_SIZE, 3 * CELL_SIZE) == (ATTR_BLOCK | ATTR_WATER),
+    ecs::map::SectorTerrain base, first, second;
+    Terrain::Bind(base, std::vector<uint32_t>(side * side));
+    Terrain::Write(base, 2, 3, ATTR_WATER, false);
+    Terrain::Share(first, base);
+    Terrain::Share(second, base);
+    Terrain::Write(first, 2, 3, ATTR_BLOCK, false);
+    Check(Terrain::Get(first, 2 * CELL_SIZE, 3 * CELL_SIZE) == (ATTR_BLOCK | ATTR_WATER),
         "private sector keeps the base flags when locking a tile");
-    Check(second.GetAttribute(2 * CELL_SIZE, 3 * CELL_SIZE) == ATTR_WATER,
+    Check(Terrain::Get(second, 2 * CELL_SIZE, 3 * CELL_SIZE) == ATTR_WATER,
         "locking a tile must not change the other instance");
-    first.RemoveAttribute(2, 3, ATTR_BLOCK);
-    Check(base.GetAttribute(2 * CELL_SIZE, 3 * CELL_SIZE) == ATTR_WATER
-        && first.GetAttribute(2 * CELL_SIZE, 3 * CELL_SIZE) == ATTR_WATER,
+    Terrain::Write(first, 2, 3, ATTR_BLOCK, true);
+    Check(Terrain::Get(base, 2 * CELL_SIZE, 3 * CELL_SIZE) == ATTR_WATER
+        && Terrain::Get(first, 2 * CELL_SIZE, 3 * CELL_SIZE) == ATTR_WATER,
         "unlocking a private tile preserves the base flags");
 }
 
@@ -229,8 +230,7 @@ std::shared_ptr<spdlog::logger> logging::GetErrorLogger() { return logging::GetL
 ecs::MapWorld::MapWorld() { MembershipOps().Configure(ecs::MapGameplayHooks()); }
 ecs::MapWorld::~MapWorld() {}
 bool ecs::MapWorld::IsMovablePosition(int32_t map, int32_t x, int32_t y) {
-    const auto tree = NativeSector(*this, map, x, y);
-    return tree && (!tree->GetAttributePtr() || !tree->IsAttr(x, y, ATTR_BLOCK | ATTR_OBJECT));
+    return TerrainOps().Movable(map, x, y, ATTR_BLOCK | ATTR_OBJECT);
 }
 CHARACTER_MANAGER::CHARACTER_MANAGER() {}
 CHARACTER_MANAGER::~CHARACTER_MANAGER() {}
@@ -525,12 +525,12 @@ void MembershipAndSnapshots() {
     Reset(); MapFixture map, privateMap(10001);
     const auto a = Entity(), b = Entity();
     Check(Spawn(a) && Spawn(b, 1, 6500), "native item insertion failed");
-    Check(ecs::SpatialService::Owner(g_registry, a) == map.At()->RuntimeHandle(), "ECS sector owner lookup failed");
+    Check(ecs::SpatialService::Owner(g_registry, a) == map.At(), "ECS sector owner lookup failed");
     std::vector<entt::entity> nearby;
     auto collect = [&](entt::entity e) { nearby.push_back(e); };
     ecs::ForEachAround(g_registry, a, collect);
     Check(nearby.size() == 2, "neighbor snapshot omitted typed ground loot");
-    const auto snapshot = ecs::map::queries::Around(ecs::MapWorld::instance().MapRuntime(), g_registry, map.At()->RuntimeHandle());
+    const auto snapshot = ecs::map::queries::Around(ecs::MapWorld::instance().MapRuntime(), g_registry, map.At());
     ecs::SpatialService::RemoveEntity(g_registry, b);
     Check(Spawn(b, 10001, 6500), "private-map relocation failed");
     nearby.clear(); auto saved = snapshot; saved.ForEach(ecs::MapWorld::instance().MapRuntime(), g_registry, collect);
@@ -551,15 +551,15 @@ void VisibilityRoundTrip() {
     ecs::VisibilitySystem::Refresh(g_registry, player);
     Check(packets.size() == 1, "refresh resent unchanged item");
     g_registry.get<ecs::Position>(player).x = 15000;
-    Check(map.At(15000)->InsertEntity(player), "player sector move failed");
+    Check(Insert(map.At(15000), player), "player sector move failed");
     ecs::VisibilitySystem::Refresh(g_registry, player);
     Check(!Visible(item, player) && !packets.back().add && packets.back().source == item, "item leaving remove reversed/missed");
     g_registry.get<ecs::Position>(player).x = 100;
-    Check(map.At()->InsertEntity(player), "player return failed");
+    Check(Insert(map.At(), player), "player return failed");
     ecs::VisibilitySystem::Refresh(g_registry, player);
     Check(Visible(item, player), "returning player missed item");
     ecs::SpatialService::RemoveEntity(g_registry, item);
-    Check(!map.At()->Contains(item) && !Visible(item, player) &&
+    Check(!Contains(map.At(), item) && !Visible(item, player) &&
         !g_registry.any_of<ecs::SpatialEntity, ecs::SectorPlacement, ecs::ViewActiveTag>(item),
         "item removal left spatial state");
     Check(!packets.back().add && packets.back().source == item, "ground remove not broadcast");
@@ -652,12 +652,12 @@ void LifetimeAndObservers() {
     g_registry.get<ecs::CharacterType>(npc).value = CHAR_TYPE_MONSTER;
     Check(Spawn(npc) && awake.contains(npc), "NPC did not wake");
     g_registry.destroy(a); g_registry.destroy(b);
-    Check(!map.At()->Contains(a) && !map.At()->Contains(b) && !awake.contains(npc),
+    Check(!Contains(map.At(), a) && !Contains(map.At(), b) && !awake.contains(npc),
         "registry destruction left membership/PC count");
     const auto replacement = Entity(ecs::SpatialKind::Character);
     Check(Spawn(replacement) && awake.contains(npc), "recycled PC failed to wake NPC");
     ecs::SpatialService::RemoveEntity(g_registry, replacement);
-    Check(map.At()->InsertEntity(replacement), "native character reinsert failed");
+    Check(Insert(map.At(), replacement), "native character reinsert failed");
     ecs::VisibilitySystem::Refresh(g_registry, replacement);
     Check(g_registry.all_of<ecs::SpatialEntity, ecs::ViewActiveTag>(replacement) &&
         Visible(item, replacement), "character reinsert did not restore visibility tags");
@@ -692,7 +692,7 @@ void NativeBuildingIdentityAndPlacement() {
     Check(ecs::CBuildingRegistry::FindByID(100) == entt::null &&
         ecs::CBuildingRegistry::FindByVID(200) == entt::null, "retiring building still resolves");
     ecs::SpatialService::RemoveEntity(g_registry, first);
-    Check(!Visible(first, viewer) && !map.At(12000)->Contains(first), "building removal left view or sector entry");
+    Check(!Visible(first, viewer) && !Contains(map.At(12000), first), "building removal left view or sector entry");
     g_registry.destroy(first);
     const auto replacement = BuildingIdentity(100, 200);
     Check(replacement != first && ecs::CBuildingRegistry::Register(100, 200, replacement),
@@ -733,7 +733,7 @@ void RemovalCallbacksAndTeardown() {
         Check(Spawn(item), "despawn packet callback cannot respawn");
     };
     ecs::SpatialService::RemoveEntity(g_registry, item);
-    Check(map.At()->Contains(item) && Visible(item, player) &&
+    Check(Contains(map.At(), item) && Visible(item, player) &&
         g_registry.all_of<ecs::SpatialEntity, ecs::ViewActiveTag>(item),
         "older despawn removed new spawn");
     connection.release();
@@ -743,10 +743,10 @@ void RemovalCallbacksAndTeardown() {
     onPacket = [&](Packet packet) {
         if (packet.add || (packet.source != item && packet.source != second)) return;
         Check(!Spawn(packet.source), "destroying sector accepted reinsert");
-        map.At()->Destroy(); // Reentrant region teardown is idempotent.
+        Drain(map.At()); // Reentrant region teardown is idempotent.
     };
-    map.At()->Destroy();
-    map.At()->Destroy();
+    Drain(map.At());
+    Drain(map.At());
     // The typed loot service owns durable escrow settlement. Sector teardown
     // detaches visibility/membership and must leave pending entries for its tick.
     Check(g_registry.valid(item) && g_registry.valid(second) &&
@@ -820,15 +820,15 @@ entt::entity Moving(int x, int y, int targetX, int targetY, int speed = 200, boo
 void NativeMovement() {
     Reset(); MapFixture map; MovementProbe probe;
     const auto e = Moving(6300, 100, 6700, 100);
-    auto* oldTree = map.At(6300, 100);
+    const auto oldTree = map.At(6300, 100);
     const auto revision = g_registry.get<ecs::SpatialRevision>(e).value;
     g_registry.get<ecs::Position>(e).z = 77;
     g_registry.get<ecs::PositionZ>(e).z = 77;
     g_registry.get<ecs::MovementState>(e).walkPreference = true;
     g_registry.remove<ecs::VIDComponent>(e); // Tick has no VID-index dependency.
     MovementSystem_Update(g_registry, 10);
-    Check(g_registry.get<ecs::Position>(e).x == 6500 && !oldTree->Contains(e) &&
-        map.At(6500, 100)->Contains(e), "native tick did not migrate sector");
+    Check(g_registry.get<ecs::Position>(e).x == 6500 && !Contains(oldTree, e) &&
+        Contains(map.At(6500, 100), e), "native tick did not migrate sector");
     Check(g_registry.get<ecs::SpatialRevision>(e).value == revision + 1, "sector revision not advanced");
     Check(probe.positions.size() == 1 && probe.moved.size() == 1 &&
         probe.positions[0].oldX == 6300 && probe.positions[0].newX == 6500,
@@ -993,7 +993,7 @@ void MovementVisibilityAndBounds() {
     MovementSystem_Update(g_registry, 60);
     Check(g_registry.get<ecs::Position>(edge).x == 25500 &&
         g_registry.get<ecs::MovementState>(edge).lastMoveTime == 0 &&
-        map.At(25500, 100)->Contains(edge), "out-of-map step partially committed");
+        Contains(map.At(25500, 100), edge), "out-of-map step partially committed");
     Check(g_registry.get<ecs::Position>(overflow).x == 99, "destination subtraction overflowed");
     Check(g_registry.get<ecs::Position>(diagonal).x == 560 &&
         g_registry.get<ecs::Position>(diagonal).y == 580, "diagonal interpolation changed");
@@ -1051,7 +1051,7 @@ void MovementCallbackRetarget() {
     g_registry.get<ecs::MovementDestination>(e).x = 500;
     ecs::MovementSystem::SyncTimingWrite(e, 100, 10);
     MovementSystem_Update(g_registry, 110);
-    Check(transitions.empty() && map.At(500, 100)->Contains(e), "old arrival transitioned new spawn");
+    Check(transitions.empty() && Contains(map.At(500, 100), e), "old arrival transitioned new spawn");
 
     probe.onMoved = {};
     std::vector<entt::entity> original;
@@ -1639,7 +1639,7 @@ void ShownMountFollowAndRemoval() {
             Check(!Visible(follower, viewer), "mount teardown left ghost visibility edge");
         }
         g_registry.destroy(follower);
-        Check(!map.At(6800, 100)->Contains(follower), "retired mount retained sector membership");
+        Check(!Contains(map.At(6800, 100), follower), "retired mount retained sector membership");
         previous = follower;
     }
     MapFixture lobby(4);
@@ -1874,7 +1874,7 @@ void BulkCharacterRetirement() {
     for (const auto e : {pc, npc, item})
         Check(!g_registry.any_of<ecs::ViewMap, ecs::ViewerMap, ecs::ViewAgeMap>(e), "bulk retirement left a view edge");
     for (const auto e : {pc, npc})
-        Check(!g_registry.any_of<ecs::SpatialEntity, ecs::ViewActiveTag, ecs::VisibilityDirty>(e) && map.At()->Contains(e),
+        Check(!g_registry.any_of<ecs::SpatialEntity, ecs::ViewActiveTag, ecs::VisibilityDirty>(e) && Contains(map.At(), e),
             "character kept view activity or left its sector early");
     Check(g_registry.all_of<ecs::SpatialEntity>(item), "item lost its spatial identity");
     ecs::ViewSystem::ViewCleanup(npc);
@@ -1883,10 +1883,10 @@ void BulkCharacterRetirement() {
     const auto late = Entity();
     Check(Spawn(late) && packets.empty() && !Visible(late, pc), "late item published to a retired character");
     ecs::SpatialService::RemoveEntity(g_registry, npc);
-    Check(!map.At()->Contains(npc) && packets.empty(), "retired character sector removal sent REMOVE");
+    Check(!Contains(map.At(), npc) && packets.empty(), "retired character sector removal sent REMOVE");
 }
 
-// The range query as it was before SECTREE::VisitAround: snapshot copy,
+// The previous range query: snapshot copy,
 // per-member revalidation and linear de-duplication. Kept as the oracle.
 std::vector<entt::entity> SnapshotEntitiesInRange(entt::entity source, int32_t range) {
     std::vector<entt::entity> result;
@@ -1947,11 +1947,11 @@ void RangeQueryMatchesTheSnapshotScan() {
         "a source outside every sector lost its neighbours");
 
     for (int x = 0; x < 4; ++x) for (int y = 0; y < 2; ++y) {
-        auto* tree = map.At(x * SECTREE_SIZE + 1, y * SECTREE_SIZE + 1);
+        const auto tree = map.At(x * SECTREE_SIZE + 1, y * SECTREE_SIZE + 1);
         std::vector<entt::entity> walked, snapshot;
-        ecs::map::queries::VisitAround(ecs::MapWorld::instance().MapRuntime(), g_registry, tree->RuntimeHandle(), [&](entt::entity e) { walked.push_back(e); });
+        ecs::map::queries::VisitAround(ecs::MapWorld::instance().MapRuntime(), g_registry, tree, [&](entt::entity e) { walked.push_back(e); });
         auto record = [&](entt::entity e) { snapshot.push_back(e); };
-        ecs::map::queries::ForEachAround(ecs::MapWorld::instance().MapRuntime(), g_registry, tree->RuntimeHandle(), record);
+        ecs::map::queries::ForEachAround(ecs::MapWorld::instance().MapRuntime(), g_registry, tree, record);
         Check(!walked.empty() && walked == snapshot, "sector walk differs from the snapshot");
     }
     for (const auto e : sources) {

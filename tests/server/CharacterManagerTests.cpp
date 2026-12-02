@@ -1,4 +1,3 @@
-#include "MapDiagnostics/MapFacade.hpp"
 #include "../../SRC/Server/GameServer/core/stdafx.h"
 #include "../../SRC/Server/GameServer/entity/char.h"
 #include "../../SRC/Server/GameServer/entity/char_manager.h"
@@ -377,9 +376,6 @@ int TEMP_BUFFER::size() { Unexpected(); }
 entt::entity CPartyManager::CreateParty(entt::entity) { Unexpected(); }
 void PartySystem::Join(entt::entity, uint32_t) { Unexpected(); }
 void PartySystem::Link(entt::entity, entt::entity) { Unexpected(); }
-uint32_t SECTREE::GetAttribute(int32_t, int32_t) { Unexpected(); }
-LPSECTREE SECTREE_MAP::Find(uint32_t, uint32_t) { Unexpected(); }
-std::vector<LPSECTREE> SECTREE_MAP::Sectors() const { Unexpected(); }
 
 bool ecs::MapWorld::GetMovablePosition(int32_t, int32_t, int32_t, PIXEL_POSITION&) { Unexpected(); }
 

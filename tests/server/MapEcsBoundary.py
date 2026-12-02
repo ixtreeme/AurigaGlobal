@@ -8,15 +8,13 @@ parser.add_argument('--root', type=Path, required=True)
 root = parser.parse_args().root
 game = root / 'SRC/Server/GameServer'
 errors = []
-for path in game.rglob('*'):
-    if path.suffix not in ('.h', '.hpp', '.cpp'):
+for path in (*game.rglob('*'), *(root / 'tests/server').rglob('*')):
+    if path.suffix not in ('.h', '.hpp', '.cpp', '.inc'):
         continue
-    relative = path.relative_to(game).as_posix()
+    relative = path.relative_to(root).as_posix()
     text = path.read_bytes().decode('utf-8', errors='replace')
     if re.search(r'\bSECTREE_MANAGER\b|sectree_manager\.h', text):
         errors.append(relative + ': retired manager reference')
-    if relative == 'benchmark/AISearchExperiment.cpp':
-        continue  # explicit offline native comparison, never a gameplay caller
     for line in text.splitlines():
         if line.lstrip().startswith('//'):
             continue
@@ -26,9 +24,17 @@ for path in game.rglob('*'):
         code = re.sub(r'"(?:\\.|[^"\\])*"', '""', line)
         if re.search(r'\b(?:SECTREE|SECTREE_MAP|LPSECTREE|LPSECTREE_MAP)\b', code):
             errors.append(relative + ': native map object or alias')
+        if re.search(r'\b(?:MapAdapters|MapAllocation|MapFacade|SectorFacade|MapNativeAdapter|BootstrapAdapters)\b', code):
+            errors.append(relative + ': retired diagnostic attachment API')
 for name in ('sectree.h', 'sectree.cpp', 'sectree_map.cpp', 'sectree_manager.h', 'sectree_manager.cpp', 'MapNativeAdapter.hpp', 'MapNativeAdapter.cpp'):
     if (game / 'world' / name).exists():
         errors.append('world/' + name + ': native implementation returned to production')
+if (game / 'ecs/map/MapAllocation.hpp').exists():
+    errors.append('ecs/map/MapAllocation.hpp: retired diagnostic lease returned')
+if 'MapDiagnostics/' in (game / 'CMakeLists.txt').read_text():
+    errors.append('CMakeLists.txt: retired diagnostic implementation linked')
+if (root / 'tests/server/NativeMapViews.hpp').exists():
+    errors.append('tests/server/NativeMapViews.hpp: retired native map views returned')
 if errors:
     raise SystemExit('\n'.join(errors))
 print('MAP_ECS_BOUNDARY_PASSED gameplay_native_map_dependencies=0')

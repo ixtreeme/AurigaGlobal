@@ -10,7 +10,6 @@
 #include "MapHandles.hpp"
 #include "SectorComponents.hpp"
 #include "MapCatalog.hpp"
-#include "MapAllocation.hpp"
 #include <optional>
 
 
@@ -20,11 +19,9 @@ enum class Phase : uint8_t { Active, Draining };
 struct Identity { int32_t index{}, sourceIndex{}; };
 struct Lifecycle { Phase phase{Phase::Active}; uint64_t revision{1}; };
 struct InstanceOrigin { MapHandle source; };
-struct MapFacade { void* value{}; };
 struct SectorIdentity { MapHandle map; uint32_t package{}; };
-struct SectorFacade { void* value{}; };
 struct SectorIndex { std::map<uint32_t, SectorHandle> values; };
-struct SectorBinding { uint32_t package; void* facade; SectorSeed* seed{}; };
+struct SectorBinding { uint32_t package; SectorSeed* seed{}; };
 struct SectorRead {
     MapHandle map;
     const SectorMembers* members{};
@@ -52,8 +49,7 @@ public:
     void RequireOwner() const { Owner(); }
 
     MapHandle Publish(int32_t index, int32_t sourceIndex, Geometry geometry,
-        void* facade, std::span<const SectorBinding> sectors, MapAllocation* allocation = nullptr,
-        MapHandle templateMap = {});
+        std::span<const SectorBinding> sectors, MapHandle templateMap = {});
     std::optional<uint32_t> PackageOf(SectorHandle sector) const;
     std::optional<int32_t> PrivateCandidate(MapHandle source, int capacity) const;
     void CommitPrivate(MapHandle source, int32_t index, int capacity);
@@ -65,8 +61,6 @@ public:
     const Catalog& Metadata() const { Owner(); return metadata_; }
     const Geometry* GeometryOf(MapHandle map) const;
     const Geometry* GeometryOf(int32_t index) const;
-    void* Resolve(MapHandle map) const;
-    void* Resolve(SectorHandle sector) const;
     SectorHandle Sector(MapHandle map, uint32_t package) const;
     SectorHandle Locate(int32_t index, uint32_t package) const;
     SectorAccess Access(SectorHandle sector);
@@ -85,6 +79,11 @@ public:
     size_t SectorCount() const;
 
 private:
+    friend class Bootstrap;
+    MapHandle PublishOwned(int32_t index, int32_t sourceIndex, Geometry geometry,
+        std::span<const SectorBinding> sectors, MapHandle templateMap);
+    MapHandle PublishImpl(int32_t index, int32_t sourceIndex, Geometry geometry,
+        std::span<const SectorBinding> sectors, MapHandle templateMap, bool bootstrapOwned);
     void Owner() const;
     bool HasMap(MapHandle map) const;
     bool HasSector(SectorHandle sector) const;

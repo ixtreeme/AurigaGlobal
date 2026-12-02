@@ -4,10 +4,9 @@
 #include <vector>
 #include <stdexcept>
 
-// Real ECS allocation leases, clone policy and lifecycle; native objects are
-// inert test tokens. Character disposal is controlled by the enclosing fixture.
+// Real ECS clone policy and lifecycle. Character disposal is controlled by
+// the enclosing fixture.
 struct PrivateMapFixture {
-    struct Token {};
     ecs::map::Runtime& runtime;
     ecs::map::Membership& membership;
     std::vector<ecs::map::MapHandle> maps;
@@ -17,16 +16,8 @@ struct PrivateMapFixture {
         membership.Configure(hooks);
     }
     ~PrivateMapFixture() { Clear(); }
-    ecs::map::MapAdapters Adapters() {
-        return {nullptr, [](void*) { return reinterpret_cast<void*>(new Token); },
-            [](void*) { return reinterpret_cast<void*>(new Token); },
-            [](void*, void* p) noexcept { delete reinterpret_cast<Token*>(p); },
-            [](void*, void* p) noexcept { delete reinterpret_cast<Token*>(p); },
-            [](void*, ecs::map::Runtime&, ecs::map::MapHandle, const ecs::map::Geometry*) noexcept {},
-            [](void*, uint32_t, ecs::map::SectorHandle, ecs::map::SectorAccess) noexcept {}};
-    }
     void AddTemplate(int32_t index) {
-        auto source = ecs::map::Bootstrap(runtime, Adapters()).Create(index, index, {0, 0, 6400, 6400, 50});
+        auto source = ecs::map::Bootstrap(runtime).Create(index, index, {0, 0, 6400, 6400, 50});
         if (!source) throw std::runtime_error("private fixture source publication failed");
         maps.push_back(source.map);
     }
@@ -40,7 +31,7 @@ struct PrivateMapFixture {
     void Clear() {
         for (auto it = maps.rbegin(); it != maps.rend(); ++it) if (runtime.Valid(*it)) {
             ecs::map::lifecycle::Drain(runtime, membership, *it);
-            ecs::map::Bootstrap(runtime, Adapters()).Retire(*it);
+            ecs::map::Bootstrap(runtime).Retire(*it);
         }
         maps.clear();
     }

@@ -43,9 +43,6 @@ ecs::MapWorld::MapWorld()
 {
     MembershipOps().Configure(MapGameplayHooks());
 }
-ecs::MapWorld::MapWorld(map::MapAdapters verificationAdapters) : MapWorld() {
-    verificationAdapters_ = verificationAdapters;
-}
 
 ecs::MapWorld::~MapWorld() = default;
 
@@ -277,7 +274,7 @@ int ecs::MapWorld::Build(const char * c_pszListFileName, const char* c_pszMapBas
 
 		if (map_allow_find(iIndex))
 		{
-			const auto created = ecs::map::Bootstrap(mapRuntime_, BootstrapAdapters()).Create(iIndex, iIndex, setting.geometry);
+			const auto created = ecs::map::Bootstrap(mapRuntime_).Create(iIndex, iIndex, setting.geometry);
             const auto pkMapSectree = created.map;
 			LOG_INFO("[BUILD] Build {} {} [w/h {} {}, base {} {}]", c_pszListFileName, c_pszMapBasePath, setting.geometry.width, setting.geometry.height, setting.geometry.baseX, setting.geometry.baseY);
             if (!pkMapSectree) {
@@ -288,7 +285,7 @@ int ecs::MapWorld::Build(const char * c_pszListFileName, const char* c_pszMapBas
 			snprintf(szFilename, sizeof(szFilename), "%s/%s/server_attr", c_pszMapBasePath, szMapName);
 			if (!LoadAttribute(created.map, szFilename, setting)) {
                 ecs::map::lifecycle::Drain(mapRuntime_, MembershipOps(), created.map);
-                ecs::map::Bootstrap(mapRuntime_, BootstrapAdapters()).Retire(created.map);
+                ecs::map::Bootstrap(mapRuntime_).Retire(created.map);
                 LOG_ERROR("Map terrain load failed {}", iIndex);
                 return 0;
             }
@@ -315,7 +312,7 @@ int ecs::MapWorld::Build(const char * c_pszListFileName, const char* c_pszMapBas
 		}
 	}
 
-    LOG_INFO("MAP_WORLD_ECS_ONLY={} maps={} sectors={}", !BootstrapAdapters().newMap, mapRuntime_.MapCount(), mapRuntime_.SectorCount());
+    LOG_INFO("MAP_WORLD_ECS_ONLY=true maps={} sectors={}", mapRuntime_.MapCount(), mapRuntime_.SectorCount());
 	return 1;
 }
 

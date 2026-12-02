@@ -1,4 +1,3 @@
-#include "MapDiagnostics/MapFacade.hpp"
 #include "../../SRC/Server/GameServer/core/stdafx.h"
 #include "../../SRC/Server/GameServer/dungeon/dungeon.h"
 #include "../../SRC/Server/GameServer/dungeon/LostCastleLayout.hpp"
@@ -25,7 +24,6 @@
 #include "../../SRC/Server/GameServer/social/party.h"
 #include "../../SRC/Server/GameServer/entity/char_manager.h"
 #include "../../SRC/Server/GameServer/ecs/services/MapWorld.hpp"
-#include "MapDiagnostics/SectorFacade.hpp"
 #include "../../SRC/Server/GameServer/quest/questmanager.h"
 #include "../../SRC/Server/GameServer/combat/affect.h"
 #include "../../SRC/Server/GameServer/world/event.h"
@@ -258,7 +256,7 @@ bool regen_do(const char* filename, int32_t, int, int, entt::entity dungeon, boo
 
 namespace ecs {
 map::Instances MapInstances() {
-    return {sectree_manager.MapRuntime(), sectree_manager.MembershipOps(), privateFixture.Adapters(), {false, true},
+    return {sectree_manager.MapRuntime(), sectree_manager.MembershipOps(), {false, true},
         {nullptr, [](void*, map::InstanceEvent event, map::PublishedMap instance) noexcept {
             if (event == map::InstanceEvent::Created) { ++privateMapsCreated; privateFixture.Track(instance); }
             if (event == map::InstanceEvent::Retired) { ++privateMapsDestroyed; destroyedPrivateMaps.push_back(instance.index); }

@@ -1,4 +1,3 @@
-#include "MapDiagnostics/MapFacade.hpp"
 #include "../../SRC/Server/GameServer/core/stdafx.h"
 #include "../../SRC/Server/GameServer/world/building.h"
 #include "../../SRC/Server/GameServer/entity/char_manager.h"
@@ -38,7 +37,6 @@ std::vector<EAttrRegionMode> attributes;
 std::vector<int> bonuses;
 std::function<void(entt::entity)> onRemove, onPublish, onSpawn;
 CGuild* activeGuild = nullptr;
-SECTREE* activeTree = nullptr;
 
 void Check(bool value, const char* reason) {
     ++checks;
@@ -89,9 +87,6 @@ std::shared_ptr<spdlog::logger> logging::GetLogger() {
     static auto logger = std::make_shared<spdlog::logger>("building-test"); return logger;
 }
 std::shared_ptr<spdlog::logger> logging::GetErrorLogger() { return logging::GetLogger(); }
-SECTREE::SECTREE() = default;
-SECTREE::~SECTREE() = default;
-std::vector<LPSECTREE> SECTREE_MAP::Sectors() const { Unexpected(); }
 ecs::MapWorld::MapWorld() = default;
 ecs::MapWorld::~MapWorld() = default;
 bool ecs::MapWorld::ForAttrRegion(int32_t map, int32_t, int32_t, int32_t, int32_t,
@@ -330,7 +325,7 @@ int main() {
     try {
         ecs::MapWorld sectors;
         ecs::map::SectorBinding binding{0, nullptr};
-        sectors.MapRuntime().Publish(1, 1, {0,0,6400,6400,50}, nullptr, std::span(&binding,1));
+        sectors.MapRuntime().Publish(1, 1, {0,0,6400,6400,50}, std::span(&binding,1));
         CHARACTER_MANAGER characters;
         CGuildManager guilds;
         CGuild guild(42); activeGuild = &guild;

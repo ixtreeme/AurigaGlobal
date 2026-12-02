@@ -16,7 +16,6 @@ namespace {
 using namespace ecs::map;
 int checks{};
 void Check(bool value, const char* message) { ++checks; if (!value) throw std::runtime_error(message); }
-template<class T> T* Opaque(uintptr_t n) { return reinterpret_cast<T*>(n); }
 struct World {
     Runtime runtime;
     Terrain terrain{runtime};
@@ -24,8 +23,8 @@ struct World {
     SectorHandle a, b;
     World() { Publish(); }
     void Publish() {
-        SectorBinding sectors[]{{0, Opaque<void>(0xdead)}, {1, Opaque<void>(0xbeef)}};
-        map = runtime.Publish(1, 1, {}, Opaque<void>(0xbad), sectors);
+        SectorBinding sectors[]{{0}, {1}};
+        map = runtime.Publish(1, 1, {}, sectors);
         a = runtime.Sector(map, 0); b = runtime.Sector(map, 1);
     }
 };
@@ -223,7 +222,7 @@ void MapDrain() {
     }
     onRemove = [&](entt::entity) {
         ++effects;
-        Check(w.runtime.IsDraining(w.map) && w.runtime.Resolve(w.map) == Opaque<void>(0xbad), "callback lost draining map lookup");
+        Check(w.runtime.IsDraining(w.map) && w.runtime.Find(1) == w.map && w.runtime.Valid(w.a) && w.runtime.Valid(w.b), "callback lost draining map lookup");
         for (auto sector : {w.a, w.b}) Check(w.runtime.Access(sector).lifecycle->closed, "callback saw a partially closed map");
         const auto visitor = actors.create();
         actors.emplace<ecs::Position>(visitor, SectorSize + 100, 100, 0);
