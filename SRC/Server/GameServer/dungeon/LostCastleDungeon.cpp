@@ -21,6 +21,7 @@
 #include "LostCastleCloneState.hpp"
 #include "../ecs/services/DungeonActivityService.hpp"
 #include "LostCastleLayout.hpp"
+#include "LostCastleTerrain.hpp"
 #include "JsonFile.h"
 #include "../mission_pass/MissionPassEvents.hpp"
 
@@ -255,27 +256,12 @@ namespace
             Player::GetZ(victim), claimant, 180000);
     }
 
-    bool ApplyBlockRect(int32_t mapIndex, const LostCastleLayout::Tile& tile, bool block)
+    bool ApplyBlockRect(ecs::map::MapHandle source, const LostCastleLayout::Tile& tile, bool block)
     {
-        const ecs::map::Geometry* map = ecs::MapWorld::instance().MapRuntime().GeometryOf(mapIndex);
-        if (!map)
-            return false;
-
-        const int32_t sx = map->baseX + tile.start.x * 100;
-        const int32_t sy = map->baseY + tile.start.y * 100;
-        const int32_t ex = map->baseX + tile.end.x * 100;
-        const int32_t ey = map->baseY + tile.end.y * 100;
-
-        return ecs::MapWorld::instance().ForAttrRegion(
-            mapIndex,
-            sx, sy, ex, ey,
-            0,
-            ATTR_BLOCK,
-            block ? ATTR_REGION_MODE_SET : ATTR_REGION_MODE_REMOVE
-        );
+        return LostCastleTerrain::ApplyBlockRect(ecs::MapWorld::instance().MapRuntime(), source, tile, block);
     }
 
-    bool InstallCastleWalls(int32_t mapIndex)
+    bool InstallCastleWalls(ecs::map::MapHandle source)
     {
         using namespace LostCastleLayout;
         std::vector<int> xs{0, MapWidth}, ys{0, MapHeight};
@@ -294,11 +280,11 @@ namespace
             for (std::size_t x = 1; x < xs.size(); ++x)
             {
                 const Point start{xs[x - 1], ys[y - 1]};
-                if (!Walkable(start) && !ApplyBlockRect(mapIndex, {start, {xs[x], ys[y]}}, true))
+                if (!Walkable(start) && !ApplyBlockRect(source, {start, {xs[x], ys[y]}}, true))
                     return false;
             }
         return std::ranges::all_of(Tiles, [=](const Tile& tile) {
-            return ApplyBlockRect(mapIndex, tile, true);
+            return ApplyBlockRect(source, tile, true);
         });
     }
 
@@ -494,9 +480,9 @@ namespace
             if(!ecs::DungeonMapCurrent(d,map))return;
             DungeonSystem::ClearRegen(d);
             if(DungeonSystem::GetFlag(d,kFlagFloor)==4) {
-                const auto opened=DungeonSystem::GetFlag(d,kFlagTileStage);
+                const auto opened=std::clamp(DungeonSystem::GetFlag(d,kFlagTileStage),0,kTileStages);
                 for(int i=opened;i<kTileStages&&ecs::DungeonMapCurrent(d,map);++i)
-                    ApplyBlockRect(mapIndex,LostCastleLayout::Tiles[i],false);
+                    ApplyBlockRect(map,LostCastleLayout::Tiles[i],false);
             }
             if(ecs::DungeonMapCurrent(d,map))DungeonSystem::ExitAllLobby(d,1);
         }
@@ -863,14 +849,16 @@ namespace
         bool UnlockNextTile(int32_t mapIndex)
         {
             const entt::entity d = CDungeonManager::instance().FindByMapIndex(mapIndex);
-            if (d == entt::null)
+            if (!DungeonSystem::IsValid(d))
                 return false;
+            const auto source = DungeonSystem::Find(d)->mapHandle;
+            if (!ecs::DungeonMapCurrent(d, source)) return false;
 
             int32_t stage = DungeonSystem::GetFlag(d, kFlagTileStage);
-            if (stage >= kTileStages)
+            if (stage < 0 || stage >= kTileStages)
                 return false;
 
-            if (!ApplyBlockRect(mapIndex, LostCastleLayout::Tiles[stage], false))
+            if (!ApplyBlockRect(source, LostCastleLayout::Tiles[stage], false) || !ecs::DungeonMapCurrent(d, source))
                 return false;
 
             stage += 1;
@@ -1309,7 +1297,9 @@ bool CLostCastleDungeon::OnClickNpc(entt::entity character)
 
     // Create + join (Pyramid style)
     auto prepare=[=]() -> std::optional<TypedDungeonEntryPlan> {
-    const entt::entity d = CDungeonManager::instance().Create(kOriginalMap);
+    entt::entity d = entt::null;
+    return LostCastleTerrain::Preflight([&]() -> std::optional<TypedDungeonEntryPlan> {
+    d = CDungeonManager::instance().Create(kOriginalMap);
     if (d == entt::null)
     {
         ecs::ChatSystem::Send(character, CHAT_TYPE_INFO, "Elveszett Kastely: nem sikerult letrehozni a dungeont.");
@@ -1317,14 +1307,15 @@ bool CLostCastleDungeon::OnClickNpc(entt::entity character)
     }
 
     const auto mapIndex = DungeonSystem::GetMapIndex(d);
-    if (!CastleLayoutAvailable(mapIndex) || !InstallCastleWalls(mapIndex))
+    const auto dungeonMap = DungeonSystem::Find(d)->mapHandle;
+    if (!ecs::DungeonMapCurrent(d, dungeonMap) || !CastleLayoutAvailable(mapIndex) || !InstallCastleWalls(dungeonMap))
     {
         LOG_ERROR("Lost Castle: invalid layout on private map {}", mapIndex);
-        CancelTypedDungeonPreflight(d);
         return std::nullopt;
     }
-    const auto& bounds = *ecs::MapWorld::instance().MapRuntime().GeometryOf(mapIndex);
-    const auto entry = LostCastleLayout::WorldCell(LostCastleLayout::Entrance, bounds.baseX, bounds.baseY);
+    const auto* bounds = ecs::MapWorld::instance().MapRuntime().GeometryOf(dungeonMap);
+    if (!bounds || !ecs::DungeonMapCurrent(d, dungeonMap)) return std::nullopt;
+    const auto entry = LostCastleLayout::WorldCell(LostCastleLayout::Entrance, bounds->baseX, bounds->baseY);
 
     DungeonSystem::SetFlag(d, kFlagFloor, 1);
     DungeonSystem::SetFlag(d, kFlagWasCompleted, 0);
@@ -1365,6 +1356,7 @@ bool CLostCastleDungeon::OnClickNpc(entt::entity character)
 
     s_lc.StartFloor1(DungeonSystem::GetMapIndex(d));
         };return plan;
+    }, [&]{if(d!=entt::null)CancelTypedDungeonPreflight(d);});
     };
     if(!BeginTypedDungeonEntry(character,"dungeon.lost_castle.entry",kEntryTicketCode,LostCastleLayout::TicketCount,[character](entt::entity pc){const auto level=ecs::PointSystem::GetLevel(pc);if(level<kMinLevel || level>kMaxLevel)return false;bool together=true;const auto party=ecs::SocialSystem::GetParty(character);if(party!=entt::null){auto check=[&](entt::entity m){if(ecs::PlayerRuntime::IsPC(m) && ecs::PlayerRuntime::GetMapIndex(m)!=ecs::PlayerRuntime::GetMapIndex(character))together=false;};PartySystem::ForEachOnlineMember(party,check);}return together;},prepare))
         ecs::ChatSystem::Send(character,CHAT_TYPE_INFO,"A teljes csapatnak készen kell állnia, és a belépőnek a hátizsákban kell lennie.");

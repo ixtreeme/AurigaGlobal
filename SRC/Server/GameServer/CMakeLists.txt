@@ -11,7 +11,7 @@ auriga_add_server_executable(GameServer LIBS LUA)
 # Historical item-award adapters remain available to migration tests only.
 get_target_property(_game_sources GameServer SOURCES)
 list(FILTER _game_sources EXCLUDE REGEX "/mission/Mission(ItemAwards|ResourceEffects)\\.cpp$")
-list(FILTER _game_sources EXCLUDE REGEX "/ecs/map/(MapRuntime|MapCatalog|SectorQueries|SectorMembership|SectorTerrain|MapLifecycle|MapBootstrap|PrivateMaps|SpawnRuntime|MapActivityRuntime)\\.cpp$")
+list(FILTER _game_sources EXCLUDE REGEX "/ecs/map/(MapRuntime|MapCatalog|SectorQueries|SectorMembership|SectorTerrain|TerrainRegion|MapLifecycle|MapBootstrap|PrivateMaps|SpawnRuntime|MapActivityRuntime)\\.cpp$")
 set_property(TARGET GameServer PROPERTY SOURCES ${_game_sources})
 target_link_libraries(GameServer PRIVATE EnTT::EnTT)
 target_sources(GameServer PRIVATE ecs/ai/AISearchBatch.cpp ecs/ai/AISearchSnapshot.cpp ecs/ai/AIRuntime.cpp benchmark/AISearchExperiment.cpp)
@@ -70,12 +70,24 @@ add_test(NAME server_config COMMAND ServerConfigTests)
 # Independent Mission Engine domain kernel; no live ECS, SQL, Lua or client hooks.
 find_path(AURIGA_MISSION_JSON_INCLUDE NAMES nlohmann/json.hpp REQUIRED)
 find_package(Threads REQUIRED)
-add_library(AurigaMapRuntime STATIC ecs/map/MapRuntime.cpp ecs/map/MapCatalog.cpp ecs/map/SectorQueries.cpp ecs/map/SectorMembership.cpp ecs/map/SectorTerrain.cpp ecs/map/MapLifecycle.cpp ecs/map/MapBootstrap.cpp ecs/map/PrivateMaps.cpp ecs/map/SpawnRuntime.cpp ecs/map/MapActivityRuntime.cpp)
+add_library(AurigaMapRuntime STATIC ecs/map/MapRuntime.cpp ecs/map/MapCatalog.cpp ecs/map/SectorQueries.cpp ecs/map/SectorMembership.cpp ecs/map/SectorTerrain.cpp ecs/map/TerrainRegion.cpp ecs/map/MapLifecycle.cpp ecs/map/MapBootstrap.cpp ecs/map/PrivateMaps.cpp ecs/map/SpawnRuntime.cpp ecs/map/MapActivityRuntime.cpp)
 target_link_libraries(AurigaMapRuntime PUBLIC EnTT::EnTT Threads::Threads)
 target_link_libraries(GameServer PRIVATE AurigaMapRuntime)
 add_executable(MapRuntimeTests EXCLUDE_FROM_ALL ${CMAKE_SOURCE_DIR}/tests/server/MapRuntimeTests.cpp)
 target_link_libraries(MapRuntimeTests PRIVATE AurigaMapRuntime)
 add_test(NAME map_runtime COMMAND MapRuntimeTests)
+add_executable(TerrainRegionTests EXCLUDE_FROM_ALL ${CMAKE_SOURCE_DIR}/tests/server/TerrainRegionTests.cpp)
+target_link_libraries(TerrainRegionTests PRIVATE AurigaMapRuntime)
+add_test(NAME terrain_region COMMAND TerrainRegionTests)
+set_tests_properties(terrain_region PROPERTIES LABELS "server;map;terrain" TIMEOUT 60)
+add_executable(BuildingCollisionServiceTests EXCLUDE_FROM_ALL ${CMAKE_SOURCE_DIR}/tests/server/BuildingCollisionServiceTests.cpp ecs/services/BuildingCollisionService.cpp ecs/services/MapActivityService.cpp)
+target_link_libraries(BuildingCollisionServiceTests PRIVATE SERVER EnTT::EnTT LUA S_Core S_Base AurigaMapRuntime)
+if(MSVC)
+    target_compile_options(BuildingCollisionServiceTests PRIVATE /Gy)
+    target_link_options(BuildingCollisionServiceTests PRIVATE /OPT:REF /OPT:NOICF)
+endif()
+add_test(NAME building_collision_service COMMAND BuildingCollisionServiceTests)
+set_tests_properties(building_collision_service PROPERTIES LABELS "server;map;terrain" TIMEOUT 60)
 add_executable(MapActivityRuntimeTests EXCLUDE_FROM_ALL ${CMAKE_SOURCE_DIR}/tests/server/MapActivityRuntimeTests.cpp)
 target_link_libraries(MapActivityRuntimeTests PRIVATE AurigaMapRuntime)
 add_test(NAME map_activity_runtime COMMAND MapActivityRuntimeTests)
@@ -960,6 +972,8 @@ add_executable(BuildingLifecycleTests EXCLUDE_FROM_ALL
     ${CMAKE_SOURCE_DIR}/tests/server/BuildingLifecycleTests.cpp
     world/building.cpp
     ecs/CBuildingRegistry.cpp
+    ecs/services/BuildingCollisionService.cpp
+    ecs/services/MapActivityService.cpp
 )
 target_link_libraries(BuildingLifecycleTests PRIVATE SERVER EnTT::EnTT LUA S_Core AurigaItemDomain AurigaMapRuntime)
 if(MSVC)

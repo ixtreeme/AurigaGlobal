@@ -7,6 +7,8 @@
 #include <Core/Logging.hpp>
 #include "constants.h"
 #include "../ecs/services/MapWorld.hpp"
+#include "../ecs/map/TerrainRegion.hpp"
+#include "../ecs/services/BuildingCollisionService.hpp"
 #include "buffer_manager.h"
 #include "config.h"
 #include "packet.h"
@@ -137,6 +139,19 @@ const ecs::BuildingState* State(entt::entity object)
     return g_registry.valid(object) ? g_registry.try_get<ecs::BuildingState>(object) : nullptr;
 }
 
+std::optional<ecs::map::TerrainRegionRect> CollisionRegion(int32_t x, int32_t y,
+    const TObjectProto& prototype, float rotation)
+{
+    if (!std::isfinite(rotation) || double(rotation) < double(INT32_MIN) || double(rotation) > double(INT32_MAX))
+        return {};
+    const int64_t sx = int64_t{x} + prototype.lRegion[0], sy = int64_t{y} + prototype.lRegion[1];
+    const int64_t ex = int64_t{x} + prototype.lRegion[2], ey = int64_t{y} + prototype.lRegion[3];
+    if (!std::in_range<int32_t>(sx) || !std::in_range<int32_t>(sy) ||
+        !std::in_range<int32_t>(ex) || !std::in_range<int32_t>(ey))
+        return {};
+    return ecs::map::TerrainRegionRect{int32_t(sx), int32_t(sy), int32_t(ex), int32_t(ey), int32_t(rotation)};
+}
+
 void SetGuildBonus(uint32_t guildID, int32_t mapIndex, int bonus, entt::entity retiring = entt::null)
 {
     SetGuildMemberBonus(guildID, mapIndex, bonus, retiring);
@@ -152,23 +167,14 @@ int MemberBonus(uint32_t vnum)
     }
 }
 
-void RemoveAttributes(entt::entity object)
+bool RemoveAttributes(entt::entity object)
 {
-    const auto* state = State(object);
-    const auto* position = g_registry.valid(object) ? g_registry.try_get<ecs::Position>(object) : nullptr;
-    const auto* map = g_registry.valid(object) ? g_registry.try_get<ecs::MapIndex>(object) : nullptr;
-    if (!state || !state->attributesApplied || !position || !map)
-        return;
-    const auto* prototype = CManager::instance().GetObjectProto(state->vnum);
-    const auto snapshot = *state;
-    const auto location = *position;
-    const int32_t mapIndex = map->value;
-    g_registry.get<ecs::BuildingState>(object).attributesApplied = false;
-    if (prototype && ActiveMap(snapshot.map, mapIndex))
-        ecs::MapWorld::instance().ForAttrRegion(mapIndex,
-            location.x + prototype->lRegion[0], location.y + prototype->lRegion[1],
-            location.x + prototype->lRegion[2], location.y + prototype->lRegion[3],
-            static_cast<int32_t>(snapshot.rotationZ), ATTR_OBJECT, ATTR_REGION_MODE_REMOVE);
+    // The preallocated ECS lease owns the original footprint even if this
+    // building/prototype disappears. Failed removal queues that lease for retry.
+    const bool released = ecs::building_collision::Release(object);
+    if (State(object))
+        g_registry.get<ecs::BuildingState>(object).attributesApplied = false;
+    return released;
 }
 }
 
@@ -327,7 +333,9 @@ bool Show(entt::entity object, int32_t mapIndex, int32_t x, int32_t y)
     const auto current = [&] {
         const auto* state = State(object);
         return IsValid(object) && state->land == original.land && state->objectId == original.objectId &&
-            state->map == token->map && LandSystem::Current(*token);
+            state->map == token->map && state->vnum == original.vnum &&
+            state->rotationX == original.rotationX && state->rotationY == original.rotationY &&
+            state->rotationZ == original.rotationZ && LandSystem::Current(*token);
     };
     const auto* proto = CManager::instance().GetObjectProto(GetVnum(object));
     const std::optional<TObjectProto> copiedProto = proto ? std::optional<TObjectProto>{*proto} : std::nullopt;
@@ -336,9 +344,12 @@ bool Show(entt::entity object, int32_t mapIndex, int32_t x, int32_t y)
         return false;
     }
     const TObjectProto prototype = *copiedProto;
+    const auto region = CollisionRegion(x, y, prototype, original.rotationZ);
+    if (!region) return false;
+    if (!ecs::building_collision::CanPlace(token->map)) return false;
     if (!LandSystem::Current(*token) || !IsValid(object)) return false;
     g_registry.get<ecs::BuildingState>(object).map = token->map;
-    RemoveAttributes(object);
+    if (!RemoveAttributes(object)) return false;
     if (!current()) return false;
     ecs::SpatialService::RemoveEntity(g_registry, object);
     if (!current() || ecs::SpatialService::Owner(g_registry, object))
@@ -352,14 +363,21 @@ bool Show(entt::entity object, int32_t mapIndex, int32_t x, int32_t y)
     const auto* map = g_registry.try_get<ecs::MapIndex>(object);
     if (!position || !map || position->x != x || position->y != y || map->value != mapIndex)
         return false;
-    const float rotation = g_registry.get<ecs::BuildingState>(object).rotationZ;
-    // Publish ownership of this terrain write before callbacks can retire us.
-    g_registry.get<ecs::BuildingState>(object).attributesApplied = true;
-    ecs::MapWorld::instance().ForAttrRegion(mapIndex,
-        x + prototype.lRegion[0], y + prototype.lRegion[1],
-        x + prototype.lRegion[2], y + prototype.lRegion[3],
-        static_cast<int32_t>(rotation), ATTR_OBJECT, ATTR_REGION_MODE_SET);
+    // The full-map operation validates/stages the complete footprint before
+    // changing terrain. Failed collision publication never emits a building ADD.
+    bool applied{};
+    try { applied = ecs::building_collision::Apply(object, token->map, *region, ATTR_OBJECT); }
+    catch (...) {
+        const auto failure = std::current_exception();
+        if (current()) try { ecs::SpatialService::RemoveEntity(g_registry, object); } catch (...) {}
+        std::rethrow_exception(failure);
+    }
+    if (!applied) {
+        if (current()) ecs::SpatialService::RemoveEntity(g_registry, object);
+        return false;
+    }
     if (!current()) return false;
+    g_registry.get<ecs::BuildingState>(object).attributesApplied = true;
     ecs::SpatialService::UpdateSectree(g_registry, object);
     return current() && bool(ecs::SpatialService::Owner(g_registry, object));
 }
@@ -704,10 +722,13 @@ std::optional<TPacketGDCreateObject> LandSystem::PrepareCreateObject(entt::entit
 	if (x < sx || x > ex || y < sy || y > ey)
 		return {};
 
-	int osx = x + pkProto->lRegion[0];
-	int osy = y + pkProto->lRegion[1];
-	int oex = x + pkProto->lRegion[2];
-	int oey = y + pkProto->lRegion[3];
+    const auto collisionRegion = ObjectSystem::CollisionRegion(x, y, *pkProto, zRot);
+    if (!collisionRegion) return {};
+    const int osx = collisionRegion->startX, osy = collisionRegion->startY;
+    const int oex = collisionRegion->endX, oey = collisionRegion->endY;
+    // An altar replacement may skip occupancy checks, but cannot overwrite
+    // collision still awaiting cleanup after the preceding owner retired.
+    if (!ecs::building_collision::CanPlace(token->map)) return {};
 
 	float rad = zRot * 2.0f * M_PI / 360.0f;
 
@@ -726,14 +747,14 @@ std::optional<TPacketGDCreateObject> LandSystem::PrepareCreateObject(entt::entit
 	// ADD_BUILDING_ROTATION
 	if ( checkAnother )
 	{
-		if (rkSecTreeMgr.ForAttrRegion(lMapIndex, osx, osy, oex, oey, (int32_t)zRot, ATTR_OBJECT, ATTR_REGION_MODE_CHECK))
+        if (ecs::map::TerrainRegion{rkSecTreeMgr.MapRuntime()}.Check(token->map, *collisionRegion, ATTR_OBJECT))
 		{
 			LOG_ERROR("another object already exist");
 			return {};
 		}
 		FIsIn f (osx, osy, oex, oey);
-		const auto map = ecs::MapHandleForIndex(lMapIndex);
-		if (!map)
+        const auto map = token->map;
+        if (!Current(*token))
 			return {};
 		ecs::ForEachInMap(g_registry, map, f);
 

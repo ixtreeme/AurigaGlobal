@@ -19,6 +19,7 @@
 #include "../ecs/ai/AISearchBatch.hpp"
 #include "../ecs/AIHelpers.hpp"
 #include "../ecs/SpatialHelpers.hpp"
+#include "../ecs/map/TerrainRegion.hpp"
 #include "../ecs/services/SpatialService.hpp"
 #include "../ecs/Registry.hpp"
 #include "../ecs/components/ai_components.hpp"

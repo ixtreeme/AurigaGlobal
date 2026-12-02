@@ -27,11 +27,3 @@ enum
 	ATTR_BANPK = (1 << 2),
 	ATTR_OBJECT = (1 << 7),
 };
-
-
-enum EAttrRegionMode
-{
-	ATTR_REGION_MODE_SET,
-	ATTR_REGION_MODE_REMOVE,
-	ATTR_REGION_MODE_CHECK,
-};

@@ -52,17 +52,9 @@ class MapWorld : public singleton<MapWorld>
 		size_t		GetMonsterCountInMap(int32_t lMapIndex);
 		size_t	GetMonsterCountInMap(int32_t lMapIndex, uint32_t dwVnum);
 
-		bool		ForAttrRegion(int32_t lMapIndex, int32_t lStartX, int32_t lStartY, int32_t lEndX, int32_t lEndY, int32_t lRotate, uint32_t dwAttr, EAttrRegionMode mode);
-
 		bool		SaveAttributeToImage(int32_t lMapIndex, const char * c_pszFileName);
 
 	private:
-
-		bool		ForAttrRegionRightAngle(int32_t lMapIndex, int32_t lCX, int32_t lCY, int32_t lCW, int32_t lCH, int32_t lRotate, uint32_t dwAttr, EAttrRegionMode mode );
-
-		bool		ForAttrRegionFreeAngle(int32_t lMapIndex, int32_t lCX, int32_t lCY, int32_t lCW, int32_t lCH, int32_t lRotate, uint32_t dwAttr, EAttrRegionMode mode );
-
-		bool		ForAttrRegionCell(int32_t lMapIndex, int32_t lCX, int32_t lCY, uint32_t dwAttr, EAttrRegionMode mode );
 
 		static uint16_t			current_sectree_version;
 		ecs::map::Runtime mapRuntime_;

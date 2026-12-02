@@ -6,12 +6,12 @@ bootstrap, private-map lifetime, spawn/respawn and map-owned gameplay controller
 runs and deadlines are implemented in ECS services/components.
 Native map/sector facades, diagnostic attachments, pointer-linked `REGEN`
 records, the owning guild-land `CLand` backend and event-owned quest targets are
-retired. Map gameplay no longer owns its old generic-event controller backends
-or map-index-only run state.
-Actor/account/session event timers,
+retired. The old terrain-region API is removed too. Map gameplay no longer owns
+its old generic-event controller backends or map-index-only run state.
+The legacy CMapLocation endpoint directory, actor/account/session event timers,
 platform file I/O, integer content APIs and interserver routing remain by scope.
-The twenty-fifth checkpoint passed 109 native tests, 97 local Unity TLS checks,
-pinned compilation and 1242 ground-loot sanitizer checks. The preceding
+The twenty-sixth checkpoint passed 111 native tests, 88 local Unity TLS checks,
+pinned compilation and 2170 terrain/building sanitizer checks. The preceding
 checkpoints record the broader map gameplay and guild-land suites. Broader content/
 multiplayer acceptance remains; dynamic zones must wait for that gate too. Earlier
 checkpoints describe their historical stage. This is not a deployed release.
@@ -942,6 +942,38 @@ is performed.
 SQL and wire formats, item-domain ownership and adaptive workers remain.
 Dynamic zones and CH changes are still deferred.
 
+## Twenty-sixth checkpoint: terrain regions and collision ownership
+
+The integer-index `MapWorld::ForAttrRegion*` API and `EAttrRegionMode` are removed.
+`ecs::map::TerrainRegion` validates complete map/sector/page generations, stages
+COW replacement pages and publishes an entire valid footprint without callbacks
+or allocations between commits. Missing terrain rejects the whole operation;
+Check fails closed and uses the requested mask. Twenty independent goldens from
+the actual old raster preserve rounding, rotation and negative-angle behavior.
+Arithmetic/work bounds also prevent large coordinates from aliasing low sectors.
+
+Guild buildings use a preallocated independent ECS collision lease. A failed or
+throwing removal retains cleanup after the source actor dies, while a single
+watchdog visits only the pending queue. New same-map placement waits for cleanup;
+constructor/removal reentry cannot publish a successor under old cleanup. Map
+drain drops the old lease through membership teardown, while reversible detach
+on an active map retains ownership. Lost Castle barrier writes use the captured
+dungeon MapHandle. Its shared preflight helper cancels failed/throwing creation
+and wall installation so the existing entry job can release its reservation.
+
+The Release build and 111 selected native tests passed (17.59 s). Frozen-input
+ASAN runs passed 876 region, 723 collision-service and 571 actual building/
+barrier/preflight checks. Unity 6000.3.27f1 compiled 2078 matching code files with
+25 pinned packages. The two-client TLS flow passed 88 checks: 0/90/45-degree
+building creation/deletion, nine terrain probes with OBJECT clear/set/clear,
+three refused overlaps, eight movements, four core warps and a private-map round
+trip. SQL observed three distinct builds with no concurrent duplicate; the
+retained error log confirms all three overlap rejections. Five owned children
+and SQL stopped, fixture SQL rows were removed and three content files restored.
+See [the terrain region report](../reports/terrain_region_ecs_retirement_2026-12-02.md)
+for SQL/cleanup evidence and the unplayed Lost Castle progression/rendering
+limits. Normal installation and VPS deployment remain separate.
+
 ## Alternatives and next checkpoints
 
 Keeping an ECS mirror beside the native map index would allow the two to drift.
@@ -964,17 +996,22 @@ map storage work from the remaining services and concurrency changes:
 4. **Map gameplay retirement and verification:** controller/run ownership,
    map-bound activity timers, guild lands, quest targets and calendar-controlled
    map waves, NPC proximity triggers, temporary actor lifetimes and ground loot
-   runtime ownership/deadlines are now ECS. The nineteenth through twenty-fifth
+   runtime ownership/deadlines, terrain-region writes and building collision
+   cleanup are now ECS. The nineteenth through twenty-sixth
    checkpoints record their targeted checks;
    complete broader multiplayer/content acceptance before starting dynamic zones.
    Generic actor/account/session timers remain in scope for the existing event engine;
    routing and integer identity formats remain separate architecture work.
-5. **Zone ownership, after the retirement gate:** introduce one authoritative
+5. **Remaining endpoint directory:** `CMapLocation` still owns the map-to-endpoint
+   vector/map. Its storage/API can move to ECS while preserving first registration,
+   exact-CH/CH99 lookup and existing packet formats. Peer-generation/withdrawal
+   policy and protocol redesign remain distinct later architecture work.
+6. **Zone ownership, after the retirement gate:** introduce one authoritative
    writer per zone, boundary read snapshots, validated commands and transfer
    barriers. Choose storage isolation or owner-side commit before allowing worker
    mutation of live state. Reuse the worker pool and deadline rules; an owner flag
    does not make parallel writes to the shared actor registry safe.
-6. **CH/core management:** adapt startup, routing, map registration and manager
+7. **CH/core management:** adapt startup, routing, map registration and manager
    configuration to the channel-scoped process model. The fixed 64-map setup
    packet and DB registration require a coordinated protocol change. Separate
    `TemplateId`/`InstanceId` semantics remain deferred; current content/save/warp
