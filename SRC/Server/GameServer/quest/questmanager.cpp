@@ -773,17 +773,22 @@ namespace quest
 				return false;
 			}
 
-			TargetInfo * pInfo = CTargetManager::instance().GetTargetInfo(playerID, TARGET_TYPE_VID, ecs::PlayerRuntime::GetPacketVID(chrTarget));
+			const auto targetInfo = CTargetManager::instance().GetTargetInfo(pc, chrTarget);
 			if (test_server)
 			{
-				LOG_INFO("CQuestManager::Click(pid={}, npc_name={}) - target_info({:x})", playerID, ecs::PlayerRuntime::GetName(chrTarget).data(), reinterpret_cast<uintptr_t>(pInfo));
+				LOG_INFO("CQuestManager::Click(pid={}, npc_name={}) - target_id({})", playerID, ecs::PlayerRuntime::GetName(chrTarget).data(), targetInfo ? targetInfo->id : 0);
 			}
 
-			if (pInfo)
+			if (targetInfo && CTargetManager::instance().Current(*targetInfo))
 			{
-				bool bRet;
-				if (GetNPC(QUEST_NO_NPC).OnTarget(*pPC, pInfo->dwQuestIndex, pInfo->szTargetName, "click", bRet))
-					return bRet;
+				bool result = false, handled = false;
+				{
+					RuntimeScope runtime(*this, targetInfo->runtime, true);
+					if (!CTargetManager::instance().Current(*targetInfo)) return false;
+					handled = GetNPC(QUEST_NO_NPC).OnTarget(*pPC, targetInfo->questIndex, targetInfo->name.c_str(), "click", result);
+				}
+				if (handled) return result;
+				if (!CTargetManager::instance().Current(*targetInfo)) return false;
 			}
 
 			if (GetCurrentPCEntity() != causer || !ecs::PlayerRuntime::IsValid(chrTarget) || m_pCurrentPC != pPC) return false;

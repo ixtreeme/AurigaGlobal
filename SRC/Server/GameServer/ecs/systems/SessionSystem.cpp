@@ -489,7 +489,7 @@ void Disconnect(entt::entity e, const char* c_pszReason)
 
 
     CPVPManager::instance().Disconnect(e);
-    CTargetManager::instance().Logout(ecs::PlayerRuntime::GetPlayerID(e));
+    CTargetManager::instance().Logout(e);
     MessengerManager::instance().Logout(ecs::PlayerRuntime::GetName(e).data());
 
 #ifdef ENABLE_MOUNT_COSTUME_SYSTEM

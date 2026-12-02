@@ -85,7 +85,7 @@ namespace {
 int checks=0, clicks=0, chats=0, attrCalls=0, affects=0, saves=0, pidLookups=0;
 std::vector<TPacketSetEventFlag> eventRequests;
 bool hasTarget=false, hasChat=false;
-TargetInfo targetInfo;
+ecs::quest_target::Snapshot targetInfo;
 std::map<uint32_t,entt::entity> players;
 std::vector<int64_t> experience;
 std::function<void()> onExperience, onTarget, onChat, onAttr, onPublish;
@@ -582,7 +582,16 @@ entt::entity CHARACTER_MANAGER::FindEntityByPID(uint32_t pid) {
 }
 CTargetManager::CTargetManager()=default;
 CTargetManager::~CTargetManager()=default;
-TargetInfo* CTargetManager::GetTargetInfo(uint32_t,int,int) {return hasTarget?&targetInfo:nullptr;}
+std::optional<ecs::quest_target::Snapshot> CTargetManager::GetTargetInfo(entt::entity owner,entt::entity subject) const {
+    if (!hasTarget || !g_registry.valid(owner) || !g_registry.valid(subject)) return {};
+    auto snapshot = targetInfo;
+    snapshot.owner = owner; snapshot.subject = subject;
+    snapshot.runtime = quest::CQuestManager::instance().CurrentRuntime();
+    return snapshot;
+}
+bool CTargetManager::Current(const ecs::quest_target::Snapshot& snapshot) const {
+    return hasTarget && g_registry.valid(snapshot.owner) && g_registry.valid(snapshot.subject);
+}
 namespace quest {
 NPC::NPC()=default;NPC::~NPC()=default;
 bool NPC::OnKill(PC&) {return false;}
@@ -881,7 +890,11 @@ void NativeClick() {
     Check(!g_registry.get<ecs::ClickTrigger>(replacement).callback,"new entity inherited old trigger");
     ecs::PlayerRuntime::OnClick(npc,pc);
     Check(triggerCalls==1,"stale click reached a recycled entity");
-    hasTarget=false;onTarget={};
+    hasTarget=true;onTarget=[&]{hasTarget=false;};
+    const auto clicksBeforeTargetRetirement=clicks;
+    Check(!q.Click(pc,replacement) && g_registry.valid(replacement) && clicks==clicksBeforeTargetRetirement,
+        "quest click fell back to the NPC script after its marker callback retired the target");
+    onTarget={};
     g_registry.remove<ecs::QuestContext>(pc);
     onConstruct=[&](entt::entity current){g_registry.destroy(current);};
     ecs::PlayerRuntime::OnClick(replacement,pc);

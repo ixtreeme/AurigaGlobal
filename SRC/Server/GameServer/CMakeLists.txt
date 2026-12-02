@@ -424,6 +424,23 @@ if(WIN32)
     target_link_libraries(QuestRuntimeTests PRIVATE ws2_32 bcrypt secur32 crypt32 shlwapi)
 endif()
 add_test(NAME quest_runtime COMMAND QuestRuntimeTests)
+
+add_executable(QuestTargetLifecycleTests EXCLUDE_FROM_ALL
+    ${CMAKE_SOURCE_DIR}/tests/server/QuestTargetLifecycleTests.cpp
+    entity/target.cpp
+    quest/quest_runtime.cpp
+    ecs/services/MapActivityService.cpp
+)
+target_link_libraries(QuestTargetLifecycleTests PRIVATE SERVER EnTT::EnTT LUA S_Core AurigaMapRuntime AurigaItemCatalog)
+if(MSVC)
+    target_compile_options(QuestTargetLifecycleTests PRIVATE /Gy)
+    target_link_options(QuestTargetLifecycleTests PRIVATE /OPT:REF /OPT:NOICF)
+endif()
+if(WIN32)
+    target_link_libraries(QuestTargetLifecycleTests PRIVATE ws2_32 bcrypt secur32 crypt32 shlwapi)
+endif()
+add_test(NAME quest_target_lifecycle COMMAND QuestTargetLifecycleTests)
+set_tests_properties(quest_target_lifecycle PROPERTIES LABELS server TIMEOUT 60)
 if(Python3_Interpreter_FOUND)
     add_test(NAME quest_hotreload COMMAND ${Python3_EXECUTABLE} -B ${CMAKE_SOURCE_DIR}/tests/server/QuestHotreloadTests.py
         --core $<TARGET_FILE:QuestRuntimeTests> --checker $<TARGET_FILE:ServerPackageCheck>)

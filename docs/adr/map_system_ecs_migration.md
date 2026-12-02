@@ -5,13 +5,14 @@ Status: map/sector storage, catalog, queries, membership/activation, terrain,
 bootstrap, private-map lifetime, spawn/respawn and map-owned gameplay controllers,
 runs and deadlines are implemented in ECS services/components.
 Native map/sector facades, diagnostic attachments, pointer-linked `REGEN`
-records and the owning guild-land `CLand` backend are retired. Map gameplay no
-longer owns its old generic-event controller backends or map-index-only run state.
+records, the owning guild-land `CLand` backend and event-owned quest targets are
+retired. Map gameplay no longer owns its old generic-event controller backends
+or map-index-only run state.
 Actor/account/session event timers,
 platform file I/O, integer content APIs and interserver routing remain by scope.
-The twentieth checkpoint passed 98 native tests, 65 local Unity TLS checks,
-pinned compilation and 384 land/building sanitizer checks. The preceding
-nineteenth checkpoint records the broader map gameplay suite. Broader content/
+The twenty-first checkpoint passed 99 native tests, 72 local Unity TLS checks,
+pinned compilation and 769 quest-target sanitizer checks. The preceding
+checkpoints record the broader map gameplay and guild-land suites. Broader content/
 multiplayer acceptance remains; dynamic zones must wait for that gate too. Earlier
 checkpoints describe their historical stage. This is not a deployed release.
 
@@ -770,6 +771,37 @@ SQL rows were removed and regen restored. No normal-installation/VPS deployment
 or rendered building UI/material-payment/altar gameplay verification is claimed.
 Dynamic zones still wait for the remaining broader content/multiplayer gate.
 
+## Twenty-first checkpoint: quest target ECS ownership
+
+Quest POS/VID marker state is now an ECS component with complete player, tracked
+actor, map and quest-runtime identities. The old `TargetInfo`, `GetTargetEvent`,
+`target_event` and PID-owned generic event lists are removed. A non-owning target
+directory feeds the existing map activity scheduler. API lookups return copies;
+arrive/die/click handlers run under the captured quest runtime and continuations
+revalidate identity after callbacks.
+
+Hidden targets, adaptive polling, off-map waiting, public replacement IDs and
+first-created click-slot priority remain. Replacement creates a fresh one-second
+schedule rather than retaining the former event's remaining deadline. Logout,
+raw character/target destruction, constructor observers, quest reload and reused
+PID/VID/map generations have regressions. Current active scripts can maintain
+older markers; old nonactive scripts cannot affect newer same-name records.
+Owner/quest index ranges prevent a global scan on every NPC retirement.
+
+Unity clears marker state when leaving a game connection; its production packet
+dispatch and state validator cover deletion, reset and replacement. The final
+Release build and 99 selected native tests passed (15.10 s), and an isolated
+14-translation-unit AddressSanitizer run passed 769 checks. Unity 6000.3.27f1
+compiled the matching 2078-code-file snapshot with 25 pinned packages.
+See [the quest target retirement report](../reports/map_ecs_quest_target_retirement_2026-12-02.md)
+for artifact evidence and remaining rendering limits. The final TLS run passed
+72 checks: POS/VID create/update, arrival, click/replacement, hidden lookup,
+NPC removal/die/clear, eight movements, four cross-core warps and private entry/
+return. Five owned native children and the isolated SQL clone stopped normally;
+four temporary content files were restored or removed. No normal-installation
+or VPS deployment occurred. Rendered marker/map/atlas appearance is unverified.
+Dynamic zones and CH changes remain deferred.
+
 ## Alternatives and next checkpoints
 
 Keeping an ECS mirror beside the native map index would allow the two to drift.
@@ -790,8 +822,8 @@ map storage work from the remaining services and concurrency changes:
    links govern population release; dedicated correctness and playable-flow
    verification accompany the eighteenth checkpoint.
 4. **Map gameplay retirement and verification:** controller/run ownership,
-   map-bound activity timers and guild-land ownership are now ECS. The nineteenth
-   and twentieth checkpoints record their targeted native/Unity/sanitizer checks;
+   map-bound activity timers, guild lands and quest targets are now ECS. The
+   nineteenth through twenty-first checkpoints record their targeted checks;
    complete broader multiplayer/content acceptance before starting dynamic zones.
    Generic actor/account/session timers remain in scope for the existing event engine;
    routing and integer identity formats remain separate architecture work.

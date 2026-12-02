@@ -145,7 +145,7 @@ void ecs::PlayerRuntime::OnClick(entt::entity target, entt::entity causer)
 #endif
     if (IsPC(target))
     {
-        if (!CTargetManager::instance().GetTargetInfo(GetPlayerID(causer), TARGET_TYPE_VID, GetPacketVID(target)))
+        if (!CTargetManager::instance().GetTargetInfo(causer, target))
         {
             if (ecs::SocialSystem::GetMyShop(target) != entt::null)
             {
