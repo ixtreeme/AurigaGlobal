@@ -483,7 +483,7 @@ add_executable(GuildMemberLifecycleTests EXCLUDE_FROM_ALL
     guild/guild.cpp
     ecs/PIDRegistry.cpp
 )
-target_link_libraries(GuildMemberLifecycleTests PRIVATE SERVER EnTT::EnTT LUA S_Core)
+target_link_libraries(GuildMemberLifecycleTests PRIVATE SERVER EnTT::EnTT LUA S_Core AurigaItemCatalog)
 if(WIN32)
     target_link_libraries(GuildMemberLifecycleTests PRIVATE ws2_32 bcrypt secur32 crypt32 shlwapi)
 endif()
@@ -909,7 +909,7 @@ add_executable(BuildingLifecycleTests EXCLUDE_FROM_ALL
     world/building.cpp
     ecs/CBuildingRegistry.cpp
 )
-target_link_libraries(BuildingLifecycleTests PRIVATE SERVER EnTT::EnTT LUA S_Core AurigaItemDomain)
+target_link_libraries(BuildingLifecycleTests PRIVATE SERVER EnTT::EnTT LUA S_Core AurigaItemDomain AurigaMapRuntime)
 if(MSVC)
     target_compile_options(BuildingLifecycleTests PRIVATE /Gy)
     target_link_options(BuildingLifecycleTests PRIVATE /OPT:REF /OPT:NOICF)

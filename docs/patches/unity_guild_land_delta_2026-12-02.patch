@@ -1,0 +1,161 @@
+--- a/Assets/Metin2/Runtime/Network/Metin2GuildLandState.cs
++++ b/Assets/Metin2/Runtime/Network/Metin2GuildLandState.cs
+@@ -10,6 +10,9 @@
+         private readonly Dictionary<uint, Metin2GamePacketCodec.GuildLand> lands = new Dictionary<uint, Metin2GamePacketCodec.GuildLand>();
+         public IReadOnlyDictionary<uint, Metin2GamePacketCodec.GuildLand> Lands => lands;
+         public void Replace(Metin2GamePacketCodec.GuildLand[] values){lands.Clear();if(values==null)return;foreach(var value in values)lands[value.Id]=value;}
++        /// <summary>Both login lists and individual ownership updates register rows;
++        /// map transitions clear the registry separately, as in RegisterGuildArea.</summary>
++        public void Apply(Metin2GamePacketCodec.GuildLand[] values){if(values==null)return;foreach(var value in values)lands[value.Id]=value;}
+         /// <summary>CPythonMiniMap::ClearGuildArea on atlas load / map transition.</summary>
+         public void Clear(){lands.Clear();}
+         public bool TryGetAt(int x,int y,out Metin2GamePacketCodec.GuildLand land){foreach(var value in lands.Values)if(x>=value.X&&y>=value.Y&&x<value.X+value.Width&&y<value.Y+value.Height){land=value;return true;}land=default;return false;}
+--- a/Assets/Metin2/Runtime/Network/Metin2ClientBootstrap.cs
++++ b/Assets/Metin2/Runtime/Network/Metin2ClientBootstrap.cs
+@@ -1486,7 +1486,8 @@
+             Metin2NpcPositionState npcPositions = GetComponent<Metin2NpcPositionState>() ?? gameObject.AddComponent<Metin2NpcPositionState>();
+             gameRuntime.NpcPositionsReceived -= npcPositions.Replace; gameRuntime.NpcPositionsReceived += npcPositions.Replace;
+             Metin2GuildLandState guildLands = GetComponent<Metin2GuildLandState>() ?? gameObject.AddComponent<Metin2GuildLandState>();
+-            gameRuntime.GuildLandsReceived -= guildLands.Replace; gameRuntime.GuildLandsReceived += guildLands.Replace;
++            gameRuntime.GuildLandsReceived -= guildLands.Replace;
++            gameRuntime.GuildLandsReceived -= guildLands.Apply; gameRuntime.GuildLandsReceived += guildLands.Apply;
+             // GC_GUILD INFO sub 8 with ADVANCED_GUILD_INFO: trophies + war counters. The guild
+             // window may not exist yet, so the last packet is kept for the window creation path.
+             gameRuntime.GuildInfoReceived -= OnGuildInfoPacket; gameRuntime.GuildInfoReceived += OnGuildInfoPacket;
+--- a/Assets/Metin2/Editor/Metin2GuildLandValidator.cs
++++ b/Assets/Metin2/Editor/Metin2GuildLandValidator.cs
+@@ -27,6 +27,11 @@
+                     var s = root.AddComponent<Metin2GuildLandState>();
+                     s.Replace(v);
+                     if (!s.TryGetAt(110, 220, out var land) || land.Id != 7 || s.TryGetAt(99, 220, out _)) throw new Exception("area");
++                    s.Apply(new[]{new Metin2GamePacketCodec.GuildLand(7,100,200,30,40,12)});
++                    if(s.Lands.Count!=2||s.Lands[7].GuildId!=12||s.Lands[8].GuildId!=0)throw new Exception("single-row update lost another land");
++                    s.Apply(Array.Empty<Metin2GamePacketCodec.GuildLand>());
++                    s.Apply(null);
++                    if(s.Lands.Count!=2)throw new Exception("empty delta cleared registry");
+                     s.Clear();
+                     if (s.Lands.Count != 0) throw new Exception("clear");
+                     s.Replace(v);
+--- a/Assets/Metin2/Editor/Metin2MapRuntimeLiveValidator.cs
++++ b/Assets/Metin2/Editor/Metin2MapRuntimeLiveValidator.cs
+@@ -30,6 +30,9 @@
+             public int VillageX, VillageY;
+             public bool RaidRequired;
+             public bool SpyRequired;
++            public bool LandRequired;
++            public uint LandId, OtherLandId, LandGuildId;
++            public int LandBuildVnum, LandBuildX, LandBuildY;
+             public Account[] Accounts;
+         }
+         [Serializable] sealed class Proof
+@@ -37,6 +40,7 @@
+             public bool Success;
+             public string Error, Unity, Scope = "Real Unity TLS sessions/codecs; no rendered scene or client FPS measurement";
+             public int Checks, MovementBroadcasts, Warps;
++            public int LandOwnerUpdates, LandBuildingAdds, LandBuildingDeletes;
+             public int PrivateMapCreations, PrivateMapWarps;
+             public int ArenaEntries, ArenaDuelStarts, ArenaReturns;
+             public double ArenaReadyMs;
+@@ -102,6 +106,8 @@
+                     "Observer is outside the movement fixture");
+                 await Task.Delay(1000, token);
+                 Stage("two independent sessions entered");
++                if (config.LandRequired)
++                    await VerifyLand(actor, observer, token);
+                 if (config.SpawnRespawnRequired)
+                     await VerifySpawnRespawn(actor, observer, token);
+                 for (int i = 0; i < 8; ++i)
+@@ -190,6 +196,93 @@
+                     File.WriteAllText(Path.Combine(config.OutputRoot, "result.json"), JsonUtility.ToJson(proof, true));
+                 EditorApplication.Exit(exit);
+             }
++        }
++        sealed class LandCapture : IDisposable
++        {
++            public readonly GameObject Root = new GameObject("OwnedLandPacketCapture");
++            public readonly Metin2GameRuntime Runtime;
++            public readonly Metin2GuildLandState Lands;
++            public readonly Dictionary<uint, Metin2GamePacketCodec.EntityAdd> Visible = new Dictionary<uint, Metin2GamePacketCodec.EntityAdd>();
++            public readonly HashSet<uint> Deletes = new HashSet<uint>();
++            public int OwnerUpdates;
++            public LandCapture()
++            {
++                Runtime = Root.AddComponent<Metin2GameRuntime>();
++                Lands = Root.AddComponent<Metin2GuildLandState>();
++                Runtime.GuildLandsReceived += Lands.Apply;
++            }
++            public void Dispose() => UnityEngine.Object.DestroyImmediate(Root);
++        }
++        static async Task CaptureLand(Client client, LandCapture capture, CancellationToken token)
++        {
++            try
++            {
++                while (!token.IsCancellationRequested)
++                {
++                    var packet = await client.Game.ReceiveGamePacketAsync(token);
++                    if (packet[0] == 130)
++                    {
++                        Check(capture.Runtime.DispatchPacket(packet), "Production guild-land dispatch rejected the server packet");
++                        var values = Metin2GamePacketCodec.ReadGuildLands(packet);
++                        if (values.Length == 1 && values[0].Id == config.LandId) ++capture.OwnerUpdates;
++                    }
++                    else if (packet[0] == 1)
++                    {
++                        var value = Metin2GamePacketCodec.ReadEntityAdd(packet);
++                        capture.Visible[value.Vid] = value;
++                    }
++                    else if (packet[0] == 2)
++                    {
++                        uint vid = Metin2GamePacketCodec.ReadEntityDelete(packet);
++                        capture.Visible.Remove(vid); capture.Deletes.Add(vid);
++                    }
++                }
++            }
++            catch (OperationCanceledException) when (token.IsCancellationRequested) { }
++        }
++        static bool LandOwner(LandCapture capture, uint guild) =>
++            capture.Lands.Lands.TryGetValue(config.LandId, out var value) && value.GuildId == guild &&
++            capture.Lands.Lands.ContainsKey(config.OtherLandId);
++        static uint LandBuilding(LandCapture capture)
++        {
++            foreach (var value in capture.Visible.Values)
++                if (value.Type == 5 && value.Race == config.LandBuildVnum) return value.Vid;
++            return 0;
++        }
++        static async Task VerifyLand(Client actor, Client observer, CancellationToken token)
++        {
++            Check(config.LandId != 0 && config.OtherLandId != config.LandId && config.LandGuildId != 0,
++                "Two dedicated guild-land rows are required");
++            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
++            timeout.CancelAfter(TimeSpan.FromSeconds(60));
++            using var readers = CancellationTokenSource.CreateLinkedTokenSource(timeout.Token);
++            using var a = new LandCapture(); using var b = new LandCapture();
++            var ar = CaptureLand(actor, a, readers.Token); var br = CaptureLand(observer, b, readers.Token);
++            try
++            {
++                await WaitSpawn(() => LandOwner(a, config.LandGuildId) && LandOwner(b, config.LandGuildId), ar, br, timeout.Token);
++                Check(a.Lands.Lands.Count >= 2 && b.Lands.Lands.Count >= 2, "Initial land list lost the second parcel");
++                int countA = a.Lands.Lands.Count, countB = b.Lands.Lands.Count;
++                string build = Metin2GuildBuildingPanel.FormatBuildCommand(config.LandBuildVnum, config.LandBuildX, config.LandBuildY, 0, 0, 270);
++                await actor.Game.SendChatAsync(0, build, timeout.Token);
++                await WaitSpawn(() => LandBuilding(a) != 0 && LandBuilding(b) == LandBuilding(a), ar, br, timeout.Token);
++                uint vid = LandBuilding(a); proof.LandBuildingAdds += 2;
++                Stage("guild building visible to both clients vid=" + vid);
++                await Task.Delay(1500, timeout.Token); // allow the owned SQL observer to record the committed row
++                Check(a.Visible[vid].Angle == 270 && a.Visible[vid].Affect0 == 0 && a.Visible[vid].Affect1 == 0,
++                    "Building rotation codec differs from the native packet");
++                await actor.Game.SendChatAsync(0, "/build d " + vid, timeout.Token);
++                await WaitSpawn(() => a.Deletes.Contains(vid) && b.Deletes.Contains(vid), ar, br, timeout.Token);
++                proof.LandBuildingDeletes += 2;
++                await actor.Game.SendChatAsync(0, "/clear_land", timeout.Token);
++                await WaitSpawn(() => LandOwner(a, 0) && LandOwner(b, 0), ar, br, timeout.Token);
++                Check(a.Lands.Lands.Count == countA && b.Lands.Lands.Count == countB,
++                    "Single ownership update cleared unrelated guild lands");
++                proof.LandOwnerUpdates = a.OwnerUpdates + b.OwnerUpdates;
++                Check(a.OwnerUpdates > 0 && b.OwnerUpdates > 0, "Both clients must receive the ownership delta");
++                Stage("two-client guild-land list, native build/delete and owner-release delta verified");
++            }
++            finally { readers.Cancel(); await Task.WhenAll(ar, br); }
+         }
+         sealed class SpawnCapture
+         {

@@ -40,6 +40,8 @@ for path in (*game.rglob('*'), *(root / 'tests/server').rglob('*')):
             errors.append(relative + ': retired pointer-based spawn state')
         if re.search(r'\b(?:CWarMap|CArenaMap|CArena|quest_server_event_info|warp_all_to_village_event|warp_all_to_map_my_empire_event)\b', code):
             errors.append(relative + ': retired map controller or delayed-event adapter')
+        if re.search(r'\bCLand\b', code):
+            errors.append(relative + ': retired owning guild-land object')
         gameplay_relative = path.relative_to(game).as_posix() if path.is_relative_to(game) else ''
         if (gameplay_relative in activity_files or gameplay_relative.startswith('dungeon/')) and re.search(r'\b(?:LPEVENT|EVENTINFO|EVENTFUNC|event_create|event_cancel|event_reset_time)\b', code):
             errors.append(relative + ': generic event backend returned to map activities')
@@ -58,4 +60,4 @@ if (root / 'tests/server/NativeMapViews.hpp').exists():
     errors.append('tests/server/NativeMapViews.hpp: retired native map views returned')
 if errors:
     raise SystemExit('\n'.join(errors))
-print('MAP_ECS_BOUNDARY_PASSED gameplay_native_map_dependencies=0 legacy_map_controllers=0')
+print('MAP_ECS_BOUNDARY_PASSED gameplay_native_map_dependencies=0 legacy_map_controllers=0 legacy_land_objects=0')

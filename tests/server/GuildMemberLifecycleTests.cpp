@@ -7,6 +7,7 @@
 #include "../../SRC/Server/GameServer/network/desc_client.h"
 #include "../../SRC/Server/GameServer/network/p2p.h"
 #include "../../SRC/Server/GameServer/world/building.h"
+#include "../../SRC/Server/GameServer/item/TypedStorage.hpp"
 #include "../../SRC/Server/GameServer/world/event.h"
 #include "../../SRC/Server/GameServer/quest/questmanager.h"
 #include "../../SRC/Server/GameServer/combat/skill.h"
@@ -158,7 +159,7 @@ P2P_MANAGER::~P2P_MANAGER() = default;
 void P2P_MANAGER::Send(const void*, int, LPDESC) {}
 building::CManager::CManager() = default;
 building::CManager::~CManager() = default;
-building::CLand* building::CManager::FindLandByGuild(uint32_t) { return nullptr; }
+entt::entity building::CManager::FindLandByGuild(uint32_t) { return entt::null; }
 
 uint32_t ecs::PlayerRuntime::GetPlayerID(entt::entity e) { return playerIds.at(e); }
 std::string_view ecs::PlayerRuntime::GetName(entt::entity e) { return names.at(e); }
@@ -176,7 +177,7 @@ UNEXPECTED(int64_t ecs::PointSystem::GetGold(entt::entity), "PointSystem::GetGol
 UNEXPECTED(int ecs::PointSystem::GetLevel(entt::entity), "PointSystem::GetLevel")
 UNEXPECTED(void ecs::PointSystem::Change(entt::entity, uint8_t, int64_t, bool, bool, bool), "PointSystem::Change")
 UNEXPECTED(void ecs::PointSystem::Compute(entt::entity), "PointSystem::Compute")
-UNEXPECTED(bool AffectSystem::AddAffect(entt::entity, uint32_t, uint8_t, int, uint32_t, int, int, bool, bool), "AffectSystem::AddAffect")
+UNEXPECTED(bool AffectSystem::AddAffect(entt::entity, uint32_t, uint8_t, double, uint32_t, int32_t, int32_t, bool, bool), "AffectSystem::AddAffect")
 UNEXPECTED(bool AffectSystem::IsAffectFlag(entt::entity, uint32_t), "AffectSystem::IsAffectFlag")
 UNEXPECTED(bool AffectSystem::RemoveAffect(entt::entity, CAffect*), "AffectSystem::RemoveAffect")
 UNEXPECTED(bool AffectSystem::RemoveAffect(entt::entity, uint32_t), "AffectSystem::RemoveAffect")
@@ -201,6 +202,7 @@ UNEXPECTED(void CGuildManager::RemoveGuildBuff(entt::entity), "CGuildManager::Re
 UNEXPECTED(void CGuild::ChangeLadderPoint(int), "CGuild::ChangeLadderPoint")
 UNEXPECTED(CSkillProto* CSkillManager::Get(uint32_t), "CSkillManager::Get")
 UNEXPECTED(void building::CManager::ClearLandByGuildID(uint32_t), "building::CManager::ClearLandByGuildID")
+UNEXPECTED(bool BeginTypedStorageGuildDisband(uint32_t, uint32_t), "BeginTypedStorageGuildDisband")
 UNEXPECTED(quest::PC* quest::CQuestManager::GetPCForce(uint32_t), "CQuestManager::GetPCForce")
 UNEXPECTED(int64_t quest::CQuestManager::GetEventFlag(const std::string&), "CQuestManager::GetEventFlag")
 UNEXPECTED(CCI* P2P_MANAGER::FindByPID(uint32_t), "P2P_MANAGER::FindByPID")

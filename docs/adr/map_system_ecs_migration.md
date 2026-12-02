@@ -4,13 +4,15 @@ Date: 2026-12-01. Updated: 2026-12-02. Branch: `map-system-to-ecs`.
 Status: map/sector storage, catalog, queries, membership/activation, terrain,
 bootstrap, private-map lifetime, spawn/respawn and map-owned gameplay controllers,
 runs and deadlines are implemented in ECS services/components.
-Native map/sector facades, diagnostic attachments and pointer-linked `REGEN`
-records are retired. Map gameplay no longer owns its old generic-event controller
-backends or map-index-only run state. Actor/account/session event timers,
+Native map/sector facades, diagnostic attachments, pointer-linked `REGEN`
+records and the owning guild-land `CLand` backend are retired. Map gameplay no
+longer owns its old generic-event controller backends or map-index-only run state.
+Actor/account/session event timers,
 platform file I/O, integer content APIs and interserver routing remain by scope.
-The nineteenth checkpoint passed 96 native tests, 126 local Unity TLS checks,
-pinned compilation and seven sanitizer groups. Broader content/multiplayer
-acceptance remains; dynamic zones must wait for that gate too. Earlier
+The twentieth checkpoint passed 98 native tests, 65 local Unity TLS checks,
+pinned compilation and 384 land/building sanitizer checks. The preceding
+nineteenth checkpoint records the broader map gameplay suite. Broader content/
+multiplayer acceptance remains; dynamic zones must wait for that gate too. Earlier
 checkpoints describe their historical stage. This is not a deployed release.
 
 ## Baseline and workspace
@@ -734,6 +736,40 @@ Ownership flags alone cannot make concurrent writes to the shared
 actor EnTT registry safe; storage isolation or owner-side commit and transfer
 barriers remain future architecture work.
 
+## Twentieth checkpoint: guild-land ECS ownership
+
+The remaining map-adjacent `CLand` instances are removed. `ecs::LandState`
+owns the land row and object indexes; the manager only resolves persistent
+land IDs to full ECS entities. `LandSystem` returns copied metadata and checks
+land revisions, owner identity and exact hosted map generations at world and
+callback boundaries. Buildings retain full land/map relations, including
+NPC origin and collision cleanup. A recycled DB ID or map index does not adopt
+stale work. Unhosted DB metadata and per-core guild capacity bonuses remain
+available without admitting NPC/terrain mutations on another map generation.
+
+Boot publication, owner transfer, direct ECS destruction, reentrant clear and
+object batches, constructor observers and async altar preparation/completion
+have dedicated regressions. Confirmed SQL construction receipts/outcomes remain
+durable even after the transient land context retires. Wire layouts, SQL schema,
+integer IDs, tick scheduling and adaptive workers remain unchanged.
+
+Unity now upserts guild-land rows for both initial lists and single-land owner
+updates. Previously the latter cleared unrelated parcels. Active Unity changes
+and a portable patch accompany the native work. Final evidence and the limits
+of the headless local flow are recorded in
+[the guild-land retirement report](../reports/map_ecs_land_retirement_2026-12-02.md).
+The final Release build and all 98 selected native tests passed (14.56 s).
+The 13-translation-unit AddressSanitizer fixture passed 384 checks, including
+two remote-core persisted buildings cleared during guild disband. Unity
+6000.3.27f1 compiled the matching 2078-code-file snapshot with 25 pinned packages.
+Its fresh TLS flow passed 65 checks: two-client land lists, building create/
+delete, owner release preserving the second parcel, eight movements, four
+cross-core warps and private entry/return. SQL observed creation/deletion and
+owner0. Five owned children and the isolated SQL clone stopped normally, fixture
+SQL rows were removed and regen restored. No normal-installation/VPS deployment
+or rendered building UI/material-payment/altar gameplay verification is claimed.
+Dynamic zones still wait for the remaining broader content/multiplayer gate.
+
 ## Alternatives and next checkpoints
 
 Keeping an ECS mirror beside the native map index would allow the two to drift.
@@ -753,11 +789,11 @@ map storage work from the remaining services and concurrency changes:
    replacing pointer-linked `REGEN` records and timers. Confirmed actor-origin
    links govern population release; dedicated correctness and playable-flow
    verification accompany the eighteenth checkpoint.
-4. **Map gameplay retirement and verification:** controller/run ownership and
-   map-bound activity timers are now ECS. The nineteenth checkpoint passed its
-   targeted native/Unity/sanitizer checks; complete broader multiplayer/content
-   acceptance before starting dynamic zones. Generic
-   actor/account/session timers remain in scope for the existing event engine;
+4. **Map gameplay retirement and verification:** controller/run ownership,
+   map-bound activity timers and guild-land ownership are now ECS. The nineteenth
+   and twentieth checkpoints record their targeted native/Unity/sanitizer checks;
+   complete broader multiplayer/content acceptance before starting dynamic zones.
+   Generic actor/account/session timers remain in scope for the existing event engine;
    routing and integer identity formats remain separate architecture work.
 5. **Zone ownership, after the retirement gate:** introduce one authoritative
    writer per zone, boundary read snapshots, validated commands and transfer

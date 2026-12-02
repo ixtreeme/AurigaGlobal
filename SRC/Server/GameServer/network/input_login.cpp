@@ -991,7 +991,7 @@ int CInputLogin::GuildSymbolUpload(LPDESC d, const char* c_pData, uint64_t uiByt
 
 	if (!test_server)
 	{
-		if (!building::CManager::instance().FindLandByGuild(p->guild_id))
+		if (building::CManager::instance().FindLandByGuild(p->guild_id) == entt::null)
 		{
 			LOG_ERROR("GuildSymbolUpload: guild {} does not own land", p->guild_id);
 			d->SetPhase(PHASE_CLOSE);

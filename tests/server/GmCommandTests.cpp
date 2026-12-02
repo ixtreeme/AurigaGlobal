@@ -710,9 +710,9 @@ bool QueueSkillPaletteReset(entt::entity e, std::function<void(bool)>)
 std::expected<void, auriga::item::ItemMissionError> RequestTypedGuildExchange(entt::entity,
     std::vector<auriga::item::MissionItemAmount>, uint64_t, uint16_t, std::vector<uint8_t>,
     std::function<void(bool)>, std::optional<auriga::item::ItemInstanceId>, bool) { Unexpected(); }
-std::optional<TPacketGDCreateObject> building::CLand::PrepareCreateObject(uint32_t, int32_t, int32_t,
+std::optional<TPacketGDCreateObject> building::LandSystem::PrepareCreateObject(entt::entity, uint32_t, int32_t, int32_t,
     int32_t, float, float, float, bool) { Unexpected(); }
-std::pair<uint32_t, uint32_t> building::CLand::ObjectRevision() const { Unexpected(); }
+std::pair<uint32_t, uint32_t> building::LandSystem::ObjectRevision(entt::entity) { Unexpected(); }
 bool WarriorExpansion::IsCasting(entt::entity) { return false; }
 bool WarriorExpansion::IsServerHit(entt::entity, uint32_t) { return false; }
 int WarriorExpansion::ScaleHit(entt::entity, uint32_t, int damage) { return damage; }
@@ -901,15 +901,19 @@ int CPrivManager::GetPriv(entt::entity,unsigned char) { Unexpected(); }
 int CPrivManager::GetPrivByEmpire(unsigned char,unsigned char) { Unexpected(); }
 int CPrivManager::GetPrivByGuild(unsigned int,unsigned char) { Unexpected(); }
 int CPrivManager::GetPrivByCharacter(unsigned int,unsigned char) { Unexpected(); }
-entt::entity building::CLand::FindObjectByGroup(unsigned int) { Unexpected(); }
-bool building::CLand::RequestCreateObject(unsigned int,int,int,int,float,float,float,bool) { Unexpected(); }
-void building::CLand::RequestDeleteObjectByVID(unsigned int) { Unexpected(); }
-bool building::CLand::RequestCreateWall(int,float) { Unexpected(); }
-void building::CLand::RequestDeleteWall(void) { Unexpected(); }
-bool building::CLand::RequestCreateWallBlocks(unsigned int,int,char,bool,bool,bool,bool) { Unexpected(); }
-void building::CLand::RequestDeleteWallBlocks(unsigned int) { Unexpected(); }
+std::optional<building::LandSnapshot> building::LandSystem::Capture(entt::entity) { Unexpected(); }
+bool building::LandSystem::Current(const building::LandSnapshot&, bool) { Unexpected(); }
+std::optional<building::TLand> building::LandSystem::GetData(entt::entity) { Unexpected(); }
+entt::entity building::LandSystem::FindObjectByGroup(entt::entity, unsigned int) { Unexpected(); }
+bool building::LandSystem::RequestCreateObject(entt::entity,unsigned int,int,int,int,float,float,float,bool) { Unexpected(); }
+void building::LandSystem::RequestDeleteObjectByVID(entt::entity,unsigned int) { Unexpected(); }
+bool building::LandSystem::RequestCreateWall(entt::entity,int,float) { Unexpected(); }
+void building::LandSystem::RequestDeleteWall(entt::entity) { Unexpected(); }
+bool building::LandSystem::RequestCreateWallBlocks(entt::entity,unsigned int,int,char,bool,bool,bool,bool) { Unexpected(); }
+void building::LandSystem::RequestDeleteWallBlocks(entt::entity,unsigned int) { Unexpected(); }
+void building::LandSystem::ClearLand(entt::entity) { Unexpected(); }
 building::SObjectProto * building::CManager::GetObjectProto(unsigned int) { Unexpected(); }
-building::CLand * building::CManager::FindLand(int,int,int) { Unexpected(); }
+entt::entity building::CManager::FindLand(int,int,int) { Unexpected(); }
 void building::CManager::ClearLand(unsigned int) { Unexpected(); }
 bool CArenaManager::StartDuel(entt::entity,entt::entity,int,int) { Unexpected(); }
 void CArenaManager::SendArenaMapListTo(entt::entity) { Unexpected(); }

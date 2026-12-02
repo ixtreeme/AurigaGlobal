@@ -49,6 +49,85 @@ enum
 
 using namespace building;
 
+
+namespace {
+void LandOwner() { if (auto* world=ecs::MapWorld::instance_ptr()) world->MapRuntime().RequireOwner(); }
+void LandMutable() { LandOwner(); ecs::map::queries::RequireMutable(); }
+ecs::LandState* RawLand(entt::entity land) {
+    LandOwner(); return g_registry.valid(land)?g_registry.try_get<ecs::LandState>(land):nullptr;
+}
+bool SameData(const TLand& a,const TLand& b) {
+    return a.dwID==b.dwID&&a.dwGuildID==b.dwGuildID&&a.lMapIndex==b.lMapIndex&&a.x==b.x&&a.y==b.y&&
+        a.width==b.width&&a.height==b.height&&a.bGuildLevelLimit==b.bGuildLevelLimit&&a.dwPrice==b.dwPrice;
+}
+bool ActiveMap(ecs::map::MapHandle map,int32_t index) {
+    auto* world=ecs::MapWorld::instance_ptr();
+    return world&&map&&world->MapRuntime().Valid(map)&&!world->MapRuntime().IsDraining(map)&&world->MapRuntime().Find(index)==map;
+}
+bool MetadataCurrent(const LandSnapshot& snapshot, bool checkRevision = true) {
+    if (!LandSystem::IsValid(snapshot.entity)) return false;
+    const auto* state = RawLand(snapshot.entity);
+    return state->data.dwID == snapshot.id && state->data.dwGuildID == snapshot.owner &&
+        state->map == snapshot.map && (!checkRevision || state->revision == snapshot.revision);
+}
+std::vector<entt::entity> LandObjects(entt::entity land) {
+    std::vector<entt::entity> objects;const auto* state=RawLand(land);if(!state)return objects;
+    objects.reserve(state->objectsByID.size());for(const auto& [id,object]:state->objectsByID)objects.push_back(object);return objects;
+}
+bool RelatedObject(entt::entity object,entt::entity land) {
+    const auto* state=g_registry.valid(object)?g_registry.try_get<ecs::BuildingState>(object):nullptr;
+    return state&&state->land==land;
+}
+bool OwnNPC(entt::entity npc,entt::entity object) {
+    const auto* origin=g_registry.valid(npc)?g_registry.try_get<ecs::BuildingNPCOrigin>(npc):nullptr;
+    return ecs::IsCharacter(npc)&&origin&&origin->object==object;
+}
+bool DiscardNPC(entt::entity npc,entt::entity object) {
+    if(!ecs::IsCharacter(npc))return false;
+    const auto* origin=g_registry.try_get<ecs::BuildingNPCOrigin>(npc);
+    return !origin||origin->object==object;
+}
+void SetGuildMemberBonus(uint32_t guildID, int32_t mapIndex, int bonus, entt::entity retiring = entt::null) {
+    if (!guildID) return;
+    if (!bonus && retiring != entt::null) {
+        // A callback may already have published a successor altar. An older
+        // actor may release its own contribution without erasing that one.
+        for (const auto other : g_registry.view<ecs::BuildingState>()) {
+            const auto& state = g_registry.get<ecs::BuildingState>(other);
+            if (other != retiring && !state.destroying && state.effectGuildId == guildID &&
+                state.guildId == guildID && LandSystem::GetOwner(state.land) == guildID)
+                return;
+        }
+    }
+    auto* guild = CGuildManager::instance().FindGuild(guildID);
+    if (!guild) return;
+    guild->SetMemberCountBonus(bonus);
+    guild = CGuildManager::instance().FindGuild(guildID);
+    if (guild && map_allow_find(mapIndex)) guild->BroadcastMemberCountBonus();
+}
+void RetireLandContents(entt::entity land) {
+    auto* state=RawLand(land);if(!state||state->destroying)return;
+    state->destroying=true;++state->revision;
+    const auto objects=LandObjects(land);state->objectsByID.clear();state->objectsByVID.clear();
+    if(auto* manager=CManager::instance_ptr())manager->UnregisterLand(land);
+    // Detach the complete retiring cohort before any first actor callback can
+    // publish a successor using one of its DB IDs or VIDs.
+    for (const auto object : objects) if (RelatedObject(object,land)) {
+        if (auto* manager=CManager::instance_ptr()) manager->UnregisterObject(object);
+        ecs::CBuildingRegistry::Unregister(ObjectSystem::GetID(object),object);
+    }
+    std::exception_ptr failure;
+    for(const auto object:objects)if(RelatedObject(object,land)){
+        try{ObjectSystem::Destroy(object);}catch(...){if(!failure)failure=std::current_exception();}
+    }
+    if(failure)std::rethrow_exception(failure);
+}
+bool LiveDesc(LPDESC desc,entt::entity actor) {
+    auto* manager=DESC_MANAGER::instance_ptr();
+    return manager&&manager->GetClientSet().contains(desc)&&ecs::IsCharacter(actor)&&desc->GetEntity()==actor;
+}
+}
+
 namespace building::ObjectSystem
 {
 namespace
@@ -58,15 +137,9 @@ const ecs::BuildingState* State(entt::entity object)
     return g_registry.valid(object) ? g_registry.try_get<ecs::BuildingState>(object) : nullptr;
 }
 
-void SetGuildBonus(uint32_t guildID, uint32_t landID, int bonus)
+void SetGuildBonus(uint32_t guildID, int32_t mapIndex, int bonus, entt::entity retiring = entt::null)
 {
-    auto* guild = CGuildManager::instance().FindGuild(guildID);
-    if (!guild)
-        return;
-    guild->SetMemberCountBonus(bonus);
-    auto* land = CManager::instance().FindLand(landID);
-    if (land && map_allow_find(land->GetData().lMapIndex))
-        guild->BroadcastMemberCountBonus();
+    SetGuildMemberBonus(guildID, mapIndex, bonus, retiring);
 }
 
 int MemberBonus(uint32_t vnum)
@@ -91,7 +164,7 @@ void RemoveAttributes(entt::entity object)
     const auto location = *position;
     const int32_t mapIndex = map->value;
     g_registry.get<ecs::BuildingState>(object).attributesApplied = false;
-    if (prototype)
+    if (prototype && ActiveMap(snapshot.map, mapIndex))
         ecs::MapWorld::instance().ForAttrRegion(mapIndex,
             location.x + prototype->lRegion[0], location.y + prototype->lRegion[1],
             location.x + prototype->lRegion[2], location.y + prototype->lRegion[3],
@@ -129,20 +202,25 @@ uint32_t GetGroup(entt::entity object)
     return proto ? proto->dwGroupVnum : 0;
 }
 
-CLand* GetLand(entt::entity object)
+entt::entity GetLand(entt::entity object)
 {
-    const auto* state = State(object);
-    return state ? CManager::instance().FindLand(state->landId) : nullptr;
+    const auto* state=State(object);return state&&LandSystem::IsValid(state->land)?state->land:entt::null;
 }
 
 entt::entity GetNPCEntity(entt::entity object)
 {
     const auto* state = State(object);
-    return state && ecs::IsCharacter(state->npc) ? state->npc : entt::null;
+    return state && OwnNPC(state->npc, object) ? state->npc : entt::null;
 }
 
-entt::entity Create(const TObject& data, uint32_t vid)
+entt::entity Create(const TObject& input, uint32_t vid)
 {
+    LandMutable();
+    const auto data = input;
+    const auto land = CManager::instance().FindLand(data.dwLandID);
+    const auto landData = LandSystem::GetData(land);
+    if (!landData || landData->lMapIndex != data.lMapIndex)
+        return entt::null;
     if (data.dwID == 0 || vid == 0 || ecs::CBuildingRegistry::FindByID(data.dwID) != entt::null ||
         ecs::CBuildingRegistry::FindByVID(vid) != entt::null)
         return entt::null;
@@ -167,6 +245,10 @@ entt::entity Create(const TObject& data, uint32_t vid)
             rollback();
             return entt::null;
         }
+        if (!LandSystem::IsValid(land) || CManager::instance().FindLand(data.dwLandID) != land) {
+            rollback();
+            return entt::null;
+        }
         // All state belongs to this generation from construction through teardown.
         auto& state = g_registry.get<ecs::BuildingState>(object);
         state.vnum = data.dwVnum;
@@ -176,8 +258,9 @@ entt::entity Create(const TObject& data, uint32_t vid)
         state.rotationX = data.xRot;
         state.rotationY = data.yRot;
         state.rotationZ = data.zRot;
-        if (const auto* land = CManager::instance().FindLand(data.dwLandID))
-            state.guildId = land->GetOwner();
+        state.land = land;
+        state.map = RawLand(land)->map;
+        state.guildId = LandSystem::GetOwner(land);
         g_registry.get<ecs::Position>(object) = {data.x, data.y, 0};
         g_registry.get<ecs::MapIndex>(object).value = data.lMapIndex;
         g_registry.get<ecs::VIDComponent>(object).value = vid;
@@ -194,9 +277,12 @@ entt::entity Create(const TObject& data, uint32_t vid)
 
 void Destroy(entt::entity object)
 {
+    LandMutable();
     if (!IsValid(object))
         return;
     const auto state = *State(object);
+    const auto* placement = g_registry.try_get<ecs::MapIndex>(object);
+    const int32_t mapIndex = placement ? placement->value : 0;
     g_registry.get<ecs::BuildingState>(object).destroying = true;
     g_registry.get<ecs::BuildingState>(object).effectGuildId = 0;
     // Remove every lookup before DEL/NPC callbacks; a replacement with the same
@@ -212,14 +298,14 @@ void Destroy(entt::entity object)
     // building. Complete the remaining teardown even if a callback throws.
     finish([&] { RemoveAttributes(object); });
     if (state.effectGuildId)
-        finish([&] { SetGuildBonus(state.effectGuildId, state.landId, 0); });
+        finish([&] { SetGuildBonus(state.effectGuildId, mapIndex, 0, object); });
     finish([&] {
         if (g_registry.valid(object) && !g_registry.all_of<ecs::SpatialRetiring>(object))
             g_registry.insert<ecs::SpatialRetiring>(&object, &object + 1);
     });
     finish([&] { ecs::SpatialService::RemoveEntity(g_registry, object); });
     finish([&] {
-        if (ecs::IsCharacter(state.npc))
+        if (OwnNPC(state.npc, object))
             CHARACTER_MANAGER::instance().DestroyCharacter(state.npc);
     });
     finish([&] { if (g_registry.valid(object)) g_registry.destroy(object); });
@@ -229,40 +315,58 @@ void Destroy(entt::entity object)
 
 bool Show(entt::entity object, int32_t mapIndex, int32_t x, int32_t y)
 {
+    LandMutable();
     if (!IsValid(object))
         return false;
+    const auto original = *State(object);
+    const auto token = LandSystem::Capture(original.land);
+    if (!token || !LandSystem::Current(*token) ||
+        LandSystem::GetMapIndex(original.land) != mapIndex ||
+        (original.map && original.map != token->map))
+        return false;
+    const auto current = [&] {
+        const auto* state = State(object);
+        return IsValid(object) && state->land == original.land && state->objectId == original.objectId &&
+            state->map == token->map && LandSystem::Current(*token);
+    };
     const auto* proto = CManager::instance().GetObjectProto(GetVnum(object));
-    if (!proto || !ecs::MapWorld::instance().SectorAt(mapIndex, x, y)) {
+    const std::optional<TObjectProto> copiedProto = proto ? std::optional<TObjectProto>{*proto} : std::nullopt;
+    if (!copiedProto || !ecs::MapWorld::instance().SectorAt(mapIndex, x, y)) {
         LOG_ERROR("cannot find building prototype/sectree by {}x{} mapindex {}", x, y, mapIndex);
         return false;
     }
-    const TObjectProto prototype = *proto;
+    const TObjectProto prototype = *copiedProto;
+    if (!LandSystem::Current(*token) || !IsValid(object)) return false;
+    g_registry.get<ecs::BuildingState>(object).map = token->map;
     RemoveAttributes(object);
+    if (!current()) return false;
     ecs::SpatialService::RemoveEntity(g_registry, object);
-    if (!IsValid(object) || ecs::SpatialService::Owner(g_registry, object))
+    if (!current() || ecs::SpatialService::Owner(g_registry, object))
         return false;
-    if (const auto* land = GetLand(object))
-        g_registry.get<ecs::BuildingState>(object).guildId = land->GetOwner();
+    g_registry.get<ecs::BuildingState>(object).guildId = token->owner;
     if (!ecs::SpatialService::InsertEntity(g_registry, object, static_cast<uint32_t>(mapIndex), x, y, 0))
         return false;
-    if (!IsValid(object))
+    if (!current())
         return false;
     const auto* position = g_registry.try_get<ecs::Position>(object);
     const auto* map = g_registry.try_get<ecs::MapIndex>(object);
     if (!position || !map || position->x != x || position->y != y || map->value != mapIndex)
         return false;
     const float rotation = g_registry.get<ecs::BuildingState>(object).rotationZ;
+    // Publish ownership of this terrain write before callbacks can retire us.
+    g_registry.get<ecs::BuildingState>(object).attributesApplied = true;
     ecs::MapWorld::instance().ForAttrRegion(mapIndex,
         x + prototype.lRegion[0], y + prototype.lRegion[1],
         x + prototype.lRegion[2], y + prototype.lRegion[3],
         static_cast<int32_t>(rotation), ATTR_OBJECT, ATTR_REGION_MODE_SET);
-    g_registry.get<ecs::BuildingState>(object).attributesApplied = true;
+    if (!current()) return false;
     ecs::SpatialService::UpdateSectree(g_registry, object);
-    return IsValid(object) && bool(ecs::SpatialService::Owner(g_registry, object));
+    return current() && bool(ecs::SpatialService::Owner(g_registry, object));
 }
 
 void Reconstruct(entt::entity object, uint32_t vnum)
 {
+    LandMutable();
     if (!IsValid(object))
         return;
     const auto state = *State(object);
@@ -273,52 +377,70 @@ void Reconstruct(entt::entity object, uint32_t vnum)
     const auto location = *position;
     const int32_t mapIndex = map->value;
     const auto* region = ecs::MapWorld::instance().MapRuntime().Metadata().Region(mapIndex);
-    auto* land = CManager::instance().FindLand(state.landId);
-    if (!region || !land)
+    const auto land = state.land;
+    const auto token = LandSystem::Capture(land);
+    if (!region || !token || !LandSystem::Current(*token) || state.map != token->map)
         return;
     const int32_t relativeX = location.x - region->MinX();
     const int32_t relativeY = location.y - region->MinY();
-    land->RequestDeleteObject(state.objectId);
-    land->RequestCreateObject(vnum, mapIndex, relativeX, relativeY,
+    LandSystem::RequestDeleteObject(land,state.objectId);
+    if (!LandSystem::Current(*token)) return;
+    LandSystem::RequestCreateObject(land,vnum, mapIndex, relativeX, relativeY,
         state.rotationX, state.rotationY, state.rotationZ, false);
 }
 
 void ApplySpecialEffect(entt::entity object)
 {
+    LandMutable();
     if (!IsValid(object))
         return;
     const auto state = *State(object);
+    const auto token = LandSystem::Capture(state.land);
+    // Every core loads DB building rows and needs the guild-capacity value,
+    // including cores that do not host the parcel. World effects still require
+    // the exact hosted map; an already bound retired map is never adopted.
+    const auto landCurrent = [&] { return token && (token->map ? LandSystem::Current(*token) : MetadataCurrent(*token)); };
+    if (!landCurrent() || (state.map && state.map != token->map)) return;
+    const int32_t mapIndex = LandSystem::GetMapIndex(state.land);
+    const auto current = [&] { return IsValid(object) && RelatedObject(object, state.land) && landCurrent(); };
     if (const int bonus = MemberBonus(state.vnum)) {
-        const auto* land = GetLand(object);
-        const uint32_t guildID = land ? land->GetOwner() : 0;
+        const uint32_t guildID = token->owner;
         if (state.effectGuildId && state.effectGuildId != guildID) {
             g_registry.get<ecs::BuildingState>(object).effectGuildId = 0;
-            SetGuildBonus(state.effectGuildId, state.landId, 0);
-            if (!IsValid(object)) return;
+            SetGuildBonus(state.effectGuildId, mapIndex, 0, object);
+            if (!current()) return;
         }
         g_registry.get<ecs::BuildingState>(object).guildId = guildID;
         g_registry.get<ecs::BuildingState>(object).effectGuildId = guildID;
-        SetGuildBonus(guildID, state.landId, bonus);
+        SetGuildBonus(guildID, mapIndex, bonus);
     }
 }
 
 void RegenNPC(entt::entity object)
 {
+    LandMutable();
     if (!IsValid(object) || GetNPCEntity(object) != entt::null)
         return;
-    const auto* land = GetLand(object);
-    if (!land)
+    const auto land = GetLand(object);
+    const auto token = LandSystem::Capture(land);
+    if (!token || !LandSystem::Current(*token))
         return;
-    g_registry.get<ecs::BuildingState>(object).guildId = land->GetOwner();
+    g_registry.get<ecs::BuildingState>(object).guildId = token->owner;
     const auto state = *State(object);
     const auto* proto = CManager::instance().GetObjectProto(state.vnum);
     const auto* position = g_registry.try_get<ecs::Position>(object);
     const auto* map = g_registry.try_get<ecs::MapIndex>(object);
-    if (!proto || !proto->dwNPCVnum || !position || !map)
+    if (!proto || !proto->dwNPCVnum || !position || !map || state.map != token->map ||
+        map->value != LandSystem::GetMapIndex(land))
         return;
     const TObjectProto prototype = *proto;
     const auto location = *position;
     const int32_t mapIndex = map->value;
+    const auto current = [&] {
+        const auto* now = State(object);
+        return IsValid(object) && now->land == land && now->map == token->map &&
+            now->objectId == state.objectId && LandSystem::Current(*token);
+    };
     if (!CGuildManager::instance().FindGuild(state.guildId))
         return;
     const float rotation = state.rotationZ * 2.0f * M_PI / 360.0f;
@@ -330,18 +452,34 @@ void RegenNPC(entt::entity object)
         LOG_ERROR("Cannot create guild npc");
         return;
     }
-    if (!IsValid(object) || GetNPCEntity(object) != entt::null) {
-        CHARACTER_MANAGER::instance().DestroyCharacter(npc);
+    const auto discard = [&] { if (DiscardNPC(npc, object)) CHARACTER_MANAGER::instance().DestroyCharacter(npc); };
+    if (!current() || GetNPCEntity(object) != entt::null) {
+        discard();
+        return;
+    }
+    if (const auto* origin = g_registry.try_get<ecs::BuildingNPCOrigin>(npc); origin && origin->object != object)
+        return;
+    const ecs::BuildingNPCOrigin origin{object};
+    try {
+        if (!g_registry.all_of<ecs::BuildingNPCOrigin>(npc))
+            g_registry.storage<ecs::BuildingNPCOrigin>().push(npc, &origin);
+    } catch (...) {
+        discard();
+        throw;
+    }
+    if (!current() || !OwnNPC(npc, object) || GetNPCEntity(object) != entt::null) {
+        discard();
         return;
     }
     g_registry.get<ecs::BuildingState>(object).npc = npc;
     auto* guild = CGuildManager::instance().FindGuild(state.guildId);
     if (!guild) {
         g_registry.get<ecs::BuildingState>(object).npc = entt::null;
-        CHARACTER_MANAGER::instance().DestroyCharacter(npc);
+        discard();
         return;
     }
     ecs::SocialSystem::SetGuild(npc, guild);
+    if (!current() || !OwnNPC(npc, object) || GetNPCEntity(object) != npc) return;
     guild = CGuildManager::instance().FindGuild(state.guildId);
     if (guild && MemberBonus(state.vnum)) {
         if (auto* pc = quest::CQuestManager::instance().GetPC(guild->GetMasterPID()))
@@ -355,190 +493,144 @@ void RegenNPC(entt::entity object)
 bool building::RequestAltarUpgrade(entt::entity character, entt::entity npc, uint32_t prototype, std::function<void(bool)> done)
 {
 	namespace items = auriga::item;
+	LandMutable();
 	if (!ecs::IsCharacter(character) || !ecs::IsCharacter(npc))
 		return false;
 	const auto* guild = ecs::SocialSystem::GetGuild(character);
 	if (!guild || guild != ecs::SocialSystem::GetGuild(npc) || guild->GetMasterPID() != ecs::PlayerRuntime::GetPlayerID(character))
 		return false;
-	auto* land = CManager::instance().FindLandByGuild(guild->GetID());
-	if (!land)
+	const auto land = CManager::instance().FindLandByGuild(guild->GetID());
+	const auto token = LandSystem::Capture(land);
+	if (!token || !LandSystem::Current(*token))
 		return false;
-	const auto object = land->FindObjectByNPC(npc);
-	const auto* state = g_registry.try_get<ecs::BuildingState>(object);
-	const auto* position = g_registry.try_get<ecs::Position>(object);
-	const auto* map = g_registry.try_get<ecs::MapIndex>(object);
+	const uint32_t guildID = guild->GetID();
+	const uint32_t masterPID = guild->GetMasterPID();
+	const auto object = LandSystem::FindObjectByNPC(land,npc);
+	const auto* state = g_registry.valid(object) ? g_registry.try_get<ecs::BuildingState>(object) : nullptr;
+	const auto* position = g_registry.valid(object) ? g_registry.try_get<ecs::Position>(object) : nullptr;
+	const auto* map = g_registry.valid(object) ? g_registry.try_get<ecs::MapIndex>(object) : nullptr;
 	if (!ObjectSystem::IsValid(object) || !state || !position || !map || ecs::PlayerRuntime::GetMapIndex(character) != map->value)
 		return false;
-	const auto* upgrade = items::FindGuildAltarUpgrade(state->vnum, prototype);
-	const auto* region = ecs::MapWorld::instance().MapRuntime().Metadata().Region(map->value);
-	if (!upgrade || !region || !land->PrepareCreateObject(prototype, map->value, position->x - region->MinX(),
-		position->y - region->MinY(), state->rotationX, state->rotationY, state->rotationZ, false))
+	const auto building = *state;
+	const auto location = *position;
+	const int32_t mapIndex = map->value;
+	if (building.map != token->map) return false;
+	const auto* upgrade = items::FindGuildAltarUpgrade(building.vnum, prototype);
+	const auto* region = ecs::MapWorld::instance().MapRuntime().Metadata().Region(mapIndex);
+	if (!upgrade || !region || !LandSystem::PrepareCreateObject(land,prototype, mapIndex, location.x - region->MinX(),
+		location.y - region->MinY(), building.rotationX, building.rotationY, building.rotationZ, false))
 		return false;
-	const auto [count, last] = land->ObjectRevision();
-	const items::GuildConstruction change{land->GetID(), guild->GetID(), prototype, map->value, position->x, position->y,
-		state->rotationX, state->rotationY, state->rotationZ, count, last, upgrade->gold, true, state->objectId, state->vnum};
+	// Preparation may publish callbacks. Submit only the originally authorized
+	// character, NPC, building, land and hosted-map generations.
+	guild = ecs::IsCharacter(character) ? ecs::SocialSystem::GetGuild(character) : nullptr;
+	if (!guild || guild->GetID() != guildID || guild->GetMasterPID() != masterPID ||
+		ecs::PlayerRuntime::GetPlayerID(character) != masterPID || !LandSystem::Current(*token) ||
+		!ObjectSystem::IsValid(object) || ObjectSystem::GetLand(object) != land ||
+		ObjectSystem::GetNPCEntity(object) != npc || !OwnNPC(npc, object) ||
+		ecs::SocialSystem::GetGuild(npc) != guild || ecs::PlayerRuntime::GetMapIndex(character) != mapIndex)
+		return false;
+	const auto [count, last] = LandSystem::ObjectRevision(land);
+	const items::GuildConstruction change{token->id, guildID, prototype, mapIndex, location.x, location.y,
+		building.rotationX, building.rotationY, building.rotationZ, count, last, upgrade->gold, true, building.objectId, building.vnum};
 	std::vector<items::MissionItemAmount> costs;
 	for (std::size_t index = 0; index < upgrade->amounts.size(); ++index)
 		costs.push_back({items::GuildConstructionMaterials[index], 0, upgrade->amounts[index]});
+	// This completion resumes a waiting quest. The SQL receipt is durable and
+	// replicated independently: retirement cannot change its committed outcome.
 	return RequestTypedGuildExchange(character, std::move(costs), upgrade->gold, items::GuildConstructionOutcome,
 		items::EncodeGuildConstruction(change), std::move(done), {}, true).has_value();
 }
 
-CLand::CLand(TLand * pData)
-{
-	memcpy(&m_data, pData, sizeof(TLand));
+
+namespace building::LandSystem {
+bool IsValid(entt::entity land) {
+    const auto* state=RawLand(land);auto* manager=CManager::instance_ptr();
+    return state&&!state->destroying&&manager&&manager->FindLand(state->data.dwID)==land;
 }
-
-CLand::~CLand()
-{
-	try {
-		Destroy();
-	} catch (const std::exception& error) {
-		LOG_ERROR("Land {} teardown callback failed after cleanup: {}", GetID(), error.what());
-	} catch (...) {
-		LOG_ERROR("Land {} teardown callback failed after cleanup", GetID());
-	}
+bool IsDestroying(entt::entity land) { const auto* state=RawLand(land);return !state||state->destroying; }
+std::optional<TLand> GetData(entt::entity land) { return IsValid(land)?std::optional<TLand>{RawLand(land)->data}:std::nullopt; }
+uint32_t GetID(entt::entity land){const auto data=GetData(land);return data?data->dwID:0;}
+uint32_t GetOwner(entt::entity land){const auto data=GetData(land);return data?data->dwGuildID:0;}
+int32_t GetMapIndex(entt::entity land){const auto data=GetData(land);return data?data->lMapIndex:0;}
+std::optional<LandSnapshot> Capture(entt::entity land) {
+    LandOwner();if(!IsValid(land))return {};
+    auto* state=RawLand(land);auto* world=ecs::MapWorld::instance_ptr();
+    // DB land metadata may arrive before hosted maps finish bootstrapping.
+    // Once bound, a retired generation never silently adopts its replacement.
+    if(!state->map&&world){
+        const auto map=world->MapRuntime().Find(state->data.lMapIndex);
+        if(map&&!world->MapRuntime().IsDraining(map)){LandMutable();state->map=map;++state->revision;}
+    }
+    return LandSnapshot{land,state->map,state->revision,state->data.dwID,state->data.dwGuildID};
 }
-
-void CLand::Destroy()
-{
-	if (m_destroying)
-		return;
-	m_destroying = true;
-	// Detach land lookups before any teardown callback can revisit them.
-	const auto objects = std::move(m_objectsByID);
-	m_objectsByID.clear();
-	m_objectsByVID.clear();
-	std::exception_ptr failure;
-	for (const auto& [id, object] : objects) {
-		try { ObjectSystem::Destroy(object); }
-		catch (...) { if (!failure) failure = std::current_exception(); }
-	}
-	if (failure)
-		std::rethrow_exception(failure);
+bool Current(const LandSnapshot& snapshot,bool checkRevision) {
+    return MetadataCurrent(snapshot,checkRevision)&&ActiveMap(snapshot.map,RawLand(snapshot.entity)->data.lMapIndex);
 }
-
-const TLand & CLand::GetData()
-{
-	return m_data;
+void Destroy(entt::entity land) {
+    LandMutable();if(!RawLand(land)||RawLand(land)->destroying)return;
+    std::exception_ptr failure;try{RetireLandContents(land);}catch(...){failure=std::current_exception();}
+    if(g_registry.valid(land)&&g_registry.all_of<ecs::LandState>(land))g_registry.destroy(land);
+    if(failure)std::rethrow_exception(failure);
 }
-
-void CLand::PutData(const TLand * data)
-{
-	memcpy(&m_data, data, sizeof(TLand));
-
-	if (m_data.dwGuildID)
-	{
-		const ecs::map::Definition * r = ecs::MapWorld::instance().MapRuntime().Metadata().Region(m_data.lMapIndex);
-
-		if (r)
-		{
-			std::vector<entt::entity> i;
-
-			if (CHARACTER_MANAGER::instance().GetCharactersByRaceNum(20040, i))
-			{
-				for (const entt::entity chEntity : i)
-				{
-
-
-					if (ecs::PlayerRuntime::GetMapIndex(chEntity) != m_data.lMapIndex)
-						continue;
-
-					int x = ecs::PlayerRuntime::GetX(chEntity) - r->MinX();
-					int y = ecs::PlayerRuntime::GetY(chEntity) - r->MinY();
-
-					if (x > m_data.x + m_data.width || x < m_data.x)
-						continue;
-
-					if (y > m_data.y + m_data.height || y < m_data.y)
-						continue;
-
-					if (ecs::IsCharacter(chEntity))
-						CHARACTER_MANAGER::instance().DestroyCharacter(chEntity);
-				}
-			}
-		}
-	}
+void PutData(entt::entity land,const TLand* input) {
+    LandMutable();if(!input||!IsValid(land))return;
+    const auto data=*input;auto* state=RawLand(land);if(data.dwID!=state->data.dwID)return;
+    const auto previous=state->data;const auto objects=LandObjects(land);
+    state->data=data;++state->revision;
+    if(previous.lMapIndex!=data.lMapIndex)state->map={};
+    const auto token=Capture(land);
+    const auto still=[&]{const auto* current=RawLand(land);return current&&!current->destroying&&current->revision==(token?token->revision:0)&&SameData(current->data,data);};
+    if(previous.lMapIndex!=data.lMapIndex){
+        for(const auto object:objects){if(!still())return;if(RelatedObject(object,land))ObjectSystem::Destroy(object);}
+    }else if(previous.dwGuildID!=data.dwGuildID){
+        for(const auto object:objects){
+            if(!still())return;if(!RelatedObject(object,land)||!ObjectSystem::IsValid(object))continue;
+            const auto before=g_registry.get<ecs::BuildingState>(object);
+            g_registry.get<ecs::BuildingState>(object).npc=entt::null;
+            g_registry.get<ecs::BuildingState>(object).guildId=data.dwGuildID;
+            g_registry.get<ecs::BuildingState>(object).effectGuildId=0;
+            if(before.effectGuildId)SetGuildMemberBonus(before.effectGuildId,previous.lMapIndex,0,object);
+            if(OwnNPC(before.npc,object))CHARACTER_MANAGER::instance().DestroyCharacter(before.npc);
+            if(!still())return;
+            if(RelatedObject(object,land)&&ObjectSystem::IsValid(object))ObjectSystem::ApplySpecialEffect(object);
+            if(!still())return;
+            if(RelatedObject(object,land)&&ObjectSystem::IsValid(object))ObjectSystem::RegenNPC(object);
+        }
+    }
+    if(!still()||!token||!Current(*token))return;
+    if(data.dwGuildID){
+        const auto* region=ecs::MapWorld::instance().MapRuntime().Metadata().Region(data.lMapIndex);if(!region)return;
+        const auto minX=region->MinX(),minY=region->MinY();std::vector<entt::entity> masters;
+        if(CHARACTER_MANAGER::instance().GetCharactersByRaceNum(20040,masters))for(const auto actor:masters){
+            if(!still()||!Current(*token))return;
+            if(!ecs::IsCharacter(actor)||ecs::PlayerRuntime::GetMapIndex(actor)!=data.lMapIndex)continue;
+            const int64_t x=int64_t(ecs::PlayerRuntime::GetX(actor))-minX,y=int64_t(ecs::PlayerRuntime::GetY(actor))-minY;
+            if(x>=data.x&&x<=int64_t(data.x)+data.width&&y>=data.y&&y<=int64_t(data.y)+data.height)CHARACTER_MANAGER::instance().DestroyCharacter(actor);
+        }
+    }
 }
-
-void CLand::InsertObject(entt::entity object)
-{
-	if (m_destroying || !ObjectSystem::IsValid(object))
-		return;
-	if (g_registry.get<ecs::BuildingState>(object).landId != GetID())
-		return;
-	m_objectsByID.emplace(ObjectSystem::GetID(object), object);
-	m_objectsByVID.emplace(ObjectSystem::GetVID(object), object);
+void InsertObject(entt::entity land,entt::entity object) {
+    LandMutable();if(!IsValid(land)||!ObjectSystem::IsValid(object)||!RelatedObject(object,land))return;
+    auto* state=RawLand(land);state->objectsByID.emplace(ObjectSystem::GetID(object),object);state->objectsByVID.emplace(ObjectSystem::GetVID(object),object);++state->objectRevision;
 }
-
-entt::entity CLand::FindObject(uint32_t dwID)
-{
-	const auto it = m_objectsByID.find(dwID);
-	return it != m_objectsByID.end() && ObjectSystem::IsValid(it->second) ? it->second : entt::null;
+entt::entity FindObject(entt::entity land,uint32_t id){
+    if(!IsValid(land))return entt::null;const auto* state=RawLand(land);const auto it=state->objectsByID.find(id);
+    return it!=state->objectsByID.end()&&RelatedObject(it->second,land)&&ObjectSystem::IsValid(it->second)?it->second:entt::null;
 }
-
-entt::entity CLand::FindObjectByGroup(uint32_t dwGroupVnum)
-{
-	for (const auto& [id, object] : m_objectsByID)
-	{
-		if (ObjectSystem::IsValid(object) && ObjectSystem::GetGroup(object) == dwGroupVnum)
-			return object;
-	}
-
-	return entt::null;
+entt::entity FindObjectByVID(entt::entity land,uint32_t vid){
+    if(!IsValid(land))return entt::null;const auto* state=RawLand(land);const auto it=state->objectsByVID.find(vid);
+    return it!=state->objectsByVID.end()&&RelatedObject(it->second,land)&&ObjectSystem::IsValid(it->second)?it->second:entt::null;
 }
-
-entt::entity CLand::FindObjectByVnum(uint32_t dwVnum)
-{
-	for (const auto& [id, object] : m_objectsByID)
-	{
-		if (ObjectSystem::IsValid(object) && ObjectSystem::GetVnum(object) == dwVnum)
-			return object;
-	}
-
-	return entt::null;
+entt::entity FindObjectByGroup(entt::entity land,uint32_t group){for(const auto object:LandObjects(land))if(IsValid(land)&&RelatedObject(object,land)&&ObjectSystem::IsValid(object)&&ObjectSystem::GetGroup(object)==group)return object;return entt::null;}
+entt::entity FindObjectByVnum(entt::entity land,uint32_t vnum){for(const auto object:LandObjects(land))if(IsValid(land)&&RelatedObject(object,land)&&ObjectSystem::IsValid(object)&&ObjectSystem::GetVnum(object)==vnum)return object;return entt::null;}
+entt::entity FindObjectByNPC(entt::entity land,entt::entity npc){if(npc!=entt::null)for(const auto object:LandObjects(land))if(IsValid(land)&&RelatedObject(object,land)&&ObjectSystem::IsValid(object)&&ObjectSystem::GetNPCEntity(object)==npc)return object;return entt::null;}
+void UnregisterObject(entt::entity land,entt::entity object){
+    LandMutable();auto* state=RawLand(land);if(!state)return;
+    const auto id=ObjectSystem::GetID(object),vid=ObjectSystem::GetVID(object);
+    if(const auto it=state->objectsByID.find(id);it!=state->objectsByID.end()&&it->second==object){state->objectsByID.erase(it);++state->objectRevision;}
+    if(const auto it=state->objectsByVID.find(vid);it!=state->objectsByVID.end()&&it->second==object)state->objectsByVID.erase(it);
 }
-
-// BUILDING_NPC
-entt::entity CLand::FindObjectByNPC(entt::entity npc)
-{
-	if (npc == entt::null)
-		return entt::null;
-
-	for (const auto& [id, object] : m_objectsByID)
-	{
-		if (ObjectSystem::IsValid(object) && ObjectSystem::GetNPCEntity(object) == npc)
-			return object;
-	}
-
-	return entt::null;
-}
-// END_OF_BUILDING_NPC
-
-entt::entity CLand::FindObjectByVID(uint32_t dwVID)
-{
-	const auto it = m_objectsByVID.find(dwVID);
-	return it != m_objectsByVID.end() && ObjectSystem::IsValid(it->second) ? it->second : entt::null;
-}
-
-void CLand::UnregisterObject(entt::entity object)
-{
-	const auto byID = m_objectsByID.find(ObjectSystem::GetID(object));
-	if (byID != m_objectsByID.end() && byID->second == object)
-		m_objectsByID.erase(byID);
-	const auto byVID = m_objectsByVID.find(ObjectSystem::GetVID(object));
-	if (byVID != m_objectsByVID.end() && byVID->second == object)
-		m_objectsByVID.erase(byVID);
-}
-
-void CLand::DeleteObject(uint32_t dwID)
-{
-	const entt::entity object = FindObject(dwID);
-	if (object == entt::null)
-		return;
-
-	LOG_INFO("Land::DeleteObject {}", dwID);
-	ObjectSystem::Destroy(object);
+void DeleteObject(entt::entity land,uint32_t id){LandMutable();const auto object=FindObject(land,id);if(object!=entt::null)ObjectSystem::Destroy(object);}
 }
 
 struct FIsIn
@@ -568,25 +660,26 @@ struct FIsIn
 	}
 };
 
-bool CLand::RequestCreateObject(uint32_t dwVnum, int32_t lMapIndex, int32_t x, int32_t y, float xRot, float yRot, float zRot, bool checkAnother)
-{
-	auto object = PrepareCreateObject(dwVnum, lMapIndex, x, y, xRot, yRot, zRot, checkAnother);
-	if (!object)
-		return false;
-	db_clientdesc->DBPacket(HEADER_GD_CREATE_OBJECT, 0, &*object, sizeof(*object));
-	return true;
-}
 
-std::pair<uint32_t, uint32_t> CLand::ObjectRevision() const
-{
-	return {static_cast<uint32_t>(m_objectsByID.size()), m_objectsByID.empty() ? 0 : m_objectsByID.rbegin()->first};
+namespace building {
+bool LandSystem::RequestCreateObject(entt::entity land,uint32_t vnum,int32_t map,int32_t x,int32_t y,float xr,float yr,float zr,bool checkAnother){
+    LandMutable();const auto token=Capture(land);if(!token)return false;
+    auto packet=PrepareCreateObject(land,vnum,map,x,y,xr,yr,zr,checkAnother);
+    if(!packet||!Current(*token)||!db_clientdesc)return false;
+    db_clientdesc->DBPacket(HEADER_GD_CREATE_OBJECT,0,&*packet,sizeof(*packet));return true;
 }
-
-std::optional<TPacketGDCreateObject> CLand::PrepareCreateObject(uint32_t dwVnum, int32_t lMapIndex, int32_t x, int32_t y,
+std::pair<uint32_t,uint32_t> LandSystem::ObjectRevision(entt::entity land){
+    if(!IsValid(land))return {};const auto* state=RawLand(land);
+    return {static_cast<uint32_t>(state->objectsByID.size()),state->objectsByID.empty()?0:state->objectsByID.rbegin()->first};
+}
+std::optional<TPacketGDCreateObject> LandSystem::PrepareCreateObject(entt::entity land,uint32_t dwVnum, int32_t lMapIndex, int32_t x, int32_t y,
 	float xRot, float yRot, float zRot, bool checkAnother)
 {
+    LandMutable(); const auto token=Capture(land);const auto value=GetData(land);if(!token||!value||!Current(*token))return {};const auto m_data=*value;
 	ecs::MapWorld& rkSecTreeMgr = ecs::MapWorld::instance();
-	TObjectProto * pkProto = CManager::instance().GetObjectProto(dwVnum);
+	const auto* sourceProto = CManager::instance().GetObjectProto(dwVnum);
+    const std::optional<TObjectProto> copiedProto=sourceProto?std::optional<TObjectProto>{*sourceProto}:std::nullopt;
+    const auto* pkProto=copiedProto?&*copiedProto:nullptr;
 
 	if (!pkProto)
 	{
@@ -652,7 +745,8 @@ std::optional<TPacketGDCreateObject> CLand::PrepareCreateObject(uint32_t dwVnum,
 	}
 	// END_OF_BUILDING_NPC
 
-	TPacketGDCreateObject p;
+    if(!Current(*token))return {};
+	TPacketGDCreateObject p{};
 
 	p.dwVnum = dwVnum;
 	p.dwLandID = m_data.dwID;
@@ -666,72 +760,40 @@ std::optional<TPacketGDCreateObject> CLand::PrepareCreateObject(uint32_t dwVnum,
 	return p;
 }
 
-void CLand::RequestDeleteObject(uint32_t dwID)
-{
-	if (FindObject(dwID) == entt::null)
-	{
-		LOG_ERROR("no object by id {}", dwID);
-		return;
-	}
 
-	db_clientdesc->DBPacket(HEADER_GD_DELETE_OBJECT, 0, &dwID, sizeof(uint32_t));
-	LOG_INFO("RequestDeleteObject id {}", dwID);
+void LandSystem::RequestDeleteObject(entt::entity land,uint32_t id){
+    // Persistent building rows are replicated to every core. Guild disband can
+    // originate on a core that does not host this parcel's simulation map.
+    LandMutable();const auto token=Capture(land);if(!token||!MetadataCurrent(*token)||FindObject(land,id)==entt::null||!db_clientdesc)return;
+    db_clientdesc->DBPacket(HEADER_GD_DELETE_OBJECT,0,&id,sizeof(id));
+}
+void LandSystem::RequestDeleteObjectByVID(entt::entity land,uint32_t vid){const auto object=FindObjectByVID(land,vid);if(object!=entt::null)RequestDeleteObject(land,ObjectSystem::GetID(object));}
+void LandSystem::SetOwner(entt::entity land,uint32_t guild){
+    LandMutable();const auto value=GetData(land);if(!value||value->dwGuildID==guild)return;
+    auto data=*value;data.dwGuildID=guild;PutData(land,&data);
+    const auto after=GetData(land);
+    if(after&&SameData(*after,data))RequestUpdate(land,guild);
+}
+void LandSystem::RequestUpdate(entt::entity land,uint32_t guild){
+    LandMutable();if(!IsValid(land)||!db_clientdesc)return;uint32_t values[]{GetID(land),guild};
+    db_clientdesc->DBPacket(HEADER_GD_UPDATE_LAND,0,values,sizeof(values));
+}
 }
 
-void CLand::RequestDeleteObjectByVID(uint32_t dwVID)
-{
-	const entt::entity object = FindObjectByVID(dwVID);
-	if (object == entt::null)
-	{
-		LOG_ERROR("no object by vid {}", dwVID);
-		return;
-	}
 
-	uint32_t dwID = ObjectSystem::GetID(object);
-	db_clientdesc->DBPacket(HEADER_GD_DELETE_OBJECT, 0, &dwID, sizeof(uint32_t));
-	LOG_INFO("RequestDeleteObject vid {} id {}", dwVID, dwID);
+CManager::CManager():m_landDestroyConnection(g_registry.on_destroy<ecs::LandState>().connect<&CManager::OnLandDestroy>(*this)){}
+CManager::~CManager(){try{Destroy();}catch(const std::exception& e){LOG_ERROR("Building manager cleanup: {}",e.what());}catch(...){LOG_ERROR("Building manager cleanup failed");}}
+void CManager::OnLandDestroy(entt::registry&,entt::entity land){
+    try{RetireLandContents(land);}catch(const std::exception& e){LOG_ERROR("Land cleanup: {}",e.what());}catch(...){LOG_ERROR("Land cleanup failed");}
 }
-
-void CLand::SetOwner(uint32_t dwGuild)
-{
-	if (m_data.dwGuildID != dwGuild)
-	{
-		m_data.dwGuildID = dwGuild;
-		RequestUpdate(dwGuild);
-	}
+void CManager::UnregisterLand(entt::entity land){
+    const auto* state=RawLand(land);if(!state)return;
+    const auto found=m_map_pkLand.find(state->data.dwID);if(found!=m_map_pkLand.end()&&found->second==land)m_map_pkLand.erase(found);
 }
-
-void CLand::RequestUpdate(uint32_t dwGuild)
-{
-	uint32_t a[2];
-
-	a[0] = GetID();
-	a[1] = dwGuild;
-
-	db_clientdesc->DBPacket(HEADER_GD_UPDATE_LAND, 0, &a[0], sizeof(uint32_t) * 2);
-	LOG_INFO("RequestUpdate id {} guild {}", a[0], a[1]);
-}
-
-////////////////////////////////////////////////////////////////////////////////////
-
-CManager::CManager()
-{
-}
-
-CManager::~CManager()
-{
-	Destroy();
-}
-
-void CManager::Destroy()
-{
-	auto it = m_map_pkLand.begin();
-	for ( ; it != m_map_pkLand.end(); ++it) {
-		delete it->second;
-	}
-	m_map_pkLand.clear();
-	m_objectsByID.clear();
-	m_objectsByVID.clear();
+void CManager::Destroy(){
+    LandMutable();const auto lands=std::exchange(m_map_pkLand,{});m_objectsByID.clear();m_objectsByVID.clear();std::exception_ptr failure;
+    for(const auto& [id,land]:lands){try{LandSystem::Destroy(land);}catch(...){if(!failure)failure=std::current_exception();}}
+    if(failure)std::rethrow_exception(failure);
 }
 
 bool CManager::LoadObjectProto(const TObjectProto * pProto, int size) // from DB
@@ -765,133 +827,60 @@ TObjectProto * CManager::GetObjectProto(uint32_t dwVnum)
 	return it->second;
 }
 
-bool CManager::LoadLand(TLand * pTable) // from DB
-{
-	if (!pTable || m_map_pkLand.contains(pTable->dwID))
-		return false;
 
-	CLand * pkLand = new CLand(pTable);
-	m_map_pkLand.insert(std::make_pair(pkLand->GetID(), pkLand));
-
-	LOG_TRACE("LAND: {} map {} {}x{} w {} h {}", pTable->dwID, pTable->lMapIndex, pTable->x, pTable->y, pTable->width, pTable->height);
-
-	return true;
+bool CManager::LoadLand(TLand* input){
+    LandMutable();if(!input||!input->dwID||input->lMapIndex<=0||input->width<0||input->height<0||FindLand(input->dwID)!=entt::null)return false;
+    const auto data=*input;const auto land=g_registry.create();ecs::LandState value;value.data=data;
+    if(auto* world=ecs::MapWorld::instance_ptr())value.map=world->MapRuntime().Find(data.lMapIndex);
+    const auto discard=[&]{if(g_registry.valid(land))g_registry.destroy(land);};
+    try{
+        g_registry.storage<ecs::LandState>().push(land,&value);
+        const auto* state=RawLand(land);
+        if(!state||state->destroying||state->data.dwID!=data.dwID){discard();return false;}
+        if(FindLand(data.dwID)!=entt::null){discard();return false;}
+        m_map_pkLand[data.dwID]=land;return LandSystem::IsValid(land);
+    }catch(...){discard();throw;}
 }
-
-void CManager::UpdateLand(TLand * pTable)
-{
-	CLand * pkLand = FindLand(pTable->dwID);
-
-	if (!pkLand)
-	{
-		LOG_ERROR("cannot find land by id {}", pTable->dwID);
-		return;
-	}
-
-	pkLand->PutData(pTable);
-
-	const DESC_MANAGER::DESC_SET & cont = DESC_MANAGER::instance().GetClientSet();
-
-	auto it = cont.begin();
-
-	TPacketGCLandList p;
-
-	p.header = HEADER_GC_LAND_LIST;
-	p.size = sizeof(TPacketGCLandList) + sizeof(TLandPacketElement);
-
-	TLandPacketElement e;
-
-	e.dwID = pTable->dwID;
-	e.x = pTable->x;
-	e.y = pTable->y;
-	e.width = pTable->width;
-	e.height = pTable->height;
-	e.dwGuildID = pTable->dwGuildID;
-
-	LOG_INFO("BUILDING: UpdateLand {} pos {}x{} guild {}", e.dwID, e.x, e.y, e.dwGuildID);
-
-	CGuild *guild = CGuildManager::instance().FindGuild(pTable->dwGuildID);
-	while (it != cont.end())
-	{
-		LPDESC d = *(it++);
-
-		if (ecs::IsCharacter(d->GetEntity()) && ecs::PlayerRuntime::GetMapIndex(d->GetEntity()) == pTable->lMapIndex)
-		{
-			// we must send the guild name first
-			ecs::SocialSystem::SendGuildName(d->GetEntity(), guild);
-
-			d->BufferedPacket(&p, sizeof(TPacketGCLandList));
-			d->Packet(&e, sizeof(TLandPacketElement));
-		}
-	}
+entt::entity CManager::FindLand(uint32_t id){
+    LandOwner();const auto found=m_map_pkLand.find(id);if(found==m_map_pkLand.end())return entt::null;
+    const auto* state=RawLand(found->second);return state&&!state->destroying&&state->data.dwID==id?found->second:entt::null;
 }
-
-CLand * CManager::FindLand(uint32_t dwID)
-{
-	std::map<uint32_t, CLand *>::iterator it = m_map_pkLand.find(dwID);
-
-	if (it == m_map_pkLand.end())
-		return nullptr;
-
-	return it->second;
+entt::entity CManager::FindLand(int32_t map,int32_t x,int32_t y){
+    LandOwner();auto* world=ecs::MapWorld::instance_ptr();if(!world)return entt::null;
+    const auto* region=world->MapRuntime().Metadata().Region(map);if(!region)return entt::null;
+    const int64_t localX=int64_t(x)-region->MinX(),localY=int64_t(y)-region->MinY();
+    for(const auto& [id,land]:m_map_pkLand){const auto data=LandSystem::GetData(land);if(data&&data->lMapIndex==map&&localX>=data->x&&localY>=data->y&&localX<=int64_t(data->x)+data->width&&localY<=int64_t(data->y)+data->height)return land;}
+    return entt::null;
 }
-
-CLand * CManager::FindLand(int32_t lMapIndex, int32_t x, int32_t y)
-{
-	LOG_INFO("BUILDING: FindLand {} {} {}", lMapIndex, x, y);
-
-	const ecs::map::Definition * r = ecs::MapWorld::instance().MapRuntime().Metadata().Region(lMapIndex);
-
-	if (!r)
-		return nullptr;
-
-	x -= r->MinX();
-	y -= r->MinY();
-
-	auto it = m_map_pkLand.begin();
-
-	while (it != m_map_pkLand.end())
-	{
-		CLand * pkLand = (it++)->second;
-		const TLand & r = pkLand->GetData();
-
-		if (r.lMapIndex != lMapIndex)
-			continue;
-
-		if (x < r.x || y < r.y)
-			continue;
-
-		if (x > r.x + r.width || y > r.y + r.height)
-			continue;
-
-		return pkLand;
-	}
-
-	return nullptr;
-}
-
-CLand * CManager::FindLandByGuild(uint32_t GID)
-{
-	auto it = m_map_pkLand.begin();
-
-	while (it != m_map_pkLand.end())
-	{
-		CLand * pkLand = (it++)->second;
-
-		if (pkLand->GetData().dwGuildID == GID)
-			return pkLand;
-	}
-
-	return nullptr;
+entt::entity CManager::FindLandByGuild(uint32_t guild){LandOwner();for(const auto& [id,land]:m_map_pkLand){const auto data=LandSystem::GetData(land);if(data&&data->dwGuildID==guild)return land;}return entt::null;}
+void CManager::UpdateLand(TLand* input){
+    LandMutable();if(!input)return;const auto data=*input;const auto land=FindLand(data.dwID);if(land==entt::null)return;
+    LandSystem::PutData(land,&data);const auto current=LandSystem::GetData(land);const auto token=LandSystem::Capture(land);
+    if(!current||!SameData(*current,data)||!token||!LandSystem::Current(*token))return;
+    const TPacketGCLandList header{HEADER_GC_LAND_LIST,sizeof(TPacketGCLandList)+sizeof(TLandPacketElement)};
+    TLandPacketElement row{};row.dwID=data.dwID;row.x=data.x;row.y=data.y;row.width=data.width;row.height=data.height;row.dwGuildID=data.dwGuildID;
+    TEMP_BUFFER frame;frame.write(&header,sizeof(header));frame.write(&row,sizeof(row));
+    std::vector<std::pair<LPDESC,entt::entity>> recipients;
+    for(auto* desc:DESC_MANAGER::instance().GetClientSet())if(ecs::IsCharacter(desc->GetEntity())&&ecs::PlayerRuntime::GetMapIndex(desc->GetEntity())==data.lMapIndex)recipients.emplace_back(desc,desc->GetEntity());
+    for(const auto& [desc,actor]:recipients){
+        if(!LandSystem::Current(*token))break;if(!LiveDesc(desc,actor)||ecs::PlayerRuntime::GetMapIndex(actor)!=data.lMapIndex)continue;
+        ecs::SocialSystem::SendGuildName(actor,CGuildManager::instance().FindGuild(data.dwGuildID));
+        if(LandSystem::Current(*token)&&LiveDesc(desc,actor)&&ecs::PlayerRuntime::GetMapIndex(actor)==data.lMapIndex)
+            desc->Packet(frame.read_peek(),frame.size());
+    }
 }
 
 bool CManager::LoadObject(TObject * pTable, bool isBoot) // from DB
 {
+	LandMutable();
+	if (!pTable) return false;
+	auto data = *pTable;
+	pTable = &data;
 	if (!pTable || !pTable->dwID || ecs::CBuildingRegistry::FindByID(pTable->dwID) != entt::null)
 		return false;
-	CLand * pkLand = FindLand(pTable->dwLandID);
+	const auto pkLand = FindLand(pTable->dwLandID);
 
-	if (!pkLand || pkLand->IsDestroying())
+	if (pkLand == entt::null || LandSystem::IsDestroying(pkLand))
 	{
 		LOG_INFO("Cannot find land by id {}", pTable->dwLandID);
 		return false;
@@ -912,14 +901,14 @@ bool CManager::LoadObject(TObject * pTable, bool isBoot) // from DB
 	if (object == entt::null)
 		return false;
 	// Construction observers may have started land teardown.
-	pkLand = FindLand(pTable->dwLandID);
-	if (!pkLand || pkLand->IsDestroying()) {
+	const auto afterLand = FindLand(pTable->dwLandID);
+	if (afterLand != pkLand || pkLand == entt::null || LandSystem::IsDestroying(pkLand)) {
 		ObjectSystem::Destroy(object);
 		return false;
 	}
 	m_objectsByVID.emplace(vid, object);
 	m_objectsByID.emplace(pTable->dwID, object);
-	pkLand->InsertObject(object);
+	LandSystem::InsertObject(pkLand,object);
 
 	// BUILDING_NPC
 	if (!isBoot)
@@ -957,13 +946,11 @@ void CManager::FinalizeBoot()
 	LOG_INFO("FinalizeBoot");
 	// END_OF_BUILDING_NPC
 
-	auto it2 = m_map_pkLand.begin();
-
-	while (it2 != m_map_pkLand.end())
+	const auto lands = m_map_pkLand;
+	for (const auto& [id, pkLand] : lands)
 	{
-		CLand * pkLand = (it2++)->second;
-
-		const TLand & r = pkLand->GetData();
+        const auto value=LandSystem::GetData(pkLand);if(!value)continue;const auto r=*value;
+        const auto token=LandSystem::Capture(pkLand);if(!token||!LandSystem::Current(*token))continue;
 
 		// LAND_MASTER_LOG
 		LOG_TRACE("LandMaster map_index={} pos=({}, {})", r.lMapIndex, r.x, r.y);
@@ -979,7 +966,9 @@ void CManager::FinalizeBoot()
 		if (!region)
 			continue;
 
-		CHARACTER_MANAGER::instance().SpawnMobEntity(20040, r.lMapIndex, region->MinX() + r.x + (r.width / 2), region->MinY() + r.y + (r.height / 2), 0);
+		const auto master = CHARACTER_MANAGER::instance().SpawnMobEntity(20040, r.lMapIndex, region->MinX() + r.x + (r.width / 2), region->MinY() + r.y + (r.height / 2), 0);
+		if (!LandSystem::Current(*token) && ecs::IsCharacter(master))
+			CHARACTER_MANAGER::instance().DestroyCharacter(master);
 	}
 }
 
@@ -1003,8 +992,8 @@ entt::entity CManager::FindObjectByVID(uint32_t dwVID)
 
 void CManager::UnregisterObject(entt::entity object)
 {
-	if (auto* land = ObjectSystem::GetLand(object))
-		land->UnregisterObject(object);
+	if (const auto* state=g_registry.valid(object)?g_registry.try_get<ecs::BuildingState>(object):nullptr)
+        LandSystem::UnregisterObject(state->land,object);
 	const auto byID = m_objectsByID.find(ObjectSystem::GetID(object));
 	if (byID != m_objectsByID.end() && byID->second == object)
 		m_objectsByID.erase(byID);
@@ -1013,109 +1002,45 @@ void CManager::UnregisterObject(entt::entity object)
 		m_objectsByVID.erase(byVID);
 }
 
-void CManager::SendLandList(LPDESC d, int32_t lMapIndex)
-{
-	TLandPacketElement e;
 
-	TEMP_BUFFER buf;
-
-	uint16_t wCount = 0;
-
-	auto it = m_map_pkLand.begin();
-
-	while (it != m_map_pkLand.end())
-	{
-		CLand * pkLand = (it++)->second;
-		const TLand & r = pkLand->GetData();
-
-		if (r.lMapIndex != lMapIndex)
-			continue;
-
-		//
-		if (ecs::IsCharacter(d->GetEntity()))
-		{
-			CGuild *guild = CGuildManager::instance().FindGuild(r.dwGuildID);
-			ecs::SocialSystem::SendGuildName(d->GetEntity(), guild);
-		}
-		//
-
-		e.dwID = r.dwID;
-		e.x = r.x;
-		e.y = r.y;
-		e.width = r.width;
-		e.height = r.height;
-		e.dwGuildID = r.dwGuildID;
-
-		buf.write(&e, sizeof(TLandPacketElement));
-		++wCount;
-	}
-
-	LOG_INFO("SendLandList map {} count {} elem_size: {}", lMapIndex, wCount, buf.size());
-
-	if (wCount != 0)
-	{
-		TPacketGCLandList p;
-
-		p.header = HEADER_GC_LAND_LIST;
-		p.size = sizeof(TPacketGCLandList) + buf.size();
-
-		d->BufferedPacket(&p, sizeof(TPacketGCLandList));
-		d->Packet(buf.read_peek(), buf.size());
-	}
+void CManager::SendLandList(LPDESC desc,int32_t map){
+    LandOwner();if(!desc)return;const auto actor=desc->GetEntity();if(!LiveDesc(desc,actor)||ecs::PlayerRuntime::GetMapIndex(actor)!=map)return;
+    const auto lands=m_map_pkLand;std::vector<std::pair<TLand,LandSnapshot>> rows;
+    for(const auto& [id,land]:lands){
+        const auto data=LandSystem::GetData(land);const auto token=LandSystem::Capture(land);
+        if(!data||data->lMapIndex!=map||!token||!LandSystem::Current(*token))continue;
+        ecs::SocialSystem::SendGuildName(actor,CGuildManager::instance().FindGuild(data->dwGuildID));
+        if(!LiveDesc(desc,actor)||ecs::PlayerRuntime::GetMapIndex(actor)!=map)return;
+        rows.emplace_back(*data,*token);
+    }
+    // Name publication can retire or change an earlier parcel. Revalidate the
+    // entire collected set after callbacks, then publish one complete frame.
+    TEMP_BUFFER bytes;
+    for(const auto& [data,token]:rows)if(LandSystem::Current(token)){
+        TLandPacketElement row{};row.dwID=data.dwID;row.x=data.x;row.y=data.y;row.width=data.width;row.height=data.height;row.dwGuildID=data.dwGuildID;bytes.write(&row,sizeof(row));
+    }
+    if(bytes.size()&&LiveDesc(desc,actor)&&ecs::PlayerRuntime::GetMapIndex(actor)==map){
+        TPacketGCLandList header{};header.header=HEADER_GC_LAND_LIST;header.size=sizeof(header)+bytes.size();
+        TEMP_BUFFER frame;frame.write(&header,sizeof(header));frame.write(bytes.read_peek(),bytes.size());
+        desc->Packet(frame.read_peek(),frame.size());
+    }
 }
-
-// LAND_CLEAR
-void CManager::ClearLand(uint32_t dwLandID)
-{
-	CLand* pLand = FindLand(dwLandID);
-
-	if ( pLand == nullptr)
-	{
-		LOG_INFO("LAND_CLEAR: there is no LAND id like {}", dwLandID);
-		return;
-	}
-
-	pLand->ClearLand();
-
-	LOG_INFO("LAND_CLEAR: request Land Clear. LandID: {}", pLand->GetID());
+void CManager::ClearLand(uint32_t id){LandSystem::ClearLand(FindLand(id));}
+void CManager::ClearLandByGuildID(uint32_t guild){LandSystem::ClearLand(FindLandByGuild(guild));}
+void building::LandSystem::ClearLand(entt::entity land){
+    LandMutable();const auto token=Capture(land);if(!token||!MetadataCurrent(*token))return;
+    const auto objects=LandObjects(land);
+    for(const auto object:objects){if(!MetadataCurrent(*token))return;if(RelatedObject(object,land))RequestDeleteObject(land,ObjectSystem::GetID(object));}
+    if(!MetadataCurrent(*token))return;SetOwner(land,0);
+    // Only the owning live map generation may create the replacement actor.
+    const auto after=Capture(land);const auto data=GetData(land);if(!after||!data||!Current(*after)||data->dwGuildID)return;
+    const auto* region=ecs::MapWorld::instance().MapRuntime().Metadata().Region(data->lMapIndex);if(!region)return;
+    const auto master=CHARACTER_MANAGER::instance().SpawnMobEntity(20040,data->lMapIndex,region->MinX()+data->x+data->width/2,region->MinY()+data->y+data->height/2,0);
+    if(!Current(*after)&&DiscardNPC(master,entt::null))CHARACTER_MANAGER::instance().DestroyCharacter(master);
 }
-
-void CManager::ClearLandByGuildID(uint32_t dwGuildID)
-{
-	CLand* pLand = FindLandByGuild(dwGuildID);
-
-	if ( pLand == nullptr)
-	{
-		LOG_INFO("LAND_CLEAR: there is no GUILD id like {}", dwGuildID);
-		return;
-	}
-
-	pLand->ClearLand();
-
-	LOG_INFO("LAND_CLEAR: request Land Clear. LandID: {}", pLand->GetID());
-}
-
-void CLand::ClearLand()
-{
-	auto iter = m_objectsByID.begin();
-
-	while ( iter != m_objectsByID.end() )
-	{
-		RequestDeleteObject(ObjectSystem::GetID(iter->second));
-		iter++;
-	}
-
-	SetOwner(0);
-
-	const TLand & r = GetData();
-	const ecs::map::Definition * region = ecs::MapWorld::instance().MapRuntime().Metadata().Region(r.lMapIndex);
-
-	CHARACTER_MANAGER::instance().SpawnMobEntity(20040, r.lMapIndex, region->MinX() + r.x + (r.width / 2), region->MinY() + r.y + (r.height / 2), 0);
-}
-// END_LAND_CLEAR
 
 // BUILD_WALL
-void CLand::DrawWall(uint32_t dwVnum, int32_t nMapIndex, int32_t& x, int32_t& y, char length, float zRot)
+void DrawWall(const LandSnapshot& snapshot,uint32_t dwVnum, int32_t nMapIndex, int32_t& x, int32_t& y, char length, float zRot)
 {
 	int rot = (int)zRot;
 	rot = ((rot%360) / 90) * 90;
@@ -1147,18 +1072,23 @@ void CLand::DrawWall(uint32_t dwVnum, int32_t nMapIndex, int32_t& x, int32_t& y,
 
 	for ( int i=0; i < length; i++ )
 	{
-		this->RequestCreateObject(dwVnum, nMapIndex, x, y, 0, 0, rot, false);
+		if (!LandSystem::Current(snapshot)) return;
+		LandSystem::RequestCreateObject(snapshot.entity,dwVnum, nMapIndex, x, y, 0, 0, rot, false);
 		x += dx;
 		y += dy;
 	}
 }
 
 
-bool CLand::RequestCreateWall(int32_t nMapIndex, float rot)
+bool building::LandSystem::RequestCreateWall(entt::entity entity,int32_t nMapIndex, float rot)
 {
+	LandMutable();
 	const bool 	WALL_ANOTHER_CHECKING_ENABLE = false;
 
-	const TLand& land = GetData();
+	const auto value=GetData(entity);const auto token=Capture(entity);if(!value||!token||!Current(*token))return false;const auto land=*value;
+	const auto create = [&](uint32_t vnum,int32_t map,int32_t x,int32_t y,float xr,float yr,float zr,bool check) {
+		return Current(*token) && RequestCreateObject(entity,vnum,map,x,y,xr,yr,zr,check);
+	};
 
 	int center_x = land.x + land.width  / 2;
 	int center_y = land.y + land.height / 2;
@@ -1172,57 +1102,60 @@ bool CLand::RequestCreateWall(int32_t nMapIndex, float rot)
 	{
 		int door_x = wall_x;
 		int door_y = wall_y + wall_half_h;
-		RequestCreateObject(WALL_DOOR_VNUM,	nMapIndex, wall_x, wall_y + wall_half_h, door_x, door_y,   0.0f, WALL_ANOTHER_CHECKING_ENABLE);
-		RequestCreateObject(WALL_BACK_VNUM,	nMapIndex, wall_x, wall_y - wall_half_h, door_x, door_y,   0.0f, WALL_ANOTHER_CHECKING_ENABLE);
-		RequestCreateObject(WALL_LEFT_VNUM,	nMapIndex, wall_x - wall_half_w, wall_y, door_x, door_y,   0.0f, WALL_ANOTHER_CHECKING_ENABLE);
-		RequestCreateObject(WALL_RIGHT_VNUM,	nMapIndex, wall_x + wall_half_w, wall_y, door_x, door_y,   0.0f, WALL_ANOTHER_CHECKING_ENABLE);
+		create(WALL_DOOR_VNUM,	nMapIndex, wall_x, wall_y + wall_half_h, door_x, door_y,   0.0f, WALL_ANOTHER_CHECKING_ENABLE);
+		create(WALL_BACK_VNUM,	nMapIndex, wall_x, wall_y - wall_half_h, door_x, door_y,   0.0f, WALL_ANOTHER_CHECKING_ENABLE);
+		create(WALL_LEFT_VNUM,	nMapIndex, wall_x - wall_half_w, wall_y, door_x, door_y,   0.0f, WALL_ANOTHER_CHECKING_ENABLE);
+		create(WALL_RIGHT_VNUM,	nMapIndex, wall_x + wall_half_w, wall_y, door_x, door_y,   0.0f, WALL_ANOTHER_CHECKING_ENABLE);
 	}
 	else if (rot == 180.0f)
 	{
 		int door_x = wall_x;
 		int door_y = wall_y - wall_half_h;
-		RequestCreateObject(WALL_DOOR_VNUM,	nMapIndex, wall_x, wall_y - wall_half_h, door_x, door_y, 180.0f, WALL_ANOTHER_CHECKING_ENABLE);
-		RequestCreateObject(WALL_BACK_VNUM,	nMapIndex, wall_x, wall_y + wall_half_h, door_x, door_y,   0.0f, WALL_ANOTHER_CHECKING_ENABLE);
-		RequestCreateObject(WALL_LEFT_VNUM,	nMapIndex, wall_x - wall_half_w, wall_y, door_x, door_y,   0.0f, WALL_ANOTHER_CHECKING_ENABLE);
-		RequestCreateObject(WALL_RIGHT_VNUM,	nMapIndex, wall_x + wall_half_w, wall_y, door_x, door_y,   0.0f, WALL_ANOTHER_CHECKING_ENABLE);
+		create(WALL_DOOR_VNUM,	nMapIndex, wall_x, wall_y - wall_half_h, door_x, door_y, 180.0f, WALL_ANOTHER_CHECKING_ENABLE);
+		create(WALL_BACK_VNUM,	nMapIndex, wall_x, wall_y + wall_half_h, door_x, door_y,   0.0f, WALL_ANOTHER_CHECKING_ENABLE);
+		create(WALL_LEFT_VNUM,	nMapIndex, wall_x - wall_half_w, wall_y, door_x, door_y,   0.0f, WALL_ANOTHER_CHECKING_ENABLE);
+		create(WALL_RIGHT_VNUM,	nMapIndex, wall_x + wall_half_w, wall_y, door_x, door_y,   0.0f, WALL_ANOTHER_CHECKING_ENABLE);
 	}
 	else if (rot == 90.0f)
 	{
 		int door_x = wall_x + wall_half_h;
 		int door_y = wall_y;
-		RequestCreateObject(WALL_DOOR_VNUM,	nMapIndex, wall_x + wall_half_h, wall_y, door_x, door_y,  90.0f, WALL_ANOTHER_CHECKING_ENABLE);
-		RequestCreateObject(WALL_BACK_VNUM,	nMapIndex, wall_x - wall_half_h, wall_y, door_x, door_y,  90.0f, WALL_ANOTHER_CHECKING_ENABLE);
-		RequestCreateObject(WALL_LEFT_VNUM,	nMapIndex, wall_x, wall_y - wall_half_w, door_x, door_y,  90.0f, WALL_ANOTHER_CHECKING_ENABLE);
-		RequestCreateObject(WALL_RIGHT_VNUM,	nMapIndex, wall_x, wall_y + wall_half_w, door_x, door_y,  90.0f, WALL_ANOTHER_CHECKING_ENABLE);
+		create(WALL_DOOR_VNUM,	nMapIndex, wall_x + wall_half_h, wall_y, door_x, door_y,  90.0f, WALL_ANOTHER_CHECKING_ENABLE);
+		create(WALL_BACK_VNUM,	nMapIndex, wall_x - wall_half_h, wall_y, door_x, door_y,  90.0f, WALL_ANOTHER_CHECKING_ENABLE);
+		create(WALL_LEFT_VNUM,	nMapIndex, wall_x, wall_y - wall_half_w, door_x, door_y,  90.0f, WALL_ANOTHER_CHECKING_ENABLE);
+		create(WALL_RIGHT_VNUM,	nMapIndex, wall_x, wall_y + wall_half_w, door_x, door_y,  90.0f, WALL_ANOTHER_CHECKING_ENABLE);
 	}
 	else if (rot == 270.0f)
 	{
 		int door_x = wall_x - wall_half_h;
 		int door_y = wall_y;
-		RequestCreateObject(WALL_DOOR_VNUM,	nMapIndex, wall_x - wall_half_h, wall_y, door_x, door_y,  90.0f, WALL_ANOTHER_CHECKING_ENABLE);
-		RequestCreateObject(WALL_BACK_VNUM,	nMapIndex, wall_x + wall_half_h, wall_y, door_x, door_y,  90.0f, WALL_ANOTHER_CHECKING_ENABLE);
-		RequestCreateObject(WALL_LEFT_VNUM,	nMapIndex, wall_x, wall_y - wall_half_w, door_x, door_y,  90.0f, WALL_ANOTHER_CHECKING_ENABLE);
-		RequestCreateObject(WALL_RIGHT_VNUM,	nMapIndex, wall_x, wall_y + wall_half_w, door_x, door_y,  90.0f, WALL_ANOTHER_CHECKING_ENABLE);
+		create(WALL_DOOR_VNUM,	nMapIndex, wall_x - wall_half_h, wall_y, door_x, door_y,  90.0f, WALL_ANOTHER_CHECKING_ENABLE);
+		create(WALL_BACK_VNUM,	nMapIndex, wall_x + wall_half_h, wall_y, door_x, door_y,  90.0f, WALL_ANOTHER_CHECKING_ENABLE);
+		create(WALL_LEFT_VNUM,	nMapIndex, wall_x, wall_y - wall_half_w, door_x, door_y,  90.0f, WALL_ANOTHER_CHECKING_ENABLE);
+		create(WALL_RIGHT_VNUM,	nMapIndex, wall_x, wall_y + wall_half_w, door_x, door_y,  90.0f, WALL_ANOTHER_CHECKING_ENABLE);
 	}
 
 	if (test_server)
 	{
-		RequestCreateObject(FLAG_VNUM, nMapIndex, land.x + 50, 			land.y + 50, 0, 0, 0.0, WALL_ANOTHER_CHECKING_ENABLE);
-		RequestCreateObject(FLAG_VNUM, nMapIndex, land.x + land.width - 50,	land.y + 50, 0, 0, 90.0, WALL_ANOTHER_CHECKING_ENABLE);
-		RequestCreateObject(FLAG_VNUM, nMapIndex, land.x + land.width - 50,	land.y + land.height - 50, 0, 0, 180.0, WALL_ANOTHER_CHECKING_ENABLE);
-		RequestCreateObject(FLAG_VNUM, nMapIndex, land.x + 50, 			land.y + land.height - 50, 0, 0, 270.0, WALL_ANOTHER_CHECKING_ENABLE);
+		create(FLAG_VNUM, nMapIndex, land.x + 50, 			land.y + 50, 0, 0, 0.0, WALL_ANOTHER_CHECKING_ENABLE);
+		create(FLAG_VNUM, nMapIndex, land.x + land.width - 50,	land.y + 50, 0, 0, 90.0, WALL_ANOTHER_CHECKING_ENABLE);
+		create(FLAG_VNUM, nMapIndex, land.x + land.width - 50,	land.y + land.height - 50, 0, 0, 180.0, WALL_ANOTHER_CHECKING_ENABLE);
+		create(FLAG_VNUM, nMapIndex, land.x + 50, 			land.y + land.height - 50, 0, 0, 270.0, WALL_ANOTHER_CHECKING_ENABLE);
 	}
-	return true;
+	return Current(*token);
 }
 
-void CLand::RequestDeleteWall()
+void building::LandSystem::RequestDeleteWall(entt::entity land)
 {
-	auto iter = m_objectsByID.begin();
+	LandMutable();const auto token=Capture(land);if(!token||!Current(*token))return;
+	const auto objects=LandObjects(land);auto iter=objects.begin();
 
-	while (iter != m_objectsByID.end())
+	while (iter != objects.end())
 	{
-		unsigned id   = ObjectSystem::GetID(iter->second);
-		unsigned vnum = ObjectSystem::GetVnum(iter->second);
+		if(!Current(*token))return;
+		if(!RelatedObject(*iter,land)){++iter;continue;}
+		unsigned id   = ObjectSystem::GetID(*iter);
+		unsigned vnum = ObjectSystem::GetVnum(*iter);
 
 		switch (vnum)
 		{
@@ -1230,7 +1163,7 @@ void CLand::RequestDeleteWall()
 			case WALL_BACK_VNUM:
 			case WALL_LEFT_VNUM:
 			case WALL_RIGHT_VNUM:
-				RequestDeleteObject(id);
+				RequestDeleteObject(land,id);
 				break;
 		}
 
@@ -1238,7 +1171,7 @@ void CLand::RequestDeleteWall()
 		if (test_server)
 		{
 			if (FLAG_VNUM == vnum)
-				RequestDeleteObject(id);
+				RequestDeleteObject(land,id);
 
 		}
 
@@ -1246,9 +1179,13 @@ void CLand::RequestDeleteWall()
 	}
 }
 
-bool CLand::RequestCreateWallBlocks(uint32_t dwVnum, int32_t nMapIndex, char wallSize, bool doorEast, bool doorWest, bool doorSouth, bool doorNorth)
+bool building::LandSystem::RequestCreateWallBlocks(entt::entity entity,uint32_t dwVnum, int32_t nMapIndex, char wallSize, bool doorEast, bool doorWest, bool doorSouth, bool doorNorth)
 {
-	const TLand & r = GetData();
+	LandMutable();
+	const auto value=GetData(entity);const auto token=Capture(entity);if(!value||!token||!Current(*token))return false;const auto r=*value;
+	const auto create = [&](uint32_t vnum,int32_t map,int32_t x,int32_t y,float xr,float yr,float zr,bool check) {
+		return Current(*token) && RequestCreateObject(entity,vnum,map,x,y,xr,yr,zr,check);
+	};
 
 	int32_t startX = r.x + (r.width  / 2) - (1300 + wallSize*500);
 	int32_t startY = r.y + (r.height / 2) + (1300 + wallSize*500);
@@ -1293,49 +1230,52 @@ bool CLand::RequestCreateWallBlocks(uint32_t dwVnum, int32_t nMapIndex, char wal
 				break;
 		}
 
-		this->RequestCreateObject(corner, nMapIndex, startX, startY, 0, 0, rot, checkAnother);
+		create(corner, nMapIndex, startX, startY, 0, 0, rot, checkAnother);
 
 		*ptr = *ptr + ( 700 * delta );
 
 		if ( doorOpen[i] )
 		{
-			this->DrawWall(wall, nMapIndex, startX, startY, wallSize, rot);
+			DrawWall(*token,wall, nMapIndex, startX, startY, wallSize, rot);
 
 			*ptr = *ptr + ( 700 * delta );
 
-			this->RequestCreateObject(door, nMapIndex, startX, startY, 0, 0, rot, checkAnother);
+			create(door, nMapIndex, startX, startY, 0, 0, rot, checkAnother);
 
 			*ptr = *ptr + ( 1300 * delta );
 
-			this->DrawWall(wall, nMapIndex, startX, startY, wallSize, rot);
+			DrawWall(*token,wall, nMapIndex, startX, startY, wallSize, rot);
 		}
 		else
 		{
-			this->DrawWall(wall, nMapIndex, startX, startY, wallSize*2 + 4, rot);
+			DrawWall(*token,wall, nMapIndex, startX, startY, wallSize*2 + 4, rot);
 		}
 
 		*ptr = *ptr + ( 100 * delta );
 	}
 
-	return true;
+	return Current(*token);
 }
 
-void CLand::RequestDeleteWallBlocks(uint32_t dwID)
+void building::LandSystem::RequestDeleteWallBlocks(entt::entity land,uint32_t dwID)
 {
-	auto iter = m_objectsByID.begin();
+	LandMutable();const auto token=Capture(land);if(!token||!Current(*token))return;
+	const auto objects=LandObjects(land);auto iter=objects.begin();
 
 	uint32_t corner = dwID - 4;
 	uint32_t wall = dwID - 3;
 	uint32_t door = dwID - 1;
 	uint32_t dwVnum = 0;
 
-	while ( iter != m_objectsByID.end() )
+	while ( iter != objects.end() )
 	{
-		dwVnum = ObjectSystem::GetVnum(iter->second);
+		if(!Current(*token))return;
+		if(!RelatedObject(*iter,land)){++iter;continue;}
+		dwVnum = ObjectSystem::GetVnum(*iter);
 
 		if ( dwVnum == corner || dwVnum == wall || dwVnum == door )
 		{
-			RequestDeleteObject(ObjectSystem::GetID(iter->second));
+			RequestDeleteObject(land,ObjectSystem::GetID(*iter));
 		}
 		iter++;
 	}

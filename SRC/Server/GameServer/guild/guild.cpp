@@ -1102,10 +1102,6 @@ void CGuild::Disband()
 {
 	LOG_INFO("GUILD: Disband {}:{}", GetName(), GetID());
 
-	//building::CLand* pLand = building::CManager::instance().FindLandByGuild(GetID());
-	//if (pLand)
-	//pLand->SetOwner(0);
-
 	for (TGuildMemberOnlineContainer::iterator it = m_memberOnline.begin(); it != m_memberOnline.end(); ++it)
 	{
 		const entt::entity ch = *it;
@@ -2143,7 +2139,7 @@ void CGuild::RecvWithdrawMoneyGive(int64_t iChangeGold)
 
 bool CGuild::HasLand()
 {
-	return building::CManager::instance().FindLandByGuild(GetID()) != nullptr;
+	return building::CManager::instance().FindLandByGuild(GetID()) != entt::null;
 }
 
 // GUILD_JOIN_BUG_FIX

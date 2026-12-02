@@ -61,7 +61,11 @@ struct ViewActiveTag {};
 // of the same entity at the same coordinates.
 struct SpatialRevision { uint64_t value { 0 }; };
 
+struct BuildingNPCOrigin { entt::entity object{entt::null}; };
+
 struct BuildingState {
+    entt::entity land { entt::null };
+    map::MapHandle map{};
     uint32_t vnum { 0 };
     uint32_t landId { 0 };
     uint32_t guildId { 0 };
