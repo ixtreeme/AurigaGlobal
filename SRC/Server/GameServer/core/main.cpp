@@ -44,6 +44,7 @@
 #include "party.h"
 #include "questmanager.h"
 #include "profiler.h"
+#include "../benchmark/CrowdMetrics.hpp"
 #include "lzo_manager.h"
 #include "messenger_manager.h"
 #include "db.h"
@@ -786,6 +787,7 @@ int idle()
 		return 0;
 
 	assert(passed_pulses > 0);
+	auriga::crowd::Frame crowdFrame(passed_pulses);
 
 	uint32_t t;
 
@@ -797,6 +799,7 @@ int idle()
 	}
 
 	t = get_dword_time();
+	crowdFrame.HeartbeatDone();
 	ecs::UpdateCharacterFrame(g_registry, static_cast<uint32_t>(t), [] {
 		CHARACTER_MANAGER::instance().Update(thecore_heart->pulse);
 	});
@@ -829,7 +832,9 @@ int idle()
 	s_dwProfiler[PROF_CHR_UPDATE] += (get_dword_time() - t);
 
 	t = get_dword_time();
+	crowdFrame.WorldDone();
 	if (!io_loop()) return 0;
+	crowdFrame.IoDone();
 	s_dwProfiler[PROF_IO] += (get_dword_time() - t);
 
 	log_rotate();

@@ -89,6 +89,9 @@ def run(args):
                 probe.bind(('127.0.0.1', port))
         endpoints[name] = ports
     seed_clone_accounts(package, prepared, config, fixture, output)
+    if args.crowd_load:
+        from CrowdLoadFixture import seed_crowd
+        seed_crowd(package,prepared,fixture,args.fixture,output)
     children = []
     record = dict(success=False, scope='Unity TLS map integration; no rendered scene/FPS or crowd combat',
                   package=str(package), binary_sha256={}, children=[], cleanup=[])
@@ -103,13 +106,16 @@ def run(args):
             directory = (package / sections[name]['working_directory']).resolve()
             assert directory.is_relative_to(package / 'run')
             directory.mkdir(parents=True, exist_ok=True)
+            if args.crowd_load and (directory/'crowd-frames.csv').exists():
+                (directory/'crowd-frames.csv').unlink()
             for relative in ('console.log', 'log/syslog.txt'):
                 path = directory / relative
                 log_offsets[(name, relative)] = path.stat().st_size if path.exists() else 0
             token = secrets.token_hex(24)
             with (directory / 'console.log').open('ab') as log:
                 process = subprocess.Popen([str(binary), '--config', str(package / 'server.json'), '--instance', name],
-                                           cwd=directory, env=dict(os.environ, AURIGA_SHUTDOWN_TOKEN=token),
+                                           cwd=directory, env=dict(os.environ, AURIGA_SHUTDOWN_TOKEN=token,
+                                               AURIGA_CROWD_METRICS='1' if args.crowd_load else '0'),
                                            stdout=log, stderr=subprocess.STDOUT, creationflags=no_window)
             children.append((name, process, directory, token))
             record['children'].append(dict(name=name, pid=process.pid))
@@ -160,18 +166,32 @@ def run(args):
         assert not result.exists(), 'Use a fresh output directory for each run'
         with (output / 'unity.log').open('wb') as log:
             unity = subprocess.Popen([str(args.unity_editor), '-batchmode', '-nographics', '-projectPath', str(project),
-                                      '-executeMethod', 'Metin2.Editor.Metin2MapRuntimeLiveValidator.RunFromCommandLine',
+                                      '-executeMethod', ('Metin2.Editor.Metin2CrowdLoadValidator.RunFromCommandLine' if args.crowd_load else 'Metin2.Editor.Metin2MapRuntimeLiveValidator.RunFromCommandLine'),
                                       '-logFile', str(output / 'editor.log')],
                                      env=dict(os.environ, AURIGA_MAP_LIVE_CONFIG=str(args.fixture.resolve())),
                                      stdout=log, stderr=subprocess.STDOUT, creationflags=no_window)
         started = time.monotonic()
         while unity.poll() is None:
+            if args.crowd_load:
+                from CrowdLoadFixture import process_sample
+                with (output/'process-samples.jsonl').open('a') as samples:
+                    samples.write(json.dumps(process_sample([(name,p.pid) for name,p,_,_ in children]+[('unity-load',unity.pid)]))+'\n')
             if time.monotonic() - started > args.timeout:
                 raise TimeoutError('Owned Unity integration deadline')
             assert all(p.poll() is None for _, p, _, _ in children), 'Server exited during the Unity flow'
             time.sleep(.5)
         proof = json.loads(result.read_text()) if result.exists() else {}
         assert unity.returncode == 0 and proof.get('Success'), proof.get('Error', 'Unity produced no success proof')
+        if args.crowd_load:
+            assert proof.get('VerifiedCounts')==fixture['CrowdCounts']
+            assert proof.get('Connected')==max(fixture['CrowdCounts'])
+            for count in fixture['CrowdCounts']:
+                phases=[p for p in proof['Phases'] if p['Players']==count]
+                assert [p['Name'] for p in phases]==['idle','moving','combat']
+                for phase in phases[1:]:
+                    assert phase['Expected']==phase['Received'] and not phase['Duplicates'] and not phase['Invalid']
+                assert phases[2]['MinimumHitsPerAttacker']>0
+            record['scope']='Real headless Unity crowd TLS clients; idle, synchronized movement, native starter-equipment melee; no rendering/AoE'
         if fixture.get('PrivateTemplateIndex', 0):
             assert fixture['PrivateTemplateIndex'] == json.loads((output / 'account-seed.json').read_text())['start_map']
             assert proof.get('PrivateMapCreations') == 1 and proof.get('PrivateMapWarps') == 2
@@ -199,6 +219,19 @@ def run(args):
         # These native mains return 1 on normal shutdown as well. A forced stop
         # or an exception/crash exit is still a failed integration result.
         record['clean_shutdown'] = all(not v['forced'] and v['exit_code'] in (0, 1) for v in record['cleanup'])
+        if args.crowd_load:
+            import shutil
+            (output/'frames').mkdir(exist_ok=True)
+            for name,_,directory,_ in children:
+                path=directory/'crowd-frames.csv'
+                if path.exists():shutil.copy2(path,output/'frames'/(name+'.csv'))
+            entered=set()
+            for name,_,directory,_ in children:
+                path=directory/'log/syslog.txt'
+                recent=path.read_bytes()[log_offsets[(name,'log/syslog.txt')]:].decode(errors='replace') if path.exists() else ''
+                entered.update(re.findall(r'ENTERGAME: ('+re.escape('L'+fixture['CrowdToken'])+r'\d{3})\s+[^\r\n]*\bmap_index '+str(fixture['PrivateTemplateIndex']*10000)+r'\b',recent))
+            record['crowd_private_entries']=len(entered)
+            record['crowd_private_entry_proof']=len(entered)==max(fixture['CrowdCounts'])
         if record.get('private_template_index'):
             indices = []
             server_round_trips = set()
@@ -225,7 +258,7 @@ def run(args):
                 record['ecs_only_worlds'][name] = bool(re.search(r'MAP_WORLD_ECS_ONLY=true maps=\d+ sectors=\d+', recent))
             record['ecs_only_world_proof'] = len(record['ecs_only_worlds']) == len(config['game_servers']) and all(record['ecs_only_worlds'].values())
         completed_flow = record['success']
-        record['success'] = completed_flow and record['clean_shutdown'] and record.get('private_instance_proof', True) and record.get('ecs_only_world_proof', True)
+        record['success'] = completed_flow and record['clean_shutdown'] and record.get('private_instance_proof', True) and record.get('ecs_only_world_proof', True) and record.get('crowd_private_entry_proof',True)
         (output / 'stack.json').write_text(json.dumps(record, indent=2) + '\n')
         if completed_flow and not record['clean_shutdown']:
             raise RuntimeError('Owned stack needed forced/crash cleanup; inspect stack.json')
@@ -233,6 +266,8 @@ def run(args):
             raise RuntimeError('Private creation/entry/return proof missing from fresh server logs; inspect stack.json')
         if completed_flow and not record.get('ecs_only_world_proof', True):
             raise RuntimeError('ECS-only map boot proof missing from fresh game-server logs; inspect stack.json')
+        if completed_flow and not record.get('crowd_private_entry_proof',True):
+            raise RuntimeError('Crowd entry proof missing from fresh server logs; inspect stack.json')
         if record['success']:
             print('MAP_RUNTIME_NATIVE_BOOT=SUCCESS' if args.native_only else
                   'MAP_RUNTIME_UNITY_LIVE=SUCCESS checks=' + str(record['unity_checks']), flush=True)
@@ -247,4 +282,5 @@ if __name__ == '__main__':
     parser.add_argument('--timeout', type=int, default=600)
     parser.add_argument('--shutdown-timeout', type=int, default=120)
     parser.add_argument('--native-only', action='store_true', help='Check stack readiness/shutdown without launching Unity')
+    parser.add_argument('--crowd-load', action='store_true', help='Run the bounded real TLS crowd validator on dedicated cloned accounts')
     run(parser.parse_args())

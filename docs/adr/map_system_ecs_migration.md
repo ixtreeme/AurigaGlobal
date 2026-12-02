@@ -564,6 +564,24 @@ dense visibility remains quadratic. Owner-thread guards and the inherited tick
 and worker scheduling are retained. See [the visibility report](../reports/visibility_dense_load_2026-12-02.md)
 for the profile, paired samples, correctness and Unity integration evidence.
 
+## Sixteenth checkpoint: real TLS crowd profile
+
+The isolated Unity workload now validates 300 and 400 real TLS sessions, dense
+mutual visibility, movement and native-equipped basic melee. All expected peer
+deliveries are checked, together with real damage and fresh private-instance
+entry logs. Opt-in owner-frame telemetry separates heartbeat, world update and
+completion/input dispatch, with independent process CPU/memory samples.
+
+The profile exposed client framer buffer-prefix copying under coalesced packet
+bursts. Unity now consumes a logical prefix and compacts once per feed; mixed
+fragmented streams and diagnostic history are checked against the archived
+original implementation. The component probe is about 60% shorter. The whole
+local run improves, but 400-PC combat still has second-scale tails and heavy
+same-host generator CPU. Combat publication/completion fan-out needs a separate
+profile before a stable crowd/VPS capacity claim or further parallel mutation.
+See [the real TLS crowd report](../reports/tls_crowd_load_2026-12-02.md) for raw
+metrics, failed setup/ramp attempts, workload limits and final verification.
+
 ## Alternatives and next checkpoints
 
 Keeping an ECS mirror beside the native map index would allow the two to drift.
