@@ -5,7 +5,7 @@
 namespace {
 void BenchmarkSectorTerrain(bool measure) {
     std::cout << "TERRAIN,scenario,sample,operations,total_ms,checksum\n";
-    constexpr uint32_t side = SECTREE_SIZE / CELL_SIZE;
+    constexpr uint32_t side = ecs::map::SectorSize / ecs::map::CellSize;
     for (const std::string scenario : {"read_uniform", "read_byte", "read_word", "read_dword", "write_local", "clone_detach"}) {
         for (int sample = measure ? -1 : 0; sample < (measure ? 5 : 1); ++sample) {
             Reset(); MapFixture map;
@@ -30,14 +30,14 @@ void BenchmarkSectorTerrain(bool measure) {
                     ecs::map::SectorTerrain clone;
                     ecs::map::Terrain::Share(clone, *runtime.ReadTerrain(tree));
                     ecs::map::Terrain::Write(clone, x, y, 128, false);
-                    value = ecs::map::Terrain::Get(clone, x * CELL_SIZE, y * CELL_SIZE);
-                    Check(terrain.Get(tree, x * CELL_SIZE, y * CELL_SIZE) == cells[y * side + x], "terrain clone changed its source");
+                    value = ecs::map::Terrain::Get(clone, x * ecs::map::CellSize, y * ecs::map::CellSize);
+                    Check(terrain.Get(tree, x * ecs::map::CellSize, y * ecs::map::CellSize) == cells[y * side + x], "terrain clone changed its source");
                 } else {
                     if (scenario == "write_local") {
                         terrain.Set(tree, x, y, 128);
                         terrain.Remove(tree, x, y, 128);
                     }
-                    value = terrain.Get(tree, x * CELL_SIZE, y * CELL_SIZE);
+                    value = terrain.Get(tree, x * ecs::map::CellSize, y * ecs::map::CellSize);
                     Check(value == cells[y * side + x], "terrain benchmark read differs");
                 }
                 checksum = (checksum ^ value) * 1099511628211ull;

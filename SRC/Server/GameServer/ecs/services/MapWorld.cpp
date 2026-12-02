@@ -38,8 +38,6 @@
 #include <nlohmann/json.hpp>
 #include <vector>
 
-uint16_t ecs::MapWorld::current_sectree_version = MAKEWORD(0, 3);
-
 ecs::MapWorld::MapWorld()
 {
     MembershipOps().Configure(MapGameplayHooks());
@@ -155,11 +153,13 @@ bool ecs::MapWorld::LoadAttribute(ecs::map::MapHandle map, const char * c_pszFil
         }
         std::vector<uint8_t> grid(size_t(width)*height);
         if(fread(grid.data(),1,grid.size(),raw.get())!=grid.size())return false;
-        constexpr int side=SECTREE_SIZE/CELL_SIZE;
+        constexpr int side=ecs::map::SectorSize/ecs::map::CellSize;
         std::vector<uint32_t> page(side*side);
         for(uint32_t sy=0;sy<height/side;sy++)for(uint32_t sx=0;sx<width/side;sx++){
-            SECTREEID id;id.coord.x=r_setting.geometry.baseX/SECTREE_SIZE+sx;id.coord.y=r_setting.geometry.baseY/SECTREE_SIZE+sy;
-            const auto tree=mapRuntime_.Sector(map,id.package);if(!tree)return false;
+            const auto package = ecs::map::SectorPackage(
+                int64_t(r_setting.geometry.baseX / ecs::map::SectorSize) + sx,
+                int64_t(r_setting.geometry.baseY / ecs::map::SectorSize) + sy);
+            const auto tree=mapRuntime_.Sector(map,package);if(!tree)return false;
             for(int y=0;y<side;y++)for(int x=0;x<side;x++)page[y*side+x]=grid[(sy*side+y)*width+sx*side+x]?ATTR_BLOCK:0;
             if(!TerrainOps().Bind(tree,page))return false;
         }
@@ -177,27 +177,27 @@ bool ecs::MapWorld::LoadAttribute(ecs::map::MapHandle map, const char * c_pszFil
     if (fread(&iWidth, sizeof(int), 1, fp.get()) != 1 ||
         fread(&iHeight, sizeof(int), 1, fp.get()) != 1 || iWidth < 0 || iHeight < 0) return false;
 
-	const size_t maxMemSize = LZOManager::instance().GetMaxCompressedSize(sizeof(uint32_t) * (SECTREE_SIZE / CELL_SIZE) * (SECTREE_SIZE / CELL_SIZE));
+	const size_t maxMemSize = LZOManager::instance().GetMaxCompressedSize(sizeof(uint32_t) * (ecs::map::SectorSize / ecs::map::CellSize) * (ecs::map::SectorSize / ecs::map::CellSize));
 
 	unsigned int uiSize;
 	lzo_uint uiDestSize;
 
 	std::vector<uint8_t> abComp(maxMemSize);
-	std::vector<uint32_t> attr((SECTREE_SIZE / CELL_SIZE) * (SECTREE_SIZE / CELL_SIZE));
+	std::vector<uint32_t> attr((ecs::map::SectorSize / ecs::map::CellSize) * (ecs::map::SectorSize / ecs::map::CellSize));
 
 	for (int y = 0; y < iHeight; ++y)
 		for (int x = 0; x < iWidth; ++x)
 		{
-			SECTREEID id;
-			id.coord.x = (r_setting.geometry.baseX / SECTREE_SIZE) + x;
-			id.coord.y = (r_setting.geometry.baseY / SECTREE_SIZE) + y;
+			const auto package = ecs::map::SectorPackage(
+                int64_t(r_setting.geometry.baseX / ecs::map::SectorSize) + x,
+                int64_t(r_setting.geometry.baseY / ecs::map::SectorSize) + y);
 
-			const auto tree = mapRuntime_.Sector(map, id.package);
+			const auto tree = mapRuntime_.Sector(map, package);
 
 			// SERVER_ATTR_LOAD_ERROR
 			if (!tree)
 			{
-				LOG_ERROR("FATAL ERROR! LoadAttribute({}) - cannot find sectree(package={:x}, coord=({}, {}), map_index={}, map_base=({}, {}))", c_pszFileName, static_cast<uint32_t>(id.package), static_cast<int32_t>(id.coord.x), static_cast<int32_t>(id.coord.y), r_setting.index, r_setting.geometry.baseX, r_setting.geometry.baseY);
+				LOG_ERROR("FATAL ERROR! LoadAttribute({}) - cannot find sectree(package={:x}, coord=({}, {}), map_index={}, map_base=({}, {}))", c_pszFileName, package, ecs::map::SectorPackageX(package), ecs::map::SectorPackageY(package), r_setting.index, r_setting.geometry.baseX, r_setting.geometry.baseY);
 				LOG_ERROR("ERROR_ATTR_POS({}, {}) attr_size({}, {})", x, y, iWidth, iHeight);
 				LOG_ERROR("CHECK! 'Setting.txt' and 'server_attr' MAP_SIZE!!");
 
@@ -215,9 +215,9 @@ bool ecs::MapWorld::LoadAttribute(ecs::map::MapHandle map, const char * c_pszFil
 			uiDestSize = sizeof(uint32_t) * attr.size();
             if (!LZOManager::instance().Decompress(abComp.data(), uiSize, reinterpret_cast<uint8_t*>(attr.data()), &uiDestSize)) return false;
 
-			if (uiDestSize != sizeof(uint32_t) * (SECTREE_SIZE / CELL_SIZE) * (SECTREE_SIZE / CELL_SIZE))
+			if (uiDestSize != sizeof(uint32_t) * (ecs::map::SectorSize / ecs::map::CellSize) * (ecs::map::SectorSize / ecs::map::CellSize))
 			{
-				LOG_ERROR("ecs::MapWorld::LoadAttribte : {} : {} {} size mismatch! {}", c_pszFileName, static_cast<int32_t>(id.coord.x), static_cast<int32_t>(id.coord.y), uiDestSize);
+				LOG_ERROR("ecs::MapWorld::LoadAttribte : {} : {} {} size mismatch! {}", c_pszFileName, ecs::map::SectorPackageX(package), ecs::map::SectorPackageY(package), uiDestSize);
 				return false;
 			}
 
@@ -401,66 +401,6 @@ bool ecs::MapWorld::GetValidLocation(int32_t lMapIndex, int32_t x, int32_t y, in
 	return false;
 }
 
-bool ecs::MapWorld::GetRandomLocation(int32_t lMapIndex, PIXEL_POSITION & r_pos, uint32_t dwCurrentX, uint32_t dwCurrentY, int iMaxDistance)
-{
-	const auto pkSectreeMap = mapRuntime_.Find(lMapIndex);
-
-	if (!pkSectreeMap)
-		return false;
-
-	uint32_t x, y;
-
-    const auto* region = mapRuntime_.Metadata().Region(lMapIndex);
-    if (region) {
-		int i = 0;
-
-		while (i++ < 100)
-		{
-			x = number(region->MinX() + 50, region->MaxX() - 50);
-			y = number(region->MinY() + 50, region->MaxY() - 50);
-
-			if (iMaxDistance != 0)
-			{
-				int d;
-
-				d = abs((float)dwCurrentX - x);
-
-				if (d > iMaxDistance)
-				{
-					if (x < dwCurrentX)
-						x = dwCurrentX - iMaxDistance;
-					else
-						x = dwCurrentX + iMaxDistance;
-				}
-
-				d = abs((float)dwCurrentY - y);
-
-				if (d > iMaxDistance)
-				{
-					if (y < dwCurrentY)
-						y = dwCurrentY - iMaxDistance;
-					else
-						y = dwCurrentY + iMaxDistance;
-				}
-			}
-
-			const auto tree = mapRuntime_.Sector(pkSectreeMap, ecs::map::SectorPackageAt(x, y));
-
-			if (!tree)
-				continue;
-
-			if ((TerrainOps().Get(tree, x, y) & (ATTR_BLOCK | ATTR_OBJECT)))
-				continue;
-
-			r_pos.x = x;
-			r_pos.y = y;
-			return true;
-		}
-	}
-
-	return false;
-}
-
 bool ecs::MapWorld::SaveAttributeToImage(int32_t lMapIndex, const char * c_pszFileName)
 {
     const auto map = mapRuntime_.Find(lMapIndex);
@@ -491,30 +431,29 @@ bool ecs::MapWorld::SaveAttributeToImage(int32_t lMapIndex, const char * c_pszFi
 
 	LOG_INFO("2 {}", static_cast<const void*>(pdwDest));
 
-	uint32_t * pdwLine = new uint32_t[SECTREE_SIZE / CELL_SIZE];
+	uint32_t * pdwLine = new uint32_t[ecs::map::SectorSize / ecs::map::CellSize];
 
 	for (y = 0; y < 4 * iMapHeight; ++y)
 	{
-		for (y2 = 0; y2 < SECTREE_SIZE / CELL_SIZE; ++y2)
+		for (y2 = 0; y2 < ecs::map::SectorSize / ecs::map::CellSize; ++y2)
 		{
 			for (x = 0; x < 4 * iMapWidth; ++x)
 			{
-				SECTREEID id;
+				const auto package = ecs::map::SectorPackage(
+                    int64_t(pMap->baseX / ecs::map::SectorSize) + x,
+                    int64_t(pMap->baseY / ecs::map::SectorSize) + y);
 
-				id.coord.x = x + pMap->baseX / SECTREE_SIZE;
-				id.coord.y = y + pMap->baseY / SECTREE_SIZE;
-
-				const auto pSec = mapRuntime_.Sector(map, id.package);
+				const auto pSec = mapRuntime_.Sector(map, package);
 
 				if (!pSec)
 				{
-					LOG_ERROR("cannot get sectree for {} {} {} {}", static_cast<int32_t>(id.coord.x), static_cast<int32_t>(id.coord.y), pMap->baseX, pMap->baseY);
+					LOG_ERROR("cannot get sectree for {} {} {} {}", ecs::map::SectorPackageX(package), ecs::map::SectorPackageY(package), pMap->baseX, pMap->baseY);
 					continue;
 				}
 
                 const auto* state = mapRuntime_.ReadTerrain(pSec);
                 const auto* page = state ? state->attributes.get() : nullptr;
-                if (!page || !page->CopyRow(y2, {pdwLine, SECTREE_SIZE / CELL_SIZE})) continue;
+                if (!page || !page->CopyRow(y2, {pdwLine, ecs::map::SectorSize / ecs::map::CellSize})) continue;
 
 				if (!pdwLine)
 				{
@@ -523,7 +462,7 @@ bool ecs::MapWorld::SaveAttributeToImage(int32_t lMapIndex, const char * c_pszFi
 					continue;
 				}
 
-				for (x2 = 0; x2 < SECTREE_SIZE / CELL_SIZE; ++x2)
+				for (x2 = 0; x2 < ecs::map::SectorSize / ecs::map::CellSize; ++x2)
 				{
 					uint32_t dwColor;
 
@@ -614,37 +553,6 @@ void ecs::MapWorld::PurgeStonesInMap(int32_t lMapIndex)
 	}
 }
 
-struct FPurgeNPCs
-{
-	void operator() (entt::entity character)
-	{
-		if (!ecs::IsCharacter(character))
-			return;
-
-
-#ifdef __NEWPET_SYSTEM__
-		if (ecs::PlayerRuntime::IsNPC(character) == true && !ecs::PlayerRuntime::IsPet(character) && !ecs::PlayerRuntime::IsNewPet(character))
-#else
-		if ( ecs::PlayerRuntime::IsNPC(character) == true && !ecs::PlayerRuntime::IsPet(character))
-#endif
-		{
-			CHARACTER_MANAGER::instance().DestroyCharacter(character);
-		}
-	}
-};
-
-void ecs::MapWorld::PurgeNPCsInMap(int32_t lMapIndex)
-{
-	const auto sectree = ecs::MapHandleForIndex(lMapIndex);
-
-	if (sectree)
-	{
-		struct FPurgeNPCs f;
-
-		ecs::ForEachInMap(g_registry, sectree, f);
-	}
-}
-
 struct FCountMonsters
 {
 	std::map<entt::entity, entt::entity> m_map_Monsters;
@@ -674,44 +582,6 @@ size_t ecs::MapWorld::GetMonsterCountInMap(int32_t lMapIndex)
 		ecs::ForEachInMap(g_registry, sectree, f);
 
 		return f.m_map_Monsters.size();
-	}
-
-	return 0;
-}
-
-struct FCountSpecifiedMonster
-{
-	uint32_t SpecifiedVnum;
-	size_t cnt;
-
-	FCountSpecifiedMonster(uint32_t id)
-		: SpecifiedVnum(id), cnt(0)
-	{}
-
-	void operator() (entt::entity character)
-	{
-		if (!ecs::IsCharacter(character))
-			return;
-
-		if (true == ecs::PlayerRuntime::IsStone(character))
-		{
-			const TMobTable* mobTable =
-				ecs::PlayerRuntime::GetMobTable(character);
-			if (mobTable && mobTable->dwVnum == SpecifiedVnum)
-				cnt++;
-		}
-	}
-};
-
-size_t ecs::MapWorld::GetMonsterCountInMap(int32_t lMapIndex, uint32_t dwVnum)
-{
-	const auto sectree = ecs::MapHandleForIndex(lMapIndex);
-
-	if (sectree)
-	{
-		struct FCountSpecifiedMonster f(dwVnum);
-		ecs::ForEachInMap(g_registry, sectree, f);
-		return f.cnt;
 	}
 
 	return 0;

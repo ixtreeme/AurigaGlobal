@@ -19,6 +19,7 @@
 #include "../systems/PlayerRuntimeSystem.hpp"
 #include "../../combat/affect.h"
 #include "../services/MapWorld.hpp"
+#include "../map/SectorCoordinates.hpp"
 #include "lzo_manager.h"
 #include "../../core/config.h"
 #include <chrono>
@@ -199,9 +200,7 @@ bool Current(const Captured& snapshot)
         };
         auto& runtime = ecs::MapWorld::instance().MapRuntime();
         {
-            SECTREEID coordinate{};
-            coordinate.coord.x = id.x / SECTREE_SIZE; coordinate.coord.y = id.y / SECTREE_SIZE;
-            if (runtime.Sector(runtime.Find(id.map), coordinate.package) != id.sector) return false;
+            if (runtime.Sector(runtime.Find(id.map), ecs::map::SectorPackageAt(id.x, id.y)) != id.sector) return false;
             if (!runtime.ReadMembers(id.sector)) return false;
             const auto members = ecs::map::queries::Around(runtime,g_registry,id.sector);
             members.ForEach(runtime,g_registry,compare);

@@ -1,24 +1,5 @@
 #pragma once
 #include "SectorCoordinates.hpp"
-#include <cstdint>
-enum ESectree
-{
-	SECTREE_SIZE	= ecs::map::SectorSize,
-	SECTREE_HALF_SIZE	= ecs::map::SectorSize / 2,
-	CELL_SIZE		= ecs::map::CellSize
-};
-
-typedef struct sectree_coord
-{
-	int32_t            x : 16;
-	int32_t            y : 16;
-} SECTREE_COORD;
-
-typedef union sectreeid
-{
-	uint32_t		package;
-	SECTREE_COORD	coord;
-} SECTREEID;
 
 enum
 {

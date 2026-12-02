@@ -49,8 +49,8 @@ int BenchmarkPublishedTerrain(ecs::MapWorld& maps, bool measure) {
                         const bool modified = (s == 0 || scenario == "map_wide") &&
                             (scenario == "all_cells" || (scenario == "all_blocks" ? i % 2048 == 2 : i == 2));
                         const uint32_t expected = modified ? cells[i] | (scenario == "promote" ? 0x80000000u : 128u) : cells[i];
-                        const auto value = terrain.Get(sectors[s],(i % 128) * CELL_SIZE, (i / 128) * CELL_SIZE);
-                        Require(value == expected && terrain.Get(sourceSectors[s],(i % 128) * CELL_SIZE, (i / 128) * CELL_SIZE) == cells[i], "published COW/source contents differ");
+                        const auto value = terrain.Get(sectors[s],(i % 128) * ecs::map::CellSize, (i / 128) * ecs::map::CellSize);
+                        Require(value == expected && terrain.Get(sourceSectors[s],(i % 128) * ecs::map::CellSize, (i / 128) * ecs::map::CellSize) == cells[i], "published COW/source contents differ");
                         checksum = (checksum ^ value) * 1099511628211ull;
                     }
                 }

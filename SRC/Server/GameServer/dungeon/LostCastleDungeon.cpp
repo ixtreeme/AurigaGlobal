@@ -43,6 +43,7 @@
 #include "desc.h"
 #include "party.h"
 #include "../ecs/services/MapWorld.hpp"
+#include "../ecs/map/SectorCoordinates.hpp"
 #include "dungeon.h"
 #include "packet.h"
 #include "log.h"
@@ -182,8 +183,8 @@ namespace
         // The temporary tiles may only cover initially free cells. Otherwise
         // opening one would remove collision belonging to the base map.
         for (const auto& tile : LostCastleLayout::Tiles)
-            for (int y = tile.start.y * 100; y < tile.end.y * 100; y += CELL_SIZE)
-                for (int x = tile.start.x * 100; x < tile.end.x * 100; x += CELL_SIZE)
+            for (int y = tile.start.y * 100; y < tile.end.y * 100; y += ecs::map::CellSize)
+                for (int x = tile.start.x * 100; x < tile.end.x * 100; x += ecs::map::CellSize)
                     if (!maps.IsMovablePosition(mapIndex, bounds.baseX + x, bounds.baseY + y))
                         return false;
         return true;

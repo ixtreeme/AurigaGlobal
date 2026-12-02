@@ -43,20 +43,14 @@ class MapWorld : public singleton<MapWorld>
 		bool		GetMovablePosition(int32_t lMapIndex, int32_t x, int32_t y, PIXEL_POSITION & pos);
 		bool		IsMovablePosition(int32_t lMapIndex, int32_t x, int32_t y);
 
-		bool        GetRandomLocation(int32_t lMapIndex, PIXEL_POSITION & r_pos, uint32_t dwCurrentX = 0, uint32_t dwCurrentY = 0, int iMaxDistance = 0);
-
-
 		void		PurgeMonstersInMap(int32_t lMapIndex);
 		void		PurgeStonesInMap(int32_t lMapIndex);
-		void		PurgeNPCsInMap(int32_t lMapIndex);
 		size_t		GetMonsterCountInMap(int32_t lMapIndex);
-		size_t	GetMonsterCountInMap(int32_t lMapIndex, uint32_t dwVnum);
 
 		bool		SaveAttributeToImage(int32_t lMapIndex, const char * c_pszFileName);
 
 	private:
 
-		static uint16_t			current_sectree_version;
 		ecs::map::Runtime mapRuntime_;
         spawn::Runtime spawnRuntime_;
         activity::Runtime activities_;

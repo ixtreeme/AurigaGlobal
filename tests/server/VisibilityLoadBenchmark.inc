@@ -51,8 +51,8 @@ void BenchmarkVisibilityLoad(bool measure,bool profile) {
             for(int i=0;i<count;++i){auto e=Entity(ecs::SpatialKind::Character);
                 g_registry.emplace<ecs::PlayerID>(e,uint32_t(i+1));g_registry.emplace<ecs::StatusFlags>(e);motionSettings[e].attached=true;
                 int x=100+i%10,y=100+i/10;
-                if(layout=="eight_sectors"){x+=(i%4)*SECTREE_SIZE;y+=((i/4)%2)*SECTREE_SIZE;}
-                if(layout=="four_sector_seam"){x=SECTREE_SIZE+(i%2?100:-100)+i%10;y=SECTREE_SIZE+((i/2)%2?100:-100)+i/10;}
+                if(layout=="eight_sectors"){x+=(i%4)*ecs::map::SectorSize;y+=((i/4)%2)*ecs::map::SectorSize;}
+                if(layout=="four_sector_seam"){x=ecs::map::SectorSize+(i%2?100:-100)+i%10;y=ecs::map::SectorSize+((i/2)%2?100:-100)+i/10;}
                 Check(ecs::SpatialService::InsertEntity(g_registry,e,1,x,y,0),"load PC insertion failed");players.push_back(e);
             }
             std::vector<std::vector<entt::entity>> reference;

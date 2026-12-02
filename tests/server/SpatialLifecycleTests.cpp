@@ -4,6 +4,7 @@
 #include "../../SRC/Server/GameServer/story/CaravanQuestSystem.hpp"
 #include "../../SRC/Server/GameServer/story/SpyQuestState.hpp"
 #include "../../SRC/Server/GameServer/ecs/services/MapWorld.hpp"
+#include "../../SRC/Server/GameServer/ecs/map/SectorCoordinates.hpp"
 #include "../../SRC/Server/GameServer/entity/char_manager.h"
 #include "../../SRC/Server/GameServer/network/desc_manager.h"
 #include "../../SRC/Server/GameServer/ecs/SpatialHelpers.hpp"
@@ -122,7 +123,7 @@ struct MapFixture {
     explicit MapFixture(int id = 1) : index(id) {
         auto& world = ecs::MapWorld::instance().MapRuntime();
         const auto created = ecs::map::Bootstrap(world).Create(id, id,
-            {0, 0, 4 * SECTREE_SIZE, 2 * SECTREE_SIZE, CELL_SIZE});
+            {0, 0, 4 * ecs::map::SectorSize, 2 * ecs::map::SectorSize, ecs::map::CellSize});
         Check(bool(created), "spatial fixture ECS bootstrap failed");
         handle = created.map;
     }
@@ -197,7 +198,7 @@ void ContinueOnFatalError() { Unexpected(); }
 // A private-map sector shares the origin sector's attribute; the shared
 // ownership must keep it alive when the origin map goes first.
 void AttributeSharing() {
-    constexpr auto side = SECTREE_SIZE / CELL_SIZE;
+    constexpr auto side = ecs::map::SectorSize / ecs::map::CellSize;
     using ecs::map::Terrain;
     auto origin = std::make_unique<ecs::map::SectorTerrain>();
     ecs::map::SectorTerrain clone;
@@ -214,13 +215,13 @@ void AttributeSharing() {
     Terrain::Share(first, base);
     Terrain::Share(second, base);
     Terrain::Write(first, 2, 3, ATTR_BLOCK, false);
-    Check(Terrain::Get(first, 2 * CELL_SIZE, 3 * CELL_SIZE) == (ATTR_BLOCK | ATTR_WATER),
+    Check(Terrain::Get(first, 2 * ecs::map::CellSize, 3 * ecs::map::CellSize) == (ATTR_BLOCK | ATTR_WATER),
         "private sector keeps the base flags when locking a tile");
-    Check(Terrain::Get(second, 2 * CELL_SIZE, 3 * CELL_SIZE) == ATTR_WATER,
+    Check(Terrain::Get(second, 2 * ecs::map::CellSize, 3 * ecs::map::CellSize) == ATTR_WATER,
         "locking a tile must not change the other instance");
     Terrain::Write(first, 2, 3, ATTR_BLOCK, true);
-    Check(Terrain::Get(base, 2 * CELL_SIZE, 3 * CELL_SIZE) == ATTR_WATER
-        && Terrain::Get(first, 2 * CELL_SIZE, 3 * CELL_SIZE) == ATTR_WATER,
+    Check(Terrain::Get(base, 2 * ecs::map::CellSize, 3 * ecs::map::CellSize) == ATTR_WATER
+        && Terrain::Get(first, 2 * ecs::map::CellSize, 3 * ecs::map::CellSize) == ATTR_WATER,
         "unlocking a private tile preserves the base flags");
 }
 
@@ -1914,7 +1915,7 @@ std::vector<entt::entity> SnapshotEntitiesInRange(entt::entity source, int32_t r
 void RangeQueryMatchesTheSnapshotScan() {
     Reset(); MapFixture map; MapFixture other(2);
     std::mt19937 rng(11);
-    std::uniform_int_distribution<int> anyX(0, 4 * SECTREE_SIZE - 1), anyY(0, 2 * SECTREE_SIZE - 1);
+    std::uniform_int_distribution<int> anyX(0, 4 * ecs::map::SectorSize - 1), anyY(0, 2 * ecs::map::SectorSize - 1);
     std::vector<entt::entity> sources;
     for (int i = 0; i < 160; ++i) {
         const auto e = Entity(ecs::SpatialKind::Character);
@@ -1951,7 +1952,7 @@ void RangeQueryMatchesTheSnapshotScan() {
         "a source outside every sector lost its neighbours");
 
     for (int x = 0; x < 4; ++x) for (int y = 0; y < 2; ++y) {
-        const auto tree = map.At(x * SECTREE_SIZE + 1, y * SECTREE_SIZE + 1);
+        const auto tree = map.At(x * ecs::map::SectorSize + 1, y * ecs::map::SectorSize + 1);
         std::vector<entt::entity> walked, snapshot;
         ecs::map::queries::VisitAround(ecs::MapWorld::instance().MapRuntime(), g_registry, tree, [&](entt::entity e) { walked.push_back(e); });
         auto record = [&](entt::entity e) { snapshot.push_back(e); };
@@ -1996,7 +1997,7 @@ void SpyOwnerGenerationsFilterRecipients() {
     Check(runtime.BeginDrain(original),"story map drain failed");
     Check(!SpyQuest::CanView(g_registry,actor,owner),"draining story map kept PacketView recipient authority");
     Check(runtime.Retire(original),"story map retirement failed");
-    const auto replacement=ecs::map::Bootstrap(runtime).Create(3,3,{0,0,4*SECTREE_SIZE,2*SECTREE_SIZE,CELL_SIZE});
+    const auto replacement=ecs::map::Bootstrap(runtime).Create(3,3,{0,0,4*ecs::map::SectorSize,2*ecs::map::SectorSize,ecs::map::CellSize});
     Check(replacement&&replacement.map!=original,"story map did not change generation");map.handle=replacement.map;
     // As in the range fixture above, attach the story relation after Show; its
     // native movement leaf is deliberately not a PlayerID lookup integration.
@@ -2047,7 +2048,7 @@ void ReservedTypedLootPublication() {
 void RefreshKeepsEveryPairExact() {
     Reset(); MapFixture map;
     std::mt19937 rng(13);
-    std::uniform_int_distribution<int> anyX(0, 4 * SECTREE_SIZE - 1), anyY(0, 2 * SECTREE_SIZE - 1);
+    std::uniform_int_distribution<int> anyX(0, 4 * ecs::map::SectorSize - 1), anyY(0, 2 * ecs::map::SectorSize - 1);
     std::vector<entt::entity> characters, all;
     for (int i = 0; i < 120; ++i) {
         const auto e = Entity(ecs::SpatialKind::Character);

@@ -7,7 +7,6 @@
 
 namespace ecs::map {
 namespace {
-uint32_t Package(int64_t x, int64_t y) { return uint16_t(x) | (uint32_t(uint16_t(y)) << 16); }
 constexpr std::array<std::pair<int, int>, 8> offsets{{{-1,0},{1,0},{0,-1},{0,1},{-1,1},{1,-1},{-1,-1},{1,1}}};
 }
 std::vector<uint32_t> Bootstrap::Grid(const Geometry& geometry) {
@@ -15,11 +14,11 @@ std::vector<uint32_t> Bootstrap::Grid(const Geometry& geometry) {
     const int64_t endX = int64_t(geometry.baseX) + geometry.width, endY = int64_t(geometry.baseY) + geometry.height;
     std::set<uint32_t> packages;
     for (int64_t x = geometry.baseX; x < endX; x += SectorSize)
-        for (int64_t y = geometry.baseY; y < endY; y += SectorSize) packages.insert(Package(x / SectorSize, y / SectorSize));
+        for (int64_t y = geometry.baseY; y < endY; y += SectorSize) packages.insert(SectorPackage(x / SectorSize, y / SectorSize));
     // Preserve the published footprint of the historical edge construction,
     // including its asymmetric corner rule; changing map coverage is separate.
-    if (endX % SectorSize) packages.insert(Package(endX / SectorSize + 1, endY / SectorSize));
-    if (endY % SectorSize) packages.insert(Package(endX / SectorSize, (int64_t(geometry.baseX) + geometry.height) / SectorSize + 1));
+    if (endX % SectorSize) packages.insert(SectorPackage(endX / SectorSize + 1, endY / SectorSize));
+    if (endY % SectorSize) packages.insert(SectorPackage(endX / SectorSize, (int64_t(geometry.baseX) + geometry.height) / SectorSize + 1));
     return {packages.begin(), packages.end()};
 }
 PublishedMap Bootstrap::Create(int32_t index, int32_t sourceIndex, const Geometry& geometry) {
@@ -62,10 +61,10 @@ PublishedMap Bootstrap::Publish(int32_t index, int32_t sourceIndex, const Geomet
         seeds[i].neighborPackages[0] = bindings[i].package;
         neighbors.values.push_back({{}});
         const auto package = seeds[i].package;
-        const int x = int16_t(package & 0xffff) * SectorSize, y = int16_t(package >> 16) * SectorSize;
+        const int x = SectorPackageX(package) * SectorSize, y = SectorPackageY(package) * SectorSize;
         for (auto [dx, dy] : offsets) {
             // Match the native unsigned coordinate lookup at negative edges.
-            const auto adjacent = Package(uint32_t(x + dx * SectorSize) / SectorSize, uint32_t(y + dy * SectorSize) / SectorSize);
+            const auto adjacent = SectorPackage(uint32_t(x + dx * SectorSize) / SectorSize, uint32_t(y + dy * SectorSize) / SectorSize);
             const auto it = std::lower_bound(bindings.begin(), bindings.end(), adjacent,
                 [](const auto& binding, uint32_t value) { return binding.package < value; });
             if (it != bindings.end() && it->package == adjacent) {

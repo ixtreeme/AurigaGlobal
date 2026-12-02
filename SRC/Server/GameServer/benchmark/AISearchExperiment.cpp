@@ -20,6 +20,7 @@
 #include "../ecs/AIHelpers.hpp"
 #include "../ecs/SpatialHelpers.hpp"
 #include "../ecs/map/TerrainRegion.hpp"
+#include "../ecs/map/SectorCoordinates.hpp"
 #include "../ecs/services/SpatialService.hpp"
 #include "../ecs/Registry.hpp"
 #include "../ecs/components/ai_components.hpp"
@@ -540,7 +541,7 @@ int RunMapRuntimeExperiment(const std::string& fixtureRoot)
         ecs::map::MapSettings terrainSettings{9001, *runtime.GeometryOf(baseHandle)};
         Require(maps.LoadAttribute(baseHandle, terrainFile.string().c_str(), terrainSettings), "compressed terrain loading failed");
         for (int page = 0; page < 4; ++page) {
-            const auto loaded = maps.SectorAt(9001, (page % 2) * SECTREE_SIZE + 50, (page / 2) * SECTREE_SIZE);
+            const auto loaded = maps.SectorAt(9001, (page % 2) * ecs::map::SectorSize + 50, (page / 2) * ecs::map::SectorSize);
             const auto* attributes = runtime.ReadTerrain(loaded);
             const size_t bytes = page == 0 ? 4 : ecs::map::TerrainPage::Cells * (page == 1 ? 1 : page == 2 ? 2 : 4);
             Require(loaded && attributes && attributes->attributes && attributes->attributes->DataBytes() == bytes, "loaded terrain encoding differs");
@@ -558,7 +559,7 @@ int RunMapRuntimeExperiment(const std::string& fixtureRoot)
             "malformed compressed length accepted or changed terrain");
         const auto source = maps.SectorAt(9001, 100, 100);
         Require(maps.TerrainOps().Bind(source, std::vector<uint32_t>(ecs::map::TerrainPage::Cells)), "source terrain bind failed");
-        Require(maps.TerrainOps().Set(source, 100 / CELL_SIZE, 100 / CELL_SIZE, ATTR_WATER), "source terrain write failed");
+        Require(maps.TerrainOps().Set(source, 100 / ecs::map::CellSize, 100 / ecs::map::CellSize, ATTR_WATER), "source terrain write failed");
         const int index = ecs::MapInstances().Create(maps.MapRuntime().Find(9001)).index;
         Require(index >= 10000, "private-map clone failed");
         const auto cloneHandle = runtime.Find(index);
@@ -582,7 +583,7 @@ int RunMapRuntimeExperiment(const std::string& fixtureRoot)
         Require(runtime.MapCount() == 3 && runtime.SectorCount() == initialSectors + sectorCount, "clone ECS count differs");
         Require(runtime.Valid(targetHandle) && maps.SectorAt(index, 100, 100) == targetHandle, "sector lookup differs");
         Require(runtime.ReadTerrain(targetHandle)->attributes.get() == runtime.ReadTerrain(source)->attributes.get(), "clone no longer shares terrain");
-        Require(maps.TerrainOps().Set(targetHandle, 100 / CELL_SIZE, 100 / CELL_SIZE, ATTR_BLOCK), "clone terrain write failed");
+        Require(maps.TerrainOps().Set(targetHandle, 100 / ecs::map::CellSize, 100 / ecs::map::CellSize, ATTR_BLOCK), "clone terrain write failed");
         Require(runtime.ReadTerrain(targetHandle)->attributes.get() != runtime.ReadTerrain(source)->attributes.get() && !(maps.TerrainOps().Get(source, 100, 100) & ATTR_BLOCK),
             "terrain copy-on-write changed origin");
         const auto terrainView = maps.TerrainOps().Capture(targetHandle);

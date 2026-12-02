@@ -13,7 +13,7 @@ void BenchmarkSectorMembership(bool measure) {
                 const auto e = Entity(ecs::SpatialKind::Character);
                 g_registry.remove<ecs::TagPC>(e);
                 g_registry.get<ecs::CharacterType>(e).value = CHAR_TYPE_MONSTER;
-                const int x = (i % 4) * SECTREE_SIZE + 100, y = ((i / 4) % 2) * SECTREE_SIZE + 100;
+                const int x = (i % 4) * ecs::map::SectorSize + 100, y = ((i / 4) % 2) * ecs::map::SectorSize + 100;
                 Check(ecs::SpatialService::InsertEntity(g_registry,e,1,x,y,0), "membership benchmark NPC setup");
                 npcs.push_back(e);
             }
@@ -28,7 +28,7 @@ void BenchmarkSectorMembership(bool measure) {
                 const auto e = movingPC ? player : npcs[size_t(step) % npcs.size()];
                 if (scenario == "npc_detach") ecs::RemoveFromSector(g_registry,e);
                 auto& position = g_registry.get<ecs::Position>(e);
-                const int targetX = scenario == "pc_overlap" ? SECTREE_SIZE + 100 : 3 * SECTREE_SIZE + 100;
+                const int targetX = scenario == "pc_overlap" ? ecs::map::SectorSize + 100 : 3 * ecs::map::SectorSize + 100;
                 position.x = position.x == 100 ? targetX : 100;
                 Check(Insert(map.At(position.x,position.y), e), "membership benchmark transfer failed");
             }
@@ -43,7 +43,7 @@ void BenchmarkSectorMembership(bool measure) {
                 mix(awake.contains(e));
             }
             for (int y=0;y<2;++y) for (int x=0;x<4;++x) {
-                const auto state = ecs::MapWorld::instance().MapRuntime().CaptureSector(map.At(x*SECTREE_SIZE+100,y*SECTREE_SIZE+100));
+                const auto state = ecs::MapWorld::instance().MapRuntime().CaptureSector(map.At(x*ecs::map::SectorSize+100,y*ecs::map::SectorSize+100));
                 mix(state.members.size()); mix(state.nearbyPlayers);
             }
             if (sample >= 0) std::cout << "MEMBERSHIP," << scenario << ',' << sample << ',' << steps << ',' << elapsed << ',' << checksum << ',' << awake.size() << '\n';

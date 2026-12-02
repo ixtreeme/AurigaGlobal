@@ -8,14 +8,15 @@ Native map/sector facades, diagnostic attachments, pointer-linked `REGEN`
 records, the owning guild-land `CLand` backend and event-owned quest targets are
 retired. The old terrain-region API is removed too. Map gameplay no longer owns
 its old generic-event controller backends or map-index-only run state.
-The map-to-endpoint directory and its legacy API are retired as well.
-Actor/account/session event timers, platform file I/O, integer content APIs and
-interserver wire/peer-lifetime policy remain by scope. The twenty-seventh
-checkpoint passed 116 native tests, 71 local Unity TLS checks,
-pinned compilation and 5111 routing/announcement sanitizer checks. The preceding
-checkpoints record the broader map gameplay and guild-land suites. Broader content/
-multiplayer acceptance remains; dynamic zones must wait for that gate too. Earlier
-checkpoints describe their historical stage. This is not a deployed release.
+The map-to-endpoint directory, sector-coordinate aliases and verified unused
+MapWorld APIs are retired as well. Actor/account/session event timers, platform
+file I/O, integer content APIs and interserver wire/peer-lifetime policy remain
+by scope. The twenty-eighth checkpoint passed 117 native tests, 71 local
+Unity TLS checks, pinned compilation, 53 old-layout coordinate goldens and 963
+map-bootstrap sanitizer checks. The preceding checkpoints record the broader map
+gameplay and guild-land suites. Broader content/multiplayer acceptance remains;
+dynamic zones must wait for that gate too. Earlier checkpoints describe their
+historical stage. This is not a deployed release.
 
 ## Baseline and workspace
 
@@ -1007,6 +1008,39 @@ remain separate. No additional native map owner was found; coordinate aliases
 and unused MapWorld APIs are the next small compatibility cleanup. Dynamic zones
 remain gated by broader multiplayer/content acceptance.
 
+## Twenty-eighth checkpoint: coordinate compatibility and unused MapWorld API
+
+The native coordinate union/bitfields, their type aliases, `ESectree` and old
+size constants are removed. LZO/raw loading, terrain export, AI validation and
+bootstrap use explicit ECS package packing and signed decoding; callers use
+`SectorSize`/`CellSize`. Base coordinates are divided before adding page offsets,
+with int64 intermediates and the same low16 wrapping. Bootstrap's historical
+coverage and unsigned neighbor-division rules remain unchanged. The attribute
+flags remain active data/gameplay values.
+
+Call searches verified no users of `GetRandomLocation`, `PurgeNPCsInMap`, the
+two-argument vnum count or the sector version field, so those APIs and their
+unused functors were deleted. The BattleArena count, active purges, movement
+queries, loaders and GM image export retain their actual ECS service paths.
+The boundary guard prevents the retired aliases/APIs from returning.
+
+The Release build and 117 selected native tests passed (23.50 s).
+The new coordinate fixture passed 68 assertions, with 53 fixed cases independently
+matched to actual parent MSVC headers. Two controlled valid ECS grids exercise
+real LZO page loading and TGA export at negative nonaligned and signed16 seam
+origins, including 64 pixel checks. Bootstrap ASAN passed 963 checks with frozen
+inputs. Unity 6000.3.27f1 compiled 2078 matching code files with 25 pinned packages;
+the unchanged two-client TLS validator passed 71 checks, including advertised
+endpoint selection, movement, cross-core warps and a private-map round trip.
+Five owned children and SQL stopped normally; three content files were restored.
+No Unity source or packet format changed. See
+[the compatibility report](../reports/map_compatibility_retirement_2026-12-02.md)
+for evidence and raw-grid/rendering/content verification limits. Normal-server
+and VPS deployment remain separate. The next small compatibility cleanup is
+unused spatial coordinate caches and the duplicate Z component; this audit found
+no additional native map owner or unused MapWorld method. Dynamic zones remain
+gated by broader content/multiplayer acceptance.
+
 ## Alternatives and next checkpoints
 
 Keeping an ECS mirror beside the native map index would allow the two to drift.
@@ -1036,11 +1070,11 @@ map storage work from the remaining services and concurrency changes:
    Generic actor/account/session timers remain in scope for the existing event engine;
    interserver wire/peer policy and integer identity formats remain separate
    architecture work.
-5. **Coordinate/API compatibility cleanup:** retire the remaining `SECTREEID`
-   and coordinate aliases using the existing package-coordinate helper, preserving
-   signed16 and file-format semantics; remove unused MapWorld query APIs. The
-   endpoint directory itself is ECS. Peer-generation/withdrawal policy and protocol
-   redesign remain distinct later architecture work.
+5. **Spatial compatibility data and formats:** sector coordinate aliases and
+   unused MapWorld APIs are retired. Audit `SectorPlacement` coordinate caches
+   and duplicate `PositionZ` state next. Integer content/save/warp identities,
+   disk formats and peer-generation/withdrawal policy remain compatibility or
+   distinct later architecture work.
 6. **Zone ownership, after the retirement gate:** introduce one authoritative
    writer per zone, boundary read snapshots, validated commands and transfer
    barriers. Choose storage isolation or owner-side commit before allowing worker

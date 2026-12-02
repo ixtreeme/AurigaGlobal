@@ -6,7 +6,7 @@ struct DenseWorldMapFixture {
     ecs::map::MapHandle handle;
     DenseWorldMapFixture() {
         auto& world=ecs::MapWorld::instance().MapRuntime();
-        const auto created=ecs::map::Bootstrap(world).Create(1,1,{0,0,4*SECTREE_SIZE,2*SECTREE_SIZE,CELL_SIZE});
+        const auto created=ecs::map::Bootstrap(world).Create(1,1,{0,0,4*ecs::map::SectorSize,2*ecs::map::SectorSize,ecs::map::CellSize});
         Check(bool(created), "pure dense map bootstrap failed");handle=created.map;
         Check(world.Valid(handle), "pure dense map publication is invalid");
     }
@@ -28,8 +28,8 @@ void BenchmarkDenseMap(bool measure) {
                 std::vector<entt::entity> actors;
                 for (int i = 0; i < count; ++i) {
                     auto e = Entity(ecs::SpatialKind::Character);
-                    const int x = 100 + i % 10 + (layout == "one_cell" ? 0 : (i % 4) * SECTREE_SIZE);
-                    const int y = 100 + i / 10 + (layout == "one_cell" ? 0 : ((i / 4) % 2) * SECTREE_SIZE);
+                    const int x = 100 + i % 10 + (layout == "one_cell" ? 0 : (i % 4) * ecs::map::SectorSize);
+                    const int y = 100 + i / 10 + (layout == "one_cell" ? 0 : ((i / 4) % 2) * ecs::map::SectorSize);
                     Check(ecs::SpatialService::InsertEntity(g_registry, e, 1, x, y, 0), "dense map actor insertion failed");
                     actors.push_back(e);
                 }
