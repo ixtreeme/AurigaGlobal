@@ -560,7 +560,7 @@ CPIDRegistry & CPIDRegistry::Instance(void) { UnexpectedService(__func__); }
 std::vector<entt::entity,std::allocator<entt::entity> > CPIDRegistry::Snapshot(void)const { UnexpectedService(__func__); }
 void CHARACTER_MANAGER::DestroyCharacter(entt::entity) { UnexpectedService(__func__); }
 entt::entity CHARACTER_MANAGER::SpawnMobEntity(unsigned int,int,int,int,int,bool,int,bool) { UnexpectedService(__func__); }
-entt::entity CHARACTER_MANAGER::SpawnGroup(unsigned int,int,int,int,int,int,regen *,bool,entt::entity) { UnexpectedService(__func__); }
+entt::entity CHARACTER_MANAGER::SpawnGroup(unsigned int,int,int,int,int,int,ecs::spawn::Handle,bool,entt::entity) { UnexpectedService(__func__); }
 void CHARACTER_MANAGER::SelectStone(entt::entity) { UnexpectedService(__func__); }
 entt::entity CHARACTER_MANAGER::FindEntityByPID(uint32_t) { UnexpectedService(__func__); }
 entt::entity CHARACTER_MANAGER::FindEntity(unsigned int vid) {

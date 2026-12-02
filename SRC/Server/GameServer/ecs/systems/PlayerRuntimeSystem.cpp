@@ -38,6 +38,8 @@
 #include "../VIDRegistry.hpp"
 #include "../components/visibility_components.hpp"
 #include "../services/SpatialService.hpp"
+#include "../services/MapWorld.hpp"
+#include "../map/SectorQueries.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -2090,20 +2092,47 @@ void ecs::PlayerRuntime::SetWheelDestiny(entt::entity e, std::shared_ptr<CWheelD
 
 namespace ecs::PlayerRuntime {
 
-// CHARACTER::SetRegen also stored the spawn position and rotation, which
-// nothing read. A null regen leaves the mob owned by no regen, as before.
-void SetRegen(entt::entity e, LPREGEN regen)
+// Population is reserved by the spawn runtime before creating the mob. This
+// relation owns that reservation; removing it releases the old slot exactly once.
+bool SetRegen(entt::entity e, spawn::Handle regen)
 {
 	if (e == entt::null || !g_registry.valid(e))
-		return;
+		return false;
 
+	// A rejected stale/foreign source must not release an existing live owner.
+	if (regen && !ecs::MapWorld::instance().SpawnRuntime().Valid(regen))
+		return false;
+	if (const auto* origin = g_registry.try_get<ecs::RegenOrigin>(e); origin && origin->regen == regen)
+		return true;
+
+	// Observers may retire the actor or install a different relation. Resolve
+	// everything again after removal rather than keeping a component reference.
+	ecs::map::queries::RequireMutable();
+	g_registry.remove<ecs::RegenOrigin>(e);
+	if (!g_registry.valid(e))
+		return false;
+	if (const auto* origin = g_registry.try_get<ecs::RegenOrigin>(e))
+		return origin->regen == regen && ecs::MapWorld::instance().SpawnRuntime().Valid(regen);
 	if (!regen)
-	{
-		g_registry.remove<ecs::RegenOrigin>(e);
-		return;
+		return true;
+	auto& spawns = ecs::MapWorld::instance().SpawnRuntime();
+	if (!spawns.Valid(regen))
+		return false;
+	spawns.BeginLink(regen, e);
+	try {
+		g_registry.emplace<ecs::RegenOrigin>(e, regen);
+	} catch (...) {
+		// A construction observer may throw after linking the live actor. A
+		// destroyed actor was already confirmed by MapWorld's removal hook.
+		if (g_registry.valid(e)) {
+			const auto* origin = g_registry.try_get<ecs::RegenOrigin>(e);
+			if (origin && origin->regen == regen) spawns.ConfirmLink(regen, e);
+		}
+		throw;
 	}
-
-	g_registry.emplace_or_replace<ecs::RegenOrigin>(e, regen, static_cast<std::size_t>(regen->id));
+	spawns.ConfirmLink(regen, e);
+	// Do not inspect the actor/component after construction observers ran.
+	return true;
 }
 
 int GetGoToXYTime(entt::entity e)
@@ -2248,19 +2277,7 @@ void DestroyCharacterStatePre(entt::entity character)
 
     if (entityToDestroy != entt::null && g_registry.valid(entityToDestroy))
     {
-        if (const auto* origin = g_registry.try_get<ecs::RegenOrigin>(entityToDestroy))
-        {
-            const entt::entity dungeon = ecs::SocialSystem::GetDungeon(entityToDestroy);
-            if (dungeon != entt::null) {
-                if (DungeonSystem::IsValidRegen(dungeon, origin->regen, origin->id)) {
-                    --origin->regen->count;
-                }
-            }
-            else {
-                --origin->regen->count;
-            }
-            g_registry.remove<ecs::RegenOrigin>(entityToDestroy);
-        }
+        g_registry.remove<ecs::RegenOrigin>(entityToDestroy);
     }
 
     if (ecs::SocialSystem::GetDungeon(character) != entt::null)

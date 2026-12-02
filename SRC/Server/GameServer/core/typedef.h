@@ -12,9 +12,6 @@ typedef CLIENT_DESC* LPCLIENT_DESC;
 class DESC_P2P;
 typedef DESC_P2P* LPDESC_P2P;
 
-typedef struct regen* LPREGEN;
-typedef struct regen_exception* LPREGEN_EXCEPTION;
-
 typedef struct pixel_position_s
 {
 	int32_t x, y, z;

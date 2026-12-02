@@ -1,5 +1,10 @@
 #include "../core/stdafx.h"
 #include "../ecs/services/MapInstanceService.hpp"
+#include "../ecs/services/SpawnService.hpp"
+#include "../world/regen.h"
+#include "../dungeon/dungeon.h"
+#include "../social/party.h"
+#include "../network/desc_client.h"
 #include "AISearchExperiment.hpp"
 #include "../ecs/ai/AISearchSnapshot.hpp"
 #include "../ecs/ai/AIRuntime.hpp"
@@ -27,6 +32,7 @@
 #include "../ecs/systems/CombatSystem.hpp"
 #include "../ecs/systems/PointSystem.hpp"
 #include "../ecs/systems/PlayerRuntimeSystem.hpp"
+#include "../ecs/systems/SocialSystem.hpp"
 #include "../combat/affect.h"
 #include "../ecs/services/MapWorld.hpp"
 #include "lzo_manager.h"
@@ -455,11 +461,13 @@ int RunNativeBootstrapChecks(const std::string& fixtureRoot) {
     std::cout << "MAP_BOOTSTRAP_NATIVE_PASSED cycles=8 failed_boot_rollback=1 passive_shutdown=1 private_cursor=1\n";
     return 0;
 }
+#include "../../../../tests/server/SpawnLifecycleChecks.inc"
 #include "../../../../tests/server/PureMapWorldChecks.inc"
 int RunMapRuntimeExperiment(const std::string& fixtureRoot)
 {
     try {
         Require(g_registry.storage<entt::entity>().size() == 0, "map test requires an unstarted world");
+        if (std::getenv("AURIGA_SPAWN_LIFECYCLE_VERIFY")) return RunSpawnLifecycleChecks(fixtureRoot);
         if (std::getenv("AURIGA_PURE_MAP_WORLD_VERIFY")) return RunPureMapWorldChecks(fixtureRoot);
         if (std::getenv("AURIGA_MAP_BOOTSTRAP_VERIFY")) return RunNativeBootstrapChecks(fixtureRoot);
         test_server = false;

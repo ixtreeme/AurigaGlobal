@@ -14,6 +14,7 @@ map::Instances MapInstances() {
 #endif
     return {manager.MapRuntime(), manager.MembershipOps(), {bool(test_server), recycle},
         {nullptr, [](void*, map::InstanceEvent event, map::PublishedMap instance) noexcept {
+            if (event == map::InstanceEvent::Drained) MapWorld::instance().SpawnRuntime().EraseMap(instance.map);
             if (event != map::InstanceEvent::Retired) AurigaMissionPass::Events::Reset(instance.index);
             if (event == map::InstanceEvent::Created) LOG_INFO("PRIVATE_MAP: {} created", instance.index);
             if (event == map::InstanceEvent::Retired) LOG_INFO("PRIVATE_MAP: {} destroyed", instance.index);

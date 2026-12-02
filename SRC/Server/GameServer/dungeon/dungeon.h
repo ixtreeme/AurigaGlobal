@@ -38,9 +38,6 @@ namespace ecs
 		std::unordered_map<entt::entity, int> partyCounts;
 		std::map<std::string, entt::entity> uniqueMobs;
 
-		std::vector<LPREGEN> regens;
-		size_t regenId { 0 };
-
 		LPEVENT deadEvent { nullptr };
 
 		bool completed { false };
@@ -116,9 +113,7 @@ namespace DungeonSystem
 	entt::entity SpawnMob(entt::entity dungeon, int32_t vnum, int32_t x, int32_t y, int32_t dir = 0);
 
 	void SpawnRegen(entt::entity dungeon, const char* filename, bool once = true);
-	void AddRegen(entt::entity dungeon, LPREGEN regen);
 	void ClearRegen(entt::entity dungeon);
-	bool IsValidRegen(entt::entity dungeon, LPREGEN regen, size_t regen_id);
 
 	void SetUnique(entt::entity dungeon, const char* key, uint32_t vid);
 	void KillUnique(entt::entity dungeon, std::string_view key);

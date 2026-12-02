@@ -8,6 +8,7 @@
 #include "../map/MapBootstrap.hpp"
 #include "../map/SectorTerrain.hpp"
 #include "../map/MapTypes.hpp"
+#include "../map/SpawnRuntime.hpp"
 #include <memory>
 #include <optional>
 namespace ecs {
@@ -27,6 +28,8 @@ class MapWorld : public singleton<MapWorld>
             return *membership_;
         }
         const ecs::map::Runtime& MapRuntime() const { return mapRuntime_; }
+        spawn::Runtime& SpawnRuntime() { return spawnRuntime_; }
+        const spawn::Runtime& SpawnRuntime() const { return spawnRuntime_; }
 
 		int		LoadSettingFile(int32_t lIndex, const char * c_pszSettingFileName, ecs::map::MapSettings & r_setting);
 		bool		LoadMapRegion(const char * c_pszFileName, ecs::map::MapSettings & r_Setting, const char * c_pszMapName);
@@ -60,7 +63,10 @@ class MapWorld : public singleton<MapWorld>
 
 		static uint16_t			current_sectree_version;
 		ecs::map::Runtime mapRuntime_;
+        spawn::Runtime spawnRuntime_;
         std::unique_ptr<ecs::map::Membership> membership_;
+        entt::scoped_connection spawnOriginConnection_;
+        void SpawnOriginDestroyed(entt::registry& actors, entt::entity actor);
 
 };
 

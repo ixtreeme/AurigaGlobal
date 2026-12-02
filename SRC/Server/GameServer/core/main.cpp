@@ -39,6 +39,7 @@
 #include "motion.h"
 #include "../ecs/services/MapWorld.hpp"
 #include "regen.h"
+#include "../ecs/services/SpawnService.hpp"
 #include "skill.h"
 #include "pvp.h"
 #include "party.h"
@@ -259,6 +260,7 @@ void heartbeat(LPHEART ht, int pulse)
 
 	t = get_dword_time();
 	num_events_called += event_process(pulse);
+    ecs::UpdateSpawns(pulse);
 	s_dwProfiler[PROF_EVENT] += (get_dword_time() - t);
 
 	t = get_dword_time();

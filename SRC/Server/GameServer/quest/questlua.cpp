@@ -351,7 +351,7 @@ namespace quest
 				int32_t x = local_x + pMap->baseX + static_cast<int32_t>(r * cos(angle));
 				int32_t y = local_y + pMap->baseY + static_cast<int32_t>(r * sin(angle));
 
-				mob = CHARACTER_MANAGER::instance().SpawnGroup(group_vnum, ecs::PlayerRuntime::GetMapIndex(ch), x, y, x, y, nullptr, bAggressive);
+				mob = CHARACTER_MANAGER::instance().SpawnGroup(group_vnum, ecs::PlayerRuntime::GetMapIndex(ch), x, y, x, y, {}, bAggressive);
 
 				if (mob != entt::null)
 					break;

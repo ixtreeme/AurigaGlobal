@@ -913,7 +913,7 @@ void CHARACTER_MANAGER::SelectStone(entt::entity stone)
 	m_selectedStone = stone;
 }
 
-bool CHARACTER_MANAGER::SpawnMoveGroup(uint32_t dwVnum, int32_t lMapIndex, int sx, int sy, int ex, int ey, int tx, int ty, LPREGEN pkRegen, bool bAggressive_)
+bool CHARACTER_MANAGER::SpawnMoveGroup(uint32_t dwVnum, int32_t lMapIndex, int sx, int sy, int ex, int ey, int tx, int ty, ecs::spawn::Handle pkRegen, bool bAggressive_)
 {
 
 	if (!dwVnum)
@@ -934,11 +934,13 @@ bool CHARACTER_MANAGER::SpawnMoveGroup(uint32_t dwVnum, int32_t lMapIndex, int s
 
 	bool bSpawnedByStone = false;
 	bool bAggressive = bAggressive_;
+	// Explicit regen ownership takes precedence over an ambient stone summon.
+	const auto selectedStone = pkRegen ? entt::null : m_selectedStone;
 
-	if (m_selectedStone != entt::null)
+	if (selectedStone != entt::null)
 	{
 		bSpawnedByStone = true;
-		if (ecs::SocialSystem::GetDungeon(m_selectedStone) != entt::null)
+		if (ecs::SocialSystem::GetDungeon(selectedStone) != entt::null)
 			bAggressive = true;
 	}
 
@@ -946,7 +948,7 @@ bool CHARACTER_MANAGER::SpawnMoveGroup(uint32_t dwVnum, int32_t lMapIndex, int s
 	{
 		const entt::entity spawned = SpawnMobRange(c_rdwMembers[i], lMapIndex, sx, sy, ex, ey, true, bSpawnedByStone);
 
-		if (spawned == entt::null)
+		if (spawned == entt::null || !g_registry.valid(spawned))
 		{
 			if (i == 0)
 				return false;
@@ -959,31 +961,35 @@ bool CHARACTER_MANAGER::SpawnMoveGroup(uint32_t dwVnum, int32_t lMapIndex, int s
 		ex = ecs::PlayerRuntime::GetX(spawned) + number(300, 500);
 		ey = ecs::PlayerRuntime::GetY(spawned) + number(300, 500);
 
-		if (m_selectedStone != entt::null)
-			CombatSystem::SetStone(spawned, m_selectedStone);
+		if (selectedStone != entt::null)
+			CombatSystem::SetStone(spawned, selectedStone);
 		else if (pkParty != entt::null)
 		{
 			PartySystem::Join(pkParty, ecs::PlayerRuntime::GetPacketVID(spawned));
-			PartySystem::Link(pkParty, spawned);
+			if (g_registry.valid(spawned))
+				PartySystem::Link(pkParty, spawned);
 		}
 		else if (master == entt::null)
 		{
 			master = spawned;
-			ecs::PlayerRuntime::SetRegen(master, pkRegen);
+			const bool linked = ecs::PlayerRuntime::SetRegen(master, pkRegen);
+			if (pkRegen && !linked) return false;
+			if (!g_registry.valid(master)) return linked;
 
 			pkParty = CPartyManager::instance().CreateParty(master);
 		}
+		if (!g_registry.valid(spawned)) continue;
 		if (bAggressive)
 			CombatSystem::SetAggressive(spawned);
 
-		if (ecs::MovementSystem::Goto(spawned, tx, ty))
+		if (g_registry.valid(spawned) && ecs::MovementSystem::Goto(spawned, tx, ty) && g_registry.valid(spawned))
 			ecs::MovementSystem::SendMovePacket(spawned, FUNC_WAIT, 0, 0, 0, 0);
 	}
 
 	return true;
 }
 
-bool CHARACTER_MANAGER::SpawnGroupGroup(uint32_t dwVnum, int32_t lMapIndex, int sx, int sy, int ex, int ey, LPREGEN pkRegen, bool bAggressive_, entt::entity pDungeon)
+bool CHARACTER_MANAGER::SpawnGroupGroup(uint32_t dwVnum, int32_t lMapIndex, int sx, int sy, int ex, int ey, ecs::spawn::Handle pkRegen, bool bAggressive_, entt::entity pDungeon)
 {
 	const uint32_t dwGroupID = CMobManager::Instance().GetGroupFromGroupGroup(dwVnum);
 
@@ -998,7 +1004,7 @@ bool CHARACTER_MANAGER::SpawnGroupGroup(uint32_t dwVnum, int32_t lMapIndex, int 
 	}
 }
 
-entt::entity CHARACTER_MANAGER::SpawnGroup(uint32_t dwVnum, int32_t lMapIndex, int sx, int sy, int ex, int ey, LPREGEN pkRegen, bool bAggressive_, entt::entity pDungeon)
+entt::entity CHARACTER_MANAGER::SpawnGroup(uint32_t dwVnum, int32_t lMapIndex, int sx, int sy, int ex, int ey, ecs::spawn::Handle pkRegen, bool bAggressive_, entt::entity pDungeon)
 {
 
 	if (!dwVnum)
@@ -1019,12 +1025,14 @@ entt::entity CHARACTER_MANAGER::SpawnGroup(uint32_t dwVnum, int32_t lMapIndex, i
 
 	bool bSpawnedByStone = false;
 	bool bAggressive = bAggressive_;
+	// Explicit regen ownership takes precedence over an ambient stone summon.
+	const auto selectedStone = pkRegen ? entt::null : m_selectedStone;
 
-	if (m_selectedStone != entt::null)
+	if (selectedStone != entt::null)
 	{
 		bSpawnedByStone = true;
 
-		if (ecs::SocialSystem::GetDungeon(m_selectedStone) != entt::null)
+		if (ecs::SocialSystem::GetDungeon(selectedStone) != entt::null)
 			bAggressive = true;
 	}
 
@@ -1034,7 +1042,7 @@ entt::entity CHARACTER_MANAGER::SpawnGroup(uint32_t dwVnum, int32_t lMapIndex, i
 	{
 		const entt::entity spawned = SpawnMobRange(c_rdwMembers[i], lMapIndex, sx, sy, ex, ey, true, bSpawnedByStone);
 
-		if (spawned == entt::null)
+		if (spawned == entt::null || !g_registry.valid(spawned))
 		{
 			if (i == 0)
 				return entt::null;
@@ -1046,28 +1054,35 @@ entt::entity CHARACTER_MANAGER::SpawnGroup(uint32_t dwVnum, int32_t lMapIndex, i
 			leader = spawned;
 
 		ecs::SocialSystem::SetDungeon(spawned, pDungeon);
+		if (!g_registry.valid(spawned)) {
+			if (i == 0) return entt::null;
+			continue;
+		}
 
 		sx = ecs::PlayerRuntime::GetX(spawned) - number(300, 500);
 		sy = ecs::PlayerRuntime::GetY(spawned) - number(300, 500);
 		ex = ecs::PlayerRuntime::GetX(spawned) + number(300, 500);
 		ey = ecs::PlayerRuntime::GetY(spawned) + number(300, 500);
 
-		if (m_selectedStone != entt::null)
-			CombatSystem::SetStone(spawned, m_selectedStone);
+		if (selectedStone != entt::null)
+			CombatSystem::SetStone(spawned, selectedStone);
 		else if (pkParty != entt::null)
 		{
 			PartySystem::Join(pkParty, ecs::PlayerRuntime::GetPacketVID(spawned));
-			PartySystem::Link(pkParty, spawned);
+			if (g_registry.valid(spawned))
+				PartySystem::Link(pkParty, spawned);
 		}
 		else if (master == entt::null)
 		{
 			master = spawned;
-			ecs::PlayerRuntime::SetRegen(master, pkRegen);
+			const bool linked = ecs::PlayerRuntime::SetRegen(master, pkRegen);
+			if (pkRegen && !linked) return entt::null;
+			if (!g_registry.valid(master)) return linked ? leader : entt::null;
 
 			pkParty = CPartyManager::instance().CreateParty(master);
 		}
 
-		if (bAggressive)
+		if (g_registry.valid(spawned) && bAggressive)
 			CombatSystem::SetAggressive(spawned);
 	}
 

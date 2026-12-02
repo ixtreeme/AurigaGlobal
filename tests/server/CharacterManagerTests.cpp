@@ -367,7 +367,7 @@ void Save(entt::entity) {}
 const DESC_MANAGER::DESC_SET& DESC_MANAGER::GetClientSet() { Unexpected(); }
 void ecs::SessionSystem::Disconnect(entt::entity, const char*) { Unexpected(); }
 entt::entity MountSystem::GetRider(entt::entity) { return entt::null; }
-void ecs::PlayerRuntime::SetRegen(entt::entity, LPREGEN) { Unexpected(); }
+bool ecs::PlayerRuntime::SetRegen(entt::entity, ecs::spawn::Handle) { Unexpected(); }
 TEMP_BUFFER::TEMP_BUFFER(int, bool) { Unexpected(); }
 TEMP_BUFFER::~TEMP_BUFFER() = default;
 const void* TEMP_BUFFER::read_peek() { Unexpected(); }

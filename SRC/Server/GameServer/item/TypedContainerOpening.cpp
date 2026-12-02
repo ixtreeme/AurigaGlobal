@@ -80,7 +80,7 @@ void ApplyWorldRewards(std::span<const items::ContainerWorldReward> rewards,int3
 {
     for(const auto& reward:rewards) {
         if(reward.kind==items::LootRewardKind::SpawnMonster){const auto mob=CHARACTER_MANAGER::instance().SpawnMobEntity(reward.definition,map,x+number(-500,500),y+number(-500,500),0,true,-1);if(mob!=entt::null)CombatSystem::SetAggressive(mob);}
-        else if(reward.kind==items::LootRewardKind::SpawnMonsterGroup)CHARACTER_MANAGER::instance().SpawnGroup(reward.definition,map,x-number(300,500),y-number(300,500),x+number(300,500),y+number(300,500),nullptr,true);
+        else if(reward.kind==items::LootRewardKind::SpawnMonsterGroup)CHARACTER_MANAGER::instance().SpawnGroup(reward.definition,map,x-number(300,500),y-number(300,500),x+number(300,500),y+number(300,500),{},true);
     }
 }
 Status Refusal(items::ContainerOpeningError e)

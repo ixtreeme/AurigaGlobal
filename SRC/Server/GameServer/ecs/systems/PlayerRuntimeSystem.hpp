@@ -6,6 +6,7 @@
 #include <string_view>
 
 #include "../../core/typedef.h"
+#include "../map/SpawnHandle.hpp"
 #include "../components/session_components.hpp"
 
 class CArena;
@@ -64,7 +65,9 @@ void SetProto(entt::entity e, const CMob* pkMob);
 // The prototype relation validated against CMobManager: a stale vnum or a
 // replaced prototype answers null instead of a possibly freed pointer.
 const CMob* GetProto(entt::entity e);
-void SetRegen(entt::entity e, LPREGEN regen);
+// True once the relation was accepted, even if an observer immediately removes
+// it. The spawn runtime must not roll back a slot already released by that hook.
+bool SetRegen(entt::entity e, spawn::Handle regen);
 void SetCoward(entt::entity e);
 void SetNoAttackShinsu(entt::entity e);
 void SetNoAttackChunjo(entt::entity e);

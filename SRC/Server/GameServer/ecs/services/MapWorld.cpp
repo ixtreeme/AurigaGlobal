@@ -33,6 +33,7 @@
 #include "../systems/VisibilitySystem.hpp"
 #include "SpatialService.hpp"
 #include "../components/identity_components.hpp"
+#include "../components/ai_components.hpp"
 
 #include <nlohmann/json.hpp>
 #include <vector>
@@ -42,9 +43,16 @@ uint16_t ecs::MapWorld::current_sectree_version = MAKEWORD(0, 3);
 ecs::MapWorld::MapWorld()
 {
     MembershipOps().Configure(MapGameplayHooks());
+    spawnOriginConnection_ = g_registry.on_destroy<ecs::RegenOrigin>().connect<&MapWorld::SpawnOriginDestroyed>(*this);
 }
 
 ecs::MapWorld::~MapWorld() = default;
+
+void ecs::MapWorld::SpawnOriginDestroyed(entt::registry& actors, entt::entity actor) {
+    const auto origin = actors.get<ecs::RegenOrigin>(actor).regen;
+    spawnRuntime_.ConfirmLink(origin, actor);
+    spawnRuntime_.Release(origin);
+}
 
 // -----------------------------------------------------------------------------
 // -----------------------------------------------------------------------------

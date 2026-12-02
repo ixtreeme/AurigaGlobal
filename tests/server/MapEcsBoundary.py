@@ -26,6 +26,10 @@ for path in (*game.rglob('*'), *(root / 'tests/server').rglob('*')):
             errors.append(relative + ': native map object or alias')
         if re.search(r'\b(?:MapAdapters|MapAllocation|MapFacade|SectorFacade|MapNativeAdapter|BootstrapAdapters)\b', code):
             errors.append(relative + ': retired diagnostic attachment API')
+        if re.search(r'\b(?:LPREGEN|LPREGEN_EXCEPTION|REGEN|REGEN_EXCEPTION|regen_event_info|dungeon_regen_event_info|regen_list|regen_exception_list)\b', code):
+            errors.append(relative + ': retired pointer-based spawn state')
+        if (relative.endswith('/world/regen.cpp') or '/ecs/map/Spawn' in relative) and re.search(r'\b(?:LPEVENT|event_create|event_cancel|event_reset_time)\b', code):
+            errors.append(relative + ': generic event timer returned to ECS spawn scheduling')
 for name in ('sectree.h', 'sectree.cpp', 'sectree_map.cpp', 'sectree_manager.h', 'sectree_manager.cpp', 'MapNativeAdapter.hpp', 'MapNativeAdapter.cpp'):
     if (game / 'world' / name).exists():
         errors.append('world/' + name + ': native implementation returned to production')

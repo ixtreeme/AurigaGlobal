@@ -115,7 +115,6 @@ namespace DungeonSystem
 
 		state->completed = false;
 		state->deadEvent = nullptr;
-		state->regenId = 0;
 	}
 
 	void Destroy(entt::entity dungeon)
@@ -886,43 +885,11 @@ namespace DungeonSystem
 		regen_do(filename, state->mapIndex, geometry->baseX, geometry->baseY, dungeon, once);
 	}
 
-	void AddRegen(entt::entity dungeon, LPREGEN regen)
-	{
-		ecs::DungeonState* state = Find(dungeon);
-		if (!state || !regen)
-			return;
-
-		regen->id = state->regenId++;
-		state->regens.push_back(regen);
-	}
-
 	void ClearRegen(entt::entity dungeon)
 	{
-		ecs::DungeonState* state = Find(dungeon);
-		if (!state)
+		if (!Find(dungeon))
 			return;
-
-		for (auto it = state->regens.begin(); it != state->regens.end(); ++it)
-		{
-			LPREGEN regen = *it;
-
-			event_cancel(&regen->event);
-			delete regen;
-		}
-		state->regens.clear();
-	}
-
-	bool IsValidRegen(entt::entity dungeon, LPREGEN regen, size_t regen_id) {
-		ecs::DungeonState* state = Find(dungeon);
-		if (!state)
-			return false;
-
-		auto it = std::find(state->regens.begin(), state->regens.end(), regen);
-		if (it == state->regens.end()) {
-			return false;
-		}
-		LPREGEN found = *it;
-		return (found->id == regen_id);
+		ecs::MapWorld::instance().SpawnRuntime().EraseDungeon(dungeon);
 	}
 
 	void KillAll(entt::entity dungeon)

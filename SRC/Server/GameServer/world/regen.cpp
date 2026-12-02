@@ -1,653 +1,275 @@
 #include "stdafx.h"
-#include "../ecs/systems/PlayerRuntimeSystem.hpp"
-#include <Core/Logging.hpp>
-#include "config.h"
-#include "char_interface.hpp"
-#include "char_manager.h"
-#include "../ecs/systems/CombatSystem.hpp"
-#include "../ecs/systems/SocialSystem.hpp"
 #include "regen.h"
-#include "JsonFile.h"
+#include "../ecs/services/MapWorld.hpp"
+#include "../ecs/services/SpawnService.hpp"
+#include "../ecs/systems/PlayerRuntimeSystem.hpp"
+#include "../ecs/systems/SocialSystem.hpp"
+#include "../ecs/systems/CombatSystem.hpp"
+#include "char_manager.h"
 #include "mob_manager.h"
-
-#include <nlohmann/json.hpp>
+#include "config.h"
+#include "utils.h"
+#include "JsonFile.h"
 #include "dungeon.h"
+#include <Core/Logging.hpp>
+#include <nlohmann/json.hpp>
+#include <algorithm>
+#include <limits>
 
+namespace {
+using ecs::spawn::Definition;
+using ecs::spawn::Handle;
+using ecs::spawn::Kind;
 
-#include "desc.h"
+int64_t NowPulse() { return thecore_heart ? std::max<int64_t>(0, thecore_pulse()) : 0; }
 
-LPREGEN	regen_list = nullptr;
-LPREGEN_EXCEPTION regen_exception_list = nullptr;
-
-bool is_regen_exception(int32_t x, int32_t y)
-{
-	LPREGEN_EXCEPTION exc;
-
-	for (exc = regen_exception_list; exc; exc = exc->next)
-	{
-		if (exc->sx <= x && exc->sy <= y)
-			if (exc->ex >= x && exc->ey >= y)
-				return true;
-	}
-
-	return false;
+bool Current(const Definition& definition) {
+    auto* world = ecs::MapWorld::instance_ptr();
+    if (!world) return false;
+    auto& maps = world->MapRuntime();
+    if (!maps.Valid(definition.map) || maps.IsDraining(definition.map) ||
+        maps.Find(definition.mapIndex) != definition.map) return false;
+    if (definition.dungeon != entt::null) {
+        const auto* dungeon = DungeonSystem::Find(definition.dungeon);
+        if (!dungeon || dungeon->mapHandle != definition.map) return false;
+    }
+    return true;
 }
 
-static void regen_spawn_dungeon(LPREGEN regen, entt::entity pDungeon, bool bOnce)
-{
-	uint32_t	num;
-	uint32_t	i;
-
-	num = (regen->max_count - regen->count);
-
-	if (!num)
-		return;
-
-	for (i = 0; i < num; ++i)
-	{
-		entt::entity mob = entt::null;
-
-		if (regen->type == REGEN_TYPE_ANYWHERE)
-		{
-			mob = CHARACTER_MANAGER::instance().SpawnMobRandomPosition(regen->vnum, regen->lMapIndex);
-
-			if (mob != entt::null)
-			{
-				++regen->count;
-				ecs::SocialSystem::SetDungeon(mob, pDungeon);
-			}
-		}
-		else if (regen->sx == regen->ex && regen->sy == regen->ey)
-		{
-			mob = CHARACTER_MANAGER::instance().SpawnMobEntity(regen->vnum,
-					regen->lMapIndex,
-					regen->sx,
-					regen->sy,
-					regen->z_section,
-					false,
-					regen->direction == 0 ? number(0, 7) * 45 : (regen->direction - 1) * 45);
-
-			if (mob != entt::null)
-			{
-				++regen->count;
-				ecs::SocialSystem::SetDungeon(mob, pDungeon);
-			}
-		}
-		else
-		{
-			if (regen->type == REGEN_TYPE_MOB)
-			{
-				mob = CHARACTER_MANAGER::Instance().SpawnMobRange(regen->vnum, regen->lMapIndex, regen->sx, regen->sy, regen->ex, regen->ey, true);
-
-				if (mob != entt::null)
-				{
-					++regen->count;
-					ecs::SocialSystem::SetDungeon(mob, pDungeon);
-				}
-			}
-			else if (regen->type == REGEN_TYPE_GROUP)
-			{
-				if (CHARACTER_MANAGER::Instance().SpawnGroup(regen->vnum, regen->lMapIndex, regen->sx, regen->sy, regen->ex, regen->ey, bOnce ? nullptr : regen, regen->is_aggressive, pDungeon) != entt::null)
-					++regen->count;
-			}
-			else if (regen->type == REGEN_TYPE_GROUP_GROUP)
-			{
-				if (CHARACTER_MANAGER::Instance().SpawnGroupGroup(regen->vnum, regen->lMapIndex, regen->sx, regen->sy, regen->ex, regen->ey, bOnce ? nullptr : regen, regen->is_aggressive, pDungeon))
-					++regen->count;
-			}
-		}
-
-		if (mob != entt::null && !bOnce)
-			ecs::PlayerRuntime::SetRegen(mob, regen);
-		
+// One logical slot is one mob or one group leader. Fill reserves it before
+// entering these gameplay callbacks; once linked, destruction returns the slot
+// through RegenOrigin's on_destroy hook even if construction destroys the actor.
+bool Spawn(Handle owner, const Definition& definition) {
+    if (!Current(definition)) return false;
+    auto& characters = CHARACTER_MANAGER::instance();
+    entt::entity mob = entt::null;
+    if (definition.kind == Kind::Anywhere) {
+        mob = characters.SpawnMobRandomPosition(definition.vnum, definition.mapIndex);
+    } else if (definition.sx == definition.ex && definition.sy == definition.ey) {
+        mob = characters.SpawnMobEntity(definition.vnum, definition.mapIndex,
+            definition.sx, definition.sy, definition.zSection, false,
+            definition.direction == 0 ? number(0, 7) * 45 : (definition.direction - 1) * 45);
+    } else if (definition.kind == Kind::Mob) {
+        // Preserve the established global/dungeon range-spawn flags.
+        mob = definition.global
+            ? characters.SpawnMobRange(definition.vnum, definition.mapIndex, definition.sx, definition.sy,
+                definition.ex, definition.ey, true, definition.aggressive, definition.aggressive)
+            : characters.SpawnMobRange(definition.vnum, definition.mapIndex, definition.sx, definition.sy,
+                definition.ex, definition.ey, true);
+    } else if (definition.kind == Kind::Group) {
+        return characters.SpawnGroup(definition.vnum, definition.mapIndex, definition.sx, definition.sy,
+            definition.ex, definition.ey, owner, definition.aggressive, definition.dungeon) != entt::null;
+    } else if (definition.kind == Kind::GroupGroup) {
+        return characters.SpawnGroupGroup(definition.vnum, definition.mapIndex, definition.sx, definition.sy,
+            definition.ex, definition.ey, owner, definition.aggressive, definition.dungeon);
+    }
+    if (mob == entt::null || !g_registry.valid(mob)) return false;
+    if (!definition.global) ecs::SocialSystem::SetDungeon(mob, definition.dungeon);
+    if (!g_registry.valid(mob) || !Current(definition)) return false;
+    const bool linked = ecs::PlayerRuntime::SetRegen(mob, owner);
 #ifdef __DEFENSE_WAVE__
-		if (pDungeon != entt::null)
-		{
-			const entt::entity mast = DungeonSystem::GetMast(pDungeon);
-			// A group regen never sets mob, and a spawn that failed leaves it null.
-			if (mob != entt::null && ecs::PlayerRuntime::IsValid(mast))
-			{
-				CombatSystem::SetVictim(mob, mast);
-			}
-		}
+    if (linked && g_registry.valid(mob) && definition.dungeon != entt::null) {
+        const auto mast = DungeonSystem::GetMast(definition.dungeon);
+        if (ecs::PlayerRuntime::IsValid(mast)) CombatSystem::SetVictim(mob, mast);
+    }
 #endif
-	}
+    return linked;
 }
 
-static void regen_spawn(LPREGEN regen, bool bOnce)
-{
-	uint32_t	num;
-	uint32_t	i;
-
-	num = (regen->max_count - regen->count);
-
-	if (!num)
-		return;
-
-	for (i = 0; i < num; ++i)
-	{
-		entt::entity mob = entt::null;
-
-		if (regen->type == REGEN_TYPE_ANYWHERE)
-		{
-			mob = CHARACTER_MANAGER::instance().SpawnMobRandomPosition(regen->vnum, regen->lMapIndex);
-
-			if (mob != entt::null)
-				++regen->count;
-		}
-		else if (regen->sx == regen->ex && regen->sy == regen->ey)
-		{
-			mob = CHARACTER_MANAGER::instance().SpawnMobEntity(regen->vnum,
-					regen->lMapIndex,
-					regen->sx,
-					regen->sy,
-					regen->z_section,
-					false,
-					regen->direction == 0 ? number(0, 7) * 45 : (regen->direction - 1) * 45);
-
-			if (mob != entt::null)
-				++regen->count;
-		}
-		else
-		{
-			if (regen->type == REGEN_TYPE_MOB)
-			{
-				mob = CHARACTER_MANAGER::Instance().SpawnMobRange(regen->vnum, regen->lMapIndex, regen->sx, regen->sy, regen->ex, regen->ey, true, regen->is_aggressive, regen->is_aggressive );
-
-				if (mob != entt::null)
-					++regen->count;
-			}
-			else if (regen->type == REGEN_TYPE_GROUP)
-			{
-				if (CHARACTER_MANAGER::Instance().SpawnGroup(regen->vnum, regen->lMapIndex, regen->sx, regen->sy, regen->ex, regen->ey, bOnce ? nullptr : regen, regen->is_aggressive) != entt::null)
-					++regen->count;
-			}
-			else if (regen->type == REGEN_TYPE_GROUP_GROUP)
-			{
-				if (CHARACTER_MANAGER::Instance().SpawnGroupGroup(regen->vnum, regen->lMapIndex, regen->sx, regen->sy, regen->ex, regen->ey, bOnce ? nullptr : regen, regen->is_aggressive))
-					++regen->count;
-			}
-		}
-
-		if (mob != entt::null && !bOnce)
-			ecs::PlayerRuntime::SetRegen(mob, regen);
-	}
+void SpawnOnce(const Definition& definition) {
+    for (int i = 0; i < definition.maxCount && Current(definition); ++i) Spawn({}, definition);
 }
 
-EVENTFUNC(dungeon_regen_event)
-{
-	dungeon_regen_event_info* info = dynamic_cast<dungeon_regen_event_info*>( event->info );
-
-	if ( info == nullptr)
-	{
-		LOG_ERROR("dungeon_regen_event> <Factor> Null pointer");
-		return 0;
-	}
-
-	const entt::entity pDungeon = info->dungeon;
-	if (!DungeonSystem::IsValid(pDungeon) || info->regen == nullptr) {
-		return 0;
-	}
-
-	LPREGEN	regen = info->regen;
-	if (regen->time == 0)
-	{
-		regen->event = nullptr;
-	}
-
-	regen_spawn_dungeon(regen, pDungeon, false);
-	return PASSES_PER_SEC(regen->time);
+int64_t FirstDeadline(uint32_t seconds) {
+    const auto now = NowPulse();
+    const auto maximum = std::numeric_limits<int64_t>::max();
+    const uint64_t delaySeconds = uint64_t(seconds) + uint64_t(number(0, 16));
+    const auto passes = std::max(1, passes_per_sec);
+    const auto ticks = delaySeconds > uint64_t(maximum / passes) ? maximum : int64_t(delaySeconds * passes);
+    const auto delay = std::max<int64_t>(1, ticks);
+    return now > maximum - delay ? maximum : now + delay;
 }
 
-namespace
-{
-	bool RegenTypeFromToken(const std::string& token, REGEN& regen)
-	{
-		if (token == "mob")
-		{
-			regen.type = REGEN_TYPE_MOB;
-			return true;
-		}
-
-		if (token == "group")
-		{
-			regen.type = REGEN_TYPE_GROUP;
-			return true;
-		}
-
-		if (token == "group_aggressive")
-		{
-			regen.type = REGEN_TYPE_GROUP;
-			regen.is_aggressive = true;
-			return true;
-		}
-
-		if (token == "exception")
-		{
-			regen.type = REGEN_TYPE_EXCEPTION;
-			return true;
-		}
-
-		if (token == "group_group")
-		{
-			regen.type = REGEN_TYPE_GROUP_GROUP;
-			return true;
-		}
-
-		if (token == "anywhere")
-		{
-			regen.type = REGEN_TYPE_ANYWHERE;
-			return true;
-		}
-
-		LOG_ERROR("RegenFromJson: unknown regen type '{}'", token);
-		exit(1);
-	}
-
-	bool RegenFromJson(const nlohmann::json& entry, REGEN& regen)
-	{
-		if (!RegenTypeFromToken(entry.value("type", std::string()), regen))
-			return false;
-
-		const int x = entry.value("x", 0);
-		const int y = entry.value("y", 0);
-		const int range_x = entry.value("range_x", 0);
-		const int range_y = entry.value("range_y", 0);
-
-		regen.sx = x;
-		regen.sy = y;
-
-		// Same maths as the old MODE_EX / MODE_EY.
-		regen.sx -= range_x;
-		regen.ex = regen.sx + range_x * 2;
-
-		regen.sy -= range_y;
-		regen.ey = regen.sy + range_y * 2;
-
-		regen.sx *= 100;
-		regen.ex *= 100;
-
-		regen.sy *= 100;
-		regen.ey *= 100;
-
-		regen.z_section = static_cast<uint8_t>(entry.value("z", 0));
-		regen.direction = static_cast<uint8_t>(entry.value("dir", 0));
-		// "time" is already in seconds; "percent" is kept in the JSON only
-		// (the old parser read but never used it).
-		regen.time = entry.value("time", 0u);
-		regen.max_count = entry.value("count", 0);
-		regen.vnum = entry.value("vnum", 0);
-		return true;
-	}
+bool Parse(const nlohmann::json& entry, int32_t mapIndex, int baseX, int baseY, Definition& definition) {
+    const auto token = entry.value("type", std::string());
+    if (token == "mob") definition.kind = Kind::Mob;
+    else if (token == "group" || token == "group_aggressive") {
+        definition.kind = Kind::Group; definition.aggressive = token == "group_aggressive";
+    } else if (token == "exception") definition.kind = Kind::Exception;
+    else if (token == "group_group") definition.kind = Kind::GroupGroup;
+    else if (token == "anywhere") definition.kind = Kind::Anywhere;
+    else {
+        LOG_ERROR("RegenFromJson: unknown regen type '{}'", token);
+        return false;
+    }
+    const auto x = entry.value("x", int64_t{}), y = entry.value("y", int64_t{});
+    const auto rangeX = entry.value("range_x", int64_t{}), rangeY = entry.value("range_y", int64_t{});
+    // Content coordinates use signed 32-bit world pixels. Bound each source
+    // operand before arithmetic so malformed content cannot overflow a sum.
+    constexpr int64_t limit = std::numeric_limits<int32_t>::max() / 100;
+    if (x < -limit || x > limit || y < -limit || y > limit ||
+        rangeX < -limit || rangeX > limit || rangeY < -limit || rangeY > limit) return false;
+    auto lowX = (x - rangeX) * 100 + baseX, highX = (x + rangeX) * 100 + baseX;
+    auto lowY = (y - rangeY) * 100 + baseY, highY = (y + rangeY) * 100 + baseY;
+    if (lowX > highX) std::swap(lowX, highX);
+    if (lowY > highY) std::swap(lowY, highY);
+    const auto fits = [](int64_t value) { return value >= std::numeric_limits<int32_t>::min() && value <= std::numeric_limits<int32_t>::max(); };
+    if (!fits(lowX) || !fits(highX) || !fits(lowY) || !fits(highY)) return false;
+    definition.mapIndex = mapIndex;
+    definition.map = ecs::MapWorld::instance().MapRuntime().Find(mapIndex);
+    definition.sx = int32_t(lowX); definition.ex = int32_t(highX);
+    definition.sy = int32_t(lowY); definition.ey = int32_t(highY);
+    definition.zSection = static_cast<uint8_t>(entry.value("z", 0));
+    definition.direction = static_cast<uint8_t>(entry.value("dir", 0));
+    const auto interval = entry.value("time", int64_t{});
+    if (interval < 0 || uint64_t(interval) > std::numeric_limits<uint32_t>::max()) return false;
+    definition.intervalSeconds = uint32_t(interval);
+    definition.maxCount = entry.value("count", 0);
+    definition.vnum = entry.value("vnum", 0);
+    return definition.map && (definition.kind == Kind::Exception ||
+        (definition.maxCount >= 0 && definition.vnum > 0));
 }
 
-bool regen_do(const char* filename, int32_t lMapIndex, int base_x, int base_y, entt::entity pDungeon, bool bOnce)
-{
-	if (g_bNoRegen)
-		return true;
-
-	if ( lMapIndex >= 114 && lMapIndex <= 117 )
-		return true;
-
-	LPREGEN regen = nullptr;
-
-	nlohmann::json doc;
-
-	if (!JsonFile::Load(filename, doc) || !doc.contains("regens") || !doc.at("regens").is_array())
-	{
-		LOG_ERROR("SYSTEM: regen_do: {}: file not found", filename);
-		return false;
-	}
-
-	for (const auto& entry : doc.at("regens"))
-	{
-		REGEN tmp{};
-
-		if (!RegenFromJson(entry, tmp))
-			continue;
-
-		if (tmp.type == REGEN_TYPE_MOB ||
-			tmp.type == REGEN_TYPE_GROUP ||
-			tmp.type == REGEN_TYPE_GROUP_GROUP ||
-			tmp.type == REGEN_TYPE_ANYWHERE)
-		{
-			if (!bOnce)
-			{
-				regen = new REGEN;
-				*regen = tmp;
-			}
-			else
-				regen = &tmp;
-
-			if (pDungeon != entt::null)
-				regen->is_aggressive = true;
-
-			regen->lMapIndex = lMapIndex;
-			regen->count = 0;
-
-			regen->sx += base_x;
-			regen->ex += base_x;
-
-			regen->sy += base_y;
-			regen->ey += base_y;
-
-			if (regen->sx > regen->ex)
-			{
-				regen->sx ^= regen->ex;
-				regen->ex ^= regen->sx;
-				regen->sx ^= regen->ex;
-			}
-
-			if (regen->sy > regen->ey)
-			{
-				regen->sy ^= regen->ey;
-				regen->ey ^= regen->sy;
-				regen->sy ^= regen->ey;
-			}
-
-			if (regen->type == REGEN_TYPE_MOB)
-			{
-				const CMob * p = CMobManager::instance().Get(regen->vnum);
-
-				if (!p)
-				{
-					LOG_ERROR("In {}, No mob data by vnum {}", filename, regen->vnum);
-					if (!bOnce) {
-						delete regen;
-					}
-					continue;
-				}
-			}
-
-			if (!bOnce && pDungeon != entt::null)
-			{
-				dungeon_regen_event_info* info = AllocEventInfo<dungeon_regen_event_info>();
-
-				info->regen = regen;
-				info->dungeon = pDungeon;
-
-				regen->event = event_create(dungeon_regen_event, info, PASSES_PER_SEC(number(0, 16)) + PASSES_PER_SEC(regen->time));
-
-				DungeonSystem::AddRegen(pDungeon, regen);
-				// regen_id should be determined at this point,
-				// before the call to ecs::PlayerRuntime::SetRegen()
-			}
-
-			regen_spawn_dungeon(regen, pDungeon, bOnce);
-
-		}
-	}
-
-	return true;
+bool ReadDocument(const char* filename, nlohmann::json& document) {
+    if (!filename || !JsonFile::Load(filename, document) ||
+        !document.contains("regens") || !document.at("regens").is_array()) {
+        LOG_ERROR("SYSTEM: regen: {}: file missing or invalid", filename ? filename : "<null>");
+        return false;
+    }
+    return true;
 }
 
-bool regen_load_in_file(const char* filename, int32_t lMapIndex, int base_x, int base_y)
-{
-	if (g_bNoRegen)
-		return true;
-
-	LPREGEN regen = nullptr;
-
-	nlohmann::json doc;
-
-	if (!JsonFile::Load(filename, doc) || !doc.contains("regens") || !doc.at("regens").is_array())
-	{
-		LOG_ERROR("SYSTEM: regen_do: {}: file not found", filename);
-		return false;
-	}
-
-	for (const auto& entry : doc.at("regens"))
-	{
-		REGEN tmp{};
-
-		if (!RegenFromJson(entry, tmp))
-			continue;
-
-		if (tmp.type == REGEN_TYPE_MOB ||
-			tmp.type == REGEN_TYPE_GROUP ||
-			tmp.type == REGEN_TYPE_GROUP_GROUP ||
-			tmp.type == REGEN_TYPE_ANYWHERE)
-		{
-			regen = &tmp;
-
-			regen->is_aggressive = true;
-
-			regen->lMapIndex = lMapIndex;
-			regen->count = 0;
-
-			regen->sx += base_x;
-			regen->ex += base_x;
-
-			regen->sy += base_y;
-			regen->ey += base_y;
-
-			if (regen->sx > regen->ex)
-			{
-				regen->sx ^= regen->ex;
-				regen->ex ^= regen->sx;
-				regen->sx ^= regen->ex;
-			}
-
-			if (regen->sy > regen->ey)
-			{
-				regen->sy ^= regen->ey;
-				regen->ey ^= regen->sy;
-				regen->sy ^= regen->ey;
-			}
-
-			if (regen->type == REGEN_TYPE_MOB)
-			{
-				const CMob * p = CMobManager::instance().Get(regen->vnum);
-
-				if (!p)
-				{
-					LOG_ERROR("In {}, No mob data by vnum {}", filename, regen->vnum);
-					continue;
-				}
-			}
-
-			regen_spawn(regen, true);
-		}
-	}
-
-	return true;
+bool MobExists(const char* filename, const Definition& definition) {
+    if (definition.kind != Kind::Mob || CMobManager::instance().Get(definition.vnum)) return true;
+    LOG_ERROR("In {}, No mob data by vnum {}", filename, definition.vnum);
+    return false;
+}
 }
 
-EVENTFUNC(regen_event)
-{
-	regen_event_info* info = dynamic_cast<regen_event_info*>( event->info );
+namespace ecs {
+std::size_t SpawnNow(spawn::Handle handle) {
+    auto* world = MapWorld::instance_ptr();
+    return world ? world->SpawnRuntime().Fill(handle, Current, Spawn) : 0;
+}
+void UpdateSpawns(int64_t pulse) {
+    if (auto* world = MapWorld::instance_ptr())
+        world->SpawnRuntime().Update(pulse, std::max(1, passes_per_sec), Current, Spawn);
+}
+}
 
-	if ( info == nullptr)
-	{
-		LOG_ERROR("regen_event> <Factor> Null pointer");
-		return 0;
-	}
+bool is_regen_exception(int32_t x, int32_t y) {
+    const auto* world = ecs::MapWorld::instance_ptr();
+    return world && world->SpawnRuntime().IsException(x, y);
+}
 
-	LPREGEN	regen = info->regen;
+bool regen_do(const char* filename, int32_t mapIndex, int baseX, int baseY, entt::entity dungeon, bool once) {
+    if (g_bNoRegen || (mapIndex >= 114 && mapIndex <= 117)) return true;
+    nlohmann::json document;
+    if (!ReadDocument(filename, document)) return false;
+    auto& runtime = ecs::MapWorld::instance().SpawnRuntime();
+    for (const auto& entry : document.at("regens")) {
+        Definition definition;
+        if (!Parse(entry, mapIndex, baseX, baseY, definition)) {
+            LOG_ERROR("In {}, invalid spawn row rejected", filename); continue;
+        }
+        if (definition.kind == Kind::Exception) continue;
+        definition.dungeon = dungeon;
+        if (dungeon != entt::null) definition.aggressive = true;
+        if (!MobExists(filename, definition)) continue;
+        if (once) { SpawnOnce(definition); continue; }
+        const auto handle = runtime.Create(definition);
+        if (!handle) return false;
+        // Dungeon time=0 retains its initial fill and one delayed attempt.
+        // A persistent non-dungeon regen_do retains its unscheduled fill.
+        if (dungeon != entt::null) runtime.Schedule(handle, FirstDeadline(definition.intervalSeconds));
+        ecs::SpawnNow(handle);
+    }
+    return true;
+}
 
-	if (regen->time == 0)
-		regen->event = nullptr;
-
-	regen_spawn(regen, false);
-	return PASSES_PER_SEC(regen->time);
+bool regen_load_in_file(const char* filename, int32_t mapIndex, int baseX, int baseY) {
+    if (g_bNoRegen) return true;
+    nlohmann::json document;
+    if (!ReadDocument(filename, document)) return false;
+    for (const auto& entry : document.at("regens")) {
+        Definition definition;
+        if (!Parse(entry, mapIndex, baseX, baseY, definition)) {
+            LOG_ERROR("In {}, invalid spawn row rejected", filename); continue;
+        }
+        if (definition.kind == Kind::Exception || !MobExists(filename, definition)) continue;
+        definition.aggressive = true;
+        definition.global = true; // This entry point used the global spawn flags.
+        SpawnOnce(definition);
+    }
+    return true;
 }
 
 #ifdef ENABLE_ATLAS_BOSS
-bool regen_load(const char* filename, int32_t lMapIndex, int base_x, int base_y, bool bossFile)
+bool regen_load(const char* filename, int32_t mapIndex, int baseX, int baseY, bool bossFile)
 #else
-bool regen_load(const char* filename, int32_t lMapIndex, int base_x, int base_y)
+bool regen_load(const char* filename, int32_t mapIndex, int baseX, int baseY)
 #endif
 {
-	if (g_bNoRegen)
-		return true;
-
-	LPREGEN regen = nullptr;
-
-	nlohmann::json doc;
-
-	if (!JsonFile::Load(filename, doc) || !doc.contains("regens") || !doc.at("regens").is_array())
-	{
-		LOG_INFO("SYSTEM: regen_load: {}: file not found", filename);
-		return false;
-	}
-
-	for (const auto& entry : doc.at("regens"))
-	{
-		REGEN tmp{};
-
-		if (!RegenFromJson(entry, tmp))
-			continue;
-
-		if (tmp.type == REGEN_TYPE_MOB ||
-			tmp.type == REGEN_TYPE_GROUP ||
-			tmp.type == REGEN_TYPE_GROUP_GROUP ||
-			tmp.type == REGEN_TYPE_ANYWHERE)
-		{
-			if (test_server)
-			{
-				CMobManager::instance().IncRegenCount(tmp.type, tmp.vnum, tmp.max_count, tmp.time);
-			}
-
-			regen = new REGEN;
-			*regen = tmp;
-			INSERT_TO_TW_LIST(regen, regen_list, prev, next);
-
-			regen->lMapIndex = lMapIndex;
-			regen->count = 0;
-
-			regen->sx += base_x;
-			regen->ex += base_x;
-
-			regen->sy += base_y;
-			regen->ey += base_y;
-
-			if (regen->sx > regen->ex)
-			{
-				regen->sx ^= regen->ex;
-				regen->ex ^= regen->sx;
-				regen->sx ^= regen->ex;
-			}
-
-			if (regen->sy > regen->ey)
-			{
-				regen->sy ^= regen->ey;
-				regen->ey ^= regen->sy;
-				regen->sy ^= regen->ey;
-			}
-			
-			if (regen->type == REGEN_TYPE_MOB)
-			{
-				const CMob * p = CMobManager::instance().Get(regen->vnum);
-
-				if (!p)
-				{
-					LOG_ERROR("In {}, No mob data by vnum {}", filename, regen->vnum);
-				}
-				else if (p->m_table.bType == CHAR_TYPE_NPC || p->m_table.bType == CHAR_TYPE_WARP || p->m_table.bType == CHAR_TYPE_GOTO)
-				{
-					ecs::MapWorld::instance().MapRuntime().Metadata().AddNpc(lMapIndex,
-							p->m_table.bType,
+    if (g_bNoRegen) return true;
+    nlohmann::json document;
+    if (!ReadDocument(filename, document)) return false;
+    auto& world = ecs::MapWorld::instance();
+    auto& runtime = world.SpawnRuntime();
+    for (const auto& entry : document.at("regens")) {
+        Definition definition;
+        if (!Parse(entry, mapIndex, baseX, baseY, definition)) {
+            LOG_ERROR("In {}, invalid spawn row rejected", filename); continue;
+        }
+        if (definition.kind == Kind::Exception) {
+            // Existing exception coordinates are absolute content pixels, without
+            // the map base offset used by ordinary spawn definitions.
+            Definition exception;
+            if (!Parse(entry, mapIndex, 0, 0, exception)) return false;
+            runtime.AddException(exception.map, exception.sx, exception.sy, exception.ex, exception.ey, exception.zSection);
+            continue;
+        }
+        definition.global = true;
+        if (test_server && definition.intervalSeconds != 0)
+            CMobManager::instance().IncRegenCount(static_cast<uint8_t>(definition.kind),
+                definition.vnum, definition.maxCount, definition.intervalSeconds);
+        if (definition.kind == Kind::Mob) {
+            if (const auto* mob = CMobManager::instance().Get(definition.vnum)) {
+                const auto x = int32_t((int64_t(definition.sx) + definition.ex) / 2 - baseX);
+                const auto y = int32_t((int64_t(definition.sy) + definition.ey) / 2 - baseY);
+                if (mob->m_table.bType == CHAR_TYPE_NPC || mob->m_table.bType == CHAR_TYPE_WARP || mob->m_table.bType == CHAR_TYPE_GOTO)
+                    world.MapRuntime().Metadata().AddNpc(mapIndex, mob->m_table.bType,
 #ifdef ENABLE_MULTI_NAMES
-							regen->vnum
+                        definition.vnum,
 #else
-							p->m_table.szLocaleName
+                        mob->m_table.szLocaleName,
 #endif
-							, (regen->sx+regen->ex) / 2 - base_x,
-							(regen->sy+regen->ey) / 2 - base_y);
-				}
-			}
-			
+                        x, y);
 #ifdef ENABLE_ATLAS_BOSS
-			if ((bossFile) && (tmp.type == REGEN_TYPE_MOB)) {
-				const CMob * p = CMobManager::instance().Get(regen->vnum);
-				if (!p)
-					LOG_ERROR("In {}, No mob data by vnum {}", filename, regen->vnum);
-				else {
-					ecs::MapWorld::instance().MapRuntime().Metadata().AddBoss(lMapIndex, p->m_table.bType,
+                if (bossFile) world.MapRuntime().Metadata().AddBoss(mapIndex, mob->m_table.bType,
 #ifdef ENABLE_MULTI_NAMES
-					regen->vnum
+                    definition.vnum,
 #else
-					p->m_table.szLocaleName
+                    mob->m_table.szLocaleName,
 #endif
-					, (regen->sx+regen->ex) / 2 - base_x, (regen->sy+regen->ey) / 2 - base_y, tmp.time);
-				}
-			}
+                    x, y, definition.intervalSeconds);
 #endif
-			
-			//NO_REGEN
-			if (regen->time != 0)
-			{
-				regen_spawn(regen, false);
-
-				regen_event_info* info = AllocEventInfo<regen_event_info>();
-
-				info->regen = regen;
-
-				regen->event = event_create(regen_event, info, PASSES_PER_SEC(number(0, 16)) + PASSES_PER_SEC(regen->time));
-			}
-			//END_NO_REGEN
-		}
-		else if (tmp.type == REGEN_TYPE_EXCEPTION)
-		{
-			LPREGEN_EXCEPTION exc;
-
-			exc = new REGEN_EXCEPTION;
-
-			exc->sx = tmp.sx;
-			exc->sy = tmp.sy;
-			exc->ex = tmp.ex;
-			exc->ey = tmp.ey;
-			exc->z_section = tmp.z_section;
-
-			INSERT_TO_TW_LIST(exc, regen_exception_list, prev, next);
-		}
-	}
-
-	return true;
+            } else LOG_ERROR("In {}, No mob data by vnum {}", filename, definition.vnum);
+        }
+        const auto handle = runtime.Create(definition);
+        if (!handle) return false;
+        // A global interval of zero means disabled, including its initial fill.
+        if (definition.intervalSeconds != 0) {
+            ecs::SpawnNow(handle);
+            if (runtime.Valid(handle)) runtime.Schedule(handle, FirstDeadline(definition.intervalSeconds));
+        }
+    }
+    return true;
 }
 
-void regen_free(void)
-{
-	LPREGEN		regen, next_regen;
-	LPREGEN_EXCEPTION	exc, next_exc;
-
-	for (regen = regen_list; regen; regen = next_regen)
-	{
-		next_regen = regen->next;
-
-		event_cancel(&regen->event);
-		delete regen;
-	}
-
-	regen_list = nullptr;
-
-	for (exc = regen_exception_list; exc; exc = next_exc)
-	{
-		next_exc = exc->next;
-
-		delete exc;
-	}
-
-	regen_exception_list = nullptr;
+void regen_free() {
+    if (auto* world = ecs::MapWorld::instance_ptr()) world->SpawnRuntime().Clear();
 }
-
-void regen_reset(int x, int y)
-{
-	LPREGEN regen;
-
-	for (regen = regen_list; regen; regen = regen->next)
-	{
-		if (!regen->event)
-			continue;
-
-		if (x != 0 || y != 0)
-		{
-			if (x >= regen->sx && x <= regen->ex)
-				if (y >= regen->sy && y <= regen->ey)
-					event_reset_time(regen->event, 1);
-		}
-		else
-			event_reset_time(regen->event, 1);
-	}
+void regen_reset(int x, int y) {
+    if (auto* world = ecs::MapWorld::instance_ptr()) world->SpawnRuntime().ResetGlobal(x, y, NowPulse());
 }
 

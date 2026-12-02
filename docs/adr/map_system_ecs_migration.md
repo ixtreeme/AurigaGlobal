@@ -2,11 +2,13 @@
 
 Date: 2026-12-01. Updated: 2026-12-02. Branch: `map-system-to-ecs`.
 Status: directory, sector storage, map catalog, queries, membership/activation,
-terrain, bootstrap and private-map lifetime are implemented in ECS services.
+terrain, bootstrap, private-map lifetime and spawn/respawn state/deadlines are
+implemented in ECS services.
 Native map/sector facades and their optional runtime attachment APIs are removed
-from both gameplay and diagnostic fixtures. Platform file I/O, legacy respawn
-records/events and interserver map routing remain. CH/zone management is later.
-The seventeenth checkpoint records the current removal and validation status;
+from both gameplay and diagnostic fixtures. Pointer-linked `REGEN` records and
+their generic-event timers are also retired. Platform file I/O, unrelated gameplay
+events and interserver map routing remain. CH/zone management is later.
+The eighteenth checkpoint records the current removal and validation status;
 earlier checkpoints describe the architecture and checks at their historical
 stage. This is not a completed playable release.
 
@@ -627,6 +629,56 @@ unchanged. Legacy `REGEN` records/events, integer content/routing indices, the
 64-map interserver registration capacity, CH consolidation and dynamic zone
 ownership/split/merge/parallel mutation remain separate work.
 
+## Eighteenth checkpoint: ECS spawn/respawn records and deadlines
+
+`ecs::MapWorld` now owns `ecs::spawn::Runtime`, a private EnTT registry for immutable
+spawn definitions, population counts, exceptions and schedule state. Spawn origins
+retain world-scoped generation handles instead of `REGEN*`. Global pointer lists,
+per-rule `LPEVENT` timers and dungeon-specific regen pointer lists/IDs are removed.
+The JSON loading entry points feed the same ECS runtime; their file format remains.
+
+A stable deadline heap indexes ECS schedules by generation and schedule revision.
+Idle updates do not scan every spawn rule. Resets invalidate old heap entries;
+bounded compaction discards stale entries. Callbacks that erase, recreate or
+explicitly reschedule a rule cannot revive its old deadline. Late updates dispatch
+one fill per rule and schedule from the current pulse, without a catch-up burst.
+Fill validates map/dungeon identity before each attempt and before rescheduling.
+Map drain clears owned records/exceptions, and dungeon cleanup erases its rules.
+
+Population is reserved before gameplay construction. The actor-origin installation
+handshake (`BeginLink`/`ConfirmLink`) distinguishes an unlinked failure from a
+linked actor whose observer throws or immediately destroys it. Origin removal
+confirms the matching candidate before releasing the slot; destruction of an older
+actor cannot confirm a new attempt. Nested initial fills of different rules remain
+allowed, while recursive same-handle cycles and nested scheduler updates are blocked.
+
+Global time-zero rules remain disabled. Dungeon time-zero rules retain initial
+fill and one delayed attempt, while one-shot calls install no persistent origin.
+The existing no-regen/map-suppression policy and interval/jitter rules remain.
+Reset ignores an actively processing global rule, matching the old event API.
+The heartbeat runs ECS spawn dispatch after `event_process` on the owner thread.
+Same-pulse ordering between generic events and respawns therefore changes: generic
+events complete first, instead of sharing the former interleaved event heap.
+An actor disposed on that exact pulse may free a slot for immediate refill rather
+than waiting another interval. Stable ties within spawn schedules are preserved;
+cross-subsystem same-pulse order is not claimed unchanged.
+
+The native Release build and all 49 selected CTests passed. The real loader/mob
+lifecycle fixture passed 106 checks, including groups and dungeon cleanup; the
+pure spawn runtime passed 92 checks under AddressSanitizer without diagnostics.
+The changed Unity Editor validator compiled under pinned 6000.3.27f1, with all
+2078 production code files and 25 pinned packages matching the active workspace.
+The final fresh live flow passed 64 checks: normal damage/death/removal/new VID,
+purge/removal/another new VID, two TLS sessions, eight movement broadcasts, four
+core warps and private-map entry/return. All three game worlds proved ECS-only;
+five child processes and the owned SQL clone stopped normally, and the original
+spawn content hash was restored. First live fixture/validator failures and their
+corrections are documented with raw evidence; no fresh TLS crowd, rendering or
+target-VPS performance result is asserted here.
+See [the spawn retirement report](../reports/map_ecs_spawn_retirement_2026-12-02.md)
+for the final evidence and remaining gates. No protocol, SQL schema, runtime client
+source, adaptive worker algorithm or general tick policy changes are introduced.
+
 ## Alternatives and next checkpoints
 
 Keeping an ECS mirror beside the native map index would allow the two to drift.
@@ -642,8 +694,11 @@ map storage work from the remaining services and concurrency changes:
    snapshots remain separate. Dense visibility and real TLS movement/combat have
    been profiled; combat fan-out tails and off-host/VPS capacity remain unresolved.
    These measurements do not establish parallel world mutation safety.
-3. **Respawn state and scheduling:** migrate the remaining pointer-linked `REGEN`
-   records and legacy events while preserving actual spawning and content behavior.
+3. **Respawn state and scheduling:** implemented in a map-world-owned ECS runtime,
+   replacing pointer-linked `REGEN` records and timers. Confirmed actor-origin
+   links govern population release; dedicated correctness and playable-flow
+   verification accompany the eighteenth checkpoint. Other gameplay event types
+   still use the existing general event system.
 4. **Zone ownership:** introduce one authoritative writer for each simulation
    zone, boundary read snapshots and validated command application. Define
    transfer barriers before allowing parallel mutation. Reuse the existing
@@ -667,6 +722,9 @@ future work; this checkpoint does not implement them.
   repeated clone/destroy without leaked ECS entities.
 - Run the existing AI search/deadline/worker tests and native AI integration
   alongside spatial, character, config, transport and lifecycle regressions.
+- Spawn tests cover capacity and origin release, confirmed-link exceptions,
+  deadline/reset ordering, no catch-up bursts, zero-time/one-shot policy, nested
+  creation, stale map/dungeon generations, owner guards and real actor respawn.
 - A Unity compilation, validators and real login/movement/warp/dungeon flow are
   required before deploying or calling this migration a completed playable
   change. Native checks alone do not satisfy that integration gate.
@@ -681,3 +739,5 @@ logs are under `E:/AurigaBuilds/sector-ecs-20261201`; catalog-checkpoint logs ar
 `E:/AurigaBuilds/terrain-cow-20261201`; isolated integration and dense-spatial logs
 are under `E:/AurigaBuilds/map-live-20261201`. Server deployment is separate from these
 architecture checkpoints.
+
+Spawn/respawn retirement evidence is under `E:/AurigaBuilds/map-spawn-ecs-20261202`.
