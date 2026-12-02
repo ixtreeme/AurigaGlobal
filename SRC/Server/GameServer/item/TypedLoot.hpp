@@ -1,10 +1,10 @@
 #pragma once
 // Typed ground loot on this server (item system F4 C7c, IC-035).
 //
-// Memory only, like the legacy ground items: an entry is a spatial entity
-// (SpatialKind::TypedLoot) holding an item state, its claim and its lifetime.
-// The item instance is made when someone picks it up, through the item store;
-// the entry leaves the ground only once the store has written the item.
+// Ground item/claim/deadline state belongs to an ECS controller. Its separate
+// spatial visual can disappear while pending SQL cleanup remains authoritative.
+// Generated loot becomes an item instance on confirmed pickup; inventory drops
+// retain their concrete escrow instance until confirmed pickup or expiry.
 #include <cstdint>
 #include <entt/entity/fwd.hpp>
 #include <item/PersistentItems.hpp>
@@ -26,7 +26,7 @@ void CancelTypedCurrencyDrop(const auriga::item::CurrencyDropIntent&);
 // (handled, whatever the outcome); false lets the legacy pickup run.
 bool PickupTypedLoot(entt::entity character, std::uint32_t vid);
 void CollectNearbyPetLoot(entt::entity owner, entt::entity pet);
-// Once a second from the heartbeat: lapsed claims and expired loot.
+// Existing item-domain tick aggregator; ground deadlines are scheduled by ECS.
 void TickTypedLoot();
 // CG_TYPED_ITEM_DROP (228): concrete inventory instance, 0 means whole stack.
 void RequestTypedItemDrop(entt::entity character, std::uint64_t id, std::uint32_t units);

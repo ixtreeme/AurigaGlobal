@@ -10,8 +10,8 @@ retired. Map gameplay no longer owns its old generic-event controller backends
 or map-index-only run state.
 Actor/account/session event timers,
 platform file I/O, integer content APIs and interserver routing remain by scope.
-The twenty-fourth checkpoint passed 103 native tests, 79 local Unity TLS checks,
-pinned compilation and 422 actor-lifetime sanitizer checks. The preceding
+The twenty-fifth checkpoint passed 109 native tests, 97 local Unity TLS checks,
+pinned compilation and 1242 ground-loot sanitizer checks. The preceding
 checkpoints record the broader map gameplay and guild-land suites. Broader content/
 multiplayer acceptance remains; dynamic zones must wait for that gate too. Earlier
 checkpoints describe their historical stage. This is not a deployed release.
@@ -904,6 +904,44 @@ See [the actor lifetime report](../reports/actor_lifetime_ecs_retirement_2026-12
 for the final evidence and scope. No normal installation or VPS is deployed.
 Dynamic zones remain deferred.
 
+## Twenty-fifth checkpoint: ground loot ownership and deadlines
+
+Ground grants, claims, hidden reservations, persistent escrow identities and
+pending operations now belong to separate non-spatial ECS controller entities.
+The owning static `Loot()` table and one-second full loot traversal are removed.
+VID and currency-operation indexes contain only complete controller handles;
+currency replay no longer performs a full ground-item scan.
+
+Map/visual teardown preserves pending SQL work. Late confirmed off-map drops
+use the existing escrow expiry commit rather than publishing on a reused map
+index. Task/operation generations and separate one-shot SQL callback guards
+prevent stale or duplicate completions from consuming newer work. A shared
+wall-deadline bridge retains the original steady-clock claim/expiry behavior
+after heartbeat catch-up drops; only due handles are dispatched. Ordinary
+deadlines remain exact, pending SQL is paused and refused cleanup retries once
+per second. Public mutations retain owner-thread/read-only guards.
+
+The native fixtures execute the production service and the actual TypedLoot,
+spatial membership and domain planning paths with controlled external leaves.
+They cover constructor/cleanup reentry, map/entity reuse, output/worker
+exceptions, callback replay, reservations and currency values. The opt-in Unity
+flow exercises natural claims and five-minute memory/owned expiry, full concrete
+item transfer, movement, cross-core warps and private-map entry/return. Final
+evidence and verification limits are in
+[the ground loot retirement report](../reports/ground_loot_ecs_retirement_2026-12-02.md).
+The selected regression suite passed 109/109 tests, and frozen-input sanitizer
+runs passed 612 service and 630 actual TypedLoot integration checks. Unity
+6000.3.27f1 compiled 2078 matching code files with 25 pinned packages. The two-client
+flow passed 97 checks, including natural claim clear at 10.045 s and memory/owned
+expiry at 300.050/300.184 s, followed by 8 movement broadcasts, 4 core warps and a
+private-map round trip. SQL confirmed the same concrete instance transferred,
+entered escrow on its second drop, then became destroyed with its ground link
+removed. Four fixture files and dedicated quest state were restored; five owned
+children and SQL stopped normally. No normal-installation or VPS deployment
+is performed.
+SQL and wire formats, item-domain ownership and adaptive workers remain.
+Dynamic zones and CH changes are still deferred.
+
 ## Alternatives and next checkpoints
 
 Keeping an ECS mirror beside the native map index would allow the two to drift.
@@ -925,8 +963,9 @@ map storage work from the remaining services and concurrency changes:
    verification accompany the eighteenth checkpoint.
 4. **Map gameplay retirement and verification:** controller/run ownership,
    map-bound activity timers, guild lands, quest targets and calendar-controlled
-   map waves, NPC proximity triggers and temporary actor lifetimes are now ECS.
-   The nineteenth through twenty-fourth checkpoints record their targeted checks;
+   map waves, NPC proximity triggers, temporary actor lifetimes and ground loot
+   runtime ownership/deadlines are now ECS. The nineteenth through twenty-fifth
+   checkpoints record their targeted checks;
    complete broader multiplayer/content acceptance before starting dynamic zones.
    Generic actor/account/session timers remain in scope for the existing event engine;
    routing and integer identity formats remain separate architecture work.

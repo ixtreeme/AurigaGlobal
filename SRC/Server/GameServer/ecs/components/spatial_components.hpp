@@ -30,7 +30,7 @@ struct SpatialKindTag {
 
 // What a typed ground loot entry shows to the clients that see it: the encoded
 // GC_TYPED_GROUND_ADD, and the claimant's name for GC_ITEM_OWNERSHIP while the
-// claim lasts. The loot itself is held by GameServer/item/TypedLoot.cpp.
+// claim lasts. GroundLootService owns item/claim/deadline state in ECS.
 struct TypedLootView {
     uint32_t vid = 0;
     std::vector<std::byte> insert;
