@@ -49,6 +49,8 @@ for path in (*game.rglob('*'), *(root / 'tests/server').rglob('*')):
             errors.append(relative + ': retired native sector coordinate or size alias')
         if re.search(r'\b(?:GetRandomLocation|PurgeNPCsInMap|current_sectree_version)\b', code):
             errors.append(relative + ': retired unused MapWorld API')
+        if re.search(r'\bPositionZ\b', code):
+            errors.append(relative + ': retired duplicate position component')
         if re.search(r'\b(?:MapAdapters|MapAllocation|MapFacade|SectorFacade|MapNativeAdapter|BootstrapAdapters)\b', code):
             errors.append(relative + ': retired diagnostic attachment API')
         if re.search(r'\b(?:LPREGEN|LPREGEN_EXCEPTION|REGEN|REGEN_EXCEPTION|regen_event_info|dungeon_regen_event_info|regen_list|regen_exception_list)\b', code):
@@ -88,6 +90,10 @@ if re.search(r'\bmap_location\.(?:h|cpp)\b', game_cmake):
     errors.append('CMakeLists.txt: retired map route directory implementation linked')
 if (root / 'tests/server/NativeMapViews.hpp').exists():
     errors.append('tests/server/NativeMapViews.hpp: retired native map views returned')
+spatial_components = (game / 'ecs/components/spatial_components.hpp').read_text(encoding='utf-8')
+spatial_components = re.sub(r'//[^\n]*|/\*.*?\*/', '', spatial_components, flags=re.S)
+if not re.search(r'\bstruct\s+SectorPlacement\s*\{\s*map::SectorHandle\s+owner\s*\{\s*\}\s*;\s*\}\s*;', spatial_components):
+    errors.append('ecs/components/spatial_components.hpp: sector placement must contain only the complete owner handle')
 if errors:
     raise SystemExit('\n'.join(errors))
-print('MAP_ECS_BOUNDARY_PASSED gameplay_native_map_dependencies=0 legacy_map_controllers=0 legacy_land_objects=0 legacy_quest_target_events=0 legacy_static_map_waves=0 legacy_warp_npc_events=0 legacy_actor_lifetime_events=0 legacy_ground_loot_tables=0 legacy_terrain_region_api=0 legacy_map_route_directory=0 legacy_sector_aliases=0 unused_map_world_api=0')
+print('MAP_ECS_BOUNDARY_PASSED gameplay_native_map_dependencies=0 legacy_map_controllers=0 legacy_land_objects=0 legacy_quest_target_events=0 legacy_static_map_waves=0 legacy_warp_npc_events=0 legacy_actor_lifetime_events=0 legacy_ground_loot_tables=0 legacy_terrain_region_api=0 legacy_map_route_directory=0 legacy_sector_aliases=0 unused_map_world_api=0 legacy_spatial_duplicates=0')

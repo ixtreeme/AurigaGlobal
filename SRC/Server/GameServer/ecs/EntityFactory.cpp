@@ -262,7 +262,6 @@ void ApplySpatialState(entt::registry& reg,
     reg.emplace_or_replace<ecs::SpatialEntity>(entity);
     reg.emplace_or_replace<ecs::SpatialKindTag>(entity, ecs::SpatialKindTag { kind });
     reg.emplace_or_replace<ecs::Position>(entity, x, y, z);
-    reg.emplace_or_replace<ecs::PositionZ>(entity, ecs::PositionZ { z });
     reg.emplace_or_replace<ecs::MapIndex>(entity, mapIndex);
     (void)reg.get_or_emplace<ecs::ViewMap>(entity);
     (void)reg.get_or_emplace<ecs::ViewerMap>(entity);

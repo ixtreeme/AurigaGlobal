@@ -72,7 +72,6 @@ bool InsertEntityImpl(entt::registry& reg, entt::entity e, uint32_t mapIndex, in
     };
     if (!prepare.template operator()<ecs::SpatialKindTag>() ||
         !prepare.template operator()<ecs::Position>() ||
-        !prepare.template operator()<ecs::PositionZ>() ||
         !prepare.template operator()<ecs::MapIndex>() ||
         !prepare.template operator()<ecs::ViewMap>() ||
         !prepare.template operator()<ecs::ViewerMap>() ||
@@ -81,12 +80,11 @@ bool InsertEntityImpl(entt::registry& reg, entt::entity e, uint32_t mapIndex, in
         !prepare.template operator()<ecs::VisibilityDirty>() ||
         !prepare.template operator()<ecs::SpatialRevision>() ||
         !prepare.template operator()<ecs::SpatialEntity>()) return false;
-    if (!reg.valid(e) || !reg.all_of<ecs::SpatialKindTag, ecs::Position, ecs::PositionZ,
+    if (!reg.valid(e) || !reg.all_of<ecs::SpatialKindTag, ecs::Position,
         ecs::MapIndex, ecs::SpatialEntity, ecs::SpatialRevision>(e) || !eligible()) return false;
     if (reg.all_of<ecs::BuildingState>(e))
         reg.get<ecs::SpatialKindTag>(e).kind = ecs::SpatialKind::Building;
     reg.get<ecs::Position>(e) = {x, y, z};
-    reg.get<ecs::PositionZ>(e).z = z;
     reg.get<ecs::MapIndex>(e).value = int32_t(mapIndex);
     // Preparation can retire the destination. Published insertion uses
     // the generation captured before any construct observers ran.

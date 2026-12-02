@@ -9,6 +9,7 @@
 #include "../../SRC/Server/GameServer/network/desc_manager.h"
 #include "../../SRC/Server/GameServer/ecs/SpatialHelpers.hpp"
 #include "../../SRC/Server/GameServer/ecs/EventDispatcher.hpp"
+#include "../../SRC/Server/GameServer/ecs/PositionSync.hpp"
 #include "../../SRC/Server/GameServer/ecs/events.hpp"
 #include "../../SRC/Server/GameServer/ecs/services/SpatialService.hpp"
 #include "../../SRC/Server/GameServer/ecs/services/VisibilityService.hpp"
@@ -732,12 +733,15 @@ void RemovalCallbacksAndTeardown() {
     onPacket = [&](Packet p) {
         if (p.add || p.source != item) return;
         onPacket = {};
-        Check(Spawn(item), "despawn packet callback cannot respawn");
+        Check(ecs::SpatialService::InsertEntity(g_registry, item, 1, 100, 100, -75),
+            "despawn packet callback cannot respawn");
+        ecs::SpatialService::UpdateSectree(g_registry, item);
     };
     ecs::SpatialService::RemoveEntity(g_registry, item);
     Check(Contains(map.At(), item) && Visible(item, player) &&
-        g_registry.all_of<ecs::SpatialEntity, ecs::ViewActiveTag>(item),
-        "older despawn removed new spawn");
+        g_registry.all_of<ecs::SpatialEntity, ecs::ViewActiveTag>(item) &&
+        g_registry.get<ecs::Position>(item).z == -75,
+        "older despawn removed or overwrote the new spawn");
     connection.release();
     onPacket = {};
     const auto second = Entity();
@@ -820,32 +824,78 @@ entt::entity Moving(int x, int y, int targetX, int targetY, int speed = 200, boo
     return e;
 }
 void NativeMovement() {
-    Reset(); MapFixture map; MovementProbe probe;
-    const auto e = Moving(6300, 100, 6700, 100);
-    const auto oldTree = map.At(6300, 100);
-    const auto revision = g_registry.get<ecs::SpatialRevision>(e).value;
-    g_registry.get<ecs::Position>(e).z = 77;
-    g_registry.get<ecs::PositionZ>(e).z = 77;
-    g_registry.get<ecs::MovementState>(e).walkPreference = true;
-    g_registry.remove<ecs::VIDComponent>(e); // Tick has no VID-index dependency.
-    MovementSystem_Update(g_registry, 10);
-    Check(g_registry.get<ecs::Position>(e).x == 6500 && !Contains(oldTree, e) &&
-        Contains(map.At(6500, 100), e), "native tick did not migrate sector");
-    Check(g_registry.get<ecs::SpatialRevision>(e).value == revision + 1, "sector revision not advanced");
-    Check(probe.positions.size() == 1 && probe.moved.size() == 1 &&
-        probe.positions[0].oldX == 6300 && probe.positions[0].newX == 6500,
-        "movement old/new event values or count wrong");
-    MovementSystem_Update(g_registry, 20);
-    const auto& state = g_registry.get<ecs::MovementState>(e);
-    Check(g_registry.get<ecs::Position>(e).x == 6700 && !g_registry.all_of<ecs::MovementDestination>(e) &&
-        state.lastMoveTime == 20 && state.stopTime == 20 && !state.isWalking &&
-        !state.isNowWalking && state.moveDuration == 0 && state.walkPreference, "arrival state incorrect");
-    Check(probe.positions.size() == 2 && probe.moved.size() == 2 && transitions.empty(),
-        "arrival duplicated publication or transitioned a PC");
-    Check(g_registry.get<ecs::Position>(e).z == 77 && g_registry.get<ecs::PositionZ>(e).z == 77,
-        "movement changed altitude");
-    MovementSystem_Update(g_registry, 30);
-    Check(probe.positions.size() == 2, "stopped entity moved again");
+    for (const int height : {77, -120}) {
+        Reset(); MapFixture map; MovementProbe probe;
+        const auto e = Moving(6300, 100, 6700, 100);
+        const auto oldTree = map.At(6300, 100);
+        const auto revision = g_registry.get<ecs::SpatialRevision>(e).value;
+        g_registry.get<ecs::Position>(e).z = height;
+        g_registry.get<ecs::MovementState>(e).walkPreference = true;
+        g_registry.remove<ecs::VIDComponent>(e); // Tick has no VID-index dependency.
+        MovementSystem_Update(g_registry, 10);
+        Check(g_registry.get<ecs::Position>(e).x == 6500 && !Contains(oldTree, e) &&
+            Contains(map.At(6500, 100), e), "native tick did not migrate sector");
+        Check(g_registry.get<ecs::SpatialRevision>(e).value == revision + 1, "sector revision not advanced");
+        Check(probe.positions.size() == 1 && probe.moved.size() == 1 &&
+            probe.positions[0].oldX == 6300 && probe.positions[0].newX == 6500 &&
+            probe.positions[0].oldZ == height && probe.positions[0].newZ == height,
+            "movement old/new event values or count wrong");
+        MovementSystem_Update(g_registry, 20);
+        const auto& state = g_registry.get<ecs::MovementState>(e);
+        Check(g_registry.get<ecs::Position>(e).x == 6700 && !g_registry.all_of<ecs::MovementDestination>(e) &&
+            state.lastMoveTime == 20 && state.stopTime == 20 && !state.isWalking &&
+            !state.isNowWalking && state.moveDuration == 0 && state.walkPreference, "arrival state incorrect");
+        Check(probe.positions.size() == 2 && probe.moved.size() == 2 && transitions.empty() &&
+            probe.positions[1].oldZ == height && probe.positions[1].newZ == height,
+            "arrival duplicated publication, changed height or transitioned a PC");
+        Check(g_registry.get<ecs::Position>(e).z == height, "movement changed authoritative altitude");
+        MovementSystem_Update(g_registry, 30);
+        Check(probe.positions.size() == 2, "stopped entity moved again");
+    }
+}
+void PositionHeightSynchronization() {
+    Reset(); MapFixture map;
+    const auto source = Entity(ecs::SpatialKind::Character), viewer = Entity(ecs::SpatialKind::Character);
+    Check(Spawn(source) && Spawn(viewer, 1, 200, 100) && Visible(source, viewer) && Visible(viewer, source),
+        "height synchronization fixture did not publish both characters");
+    const auto owner = ecs::SpatialService::Owner(g_registry, source);
+    const auto revision = g_registry.get<ecs::SpatialRevision>(source).value;
+    MovementProbe probe;
+    const auto committed = [&](const ecs::PositionChangedEvent& event) {
+        const auto& position = g_registry.get<ecs::Position>(event.entity);
+        Check(position.x == event.newX && position.y == event.newY && position.z == event.newZ &&
+            g_registry.get<ecs::MapIndex>(event.entity).value == event.newMapIndex &&
+            g_registry.all_of<ecs::DirtyTag>(event.entity), "position event preceded authoritative state/dirty commit");
+    };
+    probe.onPosition = committed;
+    packets.clear();
+    g_registry.remove<ecs::DirtyTag>(source);
+    ecs::SyncPositionComponents(g_registry, source, 1, 100, 100, -120);
+    Check(probe.positions.size() == 1 && probe.positions[0].oldX == 100 && probe.positions[0].newX == 100 &&
+        probe.positions[0].oldY == 100 && probe.positions[0].newY == 100 &&
+        probe.positions[0].oldZ == 0 && probe.positions[0].newZ == -120 &&
+        probe.positions[0].oldMapIndex == 1 && probe.positions[0].newMapIndex == 1 &&
+        g_registry.get<ecs::Position>(source).z == -120, "Z-only sync lost the old/new height or changed XY/map");
+    g_registry.remove<ecs::DirtyTag>(source);
+    ecs::SyncPositionComponents(g_registry, source, 1, 100, 100, -120);
+    Check(probe.positions.size() == 1 && g_registry.all_of<ecs::DirtyTag>(source),
+        "idempotent height sync emitted an event or omitted dirty state");
+    bool nested = false;
+    probe.onPosition = [&](const ecs::PositionChangedEvent& event) {
+        committed(event);
+        if (nested) return;
+        nested = true;
+        ecs::SyncPositionComponents(g_registry, source, 1, 100, 100, -240);
+    };
+    ecs::SyncPositionComponents(g_registry, source, 1, 100, 100, 77);
+    Check(nested && probe.positions.size() == 3 &&
+        probe.positions[1].oldZ == -120 && probe.positions[1].newZ == 77 &&
+        probe.positions[2].oldZ == 77 && probe.positions[2].newZ == -240 &&
+        g_registry.get<ecs::Position>(source).z == -240, "outer position sync overwrote a reentrant height update");
+    Check(ecs::SpatialService::Owner(g_registry, source) == owner &&
+        g_registry.get<ecs::SpatialRevision>(source).value == revision &&
+        Visible(source, viewer) && Visible(viewer, source) && packets.empty() && probe.moved.empty(),
+        "height-only synchronization changed sector ownership or view/movement publication");
 }
 void MovementPacketInitializesTheCommand() {
     Reset(); MapFixture map;
@@ -1557,7 +1607,7 @@ void ShowHeightSentinel() {
 
 void ShownMountFollowAndRemoval() {
     Reset(); MapFixture map(3); // Avoid the unrelated map-1 HWID admission rule.
-    const auto character = [&](bool pc, int x) {
+    const auto character = [&](bool pc, int x, int height) {
         const auto e = Entity(ecs::SpatialKind::Character);
         g_registry.emplace<ShowProbe>(e);
         g_registry.emplace<ecs::TagCharacter>(e);
@@ -1566,8 +1616,7 @@ void ShownMountFollowAndRemoval() {
         g_registry.emplace<ecs::RaceState>(e, pc ? 0u : 20110u, 0u);
         g_registry.emplace<ecs::SpatialEntity>(e);
         // Match the factory: position exists before Show, but membership does not.
-        g_registry.emplace<ecs::Position>(e, x, 100, 0);
-        g_registry.emplace<ecs::PositionZ>(e, 0);
+        g_registry.emplace<ecs::Position>(e, x, 100, height);
         g_registry.emplace<ecs::MapIndex>(e, 3);
         g_registry.emplace<ecs::ViewMap>(e);
         g_registry.emplace<ecs::ViewerMap>(e);
@@ -1593,23 +1642,26 @@ void ShownMountFollowAndRemoval() {
             g_registry.emplace<ecs::MobInstanceState>(e);
         }
         Check(!g_registry.all_of<ecs::SectorPlacement>(e), "factory fixture already placed");
-        Check(ecs::MovementSystem::Show(e, 3, x, 100, 0), "real Show rejected factory-shaped actor");
-        Check(ecs::SpatialService::Owner(g_registry, e) == ecs::SectorHandleAt(3, x, 100), "Show did not commit native membership");
+        Check(ecs::MovementSystem::Show(e, 3, x, 100, INT32_MAX), "real Show rejected factory-shaped actor");
+        Check(ecs::SpatialService::Owner(g_registry, e) == ecs::SectorHandleAt(3, x, 100) &&
+            g_registry.get<ecs::Position>(e).z == height, "Show did not commit membership or preserve authoritative height");
         return e;
     };
-    const auto owner = character(true, 7000), observer = character(true, 6800);
+    const auto owner = character(true, 7000, 175), observer = character(true, 6800, -80);
     const auto dungeon = g_registry.create();
     g_registry.emplace<ecs::DungeonState>(dungeon).mapIndex = 3;
     g_registry.emplace<ecs::DungeonMembership>(owner).dungeon = dungeon;
-    Check(ecs::MovementSystem::Show(owner, 3, 7000, 100, 0) &&
+    Check(ecs::MovementSystem::Show(owner, 3, 7000, 100, INT32_MAX) &&
+        g_registry.get<ecs::Position>(owner).z == 175 &&
         g_registry.get<ecs::DungeonMembership>(owner).dungeon == dungeon,
         "same-map Show detached a dungeon member");
     Check(!ecs::MovementSystem::Show(owner, 4, 7000, 100, 0) &&
+        g_registry.get<ecs::Position>(owner).z == 175 &&
         g_registry.get<ecs::DungeonMembership>(owner).dungeon == dungeon,
         "rejected Show detached a dungeon member");
     entt::entity previous = entt::null;
     for (int cycle = 0; cycle < 2; ++cycle) {
-        const auto follower = character(false, 6200);
+        const auto follower = character(false, 6200, -120);
         Check(previous == entt::null || follower != previous, "follow cycle reused entity generation");
         Check(awake.contains(follower), "shown follower did not join native state list");
         const auto viewers = ecs::VisibilityService::GetViewersOf(g_registry, follower);
@@ -1630,8 +1682,8 @@ void ShownMountFollowAndRemoval() {
             ecs::SpatialService::Owner(g_registry, follower) == ecs::SectorHandleAt(3, 6400, 100), "shown follower did not advance across sector");
         MovementSystem_Update(g_registry, 124790);
         MovementSystem_Update(g_registry, 125456);
-        Check(g_registry.get<ecs::Position>(follower).x == 6800 &&
-            !g_registry.all_of<ecs::MovementDestination>(follower), "shown follower did not arrive");
+        Check(g_registry.get<ecs::Position>(follower).x == 6800 && g_registry.get<ecs::Position>(follower).z == -120 &&
+            !g_registry.all_of<ecs::MovementDestination>(follower), "shown follower did not arrive or changed altitude");
         packets.clear();
         ecs::ViewSystem::ViewCleanup(follower);
         for (const auto viewer : {owner, observer}) {
@@ -1645,7 +1697,7 @@ void ShownMountFollowAndRemoval() {
         previous = follower;
     }
     MapFixture lobby(4);
-    Check(ecs::MovementSystem::Show(owner, 4, 100, 100, 0) &&
+    Check(ecs::MovementSystem::Show(owner, 4, 100, 100, 0) && g_registry.get<ecs::Position>(owner).z == 0 &&
         g_registry.get<ecs::DungeonMembership>(owner).dungeon == entt::null,
         "actual map departure kept dungeon membership");
 }
@@ -2122,7 +2174,7 @@ int main(int argc, char** argv) {
         MembershipAndSnapshots(); VisibilityRoundTrip(); ViewCallbacks(); ExistingVisibilityEdgeRepair(); PreparationAndPCs();
         LifetimeAndObservers(); RemovalCallbacksAndTeardown(); PreparationMutationAndIteration();
         NativeBuildingIdentityAndPlacement();
-        NativeMovement(); MovementPacketInitializesTheCommand(); ElapsedMovementTiming(); WalkModeOwnership(); MovementVisibilityAndBounds(); MovementCallbackLifetime();
+        NativeMovement(); PositionHeightSynchronization(); MovementPacketInitializesTheCommand(); ElapsedMovementTiming(); WalkModeOwnership(); MovementVisibilityAndBounds(); MovementCallbackLifetime();
         MovementCallbackRetarget(); MovementArrivalAndPackets();
         NativeAnimationPackets(); NativeMovementDurationReads(); NativeMovementCommands();
         RetargetingCannotStarveTheCharacterFrame(); NativeAttackMovementStop();

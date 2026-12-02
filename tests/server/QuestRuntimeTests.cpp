@@ -795,7 +795,7 @@ entt::entity Target(uint8_t type,int32_t x,int32_t y=0) {
     if(type==CHAR_TYPE_MONSTER)g_registry.emplace<ecs::TagMonster>(e);
     g_registry.emplace<ecs::SpatialKindTag>(e,ecs::SpatialKind::Character);
     auto& data=g_registry.emplace<TargetData>(e);data.x=x;data.y=y;
-    g_registry.emplace<ecs::SectorPlacement>(e,1,0u,0u,searchSector);
+    g_registry.emplace<ecs::SectorPlacement>(e,searchSector);
     searchRuntime->Access(searchSector).members->values.emplace(e,false);return e;
 }
 void NativeVictimSearch() {

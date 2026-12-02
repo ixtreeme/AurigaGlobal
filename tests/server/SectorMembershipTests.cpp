@@ -100,6 +100,37 @@ void BoundaryTransfer() {
     w.actors.get<ecs::Position>(pc).x=12900;
     Check(w.service.Insert(w.c,pc) && w.effects==std::vector<std::pair<entt::entity,bool>>{{nc,true},{na,false}},"boundary transfer emission changed");
 }
+void PositionAndCommittedOwner() {
+    World w;
+    const auto actor = w.Make(100);
+    auto& position = w.actors.get<ecs::Position>(actor);
+    position.z = -77;
+    Check(w.service.Insert(w.a, actor) && w.service.OwnerOf(actor) == w.a && position.z == -77,
+        "insertion lost authoritative negative Z or complete owner handle");
+    const auto revision = w.actors.get<ecs::SpatialRevision>(actor).value;
+    position.z = 923;
+    Check(!w.service.Insert(w.a, actor) && w.service.OwnerOf(actor) == w.a && position.z == 923 &&
+        w.actors.get<ecs::SpatialRevision>(actor).value == revision,
+        "Z-only update changed two-dimensional membership or its revision");
+    position.x = 6500; position.z = -2048;
+    Check(w.service.Insert(w.b, actor) && w.service.OwnerOf(actor) == w.b && position.z == -2048 &&
+        !queries::Contains(w.runtime, w.actors, w.a, actor) && queries::Contains(w.runtime, w.actors, w.b, actor),
+        "sector transfer lost authoritative Z or retained its old owner");
+    SectorBinding binding{1};
+    const auto remoteMap = w.runtime.Publish(2, 2, {}, std::span(&binding, 1));
+    const auto remote = w.runtime.Sector(remoteMap, 1);
+    w.actors.get<ecs::MapIndex>(actor).value = 2;
+    position.z = 2049;
+    Check(w.service.Insert(remote, actor) && w.service.OwnerOf(actor) == remote && position.z == 2049 &&
+        !queries::Contains(w.runtime, w.actors, w.b, actor) && queries::Contains(w.runtime, w.actors, remote, actor),
+        "same-coordinate map transfer lost the full owner identity or Z");
+    w.service.Remove(remote, actor);
+    Check(!w.service.OwnerOf(actor) && !w.actors.all_of<ecs::SectorPlacement>(actor) && position.z == 2049,
+        "reversible detach discarded authoritative Z");
+    position.z = -1;
+    Check(w.service.Insert(remote, actor) && w.service.OwnerOf(actor) == remote && position.z == -1,
+        "reinsertion required retired coordinate state or lost Z");
+}
 struct Observer {
     std::function<void(entt::registry&,entt::entity)> callback;
     void Run(entt::registry& reg,entt::entity e){callback(reg,e);}
@@ -158,7 +189,7 @@ void ReadAndOwnerGuards() {
 }
 }
 int main(){
-    try {MembershipAndActivation();BoundaryTransfer();DestroyDuringPreparation<ecs::SpatialRevision>();DestroyDuringPreparation<ecs::SpatialEntity>();
+    try {MembershipAndActivation();BoundaryTransfer();PositionAndCommittedOwner();DestroyDuringPreparation<ecs::SpatialRevision>();DestroyDuringPreparation<ecs::SpatialEntity>();
         DestroyDuringPreparation<ecs::ViewActiveTag>();DestroyDuringPreparation<ecs::VisibilityDirty>();DestroyDuringPreparation<ecs::SectorPlacement>();
         PrepareRetirementAndReentry();ReentrantActivation();SpawnDuringActivation();ReadAndOwnerGuards();
         std::cout<<"SECTOR_MEMBERSHIP_PASSED checks="<<checks<<'\n';return 0;

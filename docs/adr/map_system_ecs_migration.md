@@ -8,15 +8,16 @@ Native map/sector facades, diagnostic attachments, pointer-linked `REGEN`
 records, the owning guild-land `CLand` backend and event-owned quest targets are
 retired. The old terrain-region API is removed too. Map gameplay no longer owns
 its old generic-event controller backends or map-index-only run state.
-The map-to-endpoint directory, sector-coordinate aliases and verified unused
-MapWorld APIs are retired as well. Actor/account/session event timers, platform
-file I/O, integer content APIs and interserver wire/peer-lifetime policy remain
-by scope. The twenty-eighth checkpoint passed 117 native tests, 71 local
-Unity TLS checks, pinned compilation, 53 old-layout coordinate goldens and 963
-map-bootstrap sanitizer checks. The preceding checkpoints record the broader map
-gameplay and guild-land suites. Broader content/multiplayer acceptance remains;
-dynamic zones must wait for that gate too. Earlier checkpoints describe their
-historical stage. This is not a deployed release.
+The map-to-endpoint directory, sector-coordinate aliases, verified unused
+MapWorld APIs, placement coordinate caches and duplicate Z state are retired as
+well. Actor/account/session event timers, platform file I/O, integer content APIs
+and interserver wire/peer-lifetime policy remain by scope. The twenty-ninth
+checkpoint passed 117 native tests, 76 local Unity TLS checks, pinned
+compilation and 59601 spatial/membership sanitizer checks. The preceding
+checkpoints record broader map gameplay, guild-land and terrain compatibility
+suites. Broader content/multiplayer acceptance remains; dynamic zones must wait
+for that gate too. Earlier checkpoints describe their historical stage.
+This is not a deployed release.
 
 ## Baseline and workspace
 
@@ -1041,6 +1042,34 @@ unused spatial coordinate caches and the duplicate Z component; this audit found
 no additional native map owner or unused MapWorld method. Dynamic zones remain
 gated by broader content/multiplayer acceptance.
 
+## Twenty-ninth checkpoint: spatial coordinate duplicates
+
+`SectorPlacement` holds only the full sector owner generation; its coordinate
+copies are removed. `PositionZ` is gone from factory, sync, admission and invariant
+paths; `Position.z` owns height. Desired position/map and committed membership
+remain distinct. Existing owner/member validation, event order, dirty/no-op
+behavior and revision/map-generation admission fences remain. A boundary shape
+guard prevents the caches and duplicate component from returning.
+
+The Release build and 117 selected native tests passed (24.07 s).
+Frozen-input ASAN passed 58645 actual spatial/movement/Show and
+956 membership checks. Native query and real PC/NPC ADD fixtures
+also cover full world/entity generations and positive/negative Position.z.
+Unity 6000.3.27f1 compiled 2078 matching code files with 25 pinned packages and
+passed 76 two-client TLS checks: seeded main/peer ADD heights +77/-120,
+advertised endpoint selection, eight movements, four core warps and a private-map
+round trip. Five owned children and SQL stopped normally. Both original SQL Z
+values and three fixture content files were restored. Only the Unity editor
+validator changed; packet layouts and production codecs remain.
+
+See [the spatial state report](../reports/spatial_state_retirement_2026-12-02.md)
+for evidence and scope. Live height assertions cover initial packets; native
+tests cover later height updates and membership/Show behavior. Rendering,
+full content progression and VPS crowd capacity remain unverified here. The
+unchanged admission rollback is not a full position/map transaction. Normal
+deployment remains separate; broader content/multiplayer acceptance still gates
+dynamic zones and CH changes.
+
 ## Alternatives and next checkpoints
 
 Keeping an ECS mirror beside the native map index would allow the two to drift.
@@ -1070,11 +1099,12 @@ map storage work from the remaining services and concurrency changes:
    Generic actor/account/session timers remain in scope for the existing event engine;
    interserver wire/peer policy and integer identity formats remain separate
    architecture work.
-5. **Spatial compatibility data and formats:** sector coordinate aliases and
-   unused MapWorld APIs are retired. Audit `SectorPlacement` coordinate caches
-   and duplicate `PositionZ` state next. Integer content/save/warp identities,
-   disk formats and peer-generation/withdrawal policy remain compatibility or
-   distinct later architecture work.
+5. **Compatibility formats and acceptance:** placement coordinate caches and
+   duplicate Z state are retired along with sector aliases and unused MapWorld
+   APIs. Position, logical map and committed sector owner retain their separate
+   ECS roles. Integer content/save/warp identities, disk formats and peer-lifetime
+   policy remain compatibility or distinct later architecture work. Complete
+   broader content/multiplayer acceptance before zone work.
 6. **Zone ownership, after the retirement gate:** introduce one authoritative
    writer per zone, boundary read snapshots, validated commands and transfer
    barriers. Choose storage isolation or owner-side commit before allowing worker

@@ -102,8 +102,6 @@ inline void ValidateSpatialCoverage(entt::registry& reg, entt::entity e, const c
         LOG_WARN("[ECS_INVARIANT] entity={} ctx={} missing SpatialKindTag", ecs::diag::Describe(e), ctx);
     if (!reg.all_of<ecs::Position>(e))
         LOG_WARN("[ECS_INVARIANT] entity={} ctx={} missing Position", ecs::diag::Describe(e), ctx);
-    if (!reg.all_of<ecs::PositionZ>(e))
-        LOG_WARN("[ECS_INVARIANT] entity={} ctx={} missing PositionZ", ecs::diag::Describe(e), ctx);
     if (!reg.all_of<ecs::MapIndex>(e))
         LOG_WARN("[ECS_INVARIANT] entity={} ctx={} missing MapIndex", ecs::diag::Describe(e), ctx);
     if (!reg.all_of<ecs::VIDComponent>(e))

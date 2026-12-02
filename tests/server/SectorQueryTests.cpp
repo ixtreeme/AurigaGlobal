@@ -1,5 +1,6 @@
 #include "../../SRC/Server/GameServer/ecs/map/SectorQueries.hpp"
 #include "../../SRC/Server/GameServer/ecs/components/spatial_components.hpp"
+#include "../../SRC/Server/GameServer/ecs/components/transform_components.hpp"
 #include "../../SRC/Server/GameServer/ecs/ai/AIRuntimeHooks.hpp"
 #include <future>
 #include <iostream>
@@ -26,7 +27,7 @@ struct World {
     }
     entt::entity Add(SectorHandle sector) {
         q::RequireMutable();
-        const auto e = actors.create(); actors.emplace<ecs::SectorPlacement>(e, 1, 0u, 0u, sector);
+        const auto e = actors.create(); actors.emplace<ecs::SectorPlacement>(e, sector);
         auto state = runtime.Access(sector); state.members->values.emplace(e, false); ++state.members->revision;
         ecs::ai_runtime::SpatialChanged(); return e;
     }
@@ -45,6 +46,7 @@ std::vector<entt::entity> Visit(const World& world, const q::Members& members) {
 }
 void OrderingAndIsolation() {
     static_assert(sizeof(q::Member) == 16);
+    static_assert(sizeof(ecs::SectorPlacement) == sizeof(SectorHandle));
     World w; const auto a1 = w.Add(w.a), a2 = w.Add(w.a), b = w.Add(w.b), c = w.Add(w.c);
     const auto own = q::Around(w.runtime, w.actors, w.a, 0);
     Check(own.values.size() == 2, "zero-ring query omitted local members");
@@ -153,14 +155,22 @@ void ActorOwnership() {
     Check(q::Owner(w.runtime, w.actors, actor) == w.a, "ECS owner required a native facade");
     Check(!q::Owner(w.runtime, w.actors, entt::null), "null actor has a sector owner");
     auto& placement = w.actors.get<ecs::SectorPlacement>(actor);
-    placement.mapIndex = 99; placement.sectorX = 99999;
+    w.actors.emplace<ecs::Position>(actor, 99999, -100, 77);
+    w.actors.emplace<ecs::MapIndex>(actor, 99);
     Check(q::Owner(w.runtime, w.actors, actor) == w.a, "ownership followed uncommitted position instead of membership");
     placement.owner = w.b;
     Check(!q::Owner(w.runtime, w.actors, actor), "owner accepted a placement without matching membership");
     placement.owner = {w.a.entity, w.a.world + 1};
     Check(!q::Owner(w.runtime, w.actors, actor), "owner crossed runtime identity");
+    Runtime other;
+    SectorBinding otherBinding{1};
+    const auto otherMap = other.Publish(1, 1, {}, std::span(&otherBinding, 1));
+    const auto alien = other.Sector(otherMap, 1);
+    Check(alien.entity == w.a.entity && alien.world != w.a.world, "cross-world fixture did not reuse the sector entity");
+    placement.owner = alien;
+    Check(!q::Owner(w.runtime, w.actors, actor), "owner accepted another world's matching entity identity");
     placement.owner = {};
-    Check(!q::Owner(w.runtime, w.actors, actor), "coordinates revived a missing owner");
+    Check(!q::Owner(w.runtime, w.actors, actor), "position components revived a missing owner");
     placement.owner = w.a;
     Check(std::async(std::launch::async, [&] {
         try { q::Owner(w.runtime, w.actors, entt::null); }
@@ -174,6 +184,11 @@ void ActorOwnership() {
     SectorBinding binding{1};
     const auto replacement = w.runtime.Publish(1, 1, {}, std::span(&binding, 1));
     Check(replacement != w.map && !q::Owner(w.runtime, w.actors, actor), "map/address reuse revived an owner");
+    const auto next = w.runtime.Sector(replacement, 1);
+    w.runtime.Access(next).members->values.emplace(actor, false);
+    Check(!q::Owner(w.runtime, w.actors, actor), "replacement membership revived the old sector generation");
+    placement.owner = next;
+    Check(q::Owner(w.runtime, w.actors, actor) == next, "fresh complete owner handle did not restore membership");
 }
 }
 int main() {

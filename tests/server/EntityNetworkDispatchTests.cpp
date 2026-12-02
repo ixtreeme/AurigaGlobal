@@ -162,6 +162,22 @@ void NativeBuildingPackets() {
     g_registry.clear();
 }
 
+void CharacterHeightPackets() {
+    DESC desc;
+    const auto viewer = Character(2100, true, &desc);
+    for (const bool pc : {false, true}) {
+        const auto source = Character(pc ? 2102 : 2101, pc);
+        for (const int32_t height : {31415, -2718}) {
+            g_registry.get<ecs::Position>(source).z = height;
+            wire.clear();
+            ecs::EntityNetworkDispatch::SendInsert(g_registry, source, viewer);
+            const auto add = Packet<TPacketGCCharacterAdd>(desc, 0, HEADER_GC_CHARACTER_ADD);
+            Check(add.x == 6200 && add.y == 100 && add.z == height,
+                "character ADD did not encode authoritative positive/negative Z");
+        }
+    }
+    g_registry.clear(); wire.clear();
+}
 // Typed ground loot (F4 C7c): its own add bytes, then the legacy VID packets
 // for the claim label and the delete.
 void TypedLootPackets() {
@@ -291,7 +307,7 @@ void UpdateAfterVisibilityRemoval() {
     const auto follower = Character(802, false);
     updateMembers = {owner, observer, follower};
     for (const auto entity : updateMembers) {
-        g_registry.emplace<ecs::SectorPlacement>(entity, 3, 6200u, 100u);
+        g_registry.emplace<ecs::SectorPlacement>(entity);
         g_registry.emplace<ecs::ViewActiveTag>(entity);
     }
     world.Link();
@@ -350,7 +366,7 @@ void RetiredSourceBroadcasts() {
     const auto npc = Character(1102, false);
     updateMembers = {viewer, source, npc};
     for (const auto entity : updateMembers) {
-        g_registry.emplace<ecs::SectorPlacement>(entity, 3, 6200u, 100u);
+        g_registry.emplace<ecs::SectorPlacement>(entity);
         g_registry.emplace<ecs::ViewActiveTag>(entity);
     }
     world.Link();
@@ -405,7 +421,7 @@ void NativeMoveBroadcastRouting() {
     const auto follower = Character(902, false);
     updateMembers = {owner, observer, follower};
     for (const auto entity : updateMembers) {
-        g_registry.emplace<ecs::SectorPlacement>(entity, 3, 6200u, 100u);
+        g_registry.emplace<ecs::SectorPlacement>(entity);
         g_registry.emplace<ecs::ViewActiveTag>(entity);
         g_registry.emplace<ecs::SpatialRevision>(entity, 1u);
     }
@@ -477,7 +493,7 @@ void CommittedStatePublication() {
     g_registry.get<ecs::Position>(distant).x += VIEW_RANGE + VIEW_BONUS_RANGE + 1;
     updateMembers = {owner, observer, distant};
     for (const auto e : updateMembers) {
-        g_registry.emplace<ecs::SectorPlacement>(e, 3, 6200u, 100u);
+        g_registry.emplace<ecs::SectorPlacement>(e);
         g_registry.emplace<ecs::SpatialRevision>(e, 1u);
     }
     world.Link();
@@ -737,6 +753,7 @@ int main() {
         CHARACTER_MANAGER characters; ecs::MapWorld maps;
         MountFlightInsertIsolation();
         NativeBuildingPackets();
+        CharacterHeightPackets();
         TypedLootPackets();
         MountWireRoundTrip(); ExpiredAndMissingSession();
         UpdateAfterVisibilityRemoval();

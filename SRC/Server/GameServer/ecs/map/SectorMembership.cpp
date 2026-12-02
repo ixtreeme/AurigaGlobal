@@ -142,8 +142,6 @@ bool Membership::Insert(SectorHandle target, entt::entity entity) {
     const auto entering = pc ? Targets(target) : std::vector<SectorHandle>{};
     const auto leaving = previousPC ? Targets(previous) : std::vector<SectorHandle>{};
     std::vector<Activation> effects; effects.reserve(entering.size() + leaving.size());
-    const auto position = actors_.get<ecs::Position>(entity);
-    const auto map = actors_.get<ecs::MapIndex>(entity).value;
     auto state = runtime_.Access(target);
     ai_runtime::SpatialChanged();
     if (!state.members->values.emplace(entity, pc).second) return false;
@@ -152,7 +150,7 @@ bool Membership::Insert(SectorHandle target, entt::entity entity) {
         auto old = runtime_.Access(previous);
         if (old && old.members->values.erase(entity)) ++old.members->revision;
     }
-    actors_.get<ecs::SectorPlacement>(entity) = {map, uint32_t(position.x), uint32_t(position.y), target};
+    actors_.get<ecs::SectorPlacement>(entity) = {target};
     ++actors_.get<ecs::SpatialRevision>(entity).value;
     // Complete all counter writes before any user/AI callback can retire a map
     // or remove the entering player. Emission retains bootstrap order.

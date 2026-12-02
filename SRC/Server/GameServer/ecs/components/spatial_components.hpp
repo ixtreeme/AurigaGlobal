@@ -37,18 +37,9 @@ struct TypedLootView {
     std::string claimName;
 };
 
-// Transitional explicit Z component. Position already stores z, but this keeps
-// Z coverage queryable while LPENTITY position state is being dismantled.
-struct PositionZ {
-    int32_t z;
-};
-
 // Authoritative sector membership, maintained by the ECS Membership service.
-// sectorX/Y contain world coordinates used to resolve the owning sector.
+// Position and MapIndex own coordinates; this records only the full sector generation.
 struct SectorPlacement {
-    int32_t mapIndex;
-    uint32_t sectorX;
-    uint32_t sectorY;
     map::SectorHandle owner{};
 };
 
