@@ -3,12 +3,12 @@
 #include <cstdint>
 #include <list>
 
-#include "../../world/event.h"
+#include "../../ecs/services/TimerService.hpp"
 
 namespace ecs {
 
 struct FishingState {
-    LPEVENT fishingNewEvent { nullptr };
+    ecs::timers::Handle fishingNewEvent { nullptr };
     uint32_t fishVnum { 0 };
     uint32_t chance { 0 };
     uint32_t elapsedSeconds { 0 };
@@ -36,7 +36,7 @@ struct BoxUseTime {
 };
 
 struct MiningState {
-    LPEVENT event { nullptr };
+    ecs::timers::Handle event { nullptr };
     entt::entity load { entt::null };
 };
 

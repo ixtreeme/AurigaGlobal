@@ -941,10 +941,10 @@ void LogManager::CharLog(entt::entity,unsigned int,char const *,char const *) { 
 
 
 
-void intrusive_ptr_add_ref(event *) { Unexpected(); }
-void intrusive_ptr_release(event *) { Unexpected(); }
-boost::intrusive_ptr<event> event_create_ex(int (__cdecl*)(boost::intrusive_ptr<event>,int),event_info_data *,int) { Unexpected(); }
-void event_cancel(boost::intrusive_ptr<event> *) { Unexpected(); }
+ecs::timers::Handle ecs::timers::Schedule(ecs::timers::Callback, std::unique_ptr<ecs::timers::Data>, int64_t) { Unexpected(); }
+bool ecs::timers::Cancel(ecs::timers::Handle*) { Unexpected(); }
+bool ecs::timers::Cancel(ecs::timers::Handle& value) { return Cancel(&value); }
+bool ecs::timers::Valid(ecs::timers::Handle) { Unexpected(); }
 unsigned int ecs::PlayerRuntime::GetAIFlag(entt::entity) { Unexpected(); }
 unsigned char CombatSystem::ToggleComboIndex(entt::entity,unsigned char) { Unexpected(); }
 void CSkillProto::SetPointVar(std::string_view,double) { Unexpected(); }

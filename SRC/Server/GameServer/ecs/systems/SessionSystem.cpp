@@ -78,7 +78,7 @@
 #include "MountSystem.hpp"
 #endif
 
-EVENTFUNC(save_event);
+int32_t save_event(ecs::timers::Context event, int32_t processing_time);
 extern bool IS_SUMMONABLE_ZONE(int map_index);
 
 bool CAN_ENTER_ZONE(entt::entity character, int map_index)
@@ -192,11 +192,11 @@ void StartSaveEvent(entt::entity e)
     if (ecs::PlayerRuntime::GetCharEvent(e, ecs::PlayerRuntime::CharEvent::Save))
         return;
 
-    char_event_info* info = AllocEventInfo<char_event_info>();
+    auto info = ecs::timers::MakeData<char_event_info>();
 
     info->ch = e;
     ecs::PlayerRuntime::SetCharEvent(e, ecs::PlayerRuntime::CharEvent::Save,
-        event_create(save_event, info, save_event_second_cycle));
+        ecs::timers::Schedule(save_event, std::move(info), save_event_second_cycle));
 }
 
 // The save itself: the player row, the quest state and the marriage.

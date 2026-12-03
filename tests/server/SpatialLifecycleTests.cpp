@@ -41,7 +41,7 @@
 #include "../../SRC/Server/GameServer/ecs/systems/PlayerItemActions.hpp"
 #include "../../SRC/Server/GameServer/ecs/components/identity_components.hpp"
 #include "../../SRC/Server/GameServer/ecs/components/vital_components.hpp"
-#include "../../SRC/Server/GameServer/world/event_queue.h"
+#include "../../SRC/Server/GameServer/ecs/services/TimerService.hpp"
 #include "../../SRC/Server/GameServer/combat/affect.h"
 #include "../../SRC/Server/GameServer/ecs/CBuildingRegistry.hpp"
 #include <Base/attribute.h>
@@ -183,7 +183,7 @@ bool Visible(entt::entity source, entt::entity viewer) {
 void Reset() {
     clockNow = 123456;
     onRecovery = {}; recoveryChanges = recoveryNotices = 0;
-    ct::Clear(); event_destroy(); recoveryPulseBase = ct::Pulse();
+    ct::Clear(); ecs::timers::Clear(); recoveryPulseBase = ct::Pulse();
     recoveryHeart.pulse = static_cast<int>(recoveryPulseBase); recoveryHeart.passes_per_sec = 25;
     onPacket = {}; packets.clear(); awake.clear();
     movementPackets.clear(); movementRecipients.clear(); animationPackets.clear(); onAnimation = {};
@@ -1780,9 +1780,9 @@ void RecoveryRun(int pulse) {
 void NativeRecoveryTimers() {
     Reset(); auto e = RecoveryActor();
     ecs::PlayerRuntime::StartRecoveryEvent(e); auto timer = RecoveryTimer(e);
-    Check(timer && RecoveryRemaining(e, timer) == 50 && event_count() == 0, "native NPC recovery was not ECS scheduled");
+    Check(timer && RecoveryRemaining(e, timer) == 50 && ecs::timers::Count() == 0, "native NPC recovery was not ECS scheduled");
     ecs::PlayerRuntime::StartRecoveryEvent(e);
-    Check(RecoveryTimer(e) == timer && ct::Size() == 1 && event_count() == 0, "recovery start duplicated an ECS timer");
+    Check(RecoveryTimer(e) == timer && ct::Size() == 1 && ecs::timers::Count() == 0, "recovery start duplicated an ECS timer");
     RecoveryRun(49);
     Check(g_registry.get<ecs::Health>(e).current == 500 && recoveryChanges == 0 && RecoveryRemaining(e, timer) == 1,
         "NPC recovery ran before its exact deadline");
@@ -1913,7 +1913,7 @@ void NativeRecoveryTimers() {
         }};
         auto connection = entt::scoped_connection(g_registry.on_construct<ct::State>().connect<&Callback::Run>(observer));
         ecs::PlayerRuntime::StartRecoveryEvent(e);
-        Check(ct::Size() == (action == 2 ? 1 : 0) && event_count() == 0, "construction callback stranded/duplicated an ECS timer");
+        Check(ct::Size() == (action == 2 ? 1 : 0) && ecs::timers::Count() == 0, "construction callback stranded/duplicated an ECS timer");
     }
 
     Reset(); e = RecoveryActor(); g_registry.get<ecs::Health>(e).max = INT32_MAX;
@@ -1927,7 +1927,7 @@ void NativeRecoveryTimers() {
     }
     Reset(); e = g_registry.create(); ecs::PlayerRuntime::StartRecoveryEvent(e);
     ecs::PlayerRuntime::StartRecoveryEvent(entt::null);
-    Check(ct::Size() == 0 && event_count() == 0, "non-character/null entity started recovery");
+    Check(ct::Size() == 0 && ecs::timers::Count() == 0, "non-character/null entity started recovery");
 }
 
 // CHARACTER_MANAGER::Destroy retires every character's view state in one pass
@@ -2212,5 +2212,5 @@ int main(int argc, char** argv) {
     } catch (const std::exception& error) { std::cerr << error.what() << '\n'; return 1; }
 }
 
-LPEVENT ecs::PlayerRuntime::GetCharEvent(entt::entity, CharEvent) { Unexpected(); }
-void ecs::PlayerRuntime::SetCharEvent(entt::entity, CharEvent, LPEVENT) { Unexpected(); }
+ecs::timers::Handle ecs::PlayerRuntime::GetCharEvent(entt::entity, CharEvent) { Unexpected(); }
+void ecs::PlayerRuntime::SetCharEvent(entt::entity, CharEvent, ecs::timers::Handle) { Unexpected(); }

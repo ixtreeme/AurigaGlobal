@@ -5217,19 +5217,6 @@ public:
 		}
 		break;
 #endif
-		/*case SKILL_BUDONG:
-		  {
-		  ecs::MovementSystem::OnMove(me, true);
-		  ecs::MovementSystem::OnMove(victim);
-
-		  uint32_t * pdw;
-		  uint32_t dwEI = AllocEventInfo(sizeof(uint32_t) * 2, &pdw);
-		  pdw[0] = ecs::PlayerRuntime::GetPacketVID(me);
-		  pdw[1] = ecs::PlayerRuntime::GetPacketVID(victim);
-
-		  event_create(budong_event_func, dwEI, PASSES_PER_SEC(1));
-		  }
-		  break;*/
 
 		default:
 			LOG_ERROR("CFuncShoot: I don't know this type [{}] of range attack.", (int)m_bType);

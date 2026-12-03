@@ -638,8 +638,6 @@ CPacketInfoCG::CPacketInfoCG() = default;
 CPacketInfoGG::CPacketInfoGG() = default;
 CPacketInfoCG::~CPacketInfoCG() = default;
 CPacketInfoGG::~CPacketInfoGG() = default;
-void intrusive_ptr_add_ref(EVENT* event) { ++event->ref_count; }
-void intrusive_ptr_release(EVENT* event) { if (--event->ref_count == 0) delete event; }
 namespace ecs::PlayerRuntime {
 int32_t GetMapIndex(entt::entity e) { Live(e); return g_registry.get<ecs::MapIndex>(e).value; }
 entt::entity FindByPlayerID(uint32_t pid) {

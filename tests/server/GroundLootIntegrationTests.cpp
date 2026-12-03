@@ -342,8 +342,6 @@ CHARACTER_MANAGER::CHARACTER_MANAGER()=default;
 CHARACTER_MANAGER::~CHARACTER_MANAGER()=default;
 entt::entity CHARACTER_MANAGER::FindEntityByPID(uint32_t pid){const auto found=online.find(pid);return found!=online.end()&&g_registry.valid(found->second)?found->second:entt::entity(entt::null);}
 namespace quest {PC::PC():m_RunningQuestState(nullptr){} PC::~PC()=default;}
-void intrusive_ptr_add_ref(EVENT*){throw std::runtime_error("unexpected legacy event in ground fixture");}
-void intrusive_ptr_release(EVENT*){std::abort();}
 namespace ecs::PlayerRuntime {
 bool IsPC(entt::entity e){return g_registry.valid(e)&&g_registry.all_of<ecs::TagPC>(e);}
 uint32_t GetPlayerID(entt::entity e){Live(e);return g_registry.get<ecs::PlayerID>(e).pid;}

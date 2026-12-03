@@ -833,10 +833,11 @@ namespace quest
 		SendScript();
 	}
 
-	EVENTINFO(confirm_timeout_event_info)
+	struct confirm_timeout_event_info : ecs::timers::Data
 	{
 		uint32_t dwWaitPID;
 		uint32_t dwReplyPID;
+        entt::entity actor{entt::null};
 
 		confirm_timeout_event_info()
 		: dwWaitPID( 0 )
@@ -845,9 +846,9 @@ namespace quest
 		}
 	};
 
-	EVENTFUNC(confirm_timeout_event)
+	int32_t confirm_timeout_event(ecs::timers::Context event, int32_t processing_time)
 	{
-		const auto info = dynamic_cast<confirm_timeout_event_info *>(event->info);
+		const auto info = dynamic_cast<confirm_timeout_event_info *>(event.Info());
 
 		if ( info == nullptr)
 		{
@@ -857,7 +858,7 @@ namespace quest
 
 		const entt::entity chWait = CHARACTER_MANAGER::instance().FindEntityByPID(info->dwWaitPID);
 
-		if (ecs::IsCharacter(chWait))
+		if (ecs::timers::Valid(event.handle) && ecs::IsCharacter(chWait) && chWait == info->actor)
 		{
 			CQuestManager::instance().Confirm(info->dwWaitPID, CONFIRM_TIMEOUT);
 		}
@@ -888,12 +889,13 @@ namespace quest
 		AddScript(os.str());
 		SendScript();
 
-		confirm_timeout_event_info* info = AllocEventInfo<confirm_timeout_event_info>();
+		auto info = ecs::timers::MakeData<confirm_timeout_event_info>();
 
 		info->dwWaitPID = ecs::PlayerRuntime::GetPlayerID(GetCurrentCharacter());
+        info->actor = GetCurrentCharacter();
 		info->dwReplyPID = (ch != entt::null && (ecs::PlayerRuntime::IsPC(chEntity))) ? (ecs::PlayerRuntime::GetPlayerID(chEntity)) : 0;
 
-		event_create(confirm_timeout_event, info, PASSES_PER_SEC(iTimeout));
+		ecs::timers::Schedule(confirm_timeout_event, std::move(info), PASSES_PER_SEC(iTimeout));
 	}
 
 	void CQuestManager::GotoSelectItemState(QuestState& qs)
@@ -920,7 +922,7 @@ namespace quest
 		AddScript("[INPUT]");
 		SendScript();
 
-		//event_create(input_timeout_event, dwEI, PASSES_PER_SEC(iTimeout));
+		//ecs::timers::Schedule(input_timeout_event, dwEI, PASSES_PER_SEC(iTimeout));
 	}
 
 	void CQuestManager::GotoPauseState(QuestState & qs)

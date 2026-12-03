@@ -357,9 +357,7 @@ int MIN(int a,int b) { return std::min(a,b); }
 int MINMAX(int a,int b,int c) { return std::clamp(b,a,c); }
 int number_ex(int a,int b,char const *,int) { Check(a <= b, "reversed random range"); return a; }
 unsigned int get_dword_time(void) { return tick; }
-void intrusive_ptr_add_ref(event *) { UnexpectedService(__func__); }
-void intrusive_ptr_release(event *) { UnexpectedService(__func__); }
-boost::intrusive_ptr<event> event_create_ex(int (*)(boost::intrusive_ptr<event>,int),event_info_data *,int) { UnexpectedService(__func__); }
+ecs::timers::Handle ecs::timers::Schedule(Callback,std::unique_ptr<Data>,int64_t) { UnexpectedService(__func__); }
 void ecs::ChatSystem::Send(entt::entity,unsigned char,char const *,...) { UnexpectedService(__func__); }
 void ecs::ChatSystem::SendNew(entt::entity,unsigned char,unsigned int,char const *,...) { UnexpectedService(__func__); }
 void ecs::ViewSystem::ViewReencode(entt::entity e) {
@@ -402,8 +400,8 @@ bool ecs::PlayerRuntime::IsPC(entt::entity e) { return IsValid(e) && g_registry.
 // Anything but a player, as the production answer is now.
 bool ecs::PlayerRuntime::IsNPC(entt::entity e) { return IsValid(e) && g_registry.any_of<ecs::TagNPC, ecs::TagMonster, ecs::TagStone>(e); }
 bool ecs::PlayerRuntime::IsGuardNPC(entt::entity) { UnexpectedService(__func__); }
-boost::intrusive_ptr<event> ecs::PlayerRuntime::GetCharEvent(entt::entity,ecs::PlayerRuntime::CharEvent) { UnexpectedService(__func__); }
-void ecs::PlayerRuntime::SetCharEvent(entt::entity,ecs::PlayerRuntime::CharEvent,boost::intrusive_ptr<event>) { UnexpectedService(__func__); }
+ecs::timers::Handle ecs::PlayerRuntime::GetCharEvent(entt::entity,ecs::PlayerRuntime::CharEvent) { UnexpectedService(__func__); }
+void ecs::PlayerRuntime::SetCharEvent(entt::entity,ecs::PlayerRuntime::CharEvent,ecs::timers::Handle) { UnexpectedService(__func__); }
 void ecs::PlayerRuntime::CancelCharEvent(entt::entity,ecs::PlayerRuntime::CharEvent) { UnexpectedService(__func__); }
 void ecs::PlayerRuntime::SetPosition(entt::entity e,int p) {
     AssertActor(e);

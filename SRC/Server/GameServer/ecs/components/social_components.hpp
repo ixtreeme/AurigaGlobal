@@ -1,4 +1,5 @@
 #pragma once
+#include "../services/TimerService.hpp"
 
 #include <cstdint>
 #include "../map/MapHandles.hpp"
@@ -58,8 +59,9 @@ struct PartyMembership {
 // to join a leader; inviteEvents time out the invitations it sent, keyed by
 // the invitee's PID.
 struct PartyInvitations {
-    LPEVENT requestEvent { nullptr };
-    std::map<uint32_t, LPEVENT> inviteEvents;
+    ecs::timers::Handle requestEvent { nullptr };
+    entt::entity requestLeader { entt::null };
+    std::map<uint32_t, ecs::timers::Handle> inviteEvents;
 };
 
 struct GuildMembership {
@@ -123,7 +125,7 @@ struct CoupleState {
     entt::entity character2 { entt::null };
     // The wedding map, from WeddingReady until WeddingEnd.
     std::optional<uint32_t> weddingMapIndex;
-    LPEVENT nearCheckEvent { nullptr };
+    ecs::timers::Handle nearCheckEvent { nullptr };
     bool lastNear { false };
     uint8_t lastLovePoint { 0 };
 };

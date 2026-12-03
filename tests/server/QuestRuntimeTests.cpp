@@ -49,6 +49,8 @@
 #include "../../SRC/Server/GameServer/story/SpyQuestSystem.hpp"
 #include "../../SRC/Server/GameServer/story/CaravanQuestSystem.hpp"
 #include <functional>
+#include <sstream>
+#include <spdlog/sinks/ostream_sink.h>
 #include <iostream>
 #include <stdexcept>
 #include <limits>
@@ -324,7 +326,7 @@ void GenerationHotreload() {
     original.reset();q.CollectRuntimes();
     Check(retired.expired(),"finished dialog/timers retained retired Lua VM");
     ServerTimerLifecycle(q,maps);
-    event_destroy();
+    ecs::timers::Clear();
     const auto active=q.ActiveRuntime();
     write("quest/questlib.lua","test_mutation(); helper='unsafe'");nativeEffects=0;
     Check(!q.PrepareReload(root.generic_string(),"",error) && nativeEffects==0 && q.ActiveRuntime()==active,"staging mutated live game state");
@@ -337,7 +339,47 @@ void GenerationHotreload() {
     write("quest/quest_list","main.quest\nextra.quest\n");write("settings.lua","changed=true");
     Check(!q.PrepareReload(root.generic_string(),"",error),"shared setup changed during hotreload");
     q.DisconnectPC(player);
-    event_destroy();Reset();
+    ecs::timers::Clear();Reset();
+}
+void EmptyNamePlayerTimers() {
+    Reset();ecs::timers::Clear();
+    static HEART heart{};const auto previousHeart=thecore_heart;thecore_heart=&heart;heart.pulse=0;
+    std::ostringstream messages;
+    auto sink=std::make_shared<spdlog::sinks::ostream_sink_mt>(messages);
+    auto logger=logging::GetLogger(),errors=logging::GetErrorLogger();
+    const auto level=logger->level(),errorLevel=errors->level();
+    logger->sinks().push_back(sink);logger->set_level(spdlog::level::trace);
+    if(errors!=logger){errors->sinks().push_back(sink);errors->set_level(spdlog::level::trace);}
+    struct Cleanup {
+        std::shared_ptr<spdlog::logger> logger,errors;
+        spdlog::sink_ptr sink;spdlog::level::level_enum level,errorLevel;LPHEART previousHeart;
+        ~Cleanup(){
+            ecs::timers::Clear();onTimer={};thecore_heart=previousHeart;Reset();
+            auto remove=[&](auto& value){auto& sinks=value->sinks();sinks.erase(std::remove(sinks.begin(),sinks.end(),sink),sinks.end());};
+            remove(logger);if(errors!=logger)remove(errors);logger->set_level(level);errors->set_level(errorLevel);
+        }
+    } cleanup{logger,errors,sink,level,errorLevel,previousHeart};
+    quest::CQuestManager q;const auto actor=Character(610);g_registry.emplace<ecs::TagCharacter>(actor);
+    auto* pc=q.GetPC(actor);pc->SetLoaded();int calls{};
+    onTimer=[&]{++calls;};
+    const auto anonymous=quest::quest_create_timer_event("",610,1);
+    heart.pulse=25;Check(ecs::timers::Update(25)==1&&calls==1&&!ecs::timers::Valid(anonymous),"anonymous player timer failed to finish");
+    Check(messages.str().find("quest::PC pointer null")==std::string::npos,"anonymous timer falsely reported a missing quest PC");
+    messages.str("");messages.clear();
+    const auto named=quest::quest_create_timer_event("",610,1);pc->AddTimer("",named);
+    heart.pulse=50;Check(ecs::timers::Update(50)==1&&calls==2&&!ecs::timers::Valid(named),"empty-name named timer failed to finish");
+    Check(messages.str().find("QUEST timer map size 0 by RemoveTimerNotCancel")!=std::string::npos,
+        "empty-name completion retained its owner map entry");
+    messages.str("");messages.clear();
+    ecs::timers::Handle successor;
+    onTimer=[&]{if(++calls==3){successor=quest::quest_create_timer_event("",610,1);pc->AddTimer("",successor);}};
+    const auto replaced=quest::quest_create_timer_event("",610,1);pc->AddTimer("",replaced);
+    heart.pulse=75;Check(ecs::timers::Update(75)==1&&!ecs::timers::Valid(replaced)&&ecs::timers::Valid(successor),
+        "empty-name callback removed its reentrant successor");
+    heart.pulse=100;Check(ecs::timers::Update(100)==1&&calls==4&&!ecs::timers::Valid(successor)&&ecs::timers::Count()==0,
+        "empty-name successor did not finish exactly once");
+    Check(messages.str().find("QUEST timer map size 0 by RemoveTimerNotCancel")!=std::string::npos&&
+        messages.str().find("quest::PC pointer null")==std::string::npos,"empty-name successor cleanup changed named-timer semantics");
 }
 void QuestDataInitialization() {
     Reset(); quest::CQuestManager q;
@@ -968,7 +1010,7 @@ int main(int argc, char** argv) {
     g_registry.on_construct<ecs::ClickTrigger>().connect<&TriggerConstructed>();
     auto* L=lua_open();
     try {
-        GenerationHotreload();QuestDataInitialization();WideEventFlags(L);References();OtherPCBlocks();QuestPCOwnership();LuaAndDispatch(L);RewardBatches();RewardCompletion();ConstructionCallbacks();
+        GenerationHotreload();EmptyNamePlayerTimers();QuestDataInitialization();WideEventFlags(L);References();OtherPCBlocks();QuestPCOwnership();LuaAndDispatch(L);RewardBatches();RewardCompletion();ConstructionCallbacks();
         NativeClick();TriggerConstruction();NativeVictimSearch();Reset();
         lua_close(L);std::cout<<"Quest runtime: "<<checks<<" checks passed\n";
     } catch(const std::exception& error) {

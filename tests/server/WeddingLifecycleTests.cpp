@@ -1,3 +1,4 @@
+#include "TimerTestHarness.hpp"
 #include "../../SRC/Server/GameServer/core/stdafx.h"
 #include "../../SRC/Server/GameServer/social/wedding.h"
 #include "../../SRC/Server/GameServer/network/desc_manager.h"
@@ -7,7 +8,7 @@
 #include "../../SRC/Server/GameServer/world/regen.h"
 #include "../../SRC/Server/GameServer/core/locale_service.h"
 #include "../../SRC/Server/GameServer/core/config.h"
-#include "../../SRC/Server/GameServer/world/event.h"
+#include "../../SRC/Server/GameServer/ecs/services/TimerService.hpp"
 #include "../../SRC/Server/GameServer/ecs/Registry.hpp"
 #include "../../SRC/Server/GameServer/ecs/components/social_components.hpp"
 #include "../../SRC/Server/GameServer/item/TypedDrops.hpp"
@@ -32,11 +33,12 @@ entt::registry g_registry;
 int passes_per_sec = 25;
 LPHEART thecore_heart = nullptr;
 int64_t thecore_pulse() { return 0; }
-namespace { int dbMarker = 0; }
+namespace {
+timer_test::Harness timerHarness; int dbMarker = 0; }
 LPCLIENT_DESC db_clientdesc = reinterpret_cast<LPCLIENT_DESC>(&dbMarker);
 
 namespace {
-int checks = 0, liveEvents = 0, cancels = 0, dbPackets = 0, descDestroyed = 0;
+int checks = 0, cancels = 0, dbPackets = 0, descDestroyed = 0;
 int privateMapsCreated = 0, privateMapsDestroyed = 0, privateMapIndex = 810001;
 PrivateMapFixture* privateFixturePtr=nullptr;
 bool allowFind = true;
@@ -48,8 +50,8 @@ std::vector<int32_t> destroyedMapIndices;
 std::unordered_map<LPDESC, entt::entity> descOwners;
 std::function<void(entt::entity)> onDestroyDesc;
 std::function<void(entt::entity)> onWarp, onChat;
-LPEVENT scheduled;
-std::vector<LPEVENT> retainedEvents;
+ecs::timers::Handle scheduled;
+std::vector<ecs::timers::Handle> retainedEvents;
 
 struct Player { uint32_t pid = 0; uint8_t level = 10; };
 
@@ -69,7 +71,8 @@ void Reset() {
     g_registry.clear();
     scheduled.reset();
     retainedEvents.clear();
-    Check(liveEvents == 0, "event leaked");
+    timerHarness.Clear();
+    Check(timerHarness.Count() == 0, "event leaked");
     chat.clear(); warped.clear(); observerOn.clear(); observerOff.clear(); granted.clear();
     descOwners.clear(); destroyedMapIndices.clear();
     onDestroyDesc = {}; onWarp = {}; onChat = {};
@@ -98,20 +101,17 @@ std::shared_ptr<spdlog::logger> logging::GetLogger() {
 void DESC::Packet(const void*, int) {}
 
 // Event scheduler doubles: the test drives callbacks explicitly.
-void intrusive_ptr_add_ref(EVENT* e) { ++e->ref_count; }
-void intrusive_ptr_release(EVENT* e) { if (--e->ref_count == 0) { --liveEvents; delete e; } }
-LPEVENT event_create_ex(TEVENTFUNC func, event_info_data* info, int32_t) {
-    LPEVENT result(new EVENT);
-    ++liveEvents;
-    result->func = func; result->info = info;
-    scheduled = result;
-    retainedEvents.push_back(result);
-    return result;
+ecs::timers::Handle ecs::timers::Schedule(ecs::timers::Callback callback, std::unique_ptr<ecs::timers::Data> data, int64_t delay) {
+    const auto result = timerHarness.Schedule(callback, std::move(data), delay);
+    scheduled = result; retainedEvents.push_back(result); return result;
 }
-void event_cancel(LPEVENT* event) {
-    if (*event) { ++cancels; (*event)->is_force_to_end = true; }
-    event->reset();
+bool ecs::timers::Cancel(ecs::timers::Handle* value) {
+    const bool cancelled = value && timerHarness.Cancel(*value);
+    if (cancelled) ++cancels;
+    return cancelled;
 }
+bool ecs::timers::Cancel(ecs::timers::Handle& value) { return Cancel(&value); }
+bool ecs::timers::Valid(ecs::timers::Handle value) { return timerHarness.Valid(value); }
 void CLIENT_DESC::DBPacket(uint8_t, uint32_t, const void*, uint32_t) { ++dbPackets; }
 
 ecs::MapWorld::MapWorld() = default;
@@ -324,10 +324,10 @@ void WarpAndEndEvent() {
     marriage::WeddingSystem::WarpAll(map);
     Check(warped.size() == 4 && warped[0] == leader && warped[1] == partner && warped[2] == guest
         && warped[3] == lowLevel, "warp touched the wrong members");
-    Check(liveEvents == 0, "warp scheduled an event");
+    Check(timerHarness.Count() == 0, "warp scheduled an event");
 
     marriage::WeddingSystem::SetEnded(map);
-    Check(State(map).endEvent && sectree_manager.Activities().Size() == 1 && liveEvents == 0, "end activity was not scheduled independently of generic events");
+    Check(State(map).endEvent && sectree_manager.Activities().Size() == 1 && timerHarness.Count() == 0, "end activity was not scheduled independently of generic events");
     const auto activity = State(map).endEvent;
     const auto deadline = ecs::MapActivityDeadline(PASSES_PER_SEC(5));
     marriage::WeddingSystem::SetEnded(map);

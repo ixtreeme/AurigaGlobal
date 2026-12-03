@@ -1,4 +1,5 @@
 #pragma once
+#include "../services/TimerService.hpp"
 
 #include <entt/entt.hpp>
 #include <memory>
@@ -161,12 +162,12 @@ uint32_t GetImmuneFlag(entt::entity e);
 void SetImmuneFlag(entt::entity e, uint32_t value);
 
 // Remaining generic character events. Slot names the
-// one being addressed; Cancel runs event_cancel on it, Set stores or clears.
+// one being addressed; Cancel runs ecs::timers::Cancel on it, Set stores or clears.
 enum class CharEvent : uint8_t { Fishing, Timed, Warp,
                                  Drop,
                                  Save };
-LPEVENT GetCharEvent(entt::entity e, CharEvent slot);
-void SetCharEvent(entt::entity e, CharEvent slot, LPEVENT ev);
+ecs::timers::Handle GetCharEvent(entt::entity e, CharEvent slot);
+void SetCharEvent(entt::entity e, CharEvent slot, ecs::timers::Handle ev);
 void CancelCharEvent(entt::entity e, CharEvent slot);
 
 #ifdef ENABLE_BLOCK_MULTIFARM

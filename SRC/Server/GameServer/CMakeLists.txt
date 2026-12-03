@@ -12,6 +12,7 @@ auriga_add_server_executable(GameServer LIBS LUA)
 get_target_property(_game_sources GameServer SOURCES)
 list(FILTER _game_sources EXCLUDE REGEX "/mission/Mission(ItemAwards|ResourceEffects)\\.cpp$")
 list(FILTER _game_sources EXCLUDE REGEX "/ecs/services/CharacterTimerService\\.cpp$")
+list(FILTER _game_sources EXCLUDE REGEX "/ecs/services/TimerService\\.cpp$")
 list(FILTER _game_sources EXCLUDE REGEX "/ecs/map/(MapRuntime|MapCatalog|MapRoutes|SectorQueries|SectorMembership|SectorTerrain|TerrainRegion|MapLifecycle|MapBootstrap|PrivateMaps|SpawnRuntime|MapActivityRuntime)\\.cpp$")
 set_property(TARGET GameServer PROPERTY SOURCES ${_game_sources})
 target_link_libraries(GameServer PRIVATE EnTT::EnTT)
@@ -74,6 +75,9 @@ find_package(Threads REQUIRED)
 add_library(AurigaMapRuntime STATIC ecs/map/MapRuntime.cpp ecs/map/MapCatalog.cpp ecs/map/MapRoutes.cpp ecs/map/SectorQueries.cpp ecs/map/SectorMembership.cpp ecs/map/SectorTerrain.cpp ecs/map/TerrainRegion.cpp ecs/map/MapLifecycle.cpp ecs/map/MapBootstrap.cpp ecs/map/PrivateMaps.cpp ecs/map/SpawnRuntime.cpp ecs/map/MapActivityRuntime.cpp)
 target_link_libraries(AurigaMapRuntime PUBLIC EnTT::EnTT Threads::Threads)
 target_link_libraries(GameServer PRIVATE AurigaMapRuntime)
+add_library(AurigaTimers STATIC ecs/services/TimerService.cpp)
+target_link_libraries(AurigaTimers PRIVATE SERVER EnTT::EnTT S_Core S_Base AurigaMapRuntime)
+target_link_libraries(GameServer PRIVATE AurigaTimers)
 add_library(AurigaCharacterTimers STATIC ecs/services/CharacterTimerService.cpp)
 target_link_libraries(AurigaCharacterTimers PRIVATE SERVER EnTT::EnTT S_Core S_Base AurigaMapRuntime)
 target_link_libraries(GameServer PRIVATE AurigaCharacterTimers)
@@ -471,8 +475,7 @@ if(NOT MSVC)
 add_executable(OXEventTests EXCLUDE_FROM_ALL
     ${CMAKE_SOURCE_DIR}/tests/server/OXEventTests.cpp
     world/OXEvent.cpp
-    world/event.cpp
-    world/event_queue.cpp
+    ecs/services/TimerService.cpp
 )
 target_link_libraries(OXEventTests PRIVATE SERVER EnTT::EnTT LUA S_Core AurigaItemCatalog)
 target_link_libraries(OXEventTests PRIVATE AurigaMapRuntime)
@@ -500,8 +503,7 @@ add_executable(QuestRuntimeTests EXCLUDE_FROM_ALL
     quest/trigger.cpp
     ecs/VIDRegistry.cpp
     ecs/systems/QuestSystem.cpp
-    world/event.cpp
-    world/event_queue.cpp
+    ecs/services/TimerService.cpp
     core/utils.cpp
 )
 target_link_libraries(QuestRuntimeTests PRIVATE SERVER EnTT::EnTT LUA S_Core S_Poly AurigaItemDomain)
@@ -565,8 +567,7 @@ add_test(NAME quest_data COMMAND QuestDataTests)
 add_executable(HorseRuntimeTests EXCLUDE_FROM_ALL
     ${CMAKE_SOURCE_DIR}/tests/server/HorseRuntimeTests.cpp
     pet/horse_rider.cpp
-    world/event.cpp
-    world/event_queue.cpp
+    ecs/services/TimerService.cpp
 )
 target_link_libraries(HorseRuntimeTests PRIVATE SERVER EnTT::EnTT LUA AurigaItemCatalog)
 add_test(NAME horse_runtime COMMAND HorseRuntimeTests)
@@ -960,8 +961,7 @@ add_test(NAME mount_lifecycle COMMAND MountLifecycleTests)
 add_executable(SocialRelationTests EXCLUDE_FROM_ALL
     ${CMAKE_SOURCE_DIR}/tests/server/SocialRelationTests.cpp
     ecs/systems/SocialSystem.cpp
-    world/event.cpp
-    world/event_queue.cpp
+    ecs/services/TimerService.cpp
 )
 target_link_libraries(SocialRelationTests PRIVATE SERVER EnTT::EnTT LUA AurigaItemCatalog)
 if(MSVC)
@@ -990,8 +990,7 @@ add_executable(SpatialLifecycleTests EXCLUDE_FROM_ALL
     ecs/services/SpatialService.cpp
     ecs/systems/VisibilitySystem.cpp
     ecs/systems/MovementSystem.cpp
-    world/event.cpp
-    world/event_queue.cpp
+    ecs/services/TimerService.cpp
 )
 target_link_libraries(SpatialLifecycleTests PRIVATE SERVER EnTT::EnTT LUA S_Core S_Base AurigaItemCatalog)
 if(WIN32)
@@ -1085,10 +1084,9 @@ add_test(NAME affect_lifecycle COMMAND AffectLifecycleTests)
 
 add_executable(EventLifecycleTests EXCLUDE_FROM_ALL
     ${CMAKE_SOURCE_DIR}/tests/server/EventLifecycleTests.cpp
-    world/event.cpp
-    world/event_queue.cpp
+    ecs/services/TimerService.cpp
 )
-target_link_libraries(EventLifecycleTests PRIVATE SERVER EnTT::EnTT)
+target_link_libraries(EventLifecycleTests PRIVATE SERVER EnTT::EnTT AurigaItemCatalog)
 add_test(NAME event_lifecycle COMMAND EventLifecycleTests)
 
 add_executable(CharacterManagerTests EXCLUDE_FROM_ALL
@@ -1099,8 +1097,7 @@ add_executable(CharacterManagerTests EXCLUDE_FROM_ALL
     ecs/services/MapActivityService.cpp
     ecs/VIDRegistry.cpp
     ecs/PIDRegistry.cpp
-    world/event.cpp
-    world/event_queue.cpp
+    ecs/services/TimerService.cpp
 )
 target_link_libraries(CharacterManagerTests PRIVATE SERVER EnTT::EnTT LUA AurigaItemCatalog)
 if(WIN32)
@@ -1140,6 +1137,34 @@ if(WIN32)
 endif()
 add_test(NAME gm_commands COMMAND GmCommandTests)
 
+add_executable(PvpDisconnectLifecycleTests EXCLUDE_FROM_ALL
+    ${CMAKE_SOURCE_DIR}/tests/server/PvpDisconnectLifecycleTests.cpp
+)
+target_link_libraries(PvpDisconnectLifecycleTests PRIVATE SERVER EnTT::EnTT LUA S_Core AurigaItemCatalog)
+if(MSVC)
+    target_compile_options(PvpDisconnectLifecycleTests PRIVATE /Gy)
+    target_link_options(PvpDisconnectLifecycleTests PRIVATE /OPT:REF /OPT:NOICF)
+endif()
+if(WIN32)
+    target_link_libraries(PvpDisconnectLifecycleTests PRIVATE ws2_32 bcrypt secur32 crypt32 shlwapi)
+endif()
+add_test(NAME pvp_disconnect_lifecycle COMMAND PvpDisconnectLifecycleTests)
+set_tests_properties(pvp_disconnect_lifecycle PROPERTIES LABELS server TIMEOUT 60)
+
+add_executable(WarriorMobilityLifecycleTests EXCLUDE_FROM_ALL
+    ${CMAKE_SOURCE_DIR}/tests/server/WarriorMobilityLifecycleTests.cpp
+)
+target_link_libraries(WarriorMobilityLifecycleTests PRIVATE SERVER EnTT::EnTT LUA S_Core AurigaMapRuntime AurigaItemCatalog)
+if(MSVC)
+    target_compile_options(WarriorMobilityLifecycleTests PRIVATE /Gy)
+    target_link_options(WarriorMobilityLifecycleTests PRIVATE /OPT:REF /OPT:NOICF)
+endif()
+if(WIN32)
+    target_link_libraries(WarriorMobilityLifecycleTests PRIVATE ws2_32 bcrypt secur32 crypt32 shlwapi)
+endif()
+add_test(NAME warrior_mobility_lifecycle COMMAND WarriorMobilityLifecycleTests)
+set_tests_properties(warrior_mobility_lifecycle PROPERTIES LABELS server TIMEOUT 60)
+
 
 # These suites replace the SQL connection/worker, but SQLMsg destruction still
 # uses the production drain cancellation helper. Do not link a live SQL worker.
@@ -1163,7 +1188,7 @@ foreach(_ecs_test  MountLifecycleTests   QuickslotTests PointCalculationTests Co
 endforeach()
 
 if(ENABLE_ASAN AND EXISTS "${AURIGA_ASAN_RUNTIME_DLL}")
-    foreach(_asan_target LuaSourceTests GameServer ServerConfigTests DatabaseTimeTests PrivilegeTimeTests OXEventTests QuestRuntimeTests QuestDataTests HorseRuntimeTests  MountLifecycleTests    QuickslotTests SpatialLifecycleTests BuildingLifecycleTests  EntityNetworkDispatchTests PointCalculationTests CombatStateTests AffectLifecycleTests EventLifecycleTests CharacterManagerTests GmCommandTests  SocialRelationTests AsyncSqlPreparedTests AsyncSqlMariaDbTests)
+    foreach(_asan_target LuaSourceTests GameServer ServerConfigTests DatabaseTimeTests PrivilegeTimeTests OXEventTests QuestRuntimeTests QuestDataTests HorseRuntimeTests  MountLifecycleTests    QuickslotTests SpatialLifecycleTests BuildingLifecycleTests  EntityNetworkDispatchTests PointCalculationTests CombatStateTests AffectLifecycleTests EventLifecycleTests CharacterManagerTests GmCommandTests PvpDisconnectLifecycleTests WarriorMobilityLifecycleTests SocialRelationTests AsyncSqlPreparedTests AsyncSqlMariaDbTests)
         add_custom_command(TARGET ${_asan_target} POST_BUILD
             COMMAND ${CMAKE_COMMAND} -E copy_if_different
                 "${AURIGA_ASAN_RUNTIME_DLL}"
@@ -1424,3 +1449,21 @@ foreach(_timer_target IN LISTS _character_timer_targets)
     endif()
 endforeach()
 add_dependencies(ServerTests CharacterTimerServiceTests)
+add_dependencies(ServerTests PvpDisconnectLifecycleTests)
+add_dependencies(ServerTests WarriorMobilityLifecycleTests)
+
+# Native fixtures that used the retired event implementation now exercise the
+# production ECS timer service. Fixtures with explicit external scheduler doubles
+# keep those controlled definitions and do not link this implementation twice.
+get_property(_ecs_timer_targets DIRECTORY PROPERTY BUILDSYSTEM_TARGETS)
+foreach(_timer_target IN LISTS _ecs_timer_targets)
+    get_target_property(_timer_type ${_timer_target} TYPE)
+    if(_timer_type STREQUAL "EXECUTABLE")
+        get_target_property(_timer_sources ${_timer_target} SOURCES)
+        if("${_timer_sources}" MATCHES "ecs/services/TimerService\\.cpp")
+            list(FILTER _timer_sources EXCLUDE REGEX "ecs/services/TimerService\\.cpp$")
+            set_property(TARGET ${_timer_target} PROPERTY SOURCES ${_timer_sources})
+            target_link_libraries(${_timer_target} PRIVATE AurigaTimers)
+        endif()
+    endif()
+endforeach()

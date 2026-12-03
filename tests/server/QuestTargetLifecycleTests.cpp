@@ -478,8 +478,6 @@ CPacketInfoCG::CPacketInfoCG() = default;
 CPacketInfoGG::CPacketInfoGG() = default;
 CPacketInfoCG::~CPacketInfoCG() = default;
 CPacketInfoGG::~CPacketInfoGG() = default;
-void intrusive_ptr_add_ref(EVENT*) { Unexpected(); }
-void intrusive_ptr_release(EVENT*) { Unexpected(); }
 
 int main() {
     try {

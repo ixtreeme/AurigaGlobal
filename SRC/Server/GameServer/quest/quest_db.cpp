@@ -12,12 +12,13 @@
 #include "../ecs/CharacterAccessors.hpp"
 #include "char_manager.h"
 #include "desc.h"
-#include "event.h"
+#include "ecs/services/TimerService.hpp"
 
 
-EVENTINFO(quest_login_event_info)
+struct quest_login_event_info : ecs::timers::Data
 {
 	uint32_t dwPID;
+    entt::entity actor{entt::null};
 
 	quest_login_event_info()
 	: dwPID( 0 )
@@ -25,9 +26,9 @@ EVENTINFO(quest_login_event_info)
 	}
 };
 
-EVENTFUNC(quest_login_event)
+int32_t quest_login_event(ecs::timers::Context event, int32_t processing_time)
 {
-	quest_login_event_info* info = dynamic_cast<quest_login_event_info*>( event->info );
+	quest_login_event_info* info = dynamic_cast<quest_login_event_info*>( event.Info() );
 
 	if ( info == nullptr)
 	{
@@ -39,8 +40,8 @@ EVENTFUNC(quest_login_event)
 
 	const entt::entity ch = CHARACTER_MANAGER::instance().FindEntityByPID(dwPID);
 
-	if (ch == entt::null)
-		return 0;
+	if (!ecs::timers::Valid(event.handle) || ch == entt::null || ch != info->actor)
+			return 0;
 
 	LPDESC d = ecs::PlayerRuntime::GetDesc(ch);
 
@@ -150,10 +151,11 @@ void CInputDB::QuestLoad(LPDESC d, const char * c_pData)
 		}
 		else
 		{
-			quest_login_event_info* info = AllocEventInfo<quest_login_event_info>();
+			auto info = ecs::timers::MakeData<quest_login_event_info>();
 			info->dwPID = (ecs::PlayerRuntime::GetPlayerID(chEntity));
+            info->actor = chEntity;
 
-			event_create(quest_login_event, info, PASSES_PER_SEC(1));
+			ecs::timers::Schedule(quest_login_event, std::move(info), PASSES_PER_SEC(1));
 		}
 	}
 }

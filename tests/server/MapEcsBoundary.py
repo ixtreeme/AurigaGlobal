@@ -41,7 +41,7 @@ for path in (*game.rglob('*'), *(root / 'tests/server').rglob('*')):
     for enum in re.finditer(r'\benum\s+class\s+CharEvent\b[^{}]*\{([^}]*)\}', signatures, flags=re.S):
         if re.search(r'\b(?:Dead|Stun|Recovery)\b', enum[1]):
             errors.append(relative + ': retired character timer enumerator')
-    if re.search(r'\bEVENTFUNC\s*\(\s*(?:recovery_event|dead_event|StunEvent|horse_dead_event)\s*\)', signatures):
+    if re.search(r'\b(?:recovery_event|dead_event|StunEvent|horse_dead_event)\s*\(', signatures):
         errors.append(relative + ': retired generic recovery/death/stun callback')
     if re.search(r'\bLPEVENT\s+(?:dead|stun|recovery)\b|\bSCharDeadEventInfo\b', signatures):
         errors.append(relative + ': retired character timer event ownership')
@@ -81,15 +81,22 @@ for path in (*game.rglob('*'), *(root / 'tests/server').rglob('*')):
         if re.search(r'\b(?:ForAttrRegion|ForAttrRegionCell|ForAttrRegionRightAngle|ForAttrRegionFreeAngle|EAttrRegionMode|ATTR_REGION_MODE_SET|ATTR_REGION_MODE_REMOVE|ATTR_REGION_MODE_CHECK)\b', code):
             errors.append(relative + ': retired index-based terrain region API')
         gameplay_relative = path.relative_to(game).as_posix() if path.is_relative_to(game) else ''
-        if (gameplay_relative in activity_files or gameplay_relative.startswith('dungeon/')) and re.search(r'\b(?:LPEVENT|EVENTINFO|EVENTFUNC|event_create|event_cancel|event_reset_time)\b', code):
+        if (gameplay_relative in activity_files or gameplay_relative.startswith('dungeon/')) and re.search(r'\b(?:LPEVENT|EVENTINFO|EVENTFUNC|event_create|event_cancel|event_reset_time)\b|\becs::timers::', code):
             errors.append(relative + ': generic event backend returned to map activities')
         if gameplay_relative in ecs_controller_files and re.search(r'std::(?:map|unordered_map|vector)<[^;]*\b(?:Run|RunState|Recruit|RecruitState)\s*>\s+(?:runs|retired|recruits)\s*[;{=]|std::(?:map|unordered_map)<[^;]+>\s+(?:fixtures|draining|returnRetry)\s*[;{=]', code):
             errors.append(relative + ': owning legacy controller collection returned')
-        if (relative.endswith('/world/regen.cpp') or '/ecs/map/Spawn' in relative) and re.search(r'\b(?:LPEVENT|event_create|event_cancel|event_reset_time)\b', code):
+        if (relative.endswith('/world/regen.cpp') or '/ecs/map/Spawn' in relative) and re.search(r'\b(?:LPEVENT|event_create|event_cancel|event_reset_time)\b|\becs::timers::', code):
             errors.append(relative + ': generic event timer returned to ECS spawn scheduling')
+        if path.is_relative_to(game) and re.search(r'\b(?:LPEVENT|TEVENTFUNC|EVENTFUNC|EVENTINFO|event_info_data|AllocEventInfo|event_create_ex|event_create|event_cancel|event_process|event_destroy|event_reset_time|event_count|CEventQueue|TQueueElement)\b', code):
+            errors.append(relative + ': retired pointer event engine/API returned')
 for name in ('sectree.h', 'sectree.cpp', 'sectree_map.cpp', 'sectree_manager.h', 'sectree_manager.cpp', 'MapNativeAdapter.hpp', 'MapNativeAdapter.cpp'):
     if (game / 'world' / name).exists():
         errors.append('world/' + name + ': native implementation returned to production')
+for name in ('event.h', 'event.cpp', 'event_queue.h', 'event_queue.cpp'):
+    if (game / 'world' / name).exists():
+        errors.append('world/' + name + ': retired pointer event engine returned')
+if (game / 'core/stable_priority_queue.h').exists():
+    errors.append('core/stable_priority_queue.h: retired sorted-vector event queue returned')
 if (game / 'ecs/map/MapAllocation.hpp').exists():
     errors.append('ecs/map/MapAllocation.hpp: retired diagnostic lease returned')
 game_cmake = (game / 'CMakeLists.txt').read_text()
@@ -111,4 +118,5 @@ if not re.search(r'\becs::character_timers::Clear\s*\(', heartbeat):
     errors.append('core/main.cpp: character timer ECS shutdown cleanup missing')
 if errors:
     raise SystemExit('\n'.join(errors))
+print('POINTER_EVENT_ENGINE_RETIRED legacy_pointer_event_uses=0 old_queue_files=0')
 print('MAP_ECS_BOUNDARY_PASSED gameplay_native_map_dependencies=0 legacy_map_controllers=0 legacy_land_objects=0 legacy_quest_target_events=0 legacy_static_map_waves=0 legacy_warp_npc_events=0 legacy_actor_lifetime_events=0 legacy_ground_loot_tables=0 legacy_terrain_region_api=0 legacy_map_route_directory=0 legacy_sector_aliases=0 unused_map_world_api=0 legacy_spatial_duplicates=0 legacy_character_life_events=0')

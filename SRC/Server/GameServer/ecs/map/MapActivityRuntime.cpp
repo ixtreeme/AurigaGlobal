@@ -52,12 +52,14 @@ bool Runtime::Cancel(Handle handle) {
     Mutable();
     if (!Has(handle)) return false;
     const auto payload = registry_.get<Payload>(handle.entity);
-    const auto finish = registry_.get<Handler>(handle.entity).finish;
+    // Both closures may own data with a reentrant destructor. Retain the whole
+    // handler until the node is fully retired and maintenance has completed.
+    const auto handler = registry_.get<Handler>(handle.entity);
     if (registry_.get<Timing>(handle.entity).scheduled) --scheduled_;
     registry_.destroy(handle.entity);
     // Drop the task before notifying its owner: completion can cancel peers,
     // clear the runtime or publish a successor without reviving this handle.
-    if (finish) finish(handle, payload);
+    if (handler.finish) handler.finish(handle, payload);
     Compact(); return true;
 }
 bool Runtime::Reschedule(Handle handle, int64_t duePulse) {
@@ -106,8 +108,9 @@ void Runtime::Clear() {
     // cancellation snapshot and retain their new generations/deadlines.
     if (!Size()) { deadlines_ = {}; scheduled_ = 0; }
 }
-bool Runtime::Unchanged(Handle handle, uint64_t revision) const {
-    return Has(handle) && registry_.get<Timing>(handle.entity).revision == revision;
+bool Runtime::Unchanged(Handle handle, uint64_t revision, uint64_t order) const {
+    return Has(handle) && registry_.get<Timing>(handle.entity).revision == revision &&
+        registry_.get<Timing>(handle.entity).order == order;
 }
 void Runtime::Update(int64_t pulse, const Validate& validate) {
     Mutable();
@@ -123,7 +126,7 @@ void Runtime::Update(int64_t pulse, const Validate& validate) {
             if (deadline.order >= cutoff) {
                 deferred.push_back(deadline); deadlines_.pop(); continue;
             }
-            if (!Unchanged(deadline.handle, deadline.revision)) { deadlines_.pop(); continue; }
+            if (!Unchanged(deadline.handle, deadline.revision, deadline.order)) { deadlines_.pop(); continue; }
             // Copies can allocate, so obtain them while the original deadline
             // remains queued. No component references survive user callbacks.
             const auto payload = Read(deadline.handle);
@@ -137,24 +140,24 @@ void Runtime::Update(int64_t pulse, const Validate& validate) {
             }
             try {
                 if (validate && !validate(*payload)) {
-                    if (Unchanged(deadline.handle, revision)) Cancel(deadline.handle);
+                    if (Unchanged(deadline.handle, revision, deadline.order)) Cancel(deadline.handle);
                     continue;
                 }
-                if (!Unchanged(deadline.handle, revision)) continue;
+                if (!Unchanged(deadline.handle, revision, deadline.order)) continue;
                 const auto delay = callback(deadline.handle, *payload);
-                if (!Unchanged(deadline.handle, revision)) continue;
+                if (!Unchanged(deadline.handle, revision, deadline.order)) continue;
                 const auto current = Read(deadline.handle);
                 if (validate && !validate(*current)) {
-                    if (Unchanged(deadline.handle, revision)) Cancel(deadline.handle);
+                    if (Unchanged(deadline.handle, revision, deadline.order)) Cancel(deadline.handle);
                     continue;
                 }
-                if (!Unchanged(deadline.handle, revision)) continue;
+                if (!Unchanged(deadline.handle, revision, deadline.order)) continue;
                 if (delay > 0) Reschedule(deadline.handle, NextPulse(pulse, delay));
                 else Cancel(deadline.handle);
             } catch (...) {
                 // Explicit callback rescheduling/cancellation remains valid.
                 // Otherwise stop a throwing activity instead of orphaning it.
-                if (Unchanged(deadline.handle, revision)) Cancel(deadline.handle);
+                if (Unchanged(deadline.handle, revision, deadline.order)) Cancel(deadline.handle);
                 throw;
             }
         }
@@ -165,9 +168,14 @@ void Runtime::Update(int64_t pulse, const Validate& validate) {
 }
 void Runtime::Compact() {
     if (deadlines_.size() <= 64 + 4 * scheduled_) return;
-    std::vector<Deadline> current; current.reserve(scheduled_);
-    for (auto [entity, timing] : registry_.view<const Timing>().each())
-        if (timing.scheduled) current.push_back({timing.duePulse, timing.order, timing.revision, {entity, world_}});
-    deadlines_ = Queue(Later{}, std::move(current));
+    try {
+        std::vector<Deadline> current; current.reserve(scheduled_);
+        for (auto [entity, timing] : registry_.view<const Timing>().each())
+            if (timing.scheduled) current.push_back({timing.duePulse, timing.order, timing.revision, {entity, world_}});
+        deadlines_ = Queue(Later{}, std::move(current));
+    }catch(...) {
+        // Compaction is optional maintenance. Keep the existing, valid heap on
+        // allocation failure, including deadlines just committed by Reschedule.
+    }
 }
 }

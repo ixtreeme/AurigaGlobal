@@ -106,15 +106,15 @@ void Dirty(entt::entity rider) {
     if (g_registry.valid(rider) && !g_registry.all_of<ecs::DirtyTag>(rider))
         g_registry.insert<ecs::DirtyTag>(&rider, &rider + 1);
 }
-EVENTINFO(horserider_info) { entt::entity rider {entt::null}; };
-EVENTFUNC(HorseStaminaConsume);
-EVENTFUNC(HorseStaminaRegen);
+struct horserider_info : ecs::timers::Data { entt::entity rider {entt::null}; };
+int32_t HorseStaminaConsume(ecs::timers::Context event, int32_t processing_time);
+int32_t HorseStaminaRegen(ecs::timers::Context event, int32_t processing_time);
 
 bool StartTimer(entt::entity rider, bool consume) {
     if (!Alive(rider) || MountSystem::IsHorseRiding(rider) != consume) return false;
     auto* state = Horse(rider);
     if (!state) return false;
-    if ((consume ? state->consume : state->regen) && !(consume ? state->regen : state->consume))
+    if (ecs::timers::Valid(consume ? state->consume : state->regen) && !(consume ? state->regen : state->consume))
         return true;
     const uint64_t revision = state->timerRevision + 1;
     MountSystem::StopHorseTimers(rider);
@@ -124,20 +124,20 @@ bool StartTimer(entt::entity rider, bool consume) {
             !current->regen && !current->consume && MountSystem::IsHorseRiding(rider) == consume;
     };
     if (!ready()) return false;
-    auto* info = AllocEventInfo<horserider_info>(); info->rider = rider;
-    auto timer = event_create(consume ? HorseStaminaConsume : HorseStaminaRegen, info,
+    auto info = ecs::timers::MakeData<horserider_info>(); info->rider = rider;
+    auto timer = ecs::timers::Schedule(consume ? HorseStaminaConsume : HorseStaminaRegen, std::move(info),
         PASSES_PER_SEC(consume ? ConsumeInterval : RegenInterval));
-    if (!timer || !ready()) { event_cancel(&timer); return false; }
+    if (!timer || !ready()) { ecs::timers::Cancel(&timer); return false; }
     state = Horse(rider);
     (consume ? state->consume : state->regen) = std::move(timer);
     return true;
 }
-bool OwnsTimer(entt::entity rider, LPEVENT event, bool consume) {
+bool OwnsTimer(entt::entity rider, ecs::timers::Handle event, bool consume) {
     const auto* state = Horse(rider);
-    return state && (consume ? state->consume : state->regen) == event;
+    return state && (consume ? state->consume : state->regen) == event && ecs::timers::Valid(event);
 }
-int32_t Tick(LPEVENT event, bool consume) {
-    const auto* info = event ? dynamic_cast<horserider_info*>(event->info) : nullptr;
+int32_t Tick(ecs::timers::Context event, bool consume) {
+    const auto* info = event ? dynamic_cast<horserider_info*>(event.Info()) : nullptr;
     if (!info) return 0;
     const auto rider = info->rider;
     if (!OwnsTimer(rider, event, consume)) return 0;
@@ -162,8 +162,8 @@ int32_t Tick(LPEVENT event, bool consume) {
     }
     return PASSES_PER_SEC(consume ? ConsumeInterval : RegenInterval);
 }
-EVENTFUNC(HorseStaminaConsume) { return Tick(event, true); }
-EVENTFUNC(HorseStaminaRegen) { return Tick(event, false); }
+int32_t HorseStaminaConsume(ecs::timers::Context event, int32_t processing_time) { return Tick(event, true); }
+int32_t HorseStaminaRegen(ecs::timers::Context event, int32_t processing_time) { return Tick(event, false); }
 } // namespace
 
 namespace MountSystem {
@@ -190,8 +190,8 @@ void StopHorseTimers(entt::entity rider) {
     auto regen = std::exchange(state->regen, {});
     auto consume = std::exchange(state->consume, {});
     // No component reference survives cancellation.
-    event_cancel(&regen);
-    event_cancel(&consume);
+    ecs::timers::Cancel(&regen);
+    ecs::timers::Cancel(&consume);
 }
 void LoadHorseData(entt::entity rider, const THorseInfo& data, uint32_t logoffSeconds) {
     const THorseInfo snapshot = data;

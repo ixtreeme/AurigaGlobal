@@ -8,7 +8,7 @@
 #include "../../SRC/Server/GameServer/network/p2p.h"
 #include "../../SRC/Server/GameServer/world/building.h"
 #include "../../SRC/Server/GameServer/item/TypedStorage.hpp"
-#include "../../SRC/Server/GameServer/world/event.h"
+#include "../../SRC/Server/GameServer/ecs/services/TimerService.hpp"
 #include "../../SRC/Server/GameServer/quest/questmanager.h"
 #include "../../SRC/Server/GameServer/combat/skill.h"
 #include "../../SRC/Server/GameServer/core/config.h"
@@ -214,10 +214,10 @@ UNEXPECTED(void DBManager::QueryPrepared(const char*, const SqlParams&), "DBMana
 UNEXPECTED(void CAsyncSQL::ReturnQueryPrepared(const char*, const SqlParams&, void*), "CAsyncSQL::ReturnQueryPrepared")
 UNEXPECTED(double CPoly::Eval(), "CPoly::Eval")
 UNEXPECTED(int CPoly::SetVar(std::string_view, double), "CPoly::SetVar")
-UNEXPECTED(LPEVENT event_create_ex(TEVENTFUNC, event_info_data*, int32_t), "event_create_ex")
-UNEXPECTED(void event_cancel(LPEVENT*), "event_cancel")
-void intrusive_ptr_add_ref(EVENT*) {}
-void intrusive_ptr_release(EVENT*) {}
+UNEXPECTED(ecs::timers::Handle ecs::timers::Schedule(ecs::timers::Callback, std::unique_ptr<ecs::timers::Data>, int64_t), "ecs::timers::Schedule")
+UNEXPECTED(bool ecs::timers::Cancel(ecs::timers::Handle*), "ecs::timers::Cancel")
+bool ecs::timers::Cancel(ecs::timers::Handle& value) { return Cancel(&value); }
+bool ecs::timers::Valid(ecs::timers::Handle) { Unexpected("timer Valid"); }
 #undef UNEXPECTED
 
 namespace {

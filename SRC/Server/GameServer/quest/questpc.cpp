@@ -172,18 +172,18 @@ namespace quest
 		//}
 	}
 
-	void PC::AddTimer(const string & name, LPEVENT pEvent)
+	void PC::AddTimer(const string & name, ecs::timers::Handle pEvent)
 	{
 		RemoveTimer(name);
 		m_TimerMap.insert(make_pair(name, pEvent));
-		LOG_TRACE("QUEST add timer {} {}", static_cast<const void*>(pEvent.get()), m_TimerMap.size());
+		LOG_TRACE("QUEST add timer {} {}", pEvent.serial, m_TimerMap.size());
 	}
 
-	void PC::RemoveTimerNotCancel(const string & name)
+	void PC::RemoveTimerNotCancel(const string & name, ecs::timers::Handle expected)
 	{
-		if (const auto it = m_TimerMap.find(name); it != m_TimerMap.end())
+		if (const auto it = m_TimerMap.find(name); it != m_TimerMap.end() && (!expected || it->second == expected))
 		{
-			LOG_TRACE("QUEST remove with no cancel {}", static_cast<const void*>(it->second.get()));
+			LOG_TRACE("QUEST remove with no cancel {}", it->second.serial);
 			m_TimerMap.erase(it);
 		}
 
@@ -196,7 +196,7 @@ namespace quest
 
 		if (it != m_TimerMap.end())
 		{
-			LOG_TRACE("QUEST remove timer {}", static_cast<const void*>(it->second.get()));
+			LOG_TRACE("QUEST remove timer {}", it->second.serial);
 			CancelTimerEvent(&it->second);
 			m_TimerMap.erase(it);
 		}

@@ -1,4 +1,5 @@
 #ifndef __INC_GUILD_H
+#include "../ecs/services/TimerService.hpp"
 #define __INC_GUILD_H
 
 #include "skill.h"
@@ -335,6 +336,7 @@ void		Reset() { m_data.power = m_data.max_power; }
 		void		InviteAccept( entt::entity invitee );
 
 		void		InviteDeny( uint32_t dwPID );
+        bool IsInviteTimer(uint32_t pid, ecs::timers::Handle value) const;
 #ifdef ADVANCED_GUILD_INFO
 		void	WarReward(bool bWinner, bool bDraw);
 		void	ChangeTrophies(bool bWinner, bool bDraw);
@@ -394,7 +396,7 @@ void		Reset() { m_data.power = m_data.max_power; }
 
 		GuildJoinErrCode	VerifyGuildJoinableCondition( entt::entity invitee );
 
-		typedef std::map< uint32_t, LPEVENT >	EventMap;
+		typedef std::map< uint32_t, ecs::timers::Handle >	EventMap;
 		EventMap	m_GuildInviteEventMap;
 		// END_OF_GUILD_JOIN_BUG_FIX
 #ifdef ENABLE_GUILD_ATTRIBUTE

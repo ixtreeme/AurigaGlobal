@@ -22,6 +22,7 @@
 #include "../../SRC/Server/GameServer/ecs/systems/MountFlightSystem.hpp"
 #include "../../SRC/Server/GameServer/ecs/services/HorseCorpseTimer.hpp"
 #include "../../SRC/Server/GameServer/ecs/components/social_components.hpp"
+#include "TimerTestHarness.hpp"
 #include <iostream>
 #include <stdexcept>
 #include <functional>
@@ -78,13 +79,14 @@ struct ItemState {
     int64_t sockets[ITEM_SOCKET_MAX_NUM] {};
 };
 int checks = 0, destroyed = 0, spawned = 0, shown = 0, moves = 0, packets = 0;
-int affects = 0, cancels = 0, lastDuration = 0, liveEvents = 0;
+int affects = 0, cancels = 0, lastDuration = 0;
 uint32_t tick = 1000, nextVID = 1, spawnedVnum = 0;
 bool failSpawn = false, failShow = false;
 int computes = 0, modifications = 0, mobQueries = 0, clearCalls = 0, lastClearValue = 0;
 std::function<void()> onCompute;
-LPEVENT scheduled;
-std::vector<LPEVENT> retainedEvents;
+timer_test::Harness timerHarness;
+ecs::timers::Handle scheduled;
+std::vector<ecs::timers::Handle> retainedEvents;
 std::vector<std::string> databaseRow;
 std::vector<std::string> queries;
 SqlParams lastParams;
@@ -130,7 +132,8 @@ void Reset()
     corpseFixture = false; corpseDismissals = 0;
     scheduled.reset();
     retainedEvents.clear();
-    Check(liveEvents == 0, "event leaked");
+    Check(timerHarness.Count() == 0, "timer leaked");
+    timerHarness.Clear();
     Check(liveResults == 0, "SQL result leaked");
     g_registry.clear();
     bonusOwners.clear();
@@ -234,22 +237,21 @@ entt::entity CHARACTER_MANAGER::SpawnMobEntity(uint32_t vnum, int32_t map, int32
     state.map = map; state.x = x; state.y = y; state.z = z; state.rotation = rotation;
     return e;
 }
-void intrusive_ptr_add_ref(EVENT* e) { ++e->ref_count; }
-void intrusive_ptr_release(EVENT* e) { if (--e->ref_count == 0) { --liveEvents; delete e; } }
-LPEVENT event_create_ex(TEVENTFUNC func, event_info_data* info, int32_t)
+ecs::timers::Handle ecs::timers::Schedule(Callback func, std::unique_ptr<Data> info, int64_t delay)
 {
-    LPEVENT result(new EVENT);
-    ++liveEvents;
-    result->func = func; result->info = info;
+    auto result = timerHarness.Schedule(func, std::move(info), delay);
     scheduled = result;
     retainedEvents.push_back(result);
     return result;
 }
-void event_cancel(LPEVENT* event)
+bool ecs::timers::Valid(Handle timer) { return timerHarness.Valid(timer); }
+bool ecs::timers::Cancel(Handle& timer)
 {
-    if (*event) { ++cancels; (*event)->is_force_to_end = true; }
-    event->reset();
+    const bool cancelled = timerHarness.Cancel(timer);
+    if (cancelled) ++cancels;
+    return cancelled;
 }
+bool ecs::timers::Cancel(Handle* timer) { return timer && Cancel(*timer); }
 uint32_t get_dword_time() { return tick; }
 time_t get_global_time() { return nowSeconds; }
 int number_ex(int from, int, const char*, int) { return from; }
@@ -436,10 +438,10 @@ void TypedFollowerFailuresAndReplacement()
     const auto firstTimer = scheduled;
     PetSystem::DestroyRuntime(owner);
     PetSystem::DestroyRuntime(owner);
-    Check(!g_registry.valid(pet) && firstTimer->func(firstTimer, 0) == 0,
+    Check(!g_registry.valid(pet) && timerHarness.Invoke(firstTimer) == 0,
         "typed teardown was not idempotent");
     Check(PetSystem::SummonTyped(owner, 34002, seal + 1, false), "replacement typed runtime failed");
-    Check(firstTimer->func(firstTimer, 0) == 0 && scheduled->func(scheduled, 0) != 0,
+    Check(timerHarness.Invoke(firstTimer) == 0 && timerHarness.Invoke(scheduled) != 0,
         "old timer entered replacement typed runtime");
     PetSystem::DestroyRuntime(owner);
 }
@@ -474,7 +476,9 @@ void TypedFollowerFollowingAndDeath()
     State(pet).dead = true;
     Check(PetSystem::Update(owner, 0) && g_registry.valid(pet), "typed update period ignored");
     tick += 1000;
-    Check(PetSystem::Update(owner, 0) && !g_registry.valid(pet) && !PetSystem::LiveTypedSeal(owner),
+    const auto timer = scheduled;
+    Check(timerHarness.Invoke(timer) == 0 && !timerHarness.Valid(timer) &&
+        !g_registry.valid(pet) && !PetSystem::LiveTypedSeal(owner),
         "dead typed follower retained the creature or seal");
     Check(PetSystem::SummonTyped(owner, 34001, seal, false), "typed follower could not respawn");
     PetSystem::DestroyRuntime(owner);
@@ -501,7 +505,7 @@ void TypedFollowerStaleEntities()
     const auto newOwner = Character();
     Check(newOwner != owner && entt::to_entity(newOwner) == entt::to_entity(owner),
         "typed owner generation was not recycled");
-    Check(timer->func(timer, 0) == 0 && !g_registry.try_get<ecs::PetRuntime>(newOwner),
+    Check(timerHarness.Invoke(timer) == 0 && !g_registry.try_get<ecs::PetRuntime>(newOwner),
         "stale pet timer entered a recycled owner");
 }
 

@@ -1,6 +1,7 @@
 #include "../../SRC/Server/GameServer/core/stdafx.h"
 #include "../../SRC/Server/GameServer/entity/char.h"
 #include "../../SRC/Server/GameServer/item/TypedEquipment.hpp"
+#include "../../SRC/Server/GameServer/item/ItemStore.hpp"
 #include "../../SRC/Server/GameServer/ecs/Registry.hpp"
 #include "../../SRC/Server/GameServer/ecs/components/status_components.hpp"
 #include "../../SRC/Server/GameServer/ecs/components/identity_components.hpp"
@@ -9,6 +10,7 @@
 #include "../../SRC/Server/GameServer/ecs/systems/PlayerRuntimeSystem.hpp"
 #include "../../SRC/Server/GameServer/ecs/systems/NetworkSyncSystem.hpp"
 #include "../../SRC/Server/GameServer/ecs/systems/SocialSystem.hpp"
+#include "TimerTestHarness.hpp"
 #include <functional>
 #include <iostream>
 #include <stdexcept>
@@ -69,9 +71,14 @@ std::function<void(entt::entity)> onCompute;
 std::function<void(entt::entity)> onUpdate, onSync;
 std::function<void()> onSchedule;
 std::function<void(uint8_t)> onClientPacket, onDBPacket;
-std::vector<LPEVENT> scheduled;
+timer_test::Harness timerHarness;
+std::vector<ecs::timers::Handle> scheduled;
 int schedules = 0, cancels = 0, syncs = 0, chats = 0;
 bool failSchedule = false, equipmentTick = false;
+bool periodicTick = false;
+bool deferredLoginFixture = false;
+int damageCalls = 0;
+std::function<bool(entt::entity)> onDamage;
 int64_t nowSeconds = 1000;
 std::array<int, PREMIUM_MAX_NUM> premiumRemaining{};
 int hairDeadline = 0, horseDeadline = 0, hairResets = 0;
@@ -409,15 +416,15 @@ void TimerChecks() {
     auto timer = g_registry.get<ecs::AffectTickState>(e).timer;
     const auto count = schedules;
     Check(A::StartAffectEvent(e) && schedules == count, "idempotent timer start");
-    Check(static_cast<char_event_info*>(timer->info)->ch == e, "timer carries versioned entity only");
+    Check(static_cast<char_event_info*>(timerHarness.Info(timer))->ch == e, "timer carries versioned entity only");
     A::StopAffectEvent(e);
-    Check(timer->is_force_to_end && !g_registry.get<ecs::AffectTickState>(e).timer, "timer stopped and slot cleared");
+    Check(!timerHarness.Valid(timer) && !g_registry.get<ecs::AffectTickState>(e).timer, "timer stopped and slot cleared");
     A::StartAffectEvent(e);
     auto replacement = g_registry.get<ecs::AffectTickState>(e).timer;
-    Check(timer->func(timer, 0) == 0 && g_registry.get<ecs::AffectTickState>(e).timer == replacement,
+    Check(timerHarness.Invoke(timer) == 0 && g_registry.get<ecs::AffectTickState>(e).timer == replacement,
         "old callback cannot stop replacement timer");
     g_registry.destroy(e);
-    Check(replacement->is_force_to_end && replacement->func(replacement, 0) == 0, "entity destruction cancels timer and rejects stale callback");
+    Check(!timerHarness.Valid(replacement) && timerHarness.Invoke(replacement) == 0, "entity destruction cancels timer and rejects stale callback");
     e = Actor();
     onSchedule = [&] { Check(!A::StartAffectEvent(e), "recursive start cannot report an uninstalled timer"); };
     const auto before = schedules;
@@ -425,7 +432,7 @@ void TimerChecks() {
     onSchedule = {};
     timer = g_registry.get<ecs::AffectTickState>(e).timer;
     g_registry.remove<ecs::AffectTickState>(e);
-    Check(timer->is_force_to_end, "component removal cancels timer");
+    Check(!timerHarness.Valid(timer), "component removal cancels timer");
     onSchedule = [&] {
         onSchedule = {};
         Check(!Add(e), "nested add cannot use a pending timer");
@@ -434,14 +441,14 @@ void TimerChecks() {
     Check(!A::StartAffectEvent(e) && A::Snapshot(e).empty(), "cancelled pending creation grants no nested affect");
     onSchedule = [&] { onSchedule = {}; A::StopAffectEvent(e); A::StartAffectEvent(e); };
     Check(!A::StartAffectEvent(e), "superseded pending start rejected");
-    Check(g_registry.get<ecs::AffectTickState>(e).timer && !g_registry.get<ecs::AffectTickState>(e).timer->is_force_to_end,
+    Check(g_registry.get<ecs::AffectTickState>(e).timer && timerHarness.Valid(g_registry.get<ecs::AffectTickState>(e).timer),
         "new timer survives outer start completion");
     timer = g_registry.get<ecs::AffectTickState>(e).timer;
-    Check(timer->func(timer, 0) == 0 && timer->is_force_to_end, "unmigrated tick leaf absent: stop safely");
+    Check(timerHarness.Invoke(timer) == 0 && !timerHarness.Valid(timer), "unmigrated tick leaf absent: stop safely");
     A::StartAffectEvent(e);
     timer = g_registry.get<ecs::AffectTickState>(e).timer;
     g_registry.remove<ecs::AffectList>(e);
-    Check(timer->func(timer, 0) == 0 && !g_registry.get<ecs::AffectTickState>(e).timer,
+    Check(timerHarness.Invoke(timer) == 0 && !g_registry.get<ecs::AffectTickState>(e).timer,
         "missing affect storage clears the stopped timer slot");
     g_registry.emplace<ecs::AffectList>(e);
     Check(A::StartAffectEvent(e) && g_registry.get<ecs::AffectTickState>(e).timer != timer,
@@ -450,9 +457,148 @@ void TimerChecks() {
     const auto a = Actor(), b = Actor(); A::StartAffectEvent(a); A::StartAffectEvent(b);
     timer = g_registry.get<ecs::AffectTickState>(b).timer;
     g_registry.remove<ecs::AffectTickState>(a);
-    Check(!timer->is_force_to_end && g_registry.get<ecs::AffectTickState>(b).timer == timer, "component relocation transfers timer ownership");
+    Check(timerHarness.Valid(timer) && g_registry.get<ecs::AffectTickState>(b).timer == timer, "component relocation transfers timer ownership");
     g_registry.clear<ecs::AffectTickState>();
-    Check(timer->is_force_to_end, "shutdown cancels ECS timers before queue teardown");
+    Check(!timerHarness.Valid(timer), "shutdown cancels ECS timers before queue teardown");
+}
+void PeriodicTimerChecks() {
+    periodicTick = true;
+    auto e = Actor();
+    A::ApplyFire(e, entt::null, 5, 1);
+    const auto fire = g_registry.get<ecs::AffectEventState>(e).fireEvent;
+    Check(fire && timerHarness.Find(fire)->delay == 1, "fire initial delay changed");
+    onDamage = [&](entt::entity actor) {
+        onDamage = {};
+        A::RemoveFire(actor);
+        A::ApplyFire(actor, entt::null, 7, 2);
+        return true;
+    };
+    Check(timerHarness.Invoke(fire) == 0, "superseded fire callback repeated");
+    const auto nextFire = g_registry.get<ecs::AffectEventState>(e).fireEvent;
+    Check(nextFire && nextFire != fire && timerHarness.Valid(nextFire), "old fire callback erased its successor");
+    const auto calls = damageCalls;
+    Check(timerHarness.Invoke(fire) == 0 && damageCalls == calls, "cancelled fire callback applied damage");
+    Check(timerHarness.Invoke(nextFire) == 3 * passes_per_sec, "fire repeat cadence changed");
+    Check(timerHarness.Invoke(nextFire) == 0 && !g_registry.get<ecs::AffectEventState>(e).fireEvent,
+        "fire completion left its owner slot armed");
+    g_registry.destroy(e);
+
+    e = Actor();
+    A::ApplyPoison(e, entt::null);
+    const auto poison = g_registry.get<ecs::AffectEventState>(e).poisonEvent;
+    Check(poison && timerHarness.Find(poison)->delay == 1, "poison initial delay changed");
+    onDamage = [&](entt::entity actor) {
+        onDamage = {};
+        A::RemovePoison(actor);
+        A::ApplyPoison(actor, entt::null);
+        return true;
+    };
+    Check(timerHarness.Invoke(poison) == 0, "superseded poison callback repeated");
+    const auto nextPoison = g_registry.get<ecs::AffectEventState>(e).poisonEvent;
+    Check(nextPoison && nextPoison != poison && timerHarness.Valid(nextPoison), "old poison callback erased its successor");
+    const auto poisonCalls = damageCalls;
+    Check(timerHarness.Invoke(poison) == 0 && damageCalls == poisonCalls, "cancelled poison callback applied damage");
+    Check(timerHarness.Invoke(nextPoison) == 3 * passes_per_sec, "poison repeat cadence changed");
+    for (int tick = 0; tick < 8; ++tick)
+        Check(timerHarness.Invoke(nextPoison) == 3 * passes_per_sec, "poison lost one of its ten damage ticks");
+    Check(timerHarness.Invoke(nextPoison) == 0 && !g_registry.get<ecs::AffectEventState>(e).poisonEvent,
+        "poison completion left its owner slot armed");
+    g_registry.destroy(e);
+    Check(timerHarness.Invoke(nextPoison) == 0, "destroyed poison owner accepted stale work");
+    onDamage = {};
+    periodicTick = false;
+}
+void ShutdownChecks() {
+    const auto actor = Actor();
+    Check(A::StartAffectEvent(actor), "shutdown fixture could not arm its timer");
+    const auto timer = g_registry.get<ecs::AffectTickState>(actor).timer;
+    // Component destructors cancel through the fixture scheduler. Destroy the
+    // registry contents while the scheduler and its retained payloads exist.
+    g_registry.clear();
+    Check(!timerHarness.Valid(timer), "registry shutdown left its affect timer live");
+    timerHarness.Clear();
+    Check(timerHarness.Count() == 0, "scheduler shutdown retained timer payloads");
+}
+void DeferredLoginChecks() {
+    ResetPublication();
+    deferredLoginFixture = true;
+    struct ResetFixture {
+        ~ResetFixture() { connected = entt::null; client = nullptr; deferredLoginFixture = false; ResetPublication(); }
+    } reset;
+    CHARACTER_MANAGER characters;
+    CArenaManager arenas;
+    struct LoginDescriptor : DESC { void Phase(int phase) { m_iPhase = phase; } } descriptor;
+    client = &descriptor;
+    auto actor = [&] {
+        const auto e = Actor();
+        g_registry.emplace<ecs::TagCharacter>(e);
+        g_registry.emplace<ecs::TypedItems>(e);
+        connected = e;
+        return e;
+    };
+    auto saved = [] {
+        TPacketAffectElement value{};
+        value.dwType = AFFECT_STR;
+        value.bApplyOn = POINT_ST;
+        value.lApplyValue = 17;
+        value.lDuration = 47;
+        return value;
+    };
+
+    auto e = actor();
+    descriptor.Phase(PHASE_LOADING);
+    auto input = saved();
+    A::LoadAffect(e, 1, &input);
+    const auto pending = scheduled.back();
+    std::weak_ptr<ecs::timers::Data> lease = timerHarness.Find(pending)->data;
+    Check(timerHarness.Valid(pending) && timerHarness.Find(pending)->delay == passes_per_sec &&
+        !A::IsLoaded(e) && A::Snapshot(e).empty(), "loading phase did not retain the nonempty DB affect batch");
+    input = {};
+    Check(timerHarness.Invoke(pending) == passes_per_sec && A::Snapshot(e).empty(),
+        "loading phase must poll without applying the saved batch");
+    descriptor.Phase(PHASE_GAME);
+    Check(timerHarness.Invoke(pending) == 0 && A::IsLoaded(e), "deferred affect batch did not finish in game phase");
+    const auto loaded = A::Snapshot(e);
+    Check(loaded.size() == 1 && loaded[0].value.dwType == AFFECT_STR && loaded[0].value.bApplyOn == POINT_ST &&
+        loaded[0].value.lApplyValue == 17 && loaded[0].value.lDuration == 47 && ecs::PointSystem::Get(e, POINT_ST) == 17,
+        "deferred affect batch borrowed the caller buffer or lost its saved values");
+    Check(clientAdds.size() == 1 && clientAdds[0].elem.lApplyValue == 17 &&
+        g_registry.get<ecs::AffectTickState>(e).timer != pending,
+        "deferred batch did not publish the saved affect and start its own tick");
+    g_registry.clear();
+    timerHarness.Clear();
+    Check(lease.expired(), "completed deferred batch retained its payload after teardown");
+
+    ResetPublication();
+    e = actor();
+    descriptor.Phase(PHASE_SELECT);
+    input = saved();
+    A::LoadAffect(e, 1, &input);
+    const auto cancelled = scheduled.back();
+    lease = timerHarness.Find(cancelled)->data;
+    auto handle = cancelled;
+    Check(ecs::timers::Cancel(handle) && !handle && timerHarness.Invoke(cancelled) == 0 && A::Snapshot(e).empty(),
+        "cancelled deferred batch entered a character before gameplay");
+    g_registry.clear();
+    timerHarness.Clear();
+    Check(lease.expired(), "cancelled deferred batch retained its owned DB buffer");
+
+    ResetPublication();
+    e = actor();
+    descriptor.Phase(PHASE_LOADING);
+    input = saved();
+    A::LoadAffect(e, 1, &input);
+    const auto stale = scheduled.back();
+    lease = timerHarness.Find(stale)->data;
+    g_registry.destroy(e);
+    const auto replacement = actor();
+    descriptor.Phase(PHASE_GAME);
+    Check(replacement != e && entt::to_entity(replacement) == entt::to_entity(e), "deferred login fixture did not recycle its entity");
+    Check(timerHarness.Invoke(stale) == 0 && !A::IsLoaded(replacement) && A::Snapshot(replacement).empty() && clientAdds.empty(),
+        "old deferred batch applied to a replacement character with the same PID");
+    g_registry.clear();
+    timerHarness.Clear();
+    Check(lease.expired(), "recycled-owner deferred batch retained its payload");
 }
 void PublicationChecks() {
     DESC descriptor;
@@ -758,9 +904,9 @@ bool ecs::PlayerRuntime::IsPC(entt::entity e) { return g_registry.valid(e) && g_
 LPDESC ecs::PlayerRuntime::GetDesc(entt::entity e) { return e == connected ? client : nullptr; }
 // The affect tick reads these now that UpdateAffect lives in this system.
 uint64_t ecs::PlayerRuntime::GetHP(entt::entity) { UnexpectedService(__func__); }
-int ecs::PlayerRuntime::GetMapIndex(entt::entity) { UnexpectedService(__func__); }
+int ecs::PlayerRuntime::GetMapIndex(entt::entity) { if (deferredLoginFixture) return 1; UnexpectedService(__func__); }
 int ecs::PlayerRuntime::GetStamina(entt::entity) { Check(equipmentTick,"unexpected stamina read"); return 0; }
-bool CombatSystem::IsDead(entt::entity) { UnexpectedService(__func__); }
+bool CombatSystem::IsDead(entt::entity) { if (deferredLoginFixture) return false; UnexpectedService(__func__); }
 uint32_t ecs::PlayerRuntime::GetPlayerID(entt::entity) { return 1; }
 std::string_view ecs::PlayerRuntime::GetName(entt::entity) { return "affect-test"; }
 
@@ -775,33 +921,31 @@ std::shared_ptr<spdlog::logger> logging::GetLogger(void) {
     static auto logger = std::make_shared<spdlog::logger>("affect-lifecycle"); return logger;
 }
 std::shared_ptr<spdlog::logger> logging::GetErrorLogger(void) { return logging::GetLogger(); }
-int MAX(int,int) { UnexpectedService(__func__); }
+int MAX(int a,int b) { if (periodicTick) return std::max(a,b); UnexpectedService(__func__); }
 int MIN(int,int) { UnexpectedService(__func__); }
 int MINMAX(int,int,int) { UnexpectedService(__func__); }
 int number_ex(int,int,char const *,int) { UnexpectedService(__func__); }
 unsigned int get_dword_time(void) { UnexpectedService(__func__); }
-void intrusive_ptr_add_ref(event* value) { ++value->ref_count; }
-void intrusive_ptr_release(event* value) { if (--value->ref_count == 0) delete value; }
-LPEVENT event_create_ex(TEVENTFUNC func, event_info_data* info, int delay) {
-    Check(delay == passes_per_sec, "one-second affect timer");
+ecs::timers::Handle ecs::timers::Schedule(Callback func, std::unique_ptr<Data> info, int64_t delay) {
+    Check(delay == passes_per_sec || (periodicTick && delay == 1), "affect timer delay changed");
     ++schedules;
-    if (failSchedule) { delete info; return {}; }
-    LPEVENT value(new event);
-    value->func = func; value->info = info;
+    if (failSchedule) return {};
+    auto value = timerHarness.Schedule(func, std::move(info), delay);
     scheduled.push_back(value);
     if (onSchedule) { const auto callback = onSchedule; callback(); }
     return value;
 }
-void event_cancel(LPEVENT* timer) {
-    if (!timer || !*timer) return;
-    if (!(*timer)->is_force_to_end) ++cancels;
-    (*timer)->is_force_to_end = true;
-    *timer = nullptr;
+bool ecs::timers::Valid(Handle timer) { return timerHarness.Valid(timer); }
+bool ecs::timers::Cancel(Handle& timer) {
+    const bool cancelled = timerHarness.Cancel(timer);
+    if (cancelled) ++cancels;
+    return cancelled;
 }
+bool ecs::timers::Cancel(Handle* timer) { return timer && Cancel(*timer); }
 void ecs::ChatSystem::Send(entt::entity,unsigned char,char const *,...) { UnexpectedService(__func__); }
 void ecs::ChatSystem::SendNew(entt::entity,unsigned char,unsigned int,char const *,...) { ++chats; }
 int ecs::PointSystem::GetLevel(entt::entity) { UnexpectedService(__func__); }
-void ecs::PointSystem::CheckMaximumPoints(entt::entity) { UnexpectedService(__func__); }
+void ecs::PointSystem::CheckMaximumPoints(entt::entity) { if (!deferredLoginFixture) UnexpectedService(__func__); }
 void ecs::PointSystem::ApplyPoint(entt::entity,unsigned char,double) { UnexpectedService(__func__); }
 void ecs::PlayerRuntime::SetPart(entt::entity e, unsigned char part, unsigned short value) {
     Check(part == PART_HAIR && value == 0, "expiry only resets hair appearance");
@@ -834,7 +978,13 @@ void ecs::MovementSystem::SyncDestinationClear(entt::entity e) {
 void ecs::PlayerRuntime::SetPosition(entt::entity e, int position) {
     g_registry.get<ecs::CharacterRuntimeFlagsComponent>(e).position = position;
 }
-bool CombatSystem::Damage(entt::entity,entt::entity,int64_t,unsigned char) { UnexpectedService(__func__); }
+bool CombatSystem::Damage(entt::entity victim,entt::entity,int64_t damage,unsigned char type) {
+    Check(periodicTick && g_registry.valid(victim) && damage > 0 &&
+        (type == DAMAGE_TYPE_FIRE || type == DAMAGE_TYPE_POISON), "unexpected periodic damage");
+    ++damageCalls;
+    if (onDamage) { const auto callback = onDamage; return callback(victim); }
+    return false;
+}
 void CombatSystem::SetComboSequence(entt::entity,unsigned char) { UnexpectedService(__func__); }
 void CombatSystem::SetValidComboInterval(entt::entity,int) { UnexpectedService(__func__); }
 unsigned int CGuild::UnderAnyWar(unsigned char) { UnexpectedService(__func__); }
@@ -847,13 +997,19 @@ void SkillSystem::StartMuyeongEvent(entt::entity) { UnexpectedService(__func__);
 void SkillSystem::StopMuyeongEvent(entt::entity) { UnexpectedService(__func__); }
 void SkillSystem::StartGyeongGongEvent(entt::entity) { UnexpectedService(__func__); }
 void SkillSystem::StopGyeongGongEvent(entt::entity) { UnexpectedService(__func__); }
-int ecs::PlayerRuntime::GetQuestFlag(entt::entity,std::string const &) { UnexpectedService(__func__); }
-void ecs::PlayerRuntime::SetDropStatus(entt::entity) { UnexpectedService(__func__); }
+int ecs::PlayerRuntime::GetQuestFlag(entt::entity,std::string const &flag) {
+    if (deferredLoginFixture && flag == "biologist.stat") return 0;
+    UnexpectedService(__func__);
+}
+void ecs::PlayerRuntime::SetDropStatus(entt::entity) { if (!deferredLoginFixture) UnexpectedService(__func__); }
 bool MountSystem::StopRiding(entt::entity) { UnexpectedService(__func__); }
 void ecs::VisibilitySystem::Reencode(entt::registry &,entt::entity) { UnexpectedService(__func__); }
 int SkillSystem::GetSkillLevel(entt::entity,unsigned int) { UnexpectedService(__func__); }
-entt::entity CHARACTER_MANAGER::FindEntityByPID(uint32_t) { UnexpectedService(__func__); }
-bool CArenaManager::IsArenaMap(unsigned int) { UnexpectedService(__func__); }
+entt::entity CHARACTER_MANAGER::FindEntityByPID(uint32_t pid) {
+    if (deferredLoginFixture && pid == 1) return g_registry.valid(connected) ? connected : entt::null;
+    UnexpectedService(__func__);
+}
+bool CArenaManager::IsArenaMap(unsigned int) { if (deferredLoginFixture) return false; UnexpectedService(__func__); }
 void DESC::Packet(const void* data, int size) {
     const auto header = *static_cast<const uint8_t*>(data);
     if (header == HEADER_GC_AFFECT_ADD) {
@@ -934,10 +1090,18 @@ uint32_t MountSystem::GetMountVnum(entt::entity) { UnexpectedService(__func__); 
 
 int main() {
     try {
+        // The global registry was constructed before the controlled scheduler;
+        // normal static destruction would otherwise destroy the scheduler first.
+        // Also drain on assertion exceptions so their diagnostic survives exit.
+        struct FixtureCleanup {
+            ~FixtureCleanup() { g_registry.clear(); timerHarness.Clear(); }
+        } cleanup;
         CHorseNameManager horseNames;
         StorageChecks(); FlagAndPointChecks(); RefreshChecks(); RemovalChecks();
-        RetiredItemChecks(); AddChecks(); TimerChecks(); PublicationChecks(); LifetimeStressChecks();
+        RetiredItemChecks(); AddChecks(); TimerChecks(); PeriodicTimerChecks(); PublicationChecks(); LifetimeStressChecks();
         ExpiryChecks();  HairAndHorseChecks(); ExpiryPublicationChecks(); EquipmentAuraChecks();
+        DeferredLoginChecks();
+        ShutdownChecks();
         std::cout << "Affect checks passed: " << checks << '\n'; return 0;
     }
     catch (const std::exception& error) { std::cerr << error.what() << '\n'; return 1; }
@@ -950,6 +1114,7 @@ double ecs::PointSystem::GetPrecise(entt::entity e,uint8_t type){return static_c
 void ecs::PointSystem::ChangePrecise(entt::entity e,uint8_t type,double amount,bool delta,bool broadcast){Change(e,type,static_cast<int64_t>(amount),delta,broadcast);}
 namespace WarriorExpansion { bool AllowBuff(entt::entity,uint32_t){return false;} }
 // Key functions emit RTTI for singleton service doubles used by the production TU.
+CHARACTER_MANAGER::CHARACTER_MANAGER() = default;
 CHARACTER_MANAGER::~CHARACTER_MANAGER() = default;
 quest::CQuestManager::~CQuestManager() = default;
 

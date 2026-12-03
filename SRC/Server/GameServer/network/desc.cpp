@@ -125,8 +125,8 @@ void DESC::Destroy()
 		m_lpCharacter = entt::null;
 	}
 
-	event_cancel(&m_pkPingEvent);
-	event_cancel(&m_pkDisconnectEvent);
+	ecs::timers::Cancel(&m_pkPingEvent);
+	ecs::timers::Cancel(&m_pkDisconnectEvent);
 
 	if (m_accountTable.login[0] && m_accountTable.passwd[0])
 	{
@@ -151,9 +151,9 @@ void DESC::Destroy()
 	m_seq_vector.clear();
 }
 
-EVENTFUNC(ping_event)
+int32_t ping_event(ecs::timers::Context event, int32_t processing_time)
 {
-	DESC::desc_event_info* info = dynamic_cast<DESC::desc_event_info*>( event->info );
+	DESC::desc_event_info* info = dynamic_cast<DESC::desc_event_info*>( event.Info() );
 
 	if ( info == nullptr)
 	{
@@ -161,7 +161,10 @@ EVENTFUNC(ping_event)
 		return 0;
 	}
 
-	LPDESC desc = info->desc;
+    if (!ecs::timers::Valid(event.handle)) return 0;
+    LPDESC desc = DESC_MANAGER::instance().FindByHandle(info->handle);
+    if (!desc || desc != info->desc) return 0;
+    const auto current = [&] { return ecs::timers::Valid(event.handle) && DESC_MANAGER::instance().FindByHandle(info->handle) == desc; };
 
 	if (desc->IsAdminMode())
 	{
@@ -174,7 +177,8 @@ EVENTFUNC(ping_event)
 		LOG_INFO("PING_EVENT: no pong {}", desc->GetHostName());
 
 		desc->SetPhase(PHASE_CLOSE);
-		g_dispatcher.trigger(ecs::EvDescPing { desc->GetHandle() });
+        if (!current()) return 0;
+		g_dispatcher.trigger(ecs::EvDescPing { info->handle });
 
 		return (ping_event_second_cycle);
 	}
@@ -183,12 +187,14 @@ EVENTFUNC(ping_event)
 		TPacketGCPing p;
 		p.header = HEADER_GC_PING;
 		desc->Packet(&p, sizeof(packet_ping));
+        if (!current()) return 0;
 		desc->SetPong(false);
 	}
 
 
 	desc->SendHandshake(get_dword_time(), 0);
-	g_dispatcher.trigger(ecs::EvDescPing { desc->GetHandle() });
+    if (!current()) return 0;
+	g_dispatcher.trigger(ecs::EvDescPing { info->handle });
 
 	return (ping_event_second_cycle);
 }
@@ -220,12 +226,13 @@ bool DESC::Setup(auriga::net::tcp::socket&& sock, const sockaddr_in & c_rSockAdd
 	m_SockAddr = c_rSockAddr;
 
 	// Ping Event
-	desc_event_info* info = AllocEventInfo<desc_event_info>();
+	auto info = ecs::timers::MakeData<desc_event_info>();
 
 	info->desc = this;
-	assert(m_pkPingEvent == NULL);
+    info->handle = GetHandle();
+	assert(!m_pkPingEvent);
 
-	m_pkPingEvent = event_create(ping_event, info, ping_event_second_cycle);
+	m_pkPingEvent = ecs::timers::Schedule(ping_event, std::move(info), ping_event_second_cycle);
 
 
 	// Set Phase to handshake
@@ -596,9 +603,9 @@ void DESC::FlushOutput()
 	usleep(250000);
 }
 
-EVENTFUNC(disconnect_event)
+int32_t disconnect_event(ecs::timers::Context event, int32_t processing_time)
 {
-	DESC::desc_event_info* info = dynamic_cast<DESC::desc_event_info*>( event->info );
+	DESC::desc_event_info* info = dynamic_cast<DESC::desc_event_info*>( event.Info() );
 
 	if ( info == nullptr)
 	{
@@ -606,11 +613,13 @@ EVENTFUNC(disconnect_event)
 		return 0;
 	}
 
-	LPDESC d = info->desc;
-
+    if (!ecs::timers::Valid(event.handle)) return 0;
+    LPDESC d = DESC_MANAGER::instance().FindByHandle(info->handle);
+    if (!d || d != info->desc || d->m_pkDisconnectEvent != event.handle) return 0;
 	d->m_pkDisconnectEvent = nullptr;
 	d->SetPhase(PHASE_CLOSE);
-	g_dispatcher.trigger(ecs::EvDescDisconnect { d->GetHandle() });
+    if (DESC_MANAGER::instance().FindByHandle(info->handle) != d) return 0;
+	g_dispatcher.trigger(ecs::EvDescDisconnect { info->handle });
 	return 0;
 }
 
@@ -620,10 +629,11 @@ bool DESC::DelayedDisconnect(int iSec)
 		return false;
 	}
 
-	desc_event_info* info = AllocEventInfo<desc_event_info>();
+	auto info = ecs::timers::MakeData<desc_event_info>();
 	info->desc = this;
+    info->handle = GetHandle();
 
-	m_pkDisconnectEvent = event_create(disconnect_event, info, PASSES_PER_SEC(iSec));
+	m_pkDisconnectEvent = ecs::timers::Schedule(disconnect_event, std::move(info), PASSES_PER_SEC(iSec));
 	return true;
 }
 

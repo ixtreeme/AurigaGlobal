@@ -7,7 +7,6 @@
 namespace { [[noreturn]] void Unexpected() { throw std::runtime_error("unused NPC test service called"); } }
 int test_server = 0;
 std::string m_closeText[LANGUAGE_MAX_NUM];
-void intrusive_ptr_release(event*) { Unexpected(); }
 namespace ecs::PlayerRuntime {
 DESC* GetDesc(entt::entity) { Unexpected(); }
 std::string_view GetName(entt::entity) { Unexpected(); }

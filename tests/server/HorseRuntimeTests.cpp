@@ -3,7 +3,7 @@
 #include "../../SRC/Server/GameServer/entity/char.h"
 #include "../../SRC/Server/GameServer/world/arena.h"
 #include "../../SRC/Server/GameServer/quest/questmanager.h"
-#include "../../SRC/Server/GameServer/world/event_queue.h"
+#include "../../SRC/Server/GameServer/ecs/services/TimerService.hpp"
 #include "../../SRC/Server/GameServer/ecs/Registry.hpp"
 #include "../../SRC/Server/GameServer/ecs/EventDispatcher.hpp"
 #include "../../SRC/Server/GameServer/ecs/events.hpp"
@@ -34,6 +34,7 @@ entt::dispatcher g_dispatcher;
 bool CaravanQuest::Locked(entt::entity) { return false; }
 namespace {
 HEART horseHeart {};
+int64_t timerPulseBase{};
 int checks = 0, packets = 0, computes = 0, skillPackets = 0, unmounts = 0, summons = 0;
 int64_t now = 1'000'000;
 bool dead = false, stunned = false, polymorphed = false, arena = false, war = false;
@@ -48,7 +49,8 @@ void Constructed(entt::registry&, entt::entity e) { if (onConstruct) { auto fn=o
 void Ticked(const ecs::EvHorseStaminaConsume& event) { if (onTick) { auto fn=onTick; fn(event.riderEntity); } }
 void Reset() {
     onPacket = onTick = onConstruct = onUnmount = onMount = {};
-    g_registry.clear(); event_destroy(); horseHeart.pulse=0; horseHeart.passes_per_sec=25;
+    g_registry.clear(); ecs::timers::Clear(); timerPulseBase=ecs::timers::Pulse();
+    horseHeart.pulse=static_cast<int>(timerPulseBase); horseHeart.passes_per_sec=25;
     packets=computes=skillPackets=unmounts=summons=0;
     dead=stunned=polymorphed=arena=war=false; now=1'000'000;
     auto source=item_catalog_fixture::Catalog();
@@ -64,7 +66,8 @@ entt::entity Rider(int level=10, int hp=15, int stamina=5, bool riding=false) {
     g_registry.emplace<ecs::TypedEquipmentProjection>(e).stats=I::EquipmentStats{};
     return e;
 }
-int Run(int pulse) { horseHeart.pulse=pulse; return event_process(pulse); }
+int Run(int pulse) { const auto deadline=timerPulseBase+pulse;
+    horseHeart.pulse=static_cast<int>(deadline); return ecs::timers::Update(deadline); }
 auto& State(entt::entity e) { return g_registry.get<ecs::HorseRuntime>(e); }
 void NativeData() {
     Reset();
@@ -95,7 +98,7 @@ void TimerLifecycle() {
     Reset(); auto e=Rider(10,15,2);
     Check(MountSystem::StartRiding(e), "native rider could not mount");
     auto consumed=State(e).consume;
-    Check(consumed && !State(e).regen && event_time(consumed)==25*360, "consume timer not scheduled");
+    Check(consumed && !State(e).regen && ecs::timers::Remaining(consumed)==25*360, "consume timer not scheduled");
     Check(!MountSystem::StartRiding(e), "second mount duplicated a timer");
     Check(Run(25*360)==1 && MountSystem::GetHorseStamina(e)==1, "real consume tick failed");
     Check(Run(25*720)==1 && MountSystem::GetHorseStamina(e)==0 && !MountSystem::IsHorseRiding(e),
@@ -104,16 +107,16 @@ void TimerLifecycle() {
     auto regen=State(e).regen;
     Check(Run(25*1440)==1 && MountSystem::GetHorseStamina(e)==1, "real regen tick failed");
     MountSystem::ChangeHorseStamina(e,1000);
-    Check(Run(25*2160)==1 && !State(e).regen && !regen->q_el, "full stamina kept repeating timer");
+    Check(Run(25*2160)==1 && !State(e).regen && !ecs::timers::Valid(regen), "full stamina kept repeating timer");
     MountSystem::EnterHorse(e); auto retained=State(e).regen;
     g_registry.destroy(e);
-    Check(retained->q_el && retained->q_el->bCancel, "entity destruction did not cancel its real timer");
+    Check(!ecs::timers::Valid(retained), "entity destruction did not cancel its real timer");
     const auto replacement=Rider();
     Check(replacement!=e && entt::to_entity(replacement)==entt::to_entity(e), "fixture did not recycle generation");
-    Check(retained->func(retained,0)==0 && MountSystem::GetHorseStamina(replacement)==5,
+    Check(Run(25*2880)==0 && MountSystem::GetHorseStamina(replacement)==5,
         "old timer modified a recycled character");
-    event_destroy();
-    Check(!retained->q_el, "shutdown left queue backlinks");
+    ecs::timers::Clear();
+    Check(!ecs::timers::Valid(retained), "shutdown left a live timer");
 }
 void WideHealthDeadlines() {
     constexpr uint64_t interval = 3 * 24 * 60 * 60;
@@ -220,7 +223,7 @@ void CallbackSafety() {
     Reset(); e=Rider(10,15,5); Check(MountSystem::StartRiding(e), "tick fixture could not mount");
     auto retained=State(e).consume; entt::entity replacement=entt::null;
     onTick=[&](entt::entity current) { g_registry.destroy(current); replacement=Rider(); };
-    Check(Run(25*360)==1 && !g_registry.valid(e) && g_registry.valid(replacement) && !retained->q_el,
+    Check(Run(25*360)==1 && !g_registry.valid(e) && g_registry.valid(replacement) && !ecs::timers::Valid(retained),
         "timer callback deletion/recycling rescheduled old work");
 
     Reset(); e=Rider(); Check(MountSystem::StartRiding(e), "replacement timer fixture failed");
@@ -228,7 +231,8 @@ void CallbackSafety() {
     MountSystem::LoadHorseData(e,MountSystem::StoreHorseData(e));
     MountSystem::EnterHorse(e);
     const auto newer=State(e).consume;
-    Check(newer && newer!=retained && retained->func(retained,0)==0 && State(e).consume==newer,
+    Check(newer && newer!=retained && !ecs::timers::Valid(retained) &&
+        Run(25*360)==1 && State(e).consume==newer && MountSystem::GetHorseStamina(e)==4,
         "stale callback cleared a replacement timer");
 
     Reset(); e=Rider(); Check(MountSystem::StartRiding(e), "unmount fixture failed");

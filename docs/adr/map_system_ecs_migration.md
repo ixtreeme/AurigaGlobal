@@ -1,6 +1,6 @@
 # Map system to ECS
 
-Date: 2026-12-01. Updated: 2026-12-02. Branch: `map-system-to-ecs`.
+Date: 2026-12-01. Updated: 2026-12-03. Branch: `map-system-to-ecs`.
 Status: map/sector storage, catalog, queries, membership/activation, terrain,
 bootstrap, private-map lifetime, spawn/respawn and map-owned gameplay controllers,
 runs and deadlines are implemented in ECS services/components.
@@ -11,11 +11,13 @@ its old generic-event controller backends or map-index-only run state.
 The map-to-endpoint directory, sector-coordinate aliases, verified unused
 MapWorld APIs, placement coordinate caches and duplicate Z state are retired as
 well. Character regeneration, death disposal and stun expiration now use ECS
-deadlines too, including the shared dead-horse corpse timeout. Other effect,
-actor/account/session timers, platform file I/O, integer content APIs and
-interserver wire/peer-lifetime policy remain by scope. The thirtieth checkpoint
-passed 118 selected native tests, 87 local Unity TLS checks, pinned compilation
-and 107692 timer/recovery/combat sanitizer checks. The preceding
+deadlines too, including the shared dead-horse corpse timeout. Effect,
+actor/account/session scheduling now uses value handles into the ECS deadline
+kernel; the pointer-owned generic event engine and sorted-vector queue are
+retired in the thirty-first checkpoint. A 3000-active-player timer model favors
+keeping the production heap; the wheel remains a measured test-only prototype.
+Platform file I/O, integer content APIs and interserver wire/peer-lifetime policy
+remain by scope. The preceding
 checkpoints record broader map gameplay, guild-land and terrain compatibility
 suites. Broader content/multiplayer acceptance remains; dynamic zones must wait
 for that gate too. Earlier checkpoints describe their historical stage.
@@ -1108,6 +1110,60 @@ Partial stun status rollback is fenced against successor work; this is not a
 transaction covering all outward gameplay effects. Dynamic zones and CH changes
 still require broader content/multiplayer acceptance.
 
+## Thirty-first checkpoint: retire pointer events and measure 3000-player timers
+
+Parent `d92bbd6c`. `ecs::timers::TimerService` replaces the intrusive generic
+event object, backlink and info/callback macros. Owners retain non-owning values
+with the complete ECS task identity and independent reservation serial. Typed
+payload ownership transfers into the ECS handler; dispatch keeps a temporary
+lease across cancellation and registry replacement. The old `world/event.*`,
+`world/event_queue.*` and `core/stable_priority_queue.h` are removed. A source
+boundary check rejects their return. Existing map and character deadline
+runtimes retain their own ownership; generic timers do not replace them.
+
+The service guards its owner thread before mutable global access and fences
+late global teardown. The kernel checks both task revision and scheduling order
+after callbacks, retains the complete handler during node retirement and treats
+optional compaction as best effort. Rescheduling publishes deadline metadata
+after successful queue insertion. Migrated scheduling/publication cleanup fences
+actor, descriptor or domain ownership around outward actions; quest names use owned strings and PvP
+countdowns resolve a stable domain key. World mutation remains owner-thread-only.
+
+The comparison replays 3000 active-player timer demand, including effects,
+recovery, personal quests, pets, poison/fire, save/ping and continuous delayed
+combat reservations. The four profiles peak at 23527 to 38302 live timers;
+three-pulse poisoned recovery is modeled at its real cadence. The old backend
+was a sorted vector, not a heap. The production heap reduces total modeled timer
+work by roughly 49–73%; replacing that heap with the experimental hierarchical
+wheel saves another 14–16.5% in timer work. In the aligned heavy profile, p95
+whole-pulse timer work is 12.239 ms old, 2.444 ms heap and 1.989 ms wheel. The
+production heap is retained: the wheel's absolute gain is small and its
+allocation-failure path still needs hardening. The model excludes gameplay
+calculation, AI/visibility, networking, SQL and quest-script CPU; it is not proof
+of capacity for 3000 connected clients. Requested allocation grows compared
+with the compact old queue; it is not an RSS measurement.
+All timer families share one synthetic replay queue for this comparison. The
+actual generic, character and map runtimes remain separate, and recovery had
+already migrated to CTS. These percentages are not an observed incremental
+whole-game gain from retiring only the remaining generic pointer events.
+
+See [the retirement report](../reports/pointer_timer_retirement_2026-12-03.md)
+for the final frozen benchmark, native, sanitizer and owned Unity evidence,
+including failed attempts and the integration defect they exposed. The active
+Unity validator is delivered as
+`docs/patches/unity_timer_retirement_2026-12-03.patch`. Normal installations and
+the VPS are not deployed by this checkpoint. Broader multiplayer/content
+acceptance and off-host capacity remain gates before dynamic zones.
+
+The final Release build and 121 selected native tests pass, together with eight
+ASAN executables totaling 70639 checks, pinned Unity compilation/calendar
+validation and 96 owned TLS checks. The final live flow covers recovery,
+positive native damage/death/delete, general AffectSystem stun natural expiry,
+movement and map/private-map warps. The owned stack and SQL clone stop normally
+and restore HP/Z and content fixtures. Retained quest empty-name semantics,
+PvP successor cleanup and Warrior motion reentry have focused regressions too.
+Broader Unity content coverage and 3000 actual clients remain untested.
+
 ## Alternatives and next checkpoints
 
 Keeping an ECS mirror beside the native map index would allow the two to drift.
@@ -1135,9 +1191,10 @@ map storage work from the remaining services and concurrency changes:
    twenty-seventh checkpoints record their targeted checks;
    complete broader multiplayer/content acceptance before starting dynamic zones.
    Character regeneration, death and stun deadlines are ECS in the thirtieth
-   checkpoint. Other actor/account/session timers remain on the existing event engine;
-   interserver wire/peer policy and integer identity formats remain separate
-   architecture work.
+   checkpoint. Other actor/account/session scheduling uses value handles into
+   the ECS kernel in the thirty-first checkpoint, retiring the pointer event
+   backend. Interserver wire/peer policy and integer identity formats remain
+   separate architecture work.
 5. **Compatibility formats and acceptance:** placement coordinate caches and
    duplicate Z state are retired along with sector aliases and unused MapWorld
    APIs. Position, logical map and committed sector owner retain their separate

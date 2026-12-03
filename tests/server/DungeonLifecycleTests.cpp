@@ -28,7 +28,7 @@
 #include "../../SRC/Server/GameServer/ecs/services/DungeonActivityService.hpp"
 #include "../../SRC/Server/GameServer/quest/questmanager.h"
 #include "../../SRC/Server/GameServer/combat/affect.h"
-#include "../../SRC/Server/GameServer/world/event.h"
+#include "../../SRC/Server/GameServer/ecs/services/TimerService.hpp"
 #include "../../SRC/Server/GameServer/core/config.h"
 #include "../../SRC/Server/GameServer/ecs/Registry.hpp"
 #include "../../SRC/Server/GameServer/ecs/EventDispatcher.hpp"
@@ -216,13 +216,13 @@ std::shared_ptr<spdlog::logger> logging::GetLogger() {
 
 // A content timer reaching the generic event engine is a regression. The
 // actual ECS runtime/service is linked and driven at explicit pulse deadlines.
-void intrusive_ptr_add_ref(EVENT* e) { ++e->ref_count; }
-void intrusive_ptr_release(EVENT* e) { if (--e->ref_count == 0) delete e; }
-LPEVENT event_create_ex(TEVENTFUNC, event_info_data* info, int32_t) {
-    ++legacyEventCreates; delete info;
-    throw std::runtime_error("dungeon content attempted a legacy event");
+ecs::timers::Handle ecs::timers::Schedule(ecs::timers::Callback, std::unique_ptr<ecs::timers::Data>, int64_t) {
+    ++legacyEventCreates;
+    throw std::runtime_error("dungeon content attempted a generic timer");
 }
-void event_cancel(LPEVENT* event) { event->reset(); }
+bool ecs::timers::Cancel(ecs::timers::Handle* value) { if (value) value->reset(); return false; }
+bool ecs::timers::Cancel(ecs::timers::Handle& value) { return Cancel(&value); }
+bool ecs::timers::Valid(ecs::timers::Handle) { return false; }
 
 CHARACTER_MANAGER::CHARACTER_MANAGER() = default;
 CHARACTER_MANAGER::~CHARACTER_MANAGER() = default;

@@ -217,7 +217,6 @@ CInputP2P::CInputP2P()=default;int CInputP2P::Analyze(DESC*,uint8_t,const char*)
 CPacketInfo::CPacketInfo():m_pCurrentPacket(nullptr),m_dwStartTime(0){}CPacketInfo::~CPacketInfo()=default;
 CPacketInfoCG::CPacketInfoCG()=default;CPacketInfoGG::CPacketInfoGG()=default;
 CPacketInfoCG::~CPacketInfoCG()=default;CPacketInfoGG::~CPacketInfoGG()=default;
-void intrusive_ptr_add_ref(EVENT* event){++event->ref_count;}void intrusive_ptr_release(EVENT* event){if(--event->ref_count==0)delete event;}
 int main(){
     ecs::MapWorld world;CHARACTER_MANAGER characters;quest::CQuestManager quests;CArenaManager arenas;CBattleArena battle;DESC a,b,observer;
     if(!ecs::map::Bootstrap(world.MapRuntime()).Create(9001,9001,{0,0,25600,12800,50})||!ecs::map::Bootstrap(world.MapRuntime()).Create(190,190,{688000,245000,12800,12800,50}))return 1;

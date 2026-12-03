@@ -39,10 +39,10 @@ void Check(bool value,const char* why) { ++checks;if(!value)throw std::runtime_e
 Player& Data(entt::entity e) { Check(g_registry.valid(e) && g_registry.all_of<Player>(e),"service received retired/non-player entity");return g_registry.get<Player>(e); }
 void Invoke(const std::function<void(entt::entity)>& callback,entt::entity e) {if(callback){auto copy=callback;copy(e);}}
 entt::entity Make(uint32_t pid=1) {const auto e=g_registry.create();g_registry.emplace<Player>(e,pid);return e;}
-int Run(int pulse) {oxHeart.pulse=static_cast<int>(pulseBase+pulse);const auto events=event_process(oxHeart.pulse);ecs::UpdateMapActivities(oxHeart.pulse);return events;}
+int Run(int pulse) {oxHeart.pulse=static_cast<int>(pulseBase+pulse);const auto events=ecs::timers::Update(oxHeart.pulse);ecs::UpdateMapActivities(oxHeart.pulse);return events;}
 void Reset(COXEventManager& ox) {
     onWarp=onEffect=onView=onShow=onChat=onLog={};onNotice={};
-    ox.Initialize();g_registry.clear();event_destroy();pulseBase=ecs::MapWorld::instance().Activities().Pulse();oxHeart.pulse=static_cast<int>(pulseBase);oxHeart.passes_per_sec=25;
+    ox.Initialize();g_registry.clear();ecs::timers::Clear();pulseBase=ecs::MapWorld::instance().Activities().Pulse();oxHeart.pulse=static_cast<int>(pulseBase);oxHeart.passes_per_sec=25;
     status=OXEVENT_OPEN;warps.clear();audience.clear();winners.clear();
     notices.clear();effects.clear();chats=views=0;
 }

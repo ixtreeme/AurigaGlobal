@@ -75,7 +75,7 @@ int RunSpawnLifecycleChecks(const std::string& fixtureRoot) {
     Check(g_registry.valid(first) && CombatSystem::IsDead(first) && spawns.Read(handle)->count == 1,
         "death released population before actual character disposal");
     ++pulse.heart.pulse;
-    event_process(pulse.heart.pulse);
+    ecs::timers::Update(pulse.heart.pulse);
     ecs::character_timers::Update(pulse.heart.pulse);
     characters.FlushPendingDestroy();
     Check(!g_registry.valid(first) && spawns.Read(handle)->count == 0,
@@ -264,7 +264,7 @@ int RunSpawnLifecycleChecks(const std::string& fixtureRoot) {
     Check(ecs::MapInstances().Retire(replacement.map) && spawns.Size() == 0, "replacement cleanup retained a spawn record");
     Check(ecs::character_timers::Size() == 0, "spawn lifecycle fixture left character timers behind");
     ecs::character_timers::Clear();
-    event_destroy();
+    ecs::timers::Clear();
     Check(g_registry.view<ecs::MobDataRef>().size() == 0, "spawn lifecycle fixture left real mobs behind");
     std::cout << "SPAWN_LIFECYCLE_PASSED checks=" << checks
         << " real_loader=1 real_mobs=1 death_disposal=1 direct_destroy=1 registry_destroy=1"

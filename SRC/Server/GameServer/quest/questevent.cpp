@@ -17,30 +17,20 @@ namespace quest
     namespace {
     template<class T> void AdoptLoopGeneration(CQuestManager& manager, T& timer, const char* event) {
         const auto active = manager.ActiveRuntime();
-        if (!timer.time_cycle || !timer.name || !active || active == timer.runtime || manager.CurrentRuntime() != active) return;
+        if (!timer.time_cycle || !active || active == timer.runtime || manager.CurrentRuntime() != active) return;
         for (const auto& definition : manager.GetQuestSources())
             for (const auto& handler : definition.handlers)
                 if (handler.target == timer.name && handler.event == event) {
                     timer.runtime = active;
-                    timer.npc_id = manager.LoadTimerScript(timer.name);
+                    timer.npc_id = manager.LoadTimerScript(timer.name.c_str());
                     return;
                 }
     }
     }
-	void CancelTimerEvent(LPEVENT * ppEvent)
-	{
-        if (!ppEvent || !*ppEvent) return;
-		quest_event_info* info = dynamic_cast<quest_event_info*>((*ppEvent)->info);
-
-		if (info)
-		{
-			delete[] info->name;
-			info->name = nullptr;
-			info->runtime.reset();
-		}
-
-		event_cancel(ppEvent);
-	}
+	void CancelTimerEvent(ecs::timers::Handle* value)
+    {
+        ecs::timers::Cancel(value);
+    }
 
     namespace {
     void FinishServerTimer(ecs::activity::Handle activity, const ecs::activity::Payload& task) {
@@ -88,9 +78,9 @@ namespace quest
         if (g_registry.valid(timer) && g_registry.all_of<ServerTimerState>(timer)) g_registry.destroy(timer);
     }
 
-	EVENTFUNC(quest_timer_event)
+	int32_t quest_timer_event(ecs::timers::Context event, int32_t processing_time)
 	{
-		quest_event_info * info = dynamic_cast<quest_event_info *>( event->info );
+		quest_event_info * info = dynamic_cast<quest_event_info *>( event.Info() );
 
 		if ( info == nullptr)
 		{
@@ -98,6 +88,7 @@ namespace quest
 			return 0;
 		}
 
+        if (!ecs::timers::Valid(event.handle)) return 0;
 		CQuestManager & q = CQuestManager::instance();
         if (info->runtime && info->runtime->closed) return 0;
         AdoptLoopGeneration(q, *info, "timer");
@@ -105,8 +96,9 @@ namespace quest
 
 		if (ecs::IsCharacter(CHARACTER_MANAGER::instance().FindEntityByPID(info->player_id)))
 		{
-			if (!CQuestManager::instance().Timer(info->player_id, info->npc_id))
-				return (passes_per_sec / 2 + 1);
+            const bool ran = CQuestManager::instance().Timer(info->player_id, info->npc_id);
+            if (!ecs::timers::Valid(event.handle)) return 0;
+            if (!ran) return (passes_per_sec / 2 + 1);
 
 			if (0 == info->time_cycle)
 				goto END_OF_TIMER_EVENT;
@@ -116,13 +108,11 @@ namespace quest
 END_OF_TIMER_EVENT:
 			PC * pPC = q.GetPC(info->player_id);
 
-			if (pPC && info->name) // @fixme168
-				pPC->RemoveTimerNotCancel(info->name);
+			if (pPC) // An empty string is the ordinary anonymous-timer name.
+				pPC->RemoveTimerNotCancel(info->name, event.handle);
 			else
 				LOG_ERROR("quest::PC pointer null. player_id: {}", info->player_id);
 
-			delete[] info->name;
-			info->name = nullptr;
 			return 0;
 		}
 
@@ -161,26 +151,23 @@ END_OF_TIMER_EVENT:
         }
     }
 
-	LPEVENT quest_create_timer_event(const char * name, uint32_t player_id, double when, uint32_t npc_id, bool loop)
+	ecs::timers::Handle quest_create_timer_event(const char * name, uint32_t player_id, double when, uint32_t npc_id, bool loop)
 	{
-		const int nameCapacity = strlen(name) + 1;
+        if (!name) return {};
 
 		int32_t ltime_cycle = (int) (rint(PASSES_PER_SEC(when)));
 
-		quest_event_info* info = AllocEventInfo<quest_event_info>();
+		auto info = ecs::timers::MakeData<quest_event_info>();
         info->runtime = CQuestManager::instance().CurrentRuntime();
 
 		info->player_id		= player_id;
 		info->npc_id		= npc_id;
-		info->name		= new char[nameCapacity];
-
-		if (info->name)
-			strlcpy(info->name, name, nameCapacity);
+        info->name = name;
 
 		LOG_INFO("QUEST timer name {} cycle {} pc {} npc {} loop? {}", name ? name : "<noname>", ltime_cycle, player_id, npc_id, loop ? 1 : 0);
 
 		info->time_cycle	= loop ? ltime_cycle : 0;
-		return event_create(quest_timer_event, info, ltime_cycle);
+		return ecs::timers::Schedule(quest_timer_event, std::move(info), ltime_cycle);
 	}
 }
 

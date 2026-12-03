@@ -78,8 +78,6 @@ void ResetObservations(){onChat={};onRequest={};requests.clear();exited.clear();
 uint32_t get_dword_time(){return clockMs;}
 int64_t thecore_pulse(){return pulse;}
 void ContinueOnFatalError(){throw std::runtime_error("unexpected fatal assert");}
-void intrusive_ptr_add_ref(EVENT* event){++event->ref_count;}
-void intrusive_ptr_release(EVENT* event){if(--event->ref_count==0)delete event;}
 namespace logging {
 std::shared_ptr<spdlog::logger> GetLogger(){static auto log=std::make_shared<spdlog::logger>("war-map-test");return log;}
 std::shared_ptr<spdlog::logger> GetErrorLogger(){return GetLogger();}

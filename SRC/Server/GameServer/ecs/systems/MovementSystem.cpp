@@ -1655,24 +1655,28 @@ int32_t GetCurrentDestY(entt::entity e)
 
 } // namespace ecs::MovementSystem
 
-EVENTFUNC(save_event)
+int32_t save_event(ecs::timers::Context event, int32_t processing_time)
 {
-	char_event_info* info = dynamic_cast<char_event_info*>(event->info);
+	char_event_info* info = dynamic_cast<char_event_info*>(event.Info());
 	if (info == nullptr)
 	{
 		LOG_ERROR("save_event> <Factor> Null pointer");
 		return 0;
 	}
 
-	if (!ecs::IsCharacter(info->ch)) { // <Factor>
+	if (!ecs::timers::Valid(event.handle) || !ecs::IsCharacter(info->ch) ||
+        ecs::PlayerRuntime::GetCharEvent(info->ch, ecs::PlayerRuntime::CharEvent::Save) != event.handle) { // <Factor>
 		return 0;
 	}
 	const entt::entity saveEntity = info->ch;
 	LOG_TRACE("SAVE_EVENT: {}", ecs::PlayerRuntime::GetName(saveEntity).data());
 	if (saveEntity != entt::null)
 		g_dispatcher.trigger(ecs::EvCharSaved { saveEntity });
+    const auto current = [&] { return ecs::timers::Valid(event.handle) && ecs::IsCharacter(saveEntity) &&
+        ecs::PlayerRuntime::GetCharEvent(saveEntity, ecs::PlayerRuntime::CharEvent::Save) == event.handle; };
+    if (!current()) return 0;
 	ecs::SessionSystem::Save(saveEntity);
-	return (save_event_second_cycle);
+	return current() ? save_event_second_cycle : 0;
 }
 
 

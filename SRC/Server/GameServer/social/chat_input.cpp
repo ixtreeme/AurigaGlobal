@@ -33,7 +33,7 @@
 #include "desc_client.h"
 #include "desc_manager.h"
 #include "empire_text_convert.h"
-#include "event.h"
+#include "ecs/services/TimerService.hpp"
 #include "log.h"
 #include "packet.h"
 #include "protocol.h"
@@ -100,7 +100,7 @@ static void SendBlockChatInfo(entt::entity chEntity, int sec)
 #endif
 }
 
-EVENTINFO(spam_event_info)
+struct spam_event_info : ecs::timers::Data
 {
 	char host[MAX_HOST_LENGTH+1];
 
@@ -110,12 +110,12 @@ EVENTINFO(spam_event_info)
 	}
 };
 
-typedef std::unordered_map<std::string, std::pair<unsigned int, LPEVENT> > spam_score_of_ip_t;
+typedef std::unordered_map<std::string, std::pair<unsigned int, ecs::timers::Handle> > spam_score_of_ip_t;
 spam_score_of_ip_t spam_score_of_ip;
 
-EVENTFUNC(block_chat_by_ip_event)
+int32_t block_chat_by_ip_event(ecs::timers::Context event, int32_t processing_time)
 {
-	const auto info = dynamic_cast<spam_event_info*>( event->info );
+	const auto info = dynamic_cast<spam_event_info*>( event.Info() );
 
 	if ( info == nullptr)
 	{
@@ -127,7 +127,7 @@ EVENTFUNC(block_chat_by_ip_event)
 
 	auto it = spam_score_of_ip.find(host);
 
-	if (it != spam_score_of_ip.end())
+	if (ecs::timers::Valid(event.handle) && it != spam_score_of_ip.end() && it->second.second == event.handle)
 	{
 		it->second.first = 0;
 		it->second.second = nullptr;
@@ -146,13 +146,13 @@ static bool SpamBlockCheck(entt::entity chEntity, const char* const buf, const s
 
 		if (it == spam_score_of_ip.end())
 		{
-			spam_score_of_ip.insert(std::make_pair(ecs::PlayerRuntime::GetDesc(chEntity)->GetHostName(), std::make_pair(0, (LPEVENT)nullptr)));
+			spam_score_of_ip.insert(std::make_pair(ecs::PlayerRuntime::GetDesc(chEntity)->GetHostName(), std::make_pair(0, (ecs::timers::Handle)nullptr)));
 			it = spam_score_of_ip.find(ecs::PlayerRuntime::GetDesc(chEntity)->GetHostName());
 		}
 
 		if (it->second.second)
 		{
-			SendBlockChatInfo(chEntity, event_time(it->second.second) / passes_per_sec);
+			SendBlockChatInfo(chEntity, ecs::timers::Remaining(it->second.second) / passes_per_sec);
 			return true;
 		}
 
@@ -166,15 +166,16 @@ static bool SpamBlockCheck(entt::entity chEntity, const char* const buf, const s
 
 		if (it->second.first >= g_uiSpamBlockScore)
 		{
-			spam_event_info* info = AllocEventInfo<spam_event_info>();
+			auto info = ecs::timers::MakeData<spam_event_info>();
 			strlcpy(info->host, ecs::PlayerRuntime::GetDesc(chEntity)->GetHostName(), sizeof(info->host));
 
-			it->second.second = event_create(block_chat_by_ip_event, info, PASSES_PER_SEC(g_uiSpamBlockDuration));
-			LOG_INFO("SPAM_IP: {} for {} seconds", info->host, g_uiSpamBlockDuration);
+            const std::string host = info->host;
+			it->second.second = ecs::timers::Schedule(block_chat_by_ip_event, std::move(info), PASSES_PER_SEC(g_uiSpamBlockDuration));
+			LOG_INFO("SPAM_IP: {} for {} seconds", host, g_uiSpamBlockDuration);
 
 			LogManager::instance().CharLog(chEntity, 0, "SPAM", word);
 
-			SendBlockChatInfo(chEntity, event_time(it->second.second) / passes_per_sec);
+			SendBlockChatInfo(chEntity, ecs::timers::Remaining(it->second.second) / passes_per_sec);
 
 			return true;
 		}

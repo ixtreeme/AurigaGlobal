@@ -6,7 +6,7 @@
 
 #include <cstdint>
 
-#include "../../world/event.h"
+#include "../../ecs/services/TimerService.hpp"
 
 
 namespace ecs {
@@ -23,11 +23,11 @@ struct ProtectionTimes {
 // Remaining general character events. Recovery, death and stun have independent
 // generation-checked ECS deadlines in CharacterTimerService.
 struct LegacyCharEvents {
-    LPEVENT fishing { nullptr };
-    LPEVENT timed { nullptr };
-    LPEVENT warp { nullptr };
-    LPEVENT drop { nullptr };
-    LPEVENT save { nullptr };
+    ecs::timers::Handle fishing { nullptr };
+    ecs::timers::Handle timed { nullptr };
+    ecs::timers::Handle warp { nullptr };
+    ecs::timers::Handle drop { nullptr };
+    ecs::timers::Handle save { nullptr };
 };
 
 // The pulse of the last /gotoxy and the last savepoint write; each command

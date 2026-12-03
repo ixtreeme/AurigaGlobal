@@ -67,7 +67,7 @@ private:
     void Owner() const;
     void Mutable() const;
     bool Has(Handle handle) const;
-    bool Unchanged(Handle handle, uint64_t revision) const;
+    bool Unchanged(Handle handle, uint64_t revision, uint64_t order) const;
     void Compact();
     entt::registry registry_;
     Queue deadlines_;

@@ -131,7 +131,6 @@ CMob::CMob() = default;
 CMob::~CMob() = default;
 CAsyncSQL::~CAsyncSQL() = default;
 CSemaphore::~CSemaphore() = default;
-void intrusive_ptr_release(event*) { Unexpected(); }
 namespace ecs::PlayerRuntime {
 bool IsValid(entt::entity e) { return g_registry.valid(e) && g_registry.all_of<Actor>(e); }
 // The played-time cap reads the session start from LoginInfo now, not from

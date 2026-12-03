@@ -244,7 +244,7 @@ ACMD(do_user_horse_feed)
 
 #define MAX_REASON_LEN		128
 
-EVENTINFO(TimedEventInfo)
+struct TimedEventInfo : ecs::timers::Data
 {
 	entt::entity ch { entt::null };
 	int		subcmd;
@@ -289,7 +289,7 @@ struct DisconnectFunc
 	}
 };
 
-EVENTINFO(shutdown_event_data)
+struct shutdown_event_data : ecs::timers::Data
 {
 	int seconds;
 
@@ -299,9 +299,9 @@ EVENTINFO(shutdown_event_data)
 	}
 };
 
-EVENTFUNC(shutdown_event)
+int32_t shutdown_event(ecs::timers::Context event, int32_t processing_time)
 {
-	shutdown_event_data* info = dynamic_cast<shutdown_event_data*>( event->info );
+	shutdown_event_data* info = dynamic_cast<shutdown_event_data*>( event.Info() );
 
 	if ( info == nullptr)
 	{
@@ -356,10 +356,10 @@ void Shutdown(int iSec)
 #ifdef TEXTS_IMPROVEMENT
 	SendNoticeNew(CHAT_TYPE_NOTICE, 0, 0, 578, "%d", iSec);
 #endif
-	shutdown_event_data* info = AllocEventInfo<shutdown_event_data>();
+	auto info = ecs::timers::MakeData<shutdown_event_data>();
 	info->seconds = iSec;
 
-	event_create(shutdown_event, info, 1);
+	ecs::timers::Schedule(shutdown_event, std::move(info), 1);
 }
 
 ACMD(do_shutdown)
@@ -475,9 +475,9 @@ ACMD(do_sort_extra_inventory)
 
 #endif
 
-EVENTFUNC(timed_event)
+int32_t timed_event(ecs::timers::Context event, int32_t processing_time)
 {
-	TimedEventInfo * info = dynamic_cast<TimedEventInfo *>( event->info );
+	TimedEventInfo * info = dynamic_cast<TimedEventInfo *>( event.Info() );
 
 	if ( info == nullptr)
 	{
@@ -488,7 +488,7 @@ EVENTFUNC(timed_event)
 	const entt::entity chEntity = info->ch;
 	if (!ecs::PlayerRuntime::IsPC(chEntity))
 		return 0;
-	if (ecs::PlayerRuntime::GetCharEvent(chEntity, ecs::PlayerRuntime::CharEvent::Timed) != event)
+	if (!ecs::timers::Valid(event.handle) || ecs::PlayerRuntime::GetCharEvent(chEntity, ecs::PlayerRuntime::CharEvent::Timed) != event.handle)
         return 0;
 	LPDESC d = ecs::PlayerRuntime::GetDesc(chEntity);
     if (!d)
@@ -499,9 +499,12 @@ EVENTFUNC(timed_event)
 
 	if (info->left_second <= 0)
 	{
+        const auto descriptorHandle = d->GetHandle();
+        const auto descriptorCurrent = [&] { return DESC_MANAGER::instance().FindByHandle(descriptorHandle) == d; };
+        const auto terminalCurrent = [&] { return ecs::IsCharacter(chEntity) && descriptorCurrent() &&
+            !ecs::PlayerRuntime::GetCharEvent(chEntity, ecs::PlayerRuntime::CharEvent::Timed); };
 		ecs::PlayerRuntime::SetCharEvent(chEntity, ecs::PlayerRuntime::CharEvent::Timed, nullptr);
-		if (!ecs::IsCharacter(chEntity))
-			return 0;
+		if (!terminalCurrent()) return 0;
 
 		switch (info->subcmd)
 		{
@@ -513,8 +516,9 @@ EVENTFUNC(timed_event)
 					acc_info.dwPlayerID = ecs::PlayerRuntime::GetDesc(chEntity)->GetAccountTable().id;
 
 					db_clientdesc->DBPacket( HEADER_GD_VALID_LOGOUT, 0, &acc_info, sizeof(acc_info) );
-
+                    if (!terminalCurrent()) return 0;
 					LogManager::instance().DetailLoginLog( false, chEntity );
+                    if (!terminalCurrent()) return 0;
 				}
 				break;
 		}
@@ -534,7 +538,7 @@ EVENTFUNC(timed_event)
 				{
 					ecs::SessionSystem::Disconnect(chEntity, "timed_event - SCMD_PHASE_SELECT");
 
-					if (d)
+					if (descriptorCurrent())
 					{
 						d->SetPhase(PHASE_SELECT);
 					}
@@ -552,7 +556,8 @@ EVENTFUNC(timed_event)
 		--info->left_second;
 	}
 
-	return PASSES_PER_SEC(1);
+	return ecs::timers::Valid(event.handle) && ecs::PlayerRuntime::IsPC(chEntity) &&
+        ecs::PlayerRuntime::GetCharEvent(chEntity, ecs::PlayerRuntime::CharEvent::Timed) == event.handle ? PASSES_PER_SEC(1) : 0;
 }
 
 ACMD(do_cmd)
@@ -597,7 +602,7 @@ ACMD(do_cmd)
 		case SCMD_QUIT:
 		case SCMD_PHASE_SELECT:
 			{
-				TimedEventInfo* info = AllocEventInfo<TimedEventInfo>();
+				auto info = ecs::timers::MakeData<TimedEventInfo>();
 
 				{
 					if (ecs::PlayerRuntime::GetPosition(character) == POS_FIGHTING)
@@ -611,7 +616,7 @@ ACMD(do_cmd)
 				strlcpy(info->szReason, argument, sizeof(info->szReason));
 
 				ecs::PlayerRuntime::SetCharEvent(character, ecs::PlayerRuntime::CharEvent::Timed,
-                    event_create(timed_event, info, 1));
+                    ecs::timers::Schedule(timed_event, std::move(info), 1));
 			}
 			break;
 	}

@@ -6,7 +6,7 @@
 #include "../core/packet.h"
 #include "../core/utils.h"
 #include "../core/config.h"
-#include "../world/event.h"
+#include "../ecs/services/TimerService.hpp"
 #include "../ecs/Registry.hpp"
 #include "../ecs/SpatialHelpers.hpp"
 #include "../ecs/systems/PlayerRuntimeSystem.hpp"
@@ -40,14 +40,55 @@ inline void Snapshot(entt::entity e,entt::entity viewer){if(!Active(e))return;au
 inline bool Clear(int32_t map,int32_t x,int32_t y){for(int dx=-18;dx<=18;dx+=18)for(int dy=-18;dy<=18;dy+=18)if(!ecs::IsMovablePosition(map,x+dx,y+dy))return false;return true;}
 inline bool Trace(int32_t map,int32_t sx,int32_t sy,int32_t ex,int32_t ey,int32_t& ax,int32_t& ay){return TracePath(sx,sy,ex,ey,ax,ay,[map](int32_t x,int32_t y){return Clear(map,x,y);});}
 inline bool Allowed(entt::entity e){return ecs::PlayerRuntime::IsPC(e)&&ecs::PlayerRuntime::GetRaceNum(e)<8&&ecs::PlayerRuntime::GetDesc(e)&&!CombatSystem::IsDead(e)&&ecs::MovementSystem::CanMove(e)&&!MountSystem::IsRiding(e)&&!AffectSystem::IsPolymorphed(e)&&!ecs::PlayerRuntime::IsObserverMode(e)&&!WarriorExpansion::IsCasting(e);}
-EVENTINFO(MotionEvent){entt::entity actor=entt::null;uint32_t serial=0;};
-inline EVENTFUNC(Tick){auto* info=dynamic_cast<MotionEvent*>(event->info);if(!info||!g_registry.valid(info->actor))return 0;auto e=info->actor;auto* s=g_registry.try_get<State>(e);if(!s||!s->moving||s->began!=info->serial)return 0;
- if(!Allowed(e)||ecs::PlayerRuntime::GetMapIndex(e)!=s->map||std::abs(ecs::PlayerRuntime::GetX(e)-s->lastX)+std::abs(ecs::PlayerRuntime::GetY(e)-s->lastY)>25){s->moving=false;Packet(e,Cancel,ecs::PlayerRuntime::GetX(e),ecs::PlayerRuntime::GetY(e),s->kind,s->rotation,s->began,0,true);return 0;}
- double t=std::min(1.,uint32_t(get_dword_time()-s->began)/double(s->duration)),q=Progress(t);int32_t x=int32_t(std::lround(s->sx+(s->ex-s->sx)*q)),y=int32_t(std::lround(s->sy+(s->ey-s->sy)*q));
- int32_t ax=s->lastX,ay=s->lastY;bool clear=Trace(s->map,s->lastX,s->lastY,x,y,ax,ay);
- if(!clear||!ecs::MovementSystem::Sync(e,x,y)){if(!clear&&(ax!=s->lastX||ay!=s->lastY))ecs::MovementSystem::Sync(e,ax,ay);ecs::MovementSystem::SetRotation(e,s->rotation*5.f);s->moving=false;Packet(e,Cancel,ecs::PlayerRuntime::GetX(e),ecs::PlayerRuntime::GetY(e),s->kind,s->rotation,s->began,0,true);return 0;}
- ecs::MovementSystem::SetRotation(e,s->rotation*5.f);s->lastX=x;s->lastY=y;
- if(t>=1){s->moving=false;return 0;}return std::max<int32_t>(1,PASSES_PER_SEC(.04));
+struct MotionEvent : ecs::timers::Data{entt::entity actor=entt::null;uint32_t serial=0;};
+inline int32_t Tick(ecs::timers::Context event, int32_t processing_time) {
+ if(!ecs::timers::Valid(event.handle))return 0;
+ const auto* info=dynamic_cast<MotionEvent*>(event.Info());
+ if(!info||!g_registry.valid(info->actor))return 0;
+ const auto e=info->actor;
+ const auto* initial=g_registry.try_get<State>(e);
+ if(!initial||!initial->moving||initial->began!=info->serial)return 0;
+ const State motion=*initial;
+ // Sync publishes position, dungeon quest and membership callbacks. Never keep
+ // an ECS pointer across it, or let old work overwrite a stopped/new motion.
+ const auto current=[&]() -> State* {
+  if(!ecs::timers::Valid(event.handle)||!g_registry.valid(e))return nullptr;
+  auto* state=g_registry.try_get<State>(e);
+  if(!state||!state->moving||state->began!=motion.began||state->duration!=motion.duration||
+     state->map!=motion.map||state->sx!=motion.sx||state->sy!=motion.sy||
+     state->ex!=motion.ex||state->ey!=motion.ey||state->lastX!=motion.lastX||
+     state->lastY!=motion.lastY||state->kind!=motion.kind||state->rotation!=motion.rotation)return nullptr;
+  if(ecs::PlayerRuntime::GetMapIndex(e)!=motion.map){state->moving=false;return nullptr;}
+  return state;
+ };
+ const auto cancel=[&]() {
+  auto* state=current();if(!state)return;
+  state->moving=false;
+  Packet(e,Cancel,ecs::PlayerRuntime::GetX(e),ecs::PlayerRuntime::GetY(e),motion.kind,motion.rotation,motion.began,0,true);
+ };
+ if(!Allowed(e)){cancel();return 0;}
+ if(!current())return 0;
+ if(std::abs(ecs::PlayerRuntime::GetX(e)-motion.lastX)+std::abs(ecs::PlayerRuntime::GetY(e)-motion.lastY)>25){cancel();return 0;}
+ const double t=std::min(1.,uint32_t(get_dword_time()-motion.began)/double(motion.duration)),q=Progress(t);
+ const int32_t x=int32_t(std::lround(motion.sx+(motion.ex-motion.sx)*q));
+ const int32_t y=int32_t(std::lround(motion.sy+(motion.ey-motion.sy)*q));
+ int32_t ax=motion.lastX,ay=motion.lastY;
+ const bool clear=Trace(motion.map,motion.lastX,motion.lastY,x,y,ax,ay);
+ if(!clear||!ecs::MovementSystem::Sync(e,x,y)){
+  if(!current())return 0;
+  if(!clear&&(ax!=motion.lastX||ay!=motion.lastY)){
+   ecs::MovementSystem::Sync(e,ax,ay);
+   if(!current())return 0;
+  }
+  ecs::MovementSystem::SetRotation(e,motion.rotation*5.f);
+  cancel();return 0;
+ }
+ if(!current())return 0;
+ ecs::MovementSystem::SetRotation(e,motion.rotation*5.f);
+ auto* state=current();if(!state)return 0;
+ state->lastX=x;state->lastY=y;
+ if(t>=1){state->moving=false;return 0;}
+ return std::max<int32_t>(1,PASSES_PER_SEC(.04));
 }
 inline void Request(entt::entity e,uint8_t kind,uint8_t rotation,uint8_t function,int32_t requestedX,int32_t requestedY,uint32_t serial){
  if(!ecs::PlayerRuntime::IsPC(e)||!ecs::PlayerRuntime::GetDesc(e))return;
@@ -74,7 +115,7 @@ inline void Request(entt::entity e,uint8_t kind,uint8_t rotation,uint8_t functio
   ecs::MovementSystem::Stop(e);ecs::MovementSystem::OnMove(e);ecs::MovementSystem::SetRotation(e,rotation*5.f);
   s.began=now;s.duration=kind==0?950:1200;s.map=map;s.sx=sx;s.sy=sy;s.ex=ex;s.ey=ey;s.lastX=sx;s.lastY=sy;s.kind=kind;s.rotation=rotation;s.moving=true;
   Packet(e,Move,sx,sy,kind,rotation,now,s.duration,true);Packet(e,Target,ex,ey,kind,rotation,now,s.duration,true);
-  auto* info=AllocEventInfo<MotionEvent>();info->actor=e;info->serial=now;event_create(Tick,info,1);return;
+  auto info = ecs::timers::MakeData<MotionEvent>();info->actor=e;info->serial=now;ecs::timers::Schedule(Tick,std::move(info),1);return;
  }
 #endif
  if(!s.lastReject||uint32_t(now-s.lastReject)>=200){s.lastReject=now;Packet(e,Cancel,ecs::PlayerRuntime::GetX(e),ecs::PlayerRuntime::GetY(e),kind,rotation,now,0,false);}

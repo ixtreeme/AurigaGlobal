@@ -15,7 +15,7 @@
 #include "../../SRC/Server/GameServer/ecs/components/identity_components.hpp"
 #include "../../SRC/Server/GameServer/ecs/components/character_runtime_components.hpp"
 #include "../../SRC/Server/GameServer/ecs/components/combat_components.hpp"
-#include "../../SRC/Server/GameServer/world/event_queue.h"
+#include "../../SRC/Server/GameServer/ecs/services/TimerService.hpp"
 #include "../../SRC/Server/GameServer/ecs/components/transform_components.hpp"
 #include "../../SRC/Server/GameServer/ecs/systems/PlayerRuntimeSystem.hpp"
 #include "../../SRC/Server/GameServer/ecs/systems/PointSystem.hpp"
@@ -76,7 +76,7 @@ void Reset(CHARACTER_MANAGER& manager) {
     onView = onDestroy = onUpdate = onSave = onVictim = {}; onRetire = {};
     ct::Clear();
     if(auto* world=ecs::MapWorld::instance_ptr())world->Activities().Clear();
-    event_destroy(); despawnHeart.pulse = 0; despawnHeart.passes_per_sec = 25;
+    ecs::timers::Clear(); despawnHeart.pulse = 0; despawnHeart.passes_per_sec = 25;
     manager.ClearEventData();
     manager.Destroy();
     g_registry.clear();
@@ -477,7 +477,7 @@ void DespawnChecks(CHARACTER_MANAGER& manager){
     g_registry.get<ActorData>(e).race=0;g_registry.get<ecs::RaceState>(e).baseRace=0;DespawnRun(22500);
     Check(g_registry.valid(e)&&!DespawnTimer(e,true),"changed prototype retired by old ore lifetime");
     Reset(manager);e=g_registry.create();StartDespawn(e,false);StartDespawn(e,true);StartDespawn(entt::null,false);
-    Check(activities.Size()==0&&event_count()==0,"invalid entity gained a timer");
+    Check(activities.Size()==0&&ecs::timers::Count()==0,"invalid entity gained a timer");
 }
 int managerTimerTicks = 0;
 int64_t UnexpectedRetiredTimer(const ct::Snapshot& task) {

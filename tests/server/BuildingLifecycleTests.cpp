@@ -179,8 +179,6 @@ void ecs::SocialSystem::SetGuild(entt::entity npc, CGuild* guild) {
 }
 quest::PC* quest::CQuestManager::GetPC(unsigned int) { throw std::runtime_error("unexpected quest service"); }
 void quest::PC::SetFlag(const std::string&, int64_t, bool) { throw std::runtime_error("unexpected quest flag"); }
-void intrusive_ptr_add_ref(EVENT*) { throw std::runtime_error("unexpected building event"); }
-void intrusive_ptr_release(EVENT*) { throw std::runtime_error("unexpected building event"); }
 uint32_t ecs::PlayerRuntime::GetPlayerID(entt::entity actor) { const auto* state=g_registry.valid(actor)?g_registry.try_get<Participant>(actor):nullptr;return state?state->pid:0; }
 CGuild* ecs::SocialSystem::GetGuild(entt::entity actor) { const auto* state=g_registry.valid(actor)?g_registry.try_get<Participant>(actor):nullptr;return state?state->guild:nullptr; }
 std::expected<void, auriga::item::ItemMissionError> RequestTypedGuildExchange(entt::entity,

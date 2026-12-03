@@ -28,7 +28,7 @@
 #include "constants.h"
 #include "config.h"
 #include "crash_report.h"
-#include "event.h"
+#include "ecs/services/TimerService.hpp"
 #include <lzo/lzo1x.h>
 #include "packet.h"
 #include "desc_manager.h"
@@ -261,7 +261,7 @@ void heartbeat(LPHEART ht, int pulse)
 	uint32_t t;
 
 	t = get_dword_time();
-	num_events_called += event_process(pulse);
+	num_events_called += ecs::timers::Update(pulse);
     ecs::character_timers::Update(pulse);
     ecs::UpdateMapActivities(pulse);
     ecs::UpdateSpawns(pulse);
@@ -776,11 +776,11 @@ void destroy()
 	LOG_INFO("<shutdown> Closing acceptors...");
 	DESC_MANAGER::instance().CloseAcceptors();
 
-	LOG_INFO("<shutdown> event_destroy()...");
+	LOG_INFO("<shutdown> ecs::timers::Clear()...");
 	// Cancel ECS-owned affect timers while their queue entries still exist,
 	// including any entities not owned by the legacy character manager.
 	g_registry.clear<ecs::AffectTickState>();
-	event_destroy();
+	ecs::timers::Clear();
 	// thecore_destroy() runs from main's ThecoreShutdownGuard, after the managers.
 }
 
@@ -859,7 +859,7 @@ int idle()
 		pt_log("[%3d] event %5d/%-5d idle %-4ld event %-4ld heartbeat %-4ld I/O %-4ld chrUpate %-4ld | WRITE: %-7d | PULSE: %d",
 				process_time_count,
 				num_events_called,
-				event_count(),
+				ecs::timers::Count(),
 				thecore_profiler[PF_IDLE],
 				s_dwProfiler[PROF_EVENT],
 				s_dwProfiler[PROF_HEARTBEAT],
