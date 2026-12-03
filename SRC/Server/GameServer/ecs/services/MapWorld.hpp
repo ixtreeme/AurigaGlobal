@@ -34,14 +34,8 @@ class MapWorld : public singleton<MapWorld>
         activity::Runtime& Activities() { return activities_; }
         const activity::Runtime& Activities() const { return activities_; }
 
-		int		LoadSettingFile(int32_t lIndex, const char * c_pszSettingFileName, ecs::map::MapSettings & r_setting);
-		bool		LoadMapRegion(const char * c_pszFileName, ecs::map::MapSettings & r_Setting, const char * c_pszMapName);
-		int		Build(const char * c_pszListFileName, const char* c_pszBasePath);
-		bool		LoadAttribute(map::MapHandle map, const char * c_pszFileName, ecs::map::MapSettings & r_setting);
-		void		LoadDungeon(int iIndex, const char * c_pszFileName);
 
 
-		bool		SaveAttributeToImage(int32_t lMapIndex, const char * c_pszFileName);
 
 	private:
 

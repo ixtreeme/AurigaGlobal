@@ -1,0 +1,106 @@
+--- a/Assets/Metin2/Editor/Metin2MapRuntimeLiveValidator.cs
++++ b/Assets/Metin2/Editor/Metin2MapRuntimeLiveValidator.cs
+@@ -51,6 +51,8 @@
+             public int RoutingBootstrapPort;
+             public bool SpatialStateRequired;
+             public bool LocationValidationRequired;
++            public bool MapFileExportRequired;
++            public string MapFileExportName;
+             public int LocationSeedMapIndex;
+             public bool CharacterTimersRequired;
+             public bool EcsAffectTimerRequired;
+@@ -73,6 +75,8 @@
+             public int TerrainProbes, TerrainOverlapRequests;
+             public int LocationFallbacks, LocationSeedMapIndex, LocationResolvedMapIndex, LocationObserverMapIndex;
+             public int LocationX, LocationY, LocationMainX, LocationMainY;
++            public int MapFileExports, MapFileExportMapIndex;
++            public string MapFileExportFile;
+             public int RouteRedirects, RouteCharacterLists;
+             public int CharacterRecoveryTicks, CharacterDeathNotices, CharacterDeathDeletes, CharacterPositiveDamagePackets;
+             public uint CharacterDeathVid;
+@@ -122,7 +126,7 @@
+             public Account Account;
+             public readonly uint[] Cipher = { 0x12233445, 0x45566778, 0x78899aab, 0xabbddeef };
+             public Metin2GamePacketCodec.MainCharacter Main;
+-            public readonly Metin2TypedInventoryState CharacterTimerInventory = (config.CharacterTimersRequired || config.EcsAffectTimerRequired || config.LocationValidationRequired) ? new Metin2TypedInventoryState() : null;
++            public readonly Metin2TypedInventoryState CharacterTimerInventory = (config.CharacterTimersRequired || config.EcsAffectTimerRequired || config.LocationValidationRequired || config.MapFileExportRequired) ? new Metin2TypedInventoryState() : null;
+             public void Dispose() { Game?.Dispose(); Game = null; }
+         }
+         static Config config;
+@@ -176,6 +180,8 @@
+                     await VerifyCharacterTimers(actor, observer, token);
+                 if (config.EcsAffectTimerRequired)
+                     await VerifyAffectTimer(actor, observer, token);
++                if (config.MapFileExportRequired)
++                    await VerifyMapFileExport(actor, observer, token);
+                 if (config.GroundLootRequired)
+                     await VerifyGroundLoot(actor, observer, token);
+                 if (config.ActorLifetimesRequired)
+@@ -1043,6 +1049,8 @@
+             public readonly List<long> RecoveryGains = new List<long>();
+             public int MobVnum, StateReads, StateX, StateY, StateMap;
+             public bool StateMapReady;
++            public bool TrackMapFileExport, MapFileExportFailed;
++            public int MapFileExportAcks;
+             public bool TrackRecovery, HpReady;
+             public long Hp, MaxHp;
+             public bool TrackEcsAffect, EcsAffectRemovedBeforeAdd;
+@@ -1109,7 +1117,9 @@
+                         else if (timer != null && packet[0] == 4)
+                         {
+                             string text = Metin2GamePacketCodec.ReadChat(packet).Text;
+-                            if (text.StartsWith("HP "))
++                            if (timer.TrackMapFileExport && text == "Save done.") ++timer.MapFileExportAcks;
++                            else if (timer.TrackMapFileExport && text == "Save failed.") timer.MapFileExportFailed = true;
++                            else if (text.StartsWith("HP "))
+                             {
+                                 var values = text.Substring(3).Trim().Split('/');
+                                 if (values.Length == 2 && long.TryParse(values[0], out long hp) && long.TryParse(values[1], out long max))
+@@ -1743,6 +1753,47 @@
+             ++proof.PrivateMapWarps;
+             await Task.Delay(1000, token);
+         }
++        static async Task VerifyMapFileExport(Client actor, Client observer, CancellationToken token)
++        {
++            bool hexadecimalToken = config.Token != null && config.Token.Length == 8;
++            if (hexadecimalToken)
++                foreach (char c in config.Token) if (!(c >= '0' && c <= '9' || c >= 'a' && c <= 'f')) hexadecimalToken = false;
++            string expected = "codex-map-files-" + config.Token + ".tga";
++            Check(config.Host == "127.0.0.1" && hexadecimalToken && config.PrivateTemplateIndex == 41 &&
++                config.MapFileExportName == expected && Path.GetFileName(expected) == expected,
++                "Map export requires the bounded owned map41 and token-derived basename");
++            Check(actor.Account.Login == "codexnet" + config.Token + "0" && actor.Account.Name == "Net" + config.Token + "0",
++                "Map export requires the dedicated owned GM actor");
++            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
++            timeout.CancelAfter(TimeSpan.FromSeconds(30));
++            using var readers = CancellationTokenSource.CreateLinkedTokenSource(timeout.Token);
++            var a = new SpawnCapture(); var b = new SpawnCapture();
++            var at = new CharacterTimerCapture(actor.CharacterTimerInventory);
++            var bt = new CharacterTimerCapture(observer.CharacterTimerInventory);
++            var ar = CaptureSpawnPackets(actor, a, readers.Token, at);
++            var br = CaptureSpawnPackets(observer, b, readers.Token, bt);
++            try
++            {
++                // Finish earlier state frames before arming acknowledgement
++                // capture. Recovery/affect timing probes have already finished.
++                await actor.Game.SendChatAsync(0, "/state " + actor.Account.Name, timeout.Token);
++                await WaitSpawn(() => { lock (a.Gate) return at.StateMapReady && at.HpReady; }, ar, br, timeout.Token);
++                lock (a.Gate)
++                {
++                    Check(at.StateMap == 41, "Map export actor left the owned public map");
++                    at.TrackMapFileExport = true;
++                }
++                await actor.Game.SendChatAsync(0, "/saveati 41 " + expected, timeout.Token);
++                await WaitSpawn(() => { lock (a.Gate) return at.MapFileExportAcks > 0 || at.MapFileExportFailed; }, ar, br, timeout.Token);
++                lock (a.Gate)
++                    Check(!at.MapFileExportFailed && at.MapFileExportAcks == 1, "Native map export did not acknowledge Save done. exactly once");
++                proof.MapFileExports = 1;
++                proof.MapFileExportMapIndex = 41;
++                proof.MapFileExportFile = expected;
++                Stage("native map-file export acknowledged map=41 file=" + expected);
++            }
++            finally { readers.Cancel(); await Task.WhenAll(ar, br); }
++        }
+         static async Task VerifyLocationValidation(Client actor, Client observer, CancellationToken token)
+         {
+             Check(config.Host == "127.0.0.1" && config.PrivateTemplateIndex > 0 && config.PrivateTemplateIndex < 10000 &&

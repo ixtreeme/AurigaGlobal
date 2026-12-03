@@ -42,6 +42,10 @@ for path in (*game.rglob('*'), *(root / 'tests/server').rglob('*')):
         errors.append(relative + ': retired MapWorld/spatial location facade')
     if re.search(r'\b(?:aArroundCoords|ARROUND_COORD_MAX_NUM|__coord)\b', signatures):
         errors.append(relative + ': retired global location search table/type')
+    if re.search(r'\b(?:LoadSettingFile|LoadMapRegion|LoadAttribute|LoadDungeon|SaveAttributeToImage)\b', signatures):
+        errors.append(relative + ': retired MapWorld file facade')
+    if re.search(r'\bMapWorld\s*::\s*Build\s*\(', signatures):
+        errors.append(relative + ': retired MapWorld bootstrap facade')
     if re.search(r'\bCharEvent\s*::\s*(?:Dead|Stun|Recovery)\b', signatures):
         errors.append(relative + ': retired generic character timer slot')
     for enum in re.finditer(r'\benum\s+class\s+CharEvent\b[^{}]*\{([^}]*)\}', signatures, flags=re.S):
@@ -122,7 +126,13 @@ if not re.search(r'\becs::character_timers::Update\s*\(\s*pulse\s*\)', heartbeat
     errors.append('core/main.cpp: character timer ECS heartbeat dispatch missing')
 if not re.search(r'\becs::character_timers::Clear\s*\(', heartbeat):
     errors.append('core/main.cpp: character timer ECS shutdown cleanup missing')
+world_header = (game / 'ecs/services/MapWorld.hpp').read_text(encoding='utf-8')
+if re.search(r'\bBuild\s*\(', world_header):
+    errors.append('ecs/services/MapWorld.hpp: retired map-file bootstrap API returned')
+world_source = (game / 'ecs/services/MapWorld.cpp').read_text(encoding='utf-8')
+if re.search(r'#include[^\n]*(?:JsonFile|FileHandle|lzo_manager|targa)|\b(?:fread|fwrite|CTargaImage|LZOManager)\b', world_source):
+    errors.append('ecs/services/MapWorld.cpp: file/codec dependency returned to ECS composition')
 if errors:
     raise SystemExit('\n'.join(errors))
 print('POINTER_EVENT_ENGINE_RETIRED legacy_pointer_event_uses=0 old_queue_files=0')
-print('MAP_ECS_BOUNDARY_PASSED gameplay_native_map_dependencies=0 legacy_map_controllers=0 legacy_land_objects=0 legacy_quest_target_events=0 legacy_static_map_waves=0 legacy_warp_npc_events=0 legacy_actor_lifetime_events=0 legacy_ground_loot_tables=0 legacy_terrain_region_api=0 legacy_map_route_directory=0 legacy_sector_aliases=0 unused_map_world_api=0 legacy_spatial_duplicates=0 legacy_character_life_events=0 legacy_population_facade=0 legacy_sectree_refresh_adapter=0 legacy_location_facade=0 legacy_location_offset_table=0')
+print('MAP_ECS_BOUNDARY_PASSED gameplay_native_map_dependencies=0 legacy_map_controllers=0 legacy_land_objects=0 legacy_quest_target_events=0 legacy_static_map_waves=0 legacy_warp_npc_events=0 legacy_actor_lifetime_events=0 legacy_ground_loot_tables=0 legacy_terrain_region_api=0 legacy_map_route_directory=0 legacy_sector_aliases=0 unused_map_world_api=0 legacy_spatial_duplicates=0 legacy_character_life_events=0 legacy_population_facade=0 legacy_sectree_refresh_adapter=0 legacy_location_facade=0 legacy_location_offset_table=0 legacy_map_file_facade=0 map_world_file_dependencies=0')

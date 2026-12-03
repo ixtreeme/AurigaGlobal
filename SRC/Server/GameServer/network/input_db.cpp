@@ -1,5 +1,6 @@
 #include "stdafx.h"
 #include "../ecs/services/MapLocationService.hpp"
+#include "../ecs/services/MapFileService.hpp"
 #include "../item/TypedBooks.hpp"
 #include <common/character_creation.h>
 #include <Core/packet_string.h>
@@ -694,7 +695,7 @@ void CInputDB::Boot(const char* data)
 
     const std::string szMapIndexFileName = LocaleService_GetMapPath() + "/index.json";
 	LOG_INFO("LoadLocaleFile: MapIndex: {}", szMapIndexFileName);
-	if (!ecs::MapWorld::instance().Build(szMapIndexFileName.c_str(), LocaleService_GetMapPath().c_str()))
+	if (!ecs::map_files::LoadWorld(szMapIndexFileName.c_str(), LocaleService_GetMapPath().c_str()))
 	{
 		LOG_ERROR("cannot load MapIndex: {}", szMapIndexFileName);
 		thecore_shutdown();

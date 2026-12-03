@@ -21,7 +21,9 @@ population helpers and the UpdateSectree visibility forwarder. Map population
 operations use captured ECS map handles without a parallel count collection.
 The thirty-third checkpoint moves location validation/search out of MapWorld
 into a pure ECS map module, retiring its forwarding APIs and global offset table.
-Platform file I/O, integer content APIs and interserver wire/peer-lifetime policy
+The thirty-fourth checkpoint retires its six file-loading/export methods into
+stateless ECS services. MapWorld retains composition/lifetime and direct ECS
+accessors. Platform file I/O, integer content APIs and interserver wire/peer-lifetime policy
 remain by scope. The preceding
 checkpoints record broader map gameplay, guild-land and terrain compatibility
 suites. Broader content/multiplayer acceptance remains; dynamic zones must wait
@@ -1228,6 +1230,33 @@ without changing coordinates, with an ordinary observer login as the control.
 Movement and core/private-map warps also pass. The controlled stack and SQL clone
 stop normally and restore map_index/X/Y/Z/HP and content fixtures. Native tests
 cover the edge/overflow cases; broader content/crowd acceptance remains.
+
+## Thirty-fourth checkpoint: map files and terrain image export
+
+Parent `a7a4d7a9`. MapWorld's settings, region, world-build, terrain, dungeon-area
+and TGA file methods are removed. Metadata, terrain import/export and startup
+coordination now receive the existing ECS runtime, membership and full map
+handles. The production binding supplies the current hosting/spawn policy.
+MapWorld contains composition/lifetime and direct ECS accessors; no parallel
+world or file-owned terrain/metadata store is introduced.
+
+Valid JSON, LZO page and AER1 formats remain, including successful zero-axis LZO
+imports. Checked numeric parsing prevents narrowing and coordinate overflow.
+Malformed area batches are rejected before publication. Startup preserves its
+committed prefix and retires only the current map on terrain failure, with full
+generation checks around spawn callbacks. TGA export preserves scale and colors,
+checks allocation/header bounds, and fixes raster positions after missing or
+unbound pages rather than shifting subsequent pixels into the holes.
+
+See [the checkpoint report](../reports/map_files_retirement_2026-12-03.md) for
+the format contracts, portable Unity editor patch and verification scope. The
+final Release build and 124 selected native tests pass. File-service and Spatial
+ASAN runs pass 58870 checks, alongside pinned Unity compilation/calendar
+validation and 106 owned TLS checks for entry, movement, timers and map/private
+warps. The real GM export produces a verified, archived 2560x2560 TGA of
+26214418 bytes. The controlled stack and SQL clone stop normally and restore
+map_index/X/Y/Z/HP and content fixtures. Broader content/crowd acceptance remains;
+formats, CH/peer policy and dynamic zone/concurrency changes are separate work.
 
 ## Alternatives and next checkpoints
 

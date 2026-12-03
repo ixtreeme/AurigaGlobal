@@ -29,6 +29,7 @@
 #include <item/GuildConstruction.hpp>
 #include <charconv>
 #include "../ecs/services/MapWorld.hpp"
+#include "../ecs/services/MapFileService.hpp"
 #include "mob_manager.h"
 #include "packet.h"
 #include "cmd.h"
@@ -2988,7 +2989,7 @@ ACMD(do_save_attribute_to_image) // command "/saveati" for alias
 	int32_t lMapIndex = 0;
 	str_to_number(lMapIndex, szMapIndex);
 
-	if (ecs::MapWorld::instance().SaveAttributeToImage(lMapIndex, szFileName))
+	if (ecs::map_files::WriteTerrainImage(ecs::MapWorld::instance().MapRuntime(), ecs::MapWorld::instance().MapRuntime().Find(lMapIndex), szFileName))
 		ecs::ChatSystem::Send(character, CHAT_TYPE_INFO, "Save done.");
 	else
 		ecs::ChatSystem::Send(character, CHAT_TYPE_INFO, "Save failed.");

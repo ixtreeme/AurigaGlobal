@@ -2,6 +2,7 @@
 #include "../ecs/services/CharacterTimerService.hpp"
 #include "../ecs/services/MapInstanceService.hpp"
 #include "../ecs/services/MapLocationService.hpp"
+#include "../ecs/services/MapFileService.hpp"
 #include "../ecs/services/SpawnService.hpp"
 #include "../world/regen.h"
 #include "../dungeon/dungeon.h"
@@ -133,7 +134,7 @@ void PrepareMaps(const std::filesystem::path& root,ecs::MapWorld& maps)
         for(const auto* regen:{"regen.json","npc.json","boss.json","stone.json"})std::ofstream(dir/regen)<<R"({"regens":[]})";
         std::ofstream(dir/"dungeon.json")<<R"({"positions":[]})";
     }
-    Require(maps.Build((root/"index.json").string().c_str(),root.string().c_str())==1,"fixture map construction failed");
+    Require(ecs::map_files::LoadWorld((root/"index.json").string().c_str(),root.string().c_str())==1,"fixture map construction failed");
     Require(maps.MapRuntime().Find(9001) && maps.MapRuntime().Find(9002),"fixture maps not registered");
 }
 uint64_t Apply(World& world,std::span<const entt::entity> results)
@@ -449,7 +450,7 @@ int RunNativeBootstrapChecks(const std::string& fixtureRoot) {
         ecs::MapWorld maps;
         {
             CHARACTER_MANAGER characters;
-            const auto result = maps.Build((root / "index.json").string().c_str(), root.string().c_str());
+            const auto result = ecs::map_files::LoadWorld((root / "index.json").string().c_str(), root.string().c_str());
             if (!valid) {
                 Require(result == 0 && maps.MapRuntime().MapCount() == 0 && maps.MapRuntime().SectorCount() == 0 && !maps.MapRuntime().Find(9001),
                     "failed terrain boot leaked a published map/lease");
@@ -487,9 +488,9 @@ int RunMapRuntimeExperiment(const std::string& fixtureRoot)
         std::ofstream(root / "remote-town.json") << R"({"spawn":[3,4],"empire_spawn":[[5,6],[7,8],[9,10]]})";
         std::ofstream(root / "remote-areas.json") << R"({"positions":[{"name":"entry","x":10,"y":20,"sx":2,"sy":3,"dir":90}]})";
         ecs::map::MapSettings remote;
-        Require(maps.LoadSettingFile(9003, (root / "remote-setting.json").string().c_str(), remote) &&
-            maps.LoadMapRegion((root / "remote-town.json").string().c_str(), remote, "remote"), "remote catalog bootstrap failed");
-        maps.LoadDungeon(9003, (root / "remote-areas.json").string().c_str());
+        Require(ecs::map_files::ReadSettings(9003, (root / "remote-setting.json").string().c_str(), remote) &&
+            ecs::map_files::ReadRegion(maps.MapRuntime(), (root / "remote-town.json").string().c_str(), remote, "remote"), "remote catalog bootstrap failed");
+        ecs::map_files::ReadAreas(maps.MapRuntime(), 9003, (root / "remote-areas.json").string().c_str());
         const auto* remoteDefinition = catalog.Region(9003);
         Require(remoteDefinition && remoteDefinition->geometry == remote.geometry && !runtime.Find(9003) &&
             catalog.DefinitionCount() == 3 && runtime.MapCount() == 2, "remote metadata incorrectly depends on local simulation");
@@ -502,7 +503,7 @@ int RunMapRuntimeExperiment(const std::string& fixtureRoot)
             "native region/dungeon-area load differs");
         std::ofstream(root / "invalid-setting.json") << R"({"map_size":[2147483647,2147483647],"cell_scale":2147483647})";
         ecs::map::MapSettings invalid;
-        Require(!maps.LoadSettingFile(9004, (root / "invalid-setting.json").string().c_str(), invalid),
+        Require(!ecs::map_files::ReadSettings(9004, (root / "invalid-setting.json").string().c_str(), invalid),
             "overflowing map size accepted");
         const auto baseHandle = runtime.Find(9001);
         const auto baseSnapshot = runtime.Capture(baseHandle);
@@ -541,7 +542,7 @@ int RunMapRuntimeExperiment(const std::string& fixtureRoot)
             }
         }
         ecs::map::MapSettings terrainSettings{9001, *runtime.GeometryOf(baseHandle)};
-        Require(maps.LoadAttribute(baseHandle, terrainFile.string().c_str(), terrainSettings), "compressed terrain loading failed");
+        Require(ecs::map_files::ReadTerrain(maps.MapRuntime(), baseHandle, terrainFile.string().c_str(), terrainSettings), "compressed terrain loading failed");
         for (int page = 0; page < 4; ++page) {
             const auto loaded = maps.SectorAt(9001, (page % 2) * ecs::map::SectorSize + 50, (page / 2) * ecs::map::SectorSize);
             const auto* attributes = runtime.ReadTerrain(loaded);
@@ -557,7 +558,7 @@ int RunMapRuntimeExperiment(const std::string& fixtureRoot)
             const uint32_t words[]{1, 1, UINT32_MAX};
             file.write(reinterpret_cast<const char*>(words), sizeof(words));
         }
-        Require(!maps.LoadAttribute(baseHandle, malformedTerrain.string().c_str(), terrainSettings) && maps.TerrainOps().Current(validTerrain),
+        Require(!ecs::map_files::ReadTerrain(maps.MapRuntime(), baseHandle, malformedTerrain.string().c_str(), terrainSettings) && maps.TerrainOps().Current(validTerrain),
             "malformed compressed length accepted or changed terrain");
         const auto source = maps.SectorAt(9001, 100, 100);
         Require(maps.TerrainOps().Bind(source, std::vector<uint32_t>(ecs::map::TerrainPage::Cells)), "source terrain bind failed");

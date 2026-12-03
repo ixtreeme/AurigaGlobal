@@ -92,6 +92,17 @@ add_executable(MapLocationTests EXCLUDE_FROM_ALL ${CMAKE_SOURCE_DIR}/tests/serve
 target_link_libraries(MapLocationTests PRIVATE AurigaMapRuntime)
 add_test(NAME map_locations COMMAND MapLocationTests)
 set_tests_properties(map_locations PROPERTIES LABELS "server;map;location" TIMEOUT 60)
+add_executable(MapFileServiceTests EXCLUDE_FROM_ALL
+    ${CMAKE_SOURCE_DIR}/tests/server/MapFileServiceTests.cpp
+    ecs/services/MapMetadataFiles.cpp
+    ecs/services/MapTerrainFiles.cpp
+    ecs/services/MapWorldFiles.cpp
+    core/JsonFile.cpp
+    core/lzo_manager.cpp
+)
+target_link_libraries(MapFileServiceTests PRIVATE SERVER EnTT::EnTT S_Core S_Base AurigaMapRuntime AurigaItemCatalog)
+add_test(NAME map_file_service COMMAND MapFileServiceTests)
+set_tests_properties(map_file_service PROPERTIES LABELS "server;map;files" TIMEOUT 120)
 add_executable(SectorCoordinateTests EXCLUDE_FROM_ALL ${CMAKE_SOURCE_DIR}/tests/server/SectorCoordinateTests.cpp)
 add_test(NAME sector_coordinates COMMAND SectorCoordinateTests)
 set_tests_properties(sector_coordinates PROPERTIES LABELS "server;map;coordinates" TIMEOUT 60)
@@ -1199,7 +1210,7 @@ foreach(_ecs_test  MountLifecycleTests   QuickslotTests PointCalculationTests Co
 endforeach()
 
 if(ENABLE_ASAN AND EXISTS "${AURIGA_ASAN_RUNTIME_DLL}")
-    foreach(_asan_target LuaSourceTests GameServer MapLocationTests ServerConfigTests DatabaseTimeTests PrivilegeTimeTests OXEventTests QuestRuntimeTests QuestDataTests HorseRuntimeTests  MountLifecycleTests    QuickslotTests SpatialLifecycleTests BuildingLifecycleTests  EntityNetworkDispatchTests PointCalculationTests CombatStateTests AffectLifecycleTests EventLifecycleTests CharacterManagerTests GmCommandTests PvpDisconnectLifecycleTests WarriorMobilityLifecycleTests SocialRelationTests AsyncSqlPreparedTests AsyncSqlMariaDbTests)
+    foreach(_asan_target LuaSourceTests GameServer MapLocationTests MapFileServiceTests ServerConfigTests DatabaseTimeTests PrivilegeTimeTests OXEventTests QuestRuntimeTests QuestDataTests HorseRuntimeTests  MountLifecycleTests    QuickslotTests SpatialLifecycleTests BuildingLifecycleTests  EntityNetworkDispatchTests PointCalculationTests CombatStateTests AffectLifecycleTests EventLifecycleTests CharacterManagerTests GmCommandTests PvpDisconnectLifecycleTests WarriorMobilityLifecycleTests SocialRelationTests AsyncSqlPreparedTests AsyncSqlMariaDbTests)
         add_custom_command(TARGET ${_asan_target} POST_BUILD
             COMMAND ${CMAKE_COMMAND} -E copy_if_different
                 "${AURIGA_ASAN_RUNTIME_DLL}"
@@ -1464,6 +1475,7 @@ add_dependencies(ServerTests PvpDisconnectLifecycleTests)
 add_dependencies(ServerTests WarriorMobilityLifecycleTests)
 add_dependencies(ServerTests MapPopulationServiceTests)
 add_dependencies(ServerTests MapLocationTests)
+add_dependencies(ServerTests MapFileServiceTests)
 
 # Native fixtures that used the retired event implementation now exercise the
 # production ECS timer service. Fixtures with explicit external scheduler doubles

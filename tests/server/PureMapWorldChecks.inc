@@ -58,12 +58,12 @@ void CheckCoordinateTerrainFiles(ecs::MapWorld& maps, LZOManager& compression,
             Require(bool(file), "coordinate terrain fixture write failed");
         }
         ecs::map::MapSettings settings{index, geometry};
-        Require(maps.LoadAttribute(map, path.string().c_str(), settings), "coordinate terrain file failed to load");
+        Require(ecs::map_files::ReadTerrain(maps.MapRuntime(), map, path.string().c_str(), settings), "coordinate terrain file failed to load");
         for (size_t i = 0; i < 16; ++i)
             Require(maps.TerrainOps().Get(runtime.Sector(map, fixture.packages[i]), 0, 0) == gridFlags[i],
                 "attribute page offset aliased another sector");
         const auto imagePath = root / ("coordinate-terrain-" + std::to_string(number) + ".tga");
-        Require(maps.SaveAttributeToImage(index, imagePath.string().c_str()), "coordinate terrain export failed");
+        Require(ecs::map_files::WriteTerrainImage(maps.MapRuntime(), map, imagePath.string().c_str()), "coordinate terrain export failed");
         Require(std::filesystem::file_size(imagePath) == 18 + 512 * 512 * 4, "coordinate terrain export dimensions differ");
         std::ifstream image(imagePath, std::ios::binary);
         uint8_t header[18]{};
@@ -131,7 +131,7 @@ int RunPureMapWorldChecks(const std::string& fixtureRoot) {
     Require(regions.Check(runtime.Find(9999), {0, 0, 100, 100, 0}, ATTR_OBJECT), "missing map collision did not fail closed");
     Require(!regions.Set(runtime.Find(9999), {0, 0, 100, 100, 0}, ATTR_OBJECT), "missing map region was written");
     const auto path = std::filesystem::absolute(fixtureRoot) / "ecs-terrain.tga";
-    Require(maps.SaveAttributeToImage(9001, path.string().c_str()) && std::filesystem::file_size(path) > 18, "pure terrain export failed");
+    Require(ecs::map_files::WriteTerrainImage(maps.MapRuntime(), source, path.string().c_str()) && std::filesystem::file_size(path) > 18, "pure terrain export failed");
     CheckCoordinateTerrainFiles(maps, compression, std::filesystem::absolute(fixtureRoot));
     Require(runtime.MapCount() == 2, "pure map operations leaked instances");
     std::cout << "PURE_MAP_WORLD_PASSED sectors=" << sectors.size() << " locations=1 terrain_regions=1 private_cow=1 export=1 coordinate_load_export_cases=2 coordinate_export_pixels=64 native_allocations=0\n";

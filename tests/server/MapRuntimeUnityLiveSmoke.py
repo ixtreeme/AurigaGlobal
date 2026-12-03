@@ -17,6 +17,70 @@ import subprocess
 import time
 
 
+def prepare_map_file_export(package, config, fixture, output):
+    if not fixture.get('MapFileExportRequired'):
+        return None
+    assert re.fullmatch('[0-9a-f]{8}', fixture['Token'])
+    filename = 'codex-map-files-' + fixture['Token'] + '.tga'
+    assert fixture['MapFileExportName'] == filename and Path(filename).name == filename
+    assert fixture['Host'] == '127.0.0.1' and fixture['PrivateTemplateIndex'] == 41
+    for i, account in enumerate(fixture['Accounts']):
+        assert account['Login'] == 'codexnet' + fixture['Token'] + str(i)
+        assert account['Name'] == 'Net' + fixture['Token'] + str(i)
+    data = (package / config['game_defaults']['server']['data_path']).resolve()
+    assert data.is_relative_to(package)
+    definitions = json.loads((data / 'map/index.json').read_text())['maps']
+    maps = [row for row in definitions if int(row['index']) == 41]
+    assert len(maps) == 1
+    settings_path = (data / 'map' / maps[0]['name'] / 'setting.json').resolve()
+    assert settings_path.is_relative_to(data / 'map')
+    settings = json.loads(settings_path.read_text())
+    scale, cells = settings['cell_scale'], settings['map_size']
+    assert type(scale) is int and scale > 0 and len(cells) >= 2
+    assert all(type(value) is int and value > 0 for value in cells[:2])
+    width = (scale * 128 * cells[0] // 128 // 200) * 512
+    height = (scale * 128 * cells[1] // 128 // 200) * 512
+    assert (width, height) == (2560, 2560), 'Owned export must remain the bounded map41 image'
+    candidates = []
+    for name, section in config['game_servers'].items():
+        directory = (package / section['working_directory']).resolve()
+        assert directory.is_relative_to(package / 'run')
+        path = directory / filename
+        assert not path.exists() and not path.is_symlink(), 'Refusing to overwrite an existing export: ' + str(path)
+        candidates.append((name, path))
+    archive = output / filename
+    assert not archive.exists() and not archive.is_symlink(), 'Refusing to overwrite an existing export archive'
+    return dict(filename=filename, map_index=41, width=width, height=height,
+                expected_bytes=18 + width * height * 4, candidates=candidates, archive=archive)
+
+
+def collect_map_file_export(spec, children):
+    produced = [(name, path) for name, path in spec['candidates'] if path.exists()]
+    assert len(produced) == 1, 'Expected one uniquely named export in the owned game-server working directories'
+    name, source = produced[0]
+    stopped = {directory for _, process, directory, _ in children if process.poll() is not None}
+    assert source.parent in stopped and source.is_file() and not source.is_symlink(), 'Export owner must be stopped before collection'
+    digest, size, header = hashlib.sha256(), 0, b''
+    # Exclusive creation preserves any existing artifact, including a file
+    # created after the preflight. Leave the source if archiving fails.
+    with source.open('rb') as original, spec['archive'].open('xb') as archive:
+        while chunk := original.read(1024 * 1024):
+            if not header:
+                header = chunk[:18]
+            size += len(chunk)
+            digest.update(chunk)
+            archive.write(chunk)
+    expected_header = (b'\x00\x00\x02' + b'\x00' * 9 + spec['width'].to_bytes(2, 'little') +
+                       spec['height'].to_bytes(2, 'little') + b'\x20\x20')
+    result = dict(child=name, filename=spec['filename'], map_index=spec['map_index'],
+                  width=spec['width'], height=spec['height'], bytes=size, sha256=digest.hexdigest(),
+                  header_hex=header.hex(), archive=str(spec['archive']),
+                  verified=header == expected_header and size == spec['expected_bytes'])
+    source.unlink()
+    result['source_removed_after_child_stop'] = not source.exists()
+    return result
+
+
 def seed_clone_accounts(package, prepared, config, fixture, output):
     """Restore only the dedicated fixture accounts, in the verified SQL clone."""
     owner = json.loads((package / 'run/mariadb/owner.json').read_text())
@@ -113,6 +177,8 @@ def run(args):
                 probe.bind(('127.0.0.1', port))
         endpoints[name] = ports
     assert not (args.crowd_load and fixture.get('LocationValidationRequired')), 'Location fallback uses only the owned two-client fixture'
+    assert not (fixture.get('MapFileExportRequired') and (args.crowd_load or args.native_only)), 'Map export requires the owned two-client Unity flow'
+    export_probe = prepare_map_file_export(package, config, fixture, output)
     seed_clone_accounts(package, prepared, config, fixture, output)
     if args.crowd_load:
         from CrowdLoadFixture import seed_crowd
@@ -229,6 +295,10 @@ def run(args):
             assert proof.get('LocationY') == proof.get('LocationMainY') == seeded['y']
             record['location_validation'] = dict(seeded, resolved_map_index=proof['LocationResolvedMapIndex'],
                                                  observer_map_index=proof['LocationObserverMapIndex'], verified=True)
+        if export_probe:
+            assert proof.get('MapFileExports') == 1 and proof.get('MapFileExportMapIndex') == export_probe['map_index']
+            assert proof.get('MapFileExportFile') == export_probe['filename']
+            record['map_file_export_ack'] = True
         record['success'] = True
         record['unity_checks'] = proof['Checks']
     finally:
@@ -252,6 +322,11 @@ def run(args):
         # These native mains return 1 on normal shutdown as well. A forced stop
         # or an exception/crash exit is still a failed integration result.
         record['clean_shutdown'] = all(not v['forced'] and v['exit_code'] in (0, 1) for v in record['cleanup'])
+        if export_probe:
+            try:
+                record['map_file_export'] = collect_map_file_export(export_probe, children)
+            except Exception as error:
+                record['map_file_export'] = dict(verified=False, error=type(error).__name__ + ': ' + str(error))
         if args.crowd_load:
             import shutil
             (output/'frames').mkdir(exist_ok=True)
@@ -292,6 +367,8 @@ def run(args):
             record['ecs_only_world_proof'] = len(record['ecs_only_worlds']) == len(config['game_servers']) and all(record['ecs_only_worlds'].values())
         completed_flow = record['success']
         record['success'] = completed_flow and record['clean_shutdown'] and record.get('private_instance_proof', True) and record.get('ecs_only_world_proof', True) and record.get('crowd_private_entry_proof',True)
+        if export_probe:
+            record['success'] = record['success'] and record.get('map_file_export_ack', False) and record['map_file_export']['verified']
         (output / 'stack.json').write_text(json.dumps(record, indent=2) + '\n')
         if completed_flow and not record['clean_shutdown']:
             raise RuntimeError('Owned stack needed forced/crash cleanup; inspect stack.json')
@@ -301,6 +378,8 @@ def run(args):
             raise RuntimeError('ECS-only map boot proof missing from fresh game-server logs; inspect stack.json')
         if completed_flow and not record.get('crowd_private_entry_proof',True):
             raise RuntimeError('Crowd entry proof missing from fresh server logs; inspect stack.json')
+        if completed_flow and export_probe and not record['map_file_export']['verified']:
+            raise RuntimeError('Owned map TGA export proof failed; inspect stack.json and the archived image')
         if record['success']:
             print('MAP_RUNTIME_NATIVE_BOOT=SUCCESS' if args.native_only else
                   'MAP_RUNTIME_UNITY_LIVE=SUCCESS checks=' + str(record['unity_checks']), flush=True)

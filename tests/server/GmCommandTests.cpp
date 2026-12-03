@@ -25,6 +25,7 @@ bool DeferTypedBookMutation(entt::entity,std::function<void()>) { return false; 
 #include "../../SRC/Server/GameServer/ecs/systems/PlayerItemActions.hpp"
 #include "../../SRC/Server/GameServer/ecs/services/SpatialService.hpp"
 #include "../../SRC/Server/GameServer/ecs/services/MapInstanceService.hpp"
+#include "../../SRC/Server/GameServer/ecs/services/MapFileService.hpp"
 #include <functional>
 #include <iostream>
 #include <stdexcept>
@@ -824,7 +825,7 @@ void PartySystem::Quit(entt::entity, unsigned int) { Unexpected(); }
 unsigned int PartySystem::GetMemberCount(entt::entity) { Unexpected(); }
 unsigned int PartySystem::GetNearMemberCount(entt::entity) { Unexpected(); }
 
-bool ecs::MapWorld::SaveAttributeToImage(int,char const *) { Unexpected(); }
+bool ecs::map_files::WriteTerrainImage(const ecs::map::Runtime&,ecs::map::MapHandle,char const *) { Unexpected(); }
 void MountSystem::SummonHorse(entt::entity,bool,bool,unsigned int,char const *) { Unexpected(); }
 void MountSystem::SetMountVnum(entt::entity,unsigned int) { Unexpected(); }
 void NetworkSyncSystem::UpdatePacket(entt::entity e) {
