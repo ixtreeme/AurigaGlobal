@@ -82,6 +82,8 @@ std::vector<NativeSchema> MakeSchemas()
     predicate(0x200c, ConditionKind::ExactlyN, "condition.exactly_n",
               {{10, "children", PortType::Predicate, true, true},
                {11, "required", PortType::Int64, true, false, 0, 64}});
+    predicate(0x200d, ConditionKind::NodeCompleted, "condition.node_completed",
+              {{20, "key", PortType::NodeRef}});
     const auto event = [&](uint32_t id, EventKind kind, std::string_view name, bool gameplayBound)
     {
         schemas.push_back({id,
@@ -97,7 +99,7 @@ std::vector<NativeSchema> MakeSchemas()
     event(0x3002, EventKind::ItemCollected, "event.item_obtained", true);
     event(0x3003, EventKind::ItemCrafted, "event.item_crafted", true);
     event(0x3004, EventKind::NpcInteracted, "event.npc_interacted", true);
-    event(0x3005, EventKind::AreaDiscovered, "event.area_discovered", false);
+    event(0x3005, EventKind::AreaDiscovered, "event.area_discovered", true);
     event(0x3006, EventKind::DialogueChoiceCommitted, "event.dialogue_choice", true);
     event(0x3007, EventKind::BossDefeated, "event.boss_defeated", true);
     event(0x3008, EventKind::PuzzleSolved, "event.puzzle_solved", false);

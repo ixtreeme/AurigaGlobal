@@ -18,6 +18,13 @@ std::expected<void, auriga::item::ItemMissionError> RequestTypedGameplayItemExch
 	std::uint64_t price, std::function<void(bool written)> done,
 	auriga::item::WalletCurrency currency = auriga::item::WalletCurrency::Gold);
 
+// Native dungeon controllers can redeem the exact used instance without a
+// running Lua quest. The same owner commit atomically writes costs/rewards.
+std::expected<void, auriga::item::ItemMissionError> RequestTypedNativeDungeonExchange(entt::entity character,
+    std::vector<auriga::item::MissionItemAmount> costs, std::vector<auriga::item::MissionItemAmount> rewards,
+    std::uint64_t goldCost, std::function<void(bool)> done,
+    quest::TypedItemUseSource source = {}, std::uint64_t goldReward = 0);
+
 // Guild economy operations attach a validated outcome to the same item write.
 std::expected<void, auriga::item::ItemMissionError> RequestTypedGuildExchange(entt::entity character,
     std::vector<auriga::item::MissionItemAmount> costs, std::uint64_t price,

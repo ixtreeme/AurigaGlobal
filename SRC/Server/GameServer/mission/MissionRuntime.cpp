@@ -146,9 +146,14 @@ Instance &MissionRuntime::Edit(InstanceId id)
     transaction_->Touch(id);
     return *instances_.at(id);
 }
-bool MissionRuntime::Test(const Condition &condition, const Definition &source)
+bool MissionRuntime::Test(const Condition &condition, const Definition &source, const Instance *instance)
 {
-    const auto result = Evaluate(condition, source, facts_, now_, budget_ - result_.steps);
+    const auto result = Evaluate(condition, source, facts_, now_, budget_ - result_.steps,
+        [instance](std::string_view key) {
+            if (!instance) return false;
+            const auto index = instance->definition->Find(key);
+            return index != NoNode && instance->nodes[index].status == NodeStatus::Completed;
+        });
     Spend(result.steps);
     if (result.error == Evaluation::Error::WorkLimit)
         throw Abort{ResultCode::WorkLimit};
@@ -256,12 +261,13 @@ void MissionRuntime::Pump()
         Process(token);
     }
 }
-void MissionRuntime::Wake(const FactKey &fact)
+void MissionRuntime::Wake(const FactKey &fact, InstanceId instance)
 {
     auto tokens = router_.MatchFact(fact);
     Order(tokens);
     for (auto token : tokens)
-        Enqueue(token);
+        if (!instance || token.instance == instance)
+            Enqueue(token);
 }
 void MissionRuntime::Flag(std::string flag)
 {
@@ -361,8 +367,11 @@ void MissionRuntime::Finish(NodeToken token, NodeStatus status)
     for (auto child : node.children)
         Cancel({token.instance, child});
     if (status == NodeStatus::Completed)
+    {
+        Wake({FactKey::Kind::Node, node.value.id}, token.instance);
         for (const auto &flag : node.value.completionFlags)
             Flag(flag);
+    }
     if (node.parent != NoNode)
     {
         const auto &parent = instance.definition->Nodes()[node.parent];
@@ -432,7 +441,7 @@ void MissionRuntime::Process(NodeToken token)
         router_.WatchEvent(token, n.objective.event, n.objective.subject);
         break;
     case NodeKind::Condition:
-        if (Test(n.condition, instance.definition->Source()))
+        if (Test(n.condition, instance.definition->Source(), &instance))
             Finish(token, NodeStatus::Completed);
         else
             router_.WatchFacts(token, compiled.dependencies, now_);
@@ -442,7 +451,7 @@ void MissionRuntime::Process(NodeToken token)
         {
             state.selected = NodeIndex(n.branches.size());
             for (NodeIndex i = 0; i < n.branches.size(); ++i)
-                if (Test(n.branches[i].when, instance.definition->Source()))
+                if (Test(n.branches[i].when, instance.definition->Source(), &instance))
                 {
                     state.selected = i;
                     break;

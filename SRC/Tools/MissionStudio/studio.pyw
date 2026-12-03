@@ -9,8 +9,10 @@ from tkinter import filedialog, messagebox, simpledialog, ttk
 from uuid import uuid4
 
 from dungeon_objectives import DUNGEONS, MODES, dungeon_title, parse_dungeon_subject
-
-from mission_source import EVENTS, add_objective, build_draft, check_source, compile_source, new_mission, new_package
+from authoring import History, compiler_diagnostics, create_from_template, diagnostics
+from mission_wizard import MissionWizard
+from mission_locales import export_unity_locales, localize, read_tables, write_tables
+from mission_source import EVENTS, check_counter, add_objective, build_draft, check_source, compile_source, new_mission, new_package
 from mission_source import completion_reward, objective_subject, read_json, save_draft, set_completion_reward
 from mission_source import edit_translation, source_digest
 from target_names import display, folded, target_names
@@ -29,7 +31,9 @@ class TargetPicker(nx.Dialog):
     def body(self, frame):
         self.prefix = EVENTS[self.event][1]
         is_item = self.prefix == "item."
-        choices = target_names()["item" if is_item else "mob"]
+        index = target_names()
+        group = "item" if is_item else "npc" if self.event == "npc_interacted" else "enemy"
+        choices = index.get(group, index.get("mob", {}))
         self.choices = sorted(((key, name, folded(name)) for key, name in choices.items()), key=lambda row: row[2])
         ttk.Label(frame, text="Keresés név szerint").pack(anchor="w")
         self.query = tk.StringVar()
@@ -88,7 +92,8 @@ class ObjectiveDialog(nx.Dialog):
         super().__init__(parent, "Küldetéscél")
 
     def body(self, frame):
-        title, event, subject, goal = self.values
+        title, event, subject, goal = self.values[:4]
+        self.distinct = tk.BooleanVar(value=self.values[4] if len(self.values) > 4 else False)
         self.name = tk.StringVar(value=title)
         self.event = tk.StringVar(value=EVENTS[event][0])
         self.target = tk.StringVar(value=subject)
@@ -125,6 +130,8 @@ class ObjectiveDialog(nx.Dialog):
         self.show_target()
         combo.bind("<<ComboboxSelected>>", self.show_target)
         ttk.Entry(frame, textvariable=self.count, width=42).grid(row=3, column=1)
+        ttk.Checkbutton(frame, text="Minden célponttípus csak egyszer számít",
+                        variable=self.distinct).grid(row=4, column=0, columnspan=2, sticky="w", pady=4)
         return first
 
     def show_target(self, changed=None):
@@ -163,7 +170,8 @@ class ObjectiveDialog(nx.Dialog):
             count = int(self.count.get())
             if not name or not 1 <= count <= 1_000_000_000:
                 raise ValueError("Adj meg célnevet és pozitív, legfeljebb egymilliárdos darabszámot.")
-            self.result = (name, event, subject, count)
+            check_counter(subject, count, self.distinct.get())
+            self.result = (name, event, subject, count, self.distinct.get())
             return True
         except ValueError as error:
             messagebox.showerror(self.title(), str(error), parent=self)
@@ -174,9 +182,21 @@ class Studio:
     def __init__(self, root, drafts):
         self.root, self.drafts = root, drafts
         self.drafts.mkdir(parents=True, exist_ok=True)
+        from map_catalog import discover_maps
+        self.map_settings = self.drafts / ".settings/maps.json"
+        self.map_root = discover_maps()
+        if self.map_settings.is_file():
+            try:
+                saved = read_json(self.map_settings).get("map_root")
+                if isinstance(saved, str) and saved:
+                    self.map_root = Path(saved)
+            except (OSError, ValueError, AttributeError):
+                pass
         adjacent = Path(__file__).resolve().with_name("MissionCompiler.exe")
         self.compiler = os.environ.get("AURIGA_MISSION_COMPILER") or (
             str(adjacent) if adjacent.is_file() else shutil.which("MissionCompiler"))
+        self.ecs_compiler = Path(os.environ.get("AURIGA_MAP_ECS_MISSION_COMPILER") or adjacent.parent / "map-ecs" / "MissionCompiler.exe")
+        self.export_target = tk.StringVar(value="Map-ECS")
         self.root.title("Nexoria · Mission Studio")
         width = min(1440, root.winfo_screenwidth() - 32)
         height = min(920, root.winfo_screenheight() - 88)
@@ -222,14 +242,18 @@ class Studio:
                  fg=nx.ACCENT).grid(row=0, column=1, padx=(12, 0))
 
         for key, command in (("<Control-o>", self.open_source), ("<Control-s>", self.save_layout),
-                             ("<Control-n>", self.blank), ("<Control-Shift-N>", self.add_mission),
-                             ("<F4>", self.toggle_library)):
+                             ("<Control-n>", self.blank), ("<Control-Shift-N>", self.quick_mission),
+                             ("<F4>", self.toggle_library), ("<F7>", self.check_errors)):
             root.bind(key, lambda event, fn=command: self.shortcut(event, fn))
         for index, (page, _) in enumerate(self.pages, 1):
             root.bind(f"<Alt-Key-{index}>", lambda event, tab=page: self.shortcut(event, lambda: self.tabs.select(tab)))
+        for key, direction in (("<Control-z>", -1), ("<Control-y>", 1), ("<Control-Shift-Z>", 1)):
+            root.bind(key, lambda event, d=direction: self.history_key(event, d))
         self.tabs.bind("<<NotebookTabChanged>>", self.update_navigation)
         self.root.bind("<Configure>", self.resize_shell, add=True)
-        self.flow_example()
+        self.error_window = None
+        self.history = None
+        self.blank()
 
     def build_header(self):
         bar = tk.Frame(self.root, bg=nx.PANEL, padx=14, pady=7)
@@ -249,7 +273,7 @@ class Studio:
         file_commands.add_command(label="Megnyitás…", accelerator="Ctrl+O", command=self.open_source)
         file_commands.add_command(label="Mentés", accelerator="Ctrl+S", command=self.save_layout)
         file_commands.add_separator()
-        file_commands.add_command(label="Új küldetés…", accelerator="Ctrl+Shift+N", command=self.add_mission)
+        file_commands.add_command(label="Új küldetés sablonból…", accelerator="Ctrl+Shift+N", command=self.quick_mission)
         samples = tk.Menu(file_commands, tearoff=False)
         samples.add_command(label="Mintaküldetés", command=self.flow_example)
         samples.add_command(label="Korona mintaterv", command=self.example)
@@ -257,11 +281,16 @@ class Studio:
         self.file_menu.grid(row=0, column=2, padx=(0, 4))
         self.open_button = ttk.Button(bar, text="Megnyitás…", width=-1, style="Quiet.TButton", command=self.open_source)
         self.open_button.grid(row=0, column=3, padx=(0, 4))
-        self.new_button = ttk.Button(bar, text="Új küldetés…", width=-1, command=self.add_mission)
+        self.new_button = ttk.Button(bar, text="Új küldetés…", width=-1, command=self.quick_mission)
         self.new_button.grid(row=0, column=4)
 
+        self.export_label = tk.Label(bar, text="Exportcél", fg=nx.MUTED, bg=nx.PANEL)
+        self.export_label.grid(row=0, column=6, padx=(8, 6))
+        self.export_selector = ttk.Combobox(bar, width=15, state="readonly", textvariable=self.export_target,
+                                            values=("Map-ECS", "Studio · MapEntry"))
+        self.export_selector.grid(row=0, column=7, padx=(0, 6))
         self.export_button = ttk.Button(bar, text="Ellenőrzés és csomagolás…", width=-1, style="Primary.TButton", command=self.build)
-        self.export_button.grid(row=0, column=6)
+        self.export_button.grid(row=0, column=8)
         self.header = bar
 
     def build_navigation(self):
@@ -285,6 +314,23 @@ class Studio:
             line = tk.Frame(tab, bg=nx.BG, height=2)
             line.pack(fill="x")
             self.page_controls.append((control, line))
+        self.undo_button = ttk.Button(bar, text="Visszavonás", width=-1, style="Quiet.TButton", command=lambda: self.history_step(-1))
+        self.undo_button.grid(row=0, column=3, padx=(0, 3))
+        self.redo_button = ttk.Button(bar, text="Újra", width=-1, style="Quiet.TButton", command=lambda: self.history_step(1))
+        self.redo_button.grid(row=0, column=4, padx=(0, 6))
+        self.issues_button = ttk.Button(bar, text="Hibalista…", width=-1, style="Quiet.TButton", command=self.check_errors)
+        self.issues_button.grid(row=0, column=5, padx=(0, 4))
+        tools = ttk.Menubutton(bar, text="Eszközök", width=-1, takefocus=True)
+        menu = tk.Menu(tools, tearoff=False)
+        self.edit_menu = menu
+        tools.configure(menu=menu)
+        menu.add_command(label="Visszavonás", accelerator="Ctrl+Z", command=lambda: self.history_step(-1))
+        menu.add_command(label="Újra", accelerator="Ctrl+Y", command=lambda: self.history_step(1))
+        menu.add_separator()
+        menu.add_command(label="Hibalista…", accelerator="F7", command=self.check_errors)
+        menu.add_command(label="Nyelvi fájlok…", command=self.open_locales)
+        menu.add_command(label="Térképfájlok…", command=self.choose_maps)
+        tools.grid(row=0, column=6)
         self.navbar = bar
 
     def shortcut(self, event, command):
@@ -321,7 +367,9 @@ class Studio:
             return
         scale = float(self.root.tk.call("tk", "scaling")) / (96 / 72)
         logical = event.width / scale
-        for widget, visible in ((self.open_button, logical >= 800), (self.brand_title, logical >= 690)):
+        for widget, visible in ((self.open_button, logical >= 1100), (self.export_label, logical >= 880),
+                                (self.brand_title, logical >= 780), (self.issues_button, logical >= 690),
+                                (self.undo_button, logical >= 950), (self.redo_button, logical >= 950)):
             if visible:
                 widget.grid()
             else:
@@ -388,10 +436,13 @@ class Studio:
             ["!disabled"] if self.steps.selection() else ["disabled"]))
         right.bind("<Configure>", lambda e: self.description.configure(wraplength=max(140, e.width - 28)))
 
-    def load(self, source, rules, imported=False, board=None):
+    def load(self, source, rules, imported=False, board=None, translations=None, draft_path=None):
         # A damaged local draft must leave the currently open work available.
         locales = source["presentation"]["locales"]
-        texts = locales[source["default_locale"]]
+        if source["default_locale"] != "hu":
+            locales["hu"] = {**locales[source["default_locale"]], **locales.get("hu", {})}
+            source["default_locale"] = "hu"
+        texts = locales["hu"]
         for graph in source["missions"]:
             binding = source["presentation"]["missions"][graph["mission"]]
             nodes = {n["id"]: n for n in graph["nodes"]}
@@ -410,8 +461,9 @@ class Studio:
         for card in verified_board["cards"].values():
             if "flow" in card:
                 validate(card["flow"])
+        self.imported_translations = translations or {}
         self.source, self.rules, self.board = source, rules, verified_board
-        self.path = self.drafts / uuid4().hex / "tervezet.json"
+        self.path = draft_path or self.drafts / uuid4().hex / "tervezet.json"
         self.original_versions, self.original_package = versions, version
         self.campaign.reset()
         if source["missions"]:
@@ -420,6 +472,131 @@ class Studio:
         self.flow_view.code = None
         self.refresh()
         self.tabs.select(self.flow_view)
+        self.history = History(self.document())
+        self.update_history_buttons()
+        self.refresh_errors()
+
+    def document(self):
+        return {"source": self.source, "admissions": self.rules, "campaign": self.board}
+
+    def update_history_buttons(self):
+        for button_, enabled in ((self.undo_button, self.history and self.history.can_undo),
+                                 (self.redo_button, self.history and self.history.can_redo)):
+            button_.config(state="normal" if enabled else "disabled")
+        self.edit_menu.entryconfigure(0, state=self.undo_button.cget("state"))
+        self.edit_menu.entryconfigure(1, state=self.redo_button.cget("state"))
+
+    def history_key(self, event, direction):
+        if event.widget.winfo_class() not in ("Text", "Entry", "TEntry", "TSpinbox", "TCombobox", "Spinbox"):
+            self.history_step(direction)
+            return "break"
+
+    def history_step(self, direction):
+        self.flow_view.cancel()
+        self.flow_view.dragger.cancel()
+        self.campaign.cancel_gesture()
+        state = self.history.step(direction) if self.history else None
+        if state is None:
+            return
+        current = self.current()
+        code = current["mission"] if current else None
+        self.source, self.rules, self.board = state["source"], state["admissions"], state["campaign"]
+        self.campaign.act = min(self.campaign.act, len(self.board["acts"]) - 1)
+        self.campaign.edge = None
+        self.campaign.selected = code if code in self.board["cards"] else next(iter(self.board["cards"]), None)
+        self.flow_view.code = None
+        index = next((i for i, g in enumerate(self.source["missions"]) if g["mission"] == code), 0)
+        self.refresh(index)
+        self.save_layout()
+
+    def quick_mission(self):
+        settings = MissionWizard(self.root, lambda parent, event, current:
+                                 TargetPicker(parent, event, current, wildcard=False).result, self).result
+        if not settings:
+            return
+        try:
+            settings["act"] = self.campaign.act
+            self.source, self.board, self.rules, code = create_from_template(self.source, self.board, self.rules, settings)
+            graph = next(g for g in self.source["missions"] if g["mission"] == code)
+            self.campaign.selected = code
+            self.changed(graph)
+            self.open_details(code)
+        except (ValueError, KeyError, TypeError) as error:
+            messagebox.showerror("Küldetésvarázsló", str(error), parent=self.root)
+
+    def pick_module_target(self, parent, event, current):
+        return TargetPicker(parent, event, current, wildcard=False).result
+
+    def choose_maps(self, parent=None):
+        path = filedialog.askdirectory(parent=parent or self.root, title="A szerver data/map mappája",
+                                       initialdir=str(self.map_root) if self.map_root else None)
+        if not path:
+            return False
+        try:
+            from map_catalog import MapCatalog
+            catalog = MapCatalog(path)
+            save_draft(self.map_settings, {"map_root": str(catalog.root)})
+            self.map_root = catalog.root
+            self.status.set(f"Térképfájlok: {catalog.root} · {len(catalog.names)} térkép")
+            return True
+        except (OSError, ValueError) as error:
+            messagebox.showerror("Térképfájlok", str(error), parent=parent or self.root)
+            return False
+
+    def refresh_errors(self, issues=None):
+        if self.error_window is None or not self.error_window.winfo_exists():
+            return
+        self.error_issues = diagnostics(self.source, self.board, self.rules) if issues is None else issues
+        self.error_list.delete(*self.error_list.get_children())
+        for i, issue in enumerate(self.error_issues):
+            graph = next((g for g in self.source["missions"] if g["mission"] == issue.mission), None)
+            name = self.presentation(graph)[1][self.presentation(graph)[0]["title"]] if graph else "Csomag"
+            flow = self.board["cards"].get(issue.mission, {}).get("flow", {})
+            n = flow.get("nodes", {}).get(issue.node)
+            self.error_list.insert("", "end", iid=str(i), values=(name, title(n) if n else "", issue.message))
+        self.error_status.config(text=f"{len(self.error_issues)} hiba · Kattints egy sorra a javítandó lépéshez."
+                                 if self.error_issues else "A szerkesztő nem talált hibát. A csomagolás a C++ fordítóval is ellenőriz.")
+
+    def show_errors(self, issues=None):
+        if self.error_window is None or not self.error_window.winfo_exists():
+            self.error_window = tk.Toplevel(self.root)
+            self.error_window.title("Küldetések hibalistája")
+            self.error_window.geometry(f"{min(950, self.root.winfo_screenwidth()-60)}x330")
+            self.error_window.transient(self.root)
+            self.error_window.bind("<Escape>", lambda _: self.error_window.destroy())
+            self.error_status = ttk.Label(self.error_window, padding=8, wraplength=900)
+            self.error_status.pack(fill="x")
+            table = ttk.Frame(self.error_window, padding=(8, 0, 8, 8))
+            table.pack(fill="both", expand=True)
+            table.rowconfigure(0, weight=1)
+            table.columnconfigure(0, weight=1)
+            self.error_list = ttk.Treeview(table, columns=("mission", "node", "message"), show="headings")
+            for key, caption, width in (("mission", "Küldetés", 210), ("node", "Lépés", 170), ("message", "Hiba", 530)):
+                self.error_list.heading(key, text=caption)
+                self.error_list.column(key, width=width)
+            bar = ttk.Scrollbar(table, command=self.error_list.yview)
+            bar.grid(row=0, column=1, sticky="ns")
+            hbar = ttk.Scrollbar(table, orient="horizontal", command=self.error_list.xview)
+            hbar.grid(row=1, column=0, sticky="ew")
+            self.error_list.configure(yscrollcommand=bar.set, xscrollcommand=hbar.set)
+            self.error_list.grid(row=0, column=0, sticky="nsew")
+            self.error_list.bind("<Return>", self.focus_issue)
+            self.error_list.bind("<<TreeviewSelect>>", self.focus_issue)
+        self.refresh_errors(issues)
+        self.error_window.deiconify()
+        self.error_window.lift()
+
+    def focus_issue(self, _=None):
+        selected = self.error_list.selection()
+        if not selected:
+            return
+        issue = self.error_issues[int(selected[0])]
+        if issue.mission in self.board["cards"]:
+            self.open_details(issue.mission)
+            self.flow_view.focus_node(issue.node)
+
+    def check_errors(self):
+        self.show_errors()
 
     def flow_example(self):
         source, board = new_package(), empty_board("A határvidék")
@@ -506,7 +683,10 @@ class Studio:
             # Drafts can be incomplete. Imported packages must pass the same
             # structural validation as the server before becoming editable.
             if not own:
-                compiler = self.get_compiler()
+                has_dungeon = any(n.get("objective", {}).get("event") == "dungeon_completed"
+                                  for graph in source["missions"] for n in graph["nodes"])
+                use_ecs = has_dungeon and self.export_target.get() == "Map-ECS" and self.ecs_compiler.is_file()
+                compiler = self.ecs_compiler if use_ecs else self.get_compiler()
                 if not compiler:
                     return
                 with tempfile.TemporaryDirectory() as temp:
@@ -528,7 +708,8 @@ class Studio:
                         board = candidate
                     else:
                         stale_layout = True
-            self.load(source, rules, True, board)
+            translations = read_tables(path.parent / "locale", source["package"])
+            self.load(source, rules, True, board, translations, path if own else None)
             self.status.set("A forrás megváltozott. A gráf az aktuális natív forrásból épült fel."
                             if stale_layout else "Megnyitva · " + str(path))
         except (ValueError, OSError, KeyError, TypeError, subprocess.SubprocessError) as error:
@@ -600,9 +781,13 @@ class Studio:
         self.save_layout()
 
     def save_layout(self):
+        if self.history:
+            self.history.record(self.document())
+        self.update_history_buttons()
+        self.refresh_errors()
         try:
             self.save()
-        except OSError as error:
+        except (ValueError, OSError, KeyError, TypeError) as error:
             self.status.set("A helyi mentés sikertelen.")
             messagebox.showerror("Tervezet mentése",str(error),parent=self.root)
             return
@@ -610,6 +795,18 @@ class Studio:
 
     def save(self):
         save_draft(self.path, {"mission_studio": 1, "source": self.source, "admissions": self.rules, "campaign": self.board})
+
+        folder = self.path.parent / "locale"
+        translations = {**self.imported_translations, **read_tables(folder, self.source["package"])}
+        _, tables = localize(self.source, self.board, translations)
+        write_tables(folder, self.source["package"], tables, preserve_unused=True)
+
+    def open_locales(self):
+        try:
+            self.save()
+            os.startfile(self.path.parent / "locale")
+        except (ValueError, OSError, KeyError, TypeError) as error:
+            messagebox.showerror("Nyelvi fájlok", str(error), parent=self.root)
 
     def admission(self):
         graph = self.current()
@@ -685,11 +882,11 @@ class Studio:
         if not label or obj.get("event") not in EVENTS:
             messagebox.showinfo("Küldetéscél", "Ez a lépéstípus a szerkesztőben csak megtekinthető.", parent=self.root)
             return
-        current = (texts[label["title"]], obj["event"], obj["subject"], obj["goal"])
+        current = (texts[label["title"]], obj["event"], obj["subject"], obj["goal"], obj.get("distinct", False))
         result = ObjectiveDialog(self.root, current).result
         if result and result != current:
             edit_translation(self.source, label, "title", result[0])
-            obj["event"], obj["subject"], obj["goal"] = result[1:]
+            obj["event"], obj["subject"], obj["goal"], obj["distinct"] = result[1:]
             self.changed(graph)
 
     def reward(self):
@@ -717,20 +914,49 @@ class Studio:
             messagebox.showerror("Zárójutalom", str(error), parent=self.root)
 
     def build(self):
-        if not self.source["missions"]:
+        issues = diagnostics(self.source, self.board, self.rules)
+        if issues:
+            self.show_errors(issues)
             return
-        compiler = self.get_compiler()
+        map_ecs = self.export_target.get() == "Map-ECS"
+        compiler = self.ecs_compiler if map_ecs and self.ecs_compiler.is_file() else self.get_compiler()
         if not compiler:
             return
         try:
+            from map_catalog import MapCatalog
+            from quest_dungeons import runtime_binding
+            needs_maps = any("flow" in card and runtime_binding(card["flow"]) for card in self.board["cards"].values())
+            if needs_maps and not self.map_root:
+                raise ValueError("Válaszd ki a szerver térképmappáját az Eszközök menü Térképfájlok pontjában.")
+            maps = MapCatalog(self.map_root) if needs_maps else None
             self.save()
-            output = build_draft(compiler, self.source, self.rules, self.path.parent / "csomagok", self.board)
+            folder = self.path.parent / ("map-ecs-csomagok" if map_ecs else "csomagok")
+            output = build_draft(compiler, self.source, self.rules, folder, self.board,
+                                 self.path.parent / "locale", maps=maps, map_ecs=map_ecs)
             self.status.set(f"Ellenőrzött helyi csomag · {output}")
-            if messagebox.askyesno("A csomag elkészült", "Megnyitod az ellenőrzött helyi csomag mappáját?",
-                                   parent=self.root):
-                os.startfile(output)
+            dialog = tk.Toplevel(self.root)
+            dialog.title("Elkészült a csomag · " + self.export_target.get())
+            dialog.transient(self.root)
+            dialog.bind("<Escape>", lambda _: dialog.destroy())
+            frame = ttk.Frame(dialog, padding=14)
+            frame.pack(fill="both", expand=True)
+            ttk.Label(frame, text="Küldetéscsomag és nyelvi fájlok", style="Section.TLabel").pack(anchor="w")
+            ttk.Label(frame, text=str(output), wraplength=520).pack(anchor="w", pady=(4, 12))
+            ttk.Button(frame, text="Csomagmappa megnyitása", command=lambda: os.startfile(output)).pack(fill="x")
+            def export():
+                project = filedialog.askdirectory(title="Az Auriga Unity-projekt kiválasztása", parent=dialog)
+                if project:
+                    try:
+                        folder = export_unity_locales(output, Path(project), package)
+                        self.status.set(f"Unity nyelvi fájlok mentve · {folder}")
+                        dialog.destroy()
+                    except (OSError, ValueError, KeyError, TypeError) as error:
+                        messagebox.showerror("Unity nyelvi fájlok", str(error), parent=dialog)
+            package = self.source["package"]
+            ttk.Button(frame, text="Nyelvi fájlok exportálása Unitybe…", command=export).pack(fill="x", pady=4)
+            ttk.Button(frame, text="Bezárás", command=dialog.destroy).pack(anchor="e")
         except (OSError, ValueError, subprocess.SubprocessError) as error:
-            messagebox.showerror("A csomagolás sikertelen", str(error), parent=self.root)
+            self.show_errors(compiler_diagnostics(str(error), self.source, self.board))
 
 
 if __name__ == "__main__":

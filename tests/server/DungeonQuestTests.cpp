@@ -66,7 +66,7 @@ int CheckDungeonQuests(lua_State* L) {
         assert(flags.floor==5);fire('server_timer','monkey_tower_razor93_warp')
         assert(warps[#warps].x==653900 and warps[#warps].y==43700)
         selected=flags.boss_vid;item_vnum=50090
-        for i=1,5 do current_pid=1+i%2;fire('take','20460') end
+        for i=1,5 do current_pid=1+i%2;fire('typed_use','catalog.3.spear_838a41a65ce1') end
         assert(flags.statue_hits==5 and removed==5 and hp_changes==4,'split-party spears did not advance')
         assert(flags.floor==13 and flags.boss_vid_monkey>0)
         local boss=flags.boss_vid_monkey; assert(monsters[boss].invincible)
@@ -105,11 +105,11 @@ int CheckDungeonQuests(lua_State* L) {
     Run(L,"reset(351);flags.floor=8;fire('server_timer','razador_zone_prepare');assert(notices[1060]==1)");++checks;
     Load(L,directory,"meleylair_zone");
     Run(L,R"lua(
-        reset(212);flags.floor=1;fire('chat','20420');assert(#completions==0 and not rewards[50270])
+        reset(212);flags.floor=1;fire('chat','20420');assert(#completions==0 and not rewards['8:425'])
         flags.floor=20;flags.was_completed=1;answers={2};fire('chat','20420')
-        assert(not rewards[50270],'close button granted a reward')
-        answers={1,1};fire('chat','20420');assert(rewards[50270]==1 and #completions==1)
-        fire('chat','20420');assert(rewards[50270]==1,'Meley reward repeated')
+        assert(not rewards['8:425'],'close button granted a reward')
+        answers={1,1};fire('chat','20420');assert(rewards['8:425']==1 and #completions==1)
+        fire('chat','20420');assert(rewards['8:425']==1,'Meley reward repeated')
     )lua");checks+=4;
     for (const auto& [name,base,target]:{std::tuple{"dragonlair_zone",208,"8031"},std::tuple{"dungeon_spider",217,"2095"}}) {
         Load(L,directory,name);

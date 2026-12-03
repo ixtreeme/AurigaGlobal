@@ -64,6 +64,32 @@ Az **Elveszett korona** mintaterv a szerző által megosztott látványterv rés
 
 Windowsos kiadáshoz a `MissionCompiler` CMake-cél és a mellette található OpenSSL DLL szükséges. A `build_studio.py --compiler <MissionCompiler.exe> --catalog <katalógus-olvasat.json> --output <kiadási-mappa>` a PyInstaller segítségével önállóan indítható alkalmazást készít. A választólistákhoz az aktív katalógus típusait és a szerverkezelő magyar névjegyzékét csomagolja.
 
+### Csomópontok paraméterei
+
+A kijelölt lépés jobb oldali **Tulajdonságok** paneljén a **Paraméterek szerkesztése…** gombbal nyitható meg a szerkesztő. A **Feladat** beállításainál minden célponttípus számolható egyszer. Három különböző szörnytípushoz válaszd a **Bármelyik** célpontot, állíts be három darabot és jelöld be az egyszeri számolást.
+
+A **Feltétel** több feladatot vizsgálhat együttesen. A feladatokat név szerint jelölheted ki vagy ráhúzhatod a feltételre. Az Igen ág szabálya lehet mindegyik, bármelyik, legalább N vagy pontosan N teljesített feladat. A próbajáték is a kiválasztott szabályt követi. A **Várakozás** órából, percből, másodpercből és ezredmásodpercből állítható össze.
+
+A **Jutalom** beállításaiban külön mezője van a tapasztalatnak, a közvetlen szintemelésnek, a fiókpénztárcába kerülő DC-nek, a kiosztott és a leadandó Yangnak. A tárgyat a **Kiosztás**, **Leadás** vagy **Birtoklás** fülre húzva adhatod a megfelelő listához. A birtoklás ellenőrzése önmagában a játékosnál hagyja a tárgyat. A táblázatban dupla kattintással módosítható a darabszám.
+
+A párbeszéd alsó válaszlistájában a **Kijelölt válasz…** gombbal külön módosítható a szöveg és a következő lépés. A válasz saját fordítási azonosítója megmarad. A **Szövegdoboz** továbblépési gombjának felirata is szerkeszthető és fordítható.
+
+A 2026. november 27-i gyors szerkesztési kör varázslót, öt paraméterezhető
+sablont, többes kijelölést, gráfrészek másolását és duplikálását, automatikus
+rendezést, 50 műveletes munkameneten belüli visszavonást, valamint kattintható
+hibalistát ad. A teljes használati leírás és a tesztparancsok a
+[Mission Studio útmutatójában](../SRC/Tools/MissionStudio/README.md) találhatók.
+A Studio új, üres csomaggal indul; a minták külön gombbal tölthetők be.
+
+## Küldetésszövegek fordítása
+
+A Studióban magyarul írhatod a küldetés címét, leírását, céljait és párbeszédeit. A beszélő neve, a mondata és minden válasz saját, tartós szövegazonosítót kap. Az azonosító megmarad szövegjavítás és a válaszok átrendezése után is.
+
+1. A **Nyelvi fájlok…** gomb megnyitja a tervezet `locale` mappáját. A `hu` almappába a Studio menti a magyar szövegeket.
+2. A fordító például az `en` vagy a `de` almappában nyitja meg az azonos nevű JSON-fájlt. A `hu` mezőben olvashatja az eredetit, a `text` mezőbe írhatja a fordítást. Üres fordításnál a játék az adott sor magyar szövegét használja.
+3. Az **Ellenőrzés és csomagolás…** a nyelvi fájlok legutóbbi mentését veszi át. A `mission.aurmission` a játékmenet mellett csak a szövegazonosítókat tartalmazza. A szerkeszthető forrást és a nyelvi fájlokat a Studio ugyanabba a kiadási mappába teszi.
+4. A **Nyelvi fájlok exportálása Unitybe…** gombbal válaszd ki a kliens projektmappáját. A következő kliensbuild az `Assets/Metin2/Resources/Metin2/Locales/Missions` mappából olvassa a fordításokat. Egy fordítás javításához elegendő a kliens nyelvi fájljait frissíteni. A kiadott szervercsomag ugyanaz maradhat.
+
 ## Kipróbált játékbeli folyamatok
 
 2026. november 24-én két elkülönített helyi GameServer- és adatbázispéldányon, Unity 6000.3.27f1 klienssel futott az ellenőrzés.
@@ -72,3 +98,10 @@ Windowsos kiadáshoz a `MissionCompiler` CMake-cél és a mellette található O
 - A teleportgyűrű próbáján a régi gyűrűszkript a kiszolgáló betöltési listájából és a próbaszerver adatkönyvtárából is kikerült. A kilenc vadászterület menüje megnyílt és visszavonható volt. A három város közül a fővárost kiválasztva a karakter a célkoordinátára érkezett. A térképváltás után a gyűrű példányazonosítója és darabszáma megegyezett az induláskor rögzített értékkel.
 - A Windows-kiadás elindult, a névkereső a `fulbevalo` szövegre több fülbevalót adott vissza. A szerkesztővel elmentett típusos tárgygyűjtési cél, XP és Yang visszaolvasható volt. A csomagolt C++ fordító a forrásból betölthető csomagot készített. Az XP és Yang jóváírása ebben a szerkesztőpróbában nem szerepelt.
 - A küldetésgráf külön helyi próbáján két küldetés ugyanazon párbeszéd két útvonalát fedte le. A Unity kliens megkapta a magyar választási szövegeket. Az A és B választás után a megfelelő NPC-feladat következett. Az egyik út 12 TP-t és 1000 Yangot, a másik 21 TP-t és 250 Yangot ajánlott. Mindkét jutalom átvétele sikerült. Újrabelépés után a szerver mindkét küldetést teljesítettként küldte vissza.
+
+
+## Dungeonok C++ átvezetése – 2026. november 27.
+
+A 15 aktív dungeon-Lua forrás 224 eseménykezelője közvetlenül fordított C++ vezérlést kapott, a Unity natív párbeszédablakával együtt. A megfelelő csomagban a betöltő kivonja ezeket a forrásokat a Lua-regisztrációból; a referenciafájlok megmaradnak. A bináris és az ellenőrzött `native_dungeons.json` együtt, újraindítással állítható át. Az eredeti Server2-Local telepítése még nem frissült.
+
+A teljes megvalósítás, a 309 120 összehasonlító teszthelyzet, a Unity 89 ellenőrzése és a tényleges 3D-próba bizonyítékai, a GM `/weaken` miatt fennmaradó normál bossölési teszthatárral: [natív dungeon átvezetési jelentés](reports/native_dungeons_cpp_2026-11-27.md).

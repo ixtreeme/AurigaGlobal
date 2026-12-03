@@ -119,7 +119,7 @@ class CampaignView(tk.Frame):
         self.panel_button.pack(side="right", padx=(3, 5))
         self.bind("<Configure>", lambda _: self.place_panels(), add=True)
         label(self.graphbar, "Küldetésfa", size=12, fg=TITLE, serif=True).pack(side="left", padx=8)
-        button(self.graphbar, "Új küldetés…", studio.add_mission).pack(side="right", padx=(3, 5))
+        button(self.graphbar, "Új küldetés…", studio.quick_mission).pack(side="right", padx=(3, 5))
         self.unlink_button = button(self.graphbar, "Kapcsolat bontása", self.unlink)
         self.unlink_button.pack(side="right", padx=2)
         frame = tk.Frame(self.right, bg=BORDER)

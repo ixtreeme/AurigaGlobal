@@ -12,7 +12,7 @@ from quest_flow import TYPES
 from target_names import folded, target_names
 
 GROUPS = {"Lépések": "step", "NPC-k": "npc", "Tárgyak": "item", "Szörnyek": "enemy", "Szövegek": "phrase"}
-STEPS = ("text", "dialogue", "task", "condition", "reward", "timer")
+STEPS = ("text", "dialogue", "task", "condition", "parallel", "reward", "timer", "state")
 
 
 @lru_cache(maxsize=3)

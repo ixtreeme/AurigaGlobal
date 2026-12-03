@@ -136,6 +136,17 @@ def check_board(board, source):
     ):
         raise ValueError("A kampányterv szerkezete érvénytelen.")
     snippets=board.get("texts",[])
+    from quest_modules import validate_definition
+    library = board.get("module_library", [])
+    if not isinstance(library, list) or len(library) > 128:
+        raise ValueError("A modulkönyvtár legfeljebb 128 verziót tartalmazhat.")
+    identities = set()
+    for definition in library:
+        validate_definition(definition)
+        identity = (definition["id"], definition["version"])
+        if identity in identities:
+            raise ValueError("A modulkönyvtárban ismétlődő verzió szerepel.")
+        identities.add(identity)
     if not isinstance(snippets,list) or any(
             not isinstance(row,dict) or not all(isinstance(row.get(k),str) and row[k].strip() for k in ("name","speaker","line"))
             for row in snippets):

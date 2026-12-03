@@ -117,7 +117,7 @@ void NativeTypesAndGatePolicies()
         for (const auto &p : s.parameters)
             Check(params.insert(p.id).second, "duplicate parameter ID");
         const bool liveEvent = s.typeId == 0x3001 || s.typeId == 0x3002 || s.typeId == 0x3003 ||
-                               s.typeId == 0x3004 || s.typeId == 0x3006 || s.typeId == 0x3007 ||
+                               s.typeId == 0x3004 || s.typeId == 0x3005 || s.typeId == 0x3006 || s.typeId == 0x3007 ||
                                s.typeId == 0x300a;
         Check(s.gameplayBound == liveEvent, "Studio schema and live event producers differ");
     }

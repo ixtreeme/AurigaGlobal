@@ -1,4 +1,5 @@
 #include "stdafx.h"
+#include "../dungeon/native/Runtime.hpp"
 #include "../dungeon/DungeonUiEvents.hpp"
 #include "../dungeon/dungeon.h"
 #include "TypedItemOps.hpp"
@@ -92,7 +93,7 @@ static std::expected<void, items::ItemMissionError> RequestTypedItemExchange(ent
 	quest::TypedItemUseSource source, std::uint64_t goldReward, bool inQuest,
 	items::WalletCurrency currency = items::WalletCurrency::Gold, bool includeSpecialInventory = false,
 	std::uint16_t outcome = 0, std::vector<std::uint8_t> receipt = {},
-	std::optional<items::ItemInstanceId> guildSource = {})
+	std::optional<items::ItemInstanceId> guildSource = {}, bool notifyDetached = false)
 {
 	using Error = items::ItemMissionError;
 	if (source.id && includeSpecialInventory)
@@ -153,7 +154,7 @@ static std::expected<void, items::ItemMissionError> RequestTypedItemExchange(ent
 	exchange.rewardExtension = outcome != 0;
 	const auto ids = exchange.rewards.empty() ? std::vector<items::ItemInstanceId>{}
 		: items::runtime::PeekInstanceIds(items::MaxItemCommitItems);
-	auto commit = inQuest && !includeSpecialInventory
+	auto commit = (inQuest || source.id) && !includeSpecialInventory
 		? items::MakeItemMissionCommit(*catalog, exchange, proof, 0, fence, state.storages, state.items, state.wallets, ids, TypedItemEffectNow(), sourceId)
 		: items::MakeGameplayItemExchangeCommit(*catalog, exchange, proof, fence, state.storages, state.items, state.wallets, ids, TypedItemEffectNow(), currency, guildSource);
 	if (!commit)
@@ -172,7 +173,7 @@ static std::expected<void, items::ItemMissionError> RequestTypedItemExchange(ent
 		commit->items, [](const items::ItemChange& change) { return !change.before; })));
 	auto held = std::make_shared<auriga::resource_admission::Permit>(std::move(*permit));
 	g_registry.emplace<ecs::TypedItemBusy>(character);
-	const bool notifyWithoutSession = outcome && outcome != items::SkillPaletteOutcome;
+	const bool notifyWithoutSession = notifyDetached || (outcome && outcome != items::SkillPaletteOutcome);
 	if (!items::runtime::RequestCommit(fence.owner, fence.sessionGeneration, std::move(*commit),
 		[current, notifyWithoutSession, done = std::move(done), held = std::move(held)](items::runtime::CommitOutcome result) mutable {
 			const auto entity = current();
@@ -215,6 +216,14 @@ std::expected<void, items::ItemMissionError> RequestTypedGameplayItemExchange(en
 	std::uint64_t price, std::function<void(bool)> done, items::WalletCurrency currency)
 {
 	return RequestTypedItemExchange(character,std::move(costs),std::move(rewards),price,std::move(done),{},0,false,currency);
+}
+
+std::expected<void, items::ItemMissionError> RequestTypedNativeDungeonExchange(entt::entity character,
+    std::vector<items::MissionItemAmount> costs, std::vector<items::MissionItemAmount> rewards,
+    std::uint64_t price, std::function<void(bool)> done, quest::TypedItemUseSource source, std::uint64_t goldReward)
+{
+    return RequestTypedItemExchange(character,std::move(costs),std::move(rewards),price,std::move(done),
+        source,goldReward,false,items::WalletCurrency::Gold,false,0,{}, {},true);
 }
 
 std::expected<void, items::ItemMissionError> RequestTypedGuildExchange(entt::entity character,
@@ -718,6 +727,7 @@ void RequestTypedItemUse(entt::entity character, std::uint64_t itemId)
 		SendTypedInventory(character);
 		return;
 	}
+	if(NativeDungeon::OnItemUse(character,*current,*catalog))return;
 	if(TryUseTypedDungeonKey(character,*current,*catalog))return;
 	if(TryUseTypedWorldUtility(character,*current,*catalog))return;
 	if(TryUseTypedQuestScript(character,*current,*catalog))return;

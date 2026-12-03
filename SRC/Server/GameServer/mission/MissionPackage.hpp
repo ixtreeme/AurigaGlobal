@@ -22,7 +22,8 @@ struct PackageManifest
 };
 struct ObjectivePresentation
 {
-    std::string node, titleKey;
+    std::string node, titleKey, speakerKey;
+    std::map<std::string, std::string> answerKeys;
 };
 struct MissionPresentation
 {
@@ -33,6 +34,7 @@ struct PresentationCatalog
 {
     std::map<std::string, std::map<std::string, std::string>> locales;
     std::map<std::string, MissionPresentation> missions;
+    bool externalText = false;
 };
 struct PackageSource
 {

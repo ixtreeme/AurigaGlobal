@@ -11,13 +11,13 @@ flow. State clearly which checks were actually run and what remains untested.
 
 ## Active workspaces
 
-- Primary server workspace: `D:/AurigaGlobal/LiveWork/AurigaGlobal`, Git branch
-  `main`; preserve its pending changes and do not switch its branch.
-- Continue map ECS, tick scheduler and adaptive multithreading work on `main`.
+- Server: `D:/AurigaGlobal/LiveWork/AurigaGlobal`, Git branch
+  `main`.
 - Unity: `D:/Auriga-Unity6/SRC/AurigaUnity-20261103`, Unity Version Control branch
   `/main`. Use the project's pinned Unity 6.3 Editor
   (currently `6000.3.27f1`). Use `cm` for this workspace's version control.
-- Continue server and Unity development on the branches listed above. The
+- Always work on the server's `main` branch; do not switch to another branch.
+  Continue Unity development on the branch listed above. The
   mission engine branches are the source history for the 20261103 transition.
 
 The previous `D:/Auriga-Unity6/SRC/AurigaUnity` workspace and the older

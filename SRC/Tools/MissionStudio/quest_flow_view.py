@@ -4,25 +4,40 @@ import tkinter as tk
 from copy import deepcopy
 from tkinter import messagebox, simpledialog, ttk
 
+from authoring import arrange, copy_fragment, paste_fragment
 from asset_shelf import STEPS, AssetShelf, PointerDrag
 from campaign_view import ScrollPane, button
-from nexoria_theme import ACCENT, BG, BORDER, CARD, Dialog, FONT, MUTED, PANEL, SUCCESS, TEXT, TITLE
+from nexoria_theme import ACCENT, BG, BORDER, CARD, Dialog, DANGER, FIELD, FONT, MUTED, PANEL, SELECT, SUCCESS, TEXT, TITLE, TOOLBAR, WARNING
 from mission_source import EVENTS
+from quest_preview import FlowPreview
+from module_view import ModuleLibrary, ModuleParameters
+from quest_modules import unpack
 from quest_assets import (
     Asset,
+    ITEM_ROLES,
     apply_drop,
     change_stack,
     drop_action,
     reorder_answer,
     reward_subject,
+    parallel_asset,
 )
 from quest_flow import (
+    CONDITION_MODES,
     TYPES,
+    condition_result,
+    condition_tasks,
+    duration_parts,
+    answer_ids,
+    add_parallel_branch,
     connect,
     drop_node,
+    edit_answers,
     import_flow,
+    group_parallel,
     materialize,
     ports,
+    set_parallel_branch_count,
     title as flow_title,
     validate,
 )
@@ -36,8 +51,13 @@ COLORS = {
     "text": "#a5ceda",
     "task": "#c2a0e6",
     "condition": "#edbb72",
+    "parallel": "#72c9ed",
+    "join": "#72c9ed",
     "reward": "#84cfac",
     "timer": "#dfaa85",
+    "module": "#78d5ca",
+    "state": "#d9c787",
+    "deadline": "#e99478", "deadline_end":"#e99478", "fail":"#ef9191", "dungeon_entry":"#78d5ca",
     "end": "#79d1c2",
     "native": "#aebbc5",
 }
@@ -47,12 +67,19 @@ SYMBOL = {
     "text": "▤",
     "task": "◆",
     "condition": "⑂",
+    "parallel": "⑃",
+    "join": "⋈",
     "reward": "✦",
     "timer": "◷",
+    "module": "▣",
+    "state": "⚑",
+    "deadline":"◷", "deadline_end":"⋈", "fail":"×", "dungeon_entry":"↪",
     "end": "⚑",
     "native": "▣",
 }
-EDITABLE = STEPS
+REWARD_FIELDS = {"experience": "Tapasztalati pont", "gold": "Kiosztott Yang", "gold_cost": "Leadandó Yang",
+                 "account_coins": "Fiókpénztárca (DC)", "levels": "Közvetlen szintemelés"}
+EDITABLE = (*STEPS, "module", "deadline")
 W = 174
 
 
@@ -75,7 +102,15 @@ def clear(parent):
 
 
 def outlet(p):
-    return {"next": "Tovább", "yes": "Igen", "no": "Nem"}.get(p, p)
+    if p.startswith("branch."):
+        return "Ág " + p[7:]
+    return {"next": "Tovább", "yes": "Igen", "no": "Nem", "body":"Feladatok", "timeout":"Lejárt"}.get(p, p)
+
+
+def whole_number(text, label, maximum):
+    if not text.isascii() or not text.isdecimal() or len(text) > 19 or int(text) > maximum:
+        raise ValueError(f"{label} · 0 és {maximum} közötti egész számot adj meg.")
+    return int(text)
 
 
 NATIVE_TYPES = {
@@ -100,21 +135,38 @@ def title(node):
 def details(n, flow):
     kind = n["kind"]
     if kind == "task":
-        return f"{EVENTS[n['event']][0]}\n{display(n['subject'])} × {n['goal']}"
+        count = f"{n['goal']} különböző típus" if n.get("distinct") else f"× {n['goal']}"
+        return f"{EVENTS[n['event']][0]}\n{display(n['subject'])} {count}"
     if kind == "dialogue":
         return f"{n['speaker']} · {len(n['answers'])} válasz"
     if kind == "text":
         return n["speaker"] + " · " + n["line"]
     if kind == "reward":
         b = n["bundle"]
-        lines = [f"{b.get('experience', 0):,} TP  ·  {b.get('gold', 0):,} Yang".replace(",", " ")]
-        lines.extend(f"{display(reward_subject(r))} × {r['count']}" for r in b.get("typed_items", []))
-        return "\n".join(lines)
+        lines = [f"{caption} · {b[key]:,}".replace(",", " ") for key, caption in REWARD_FIELDS.items() if b.get(key)]
+        for role, caption in ITEM_ROLES.items():
+            lines.extend(f"{caption} · {display(reward_subject(r))} × {r['count']}" for r in b.get(role, []))
+        return "\n".join(lines) or "Üres jutalom"
     if kind == "condition":
-        task = flow["nodes"].get(n.get("test"))
-        return "Teljesült? " + (title(task) if task else "Válassz feladatot")
+        mode = n.get("mode", "all_of")
+        names = [title(flow["nodes"][k]) if k in flow["nodes"] else "Hiányzó feladat" for k in condition_tasks(n)]
+        suffix = f" ({n['required']})" if mode in ("at_least_n", "exactly_n") else ""
+        return CONDITION_MODES[mode] + suffix + "\n" + (", ".join(names) or "Válassz feladatot")
     if kind == "timer":
-        return f"{n['duration'] / 1000:g} másodperc"
+        return " ".join(f"{v} {u}" for v, u in zip(duration_parts(n["duration"]), ("óra", "perc", "mp", "ms")) if v)
+    if kind == "module":
+        limit=n.get("timeout_ms",0)
+        return f"{n['definition']['name']} · v{n['definition']['version']}\n"+(f"Időkeret: {limit//1000} mp" if limit else f"{len(n['definition']['parameters'])} paraméter · saját példány")
+    if kind == "deadline":
+        return f"{n['duration']//1000} mp a belső lépésekre"
+    if kind in ("deadline_end","fail","dungeon_entry"):
+        return TYPES[kind]
+    if kind == "state":
+        return "Karakteren tartós · " + n.get("flag", "") if n.get("scope") == "character" else "Teljesült jelző · ebben a küldetésfutásban"
+    if kind == "parallel":
+        return f"{len(n['branches'])} ág egyszerre\nFolytatás: mindegyik teljesült"
+    if kind == "join":
+        return "Várakozás minden ágra\nAz aktuális küldetésfutásban"
     if kind == "native":
         return native_title(n["original"]["kind"])
     return "Küldetés felvétele" if kind == "start" else "Küldetés teljesítve"
@@ -152,20 +204,57 @@ class NodeDialog(Dialog):
             self.field(
                 frame, "answers", "Válaszok sorrendben (soronként egy, A–H)", "\n".join(n["answers"]), 5
             )
+        elif n["kind"] == "text":
+            self.field(frame, "continue_text", "Továbblépés gombfelirata", n.get("continue_text", "Tovább"))
         elif n["kind"] == "condition":
-            self.tasks = [k for k, v in self.view.flow["nodes"].items() if v["kind"] == "task"]
-            ttk.Label(frame, text="Melyik feladat teljesült?").pack(anchor="w", pady=(6, 2))
-            self.test = ttk.Combobox(
-                frame, values=[title(self.view.flow["nodes"][k]) for k in self.tasks], state="readonly"
-            )
-            self.test.pack(fill="x")
-            if self.tasks:
-                self.test.current(self.tasks.index(n["test"]) if n.get("test") in self.tasks else 0)
-        elif n["kind"] == "timer":
-            self.field(frame, "duration", "Várakozás (ezredmásodperc)", n["duration"])
+            self.tasks = [k for k, v in self.view.flow["nodes"].items() if v["kind"] in ("task", "state", "module", "deadline_end")]
+            ttk.Label(frame, text="Vizsgált feladatok · kattintással jelölhetők").pack(anchor="w", pady=(6, 2))
+            box = ttk.Frame(frame)
+            box.pack(fill="x")
+            self.task_list = tk.Listbox(box, selectmode="multiple", exportselection=False, height=6)
+            bar = ttk.Scrollbar(box, command=self.task_list.yview)
+            self.task_list.configure(yscrollcommand=bar.set)
+            bar.pack(side="right", fill="y")
+            self.task_list.pack(fill="x", expand=True)
+            for index, key in enumerate(self.tasks):
+                task = self.view.flow["nodes"][key]
+                self.task_list.insert("end", f"{title(task)} · {TYPES[task['kind']]}")
+                if key in condition_tasks(n):
+                    self.task_list.selection_set(index)
+            ttk.Label(frame, text="Az Igen ág feltétele").pack(anchor="w", pady=(6, 2))
+            self.mode = ttk.Combobox(frame, values=list(CONDITION_MODES.values()), state="readonly")
+            self.mode.pack(fill="x")
+            self.mode.current(list(CONDITION_MODES).index(n.get("mode", "all_of")))
+            threshold = self.field(frame, "required", "Szükséges feladatok száma", n.get("required", 1))
+            def update_threshold(_=None):
+                mode = list(CONDITION_MODES)[self.mode.current()]
+                threshold.configure(state="normal" if mode in ("at_least_n", "exactly_n") else "disabled")
+            self.mode.bind("<<ComboboxSelected>>", update_threshold)
+            update_threshold()
+        elif n["kind"] == "state":
+            ttk.Label(frame, text="Hatókör").pack(anchor="w", pady=6)
+            self.scope = ttk.Combobox(frame, values=["Aktuális küldetésfutás", "Tartós karakterjelző"], state="readonly")
+            self.scope.pack(fill="x")
+            self.scope.current(int(n.get("scope") == "character"))
+            self.field(frame, "flag", "Tartós jelző neve (csak karakterhatókörnél)", n.get("flag", "story.service_unlocked"))
+            ttk.Label(frame, text="A lépés teljesültre állítja a jelzőt. Futásjelző ismétléskor újra üres; a karakterjelző megmarad.",
+                      wraplength=440).pack(anchor="w", pady=8)
+        elif n["kind"] in ("timer","deadline"):
+            row = ttk.Frame(frame)
+            row.pack(fill="x", pady=5)
+            for key, caption, value in zip(("hours", "minutes", "seconds", "ms"),
+                                           ("Óra", "Perc", "Másodperc", "Ezredmásodperc"),
+                                           duration_parts(n["duration"])):
+                group = ttk.Frame(row)
+                group.pack(side="left", padx=3)
+                self.field(group, key, caption, value).configure(width=12)
         elif n["kind"] == "reward":
-            for key, caption in (("experience", "Tapasztalati pont"), ("gold", "Yang")):
+            for key, caption in REWARD_FIELDS.items():
                 self.field(frame, key, caption, n["bundle"].get(key, 0))
+        elif n["kind"] == "parallel":
+            self.field(frame, "branch_count", "Párhuzamos ágak száma (2–16)", len(n["branches"]))
+            ttk.Label(frame, text="Minden ág egyszerre aktív. A folytatás minden ág teljesítésére vár.",
+                      wraplength=440).pack(anchor="w", pady=8)
         return first
 
     def validate(self):
@@ -174,6 +263,7 @@ class NodeDialog(Dialog):
             if not data["name"]:
                 raise ValueError("Adj nevet a csomópontnak.")
             n = deepcopy(self.n)
+            wires = dict(self.view.flow["wires"].get(self.key, {}))
             n["name"] = data["name"]
             if n["kind"] in ("text", "dialogue"):
                 if n["speaker"] != data["speaker"]:
@@ -181,27 +271,96 @@ class NodeDialog(Dialog):
                     n.pop("portrait", None)
                 n.update(speaker=data["speaker"], line=data["line"])
             if n["kind"] == "dialogue":
-                n["answers"] = data["answers"].splitlines()
-                if any(p not in ports(n) for p in self.view.flow["wires"].get(self.key, {})):
+                edit_answers(n, data["answers"].splitlines())
+                destinations = dict(zip(ports(n), answer_ids(n)))
+                previous = dict(zip(ports(self.n), answer_ids(self.n)))
+                by_answer = {previous[p]: target for p, target in wires.items()}
+                if by_answer.keys() - set(destinations.values()):
                     raise ValueError("A törlendő válasz vezetékét előbb bontsd a gráfon.")
-            elif n["kind"] == "timer":
-                n["duration"] = int(data["duration"])
+                wires = {p: by_answer[i] for p, i in destinations.items() if i in by_answer}
+            elif n["kind"] == "text":
+                n["continue_text"] = data["continue_text"]
+            elif n["kind"] == "state":
+                n["scope"] = "character" if self.scope.current() else "run"
+                if n["scope"] == "character":
+                    n["flag"] = data["flag"]
+                else:
+                    n.pop("flag", None)
+            elif n["kind"] in ("timer","deadline"):
+                h = whole_number(data["hours"], "Óra", (2**63 - 1) // 3_600_000)
+                m = whole_number(data["minutes"], "Perc", 59)
+                sec = whole_number(data["seconds"], "Másodperc", 59)
+                ms = whole_number(data["ms"], "Ezredmásodperc", 999)
+                n["duration"] = ((h * 60 + m) * 60 + sec) * 1000 + ms
             elif n["kind"] == "condition":
-                if self.test.current() < 0:
-                    raise ValueError("Előbb hozz létre egy feladatot a gráfon.")
-                n["test"] = self.tasks[self.test.current()]
+                n["tasks"] = [self.tasks[i] for i in self.task_list.curselection()]
+                n["mode"] = list(CONDITION_MODES)[self.mode.current()]
+                n.pop("test", None)
+                if n["mode"] in ("at_least_n", "exactly_n"):
+                    n["required"] = whole_number(data["required"], "Szükséges feladatok száma", len(n["tasks"]))
+                else:
+                    n.pop("required", None)
             elif n["kind"] == "reward":
-                for key in ("experience", "gold"):
-                    n["bundle"][key] = int(data[key])
-                    if not 0 <= n["bundle"][key] <= 2**63 - 1:
-                        raise ValueError("A jutalom összege kívül esik a megengedett tartományon.")
+                for key, caption in REWARD_FIELDS.items():
+                    limit = 254 if key == "levels" else 2**63 - 1
+                    value = whole_number(data[key], caption, limit)
+                    if value or key in n["bundle"]:
+                        n["bundle"][key] = value
             candidate = {**self.view.flow, "nodes": {**self.view.flow["nodes"], self.key: n}}
+            candidate["wires"] = {**candidate["wires"], self.key: wires}
+            if n["kind"] == "parallel":
+                set_parallel_branch_count(candidate, self.key, whole_number(data["branch_count"], "Ágak száma", 16))
             validate(candidate)
-            self.result = n
+            self.result = n, wires
             return True
         except (ValueError, KeyError) as error:
             messagebox.showerror("Csomópont", str(error), parent=self)
             return False
+
+
+class AnswerDialog(Dialog):
+    accept_text = "Mentés"
+
+    def __init__(self, view, key, port):
+        self.view, self.key, self.port = view, key, port
+        super().__init__(view, "Válasz beállításai")
+
+    def body(self, frame):
+        flow = self.view.flow
+        node = flow["nodes"][self.key]
+        self.index = ports(node).index(self.port)
+        ttk.Label(frame, text="A játékosnak megjelenő válasz").pack(anchor="w")
+        self.answer = tk.StringVar(value=node["answers"][self.index])
+        first = ttk.Entry(frame, textvariable=self.answer, width=58)
+        first.pack(fill="x", pady=4)
+        ttk.Label(frame, text="A válasz után következő lépés").pack(anchor="w")
+        self.targets = [None] + [k for k in flow["nodes"] if k not in ("start", self.key)]
+        names = ["Nincs bekötve"] + [f"{title(flow['nodes'][k])} · {TYPES[flow['nodes'][k]['kind']]}"
+                                    for k in self.targets[1:]]
+        self.target = ttk.Combobox(frame, values=names, state="readonly")
+        self.target.pack(fill="x", pady=4)
+        self.target.current(self.targets.index(flow["wires"].get(self.key, {}).get(self.port)))
+        return first
+
+    def validate(self):
+        text = self.answer.get().strip()
+        if not text or len(text.encode("utf-8")) > 4096:
+            messagebox.showerror("Válasz", "A válasz 1–4096 UTF-8 bájt lehet.", parent=self)
+            return False
+        candidate = deepcopy(self.view.flow)
+        target = self.targets[self.target.current()]
+        try:
+            if target:
+                connect(candidate, self.key, self.port, target)
+            else:
+                candidate["wires"].setdefault(self.key, {}).pop(self.port, None)
+            candidate["nodes"][self.key]["answers"][self.index] = text
+            validate(candidate)
+        except ValueError as error:
+            messagebox.showerror("Válasz", str(error), parent=self)
+            return False
+        self.result = candidate
+        return True
 
 
 class QuestFlowView(tk.Frame):
@@ -212,6 +371,11 @@ class QuestFlowView(tk.Frame):
         self.zoom, self.dx, self.dy = 1, 20, 40
         self.gesture = self.edge = self.playing = None
         self.completed = set()
+        self.selection = set()
+        self.fragment = None
+        self.move_origins = {}
+        self.item_role = "typed_items"
+        self.role_targets = {}
         self.columnconfigure(1, weight=1)
         self.rowconfigure(2, weight=1)
         sidebar = studio.dock
@@ -244,7 +408,8 @@ class QuestFlowView(tk.Frame):
         self.tree.bind("<KeyRelease>", self.pick_mission, add=True)
         createbar = tk.Frame(sidebar, bg=PANEL)
         createbar.pack(fill="x", padx=8)
-        button(createbar, "+ Küldetés", studio.add_mission).pack(side="left")
+        button(createbar, "+ Sablonból…", studio.quick_mission).pack(side="left")
+        button(createbar, "Üres", studio.add_mission).pack(side="left")
         self.shelf = AssetShelf(sidebar, self)
         self.shelf.pack(fill="both", expand=True, padx=8, pady=6)
         middle = tk.Frame(self, bg=BG)
@@ -269,8 +434,12 @@ class QuestFlowView(tk.Frame):
         self.insert_menu.pack(side="left", padx=(7, 3))
         self.edit_menu = ttk.Menubutton(self.tools, text="Műveletek")
         actions = tk.Menu(self.edit_menu, tearoff=False)
-        actions.add_command(label="Lépés szerkesztése…", accelerator="Enter", command=self.edit)
-        actions.add_command(label="Törlés", accelerator="Del", command=self.remove)
+        for caption, shortcut, command in (("Másolás", "Ctrl+C", self.copy), ("Beillesztés", "Ctrl+V", self.paste),
+                                          ("Duplikálás", "Ctrl+D", self.duplicate), ("Törlés", "Del", self.remove)):
+            actions.add_command(label=caption, accelerator=shortcut, command=command)
+        actions.add_separator()
+        actions.add_command(label="Lépések elrendezése", command=self.arrange)
+        actions.add_command(label="Modulkönyvtár…", command=self.modules)
         self.edit_menu.configure(menu=actions)
         self.edit_menu.pack(side="left", padx=2)
         self.panel_button = ttk.Button(self.tools, text="Panelek", style="Quiet.TButton", command=self.toggle_panels)
@@ -280,11 +449,11 @@ class QuestFlowView(tk.Frame):
         self.canvas.pack(fill="both", expand=True)
         self.empty_state = tk.Frame(self.canvas, bg=PANEL, padx=22, pady=18, highlightthickness=1, highlightbackground=BORDER)
         label(self.empty_state, "Készítsd el az első küldetést", 15, TITLE).pack(anchor="w")
-        label(self.empty_state, "Hozz létre egy küldetést, vagy nyiss meg egy mentett tervezetet.", 10, MUTED,
+        label(self.empty_state, "Válassz egy sablont, vagy nyiss meg egy mentett tervezetet.", 10, MUTED,
               wraplength=286).pack(anchor="w", pady=(5, 12))
         empty_actions = tk.Frame(self.empty_state, bg=PANEL)
         empty_actions.pack(anchor="w")
-        ttk.Button(empty_actions, text="Új küldetés…", style="Primary.TButton", command=studio.add_mission).pack(side="left")
+        ttk.Button(empty_actions, text="Új küldetés…", style="Primary.TButton", command=studio.quick_mission).pack(side="left")
         ttk.Button(empty_actions, text="Megnyitás…", command=studio.open_source).pack(side="left", padx=(5, 0))
         for ev, handler in (
             ("<Configure>", self.resize),
@@ -295,10 +464,14 @@ class QuestFlowView(tk.Frame):
             ("<Button-3>", self.context),
             ("<MouseWheel>", lambda e: self.scale(1.15 if e.delta > 0 else 1 / 1.15, e.x, e.y)),
             ("<Delete>", lambda _: self.remove()),
-            ("<Return>", lambda _: self.edit() if self.selected else None),
+            ("<Return>", lambda _: self.shortcut(self.edit) if self.selected in self.selected_keys() else None),
             ("<Right>", lambda _: self.navigate_node(1)),
             ("<Left>", lambda _: self.navigate_node(-1)),
             ("<Escape>", lambda _: self.cancel()),
+            ("<Control-c>", lambda _: self.shortcut(self.copy)),
+            ("<Control-v>", lambda _: self.shortcut(self.paste)),
+            ("<Control-d>", lambda _: self.shortcut(self.duplicate)),
+            ("<Control-a>", lambda _: self.shortcut(self.select_all)),
         ):
             self.canvas.bind(ev, handler)
         self.panel_host = tk.Frame(self, bg=PANEL, width=285, highlightthickness=1, highlightbackground=BORDER)
@@ -398,6 +571,9 @@ class QuestFlowView(tk.Frame):
                 else None
             )
             self.auto_fit = True
+            self.selection = {self.selected} if self.selected else set()
+        elif self.flow:
+            self.selection.intersection_update(self.flow["nodes"])
         if self.flow and self.selected not in self.flow["nodes"]:
             self.selected = "start"
         self.head.config(text=self.mission_name(g) if g else "Küldetésgráf")
@@ -437,6 +613,8 @@ class QuestFlowView(tk.Frame):
         return (x - self.dx) / self.zoom, (y - self.dy) / self.zoom
 
     def height(self, n):
+        if n["kind"] == "parallel":
+            return 108 + len(ports(n)) * 18
         return max(75, 59 + len(ports(n)) * 16) if n["kind"] not in ("start", "end") else 56
 
     def width(self, n):
@@ -447,7 +625,8 @@ class QuestFlowView(tk.Frame):
         if port is None:
             return self.xy(n["x"], n["y"] + 26)
         outputs = ports(n)
-        oy = 26 if len(outputs) == 1 else 59 + outputs.index(port) * 16
+        oy = (100 + outputs.index(port) * 18 if n["kind"] == "parallel" else
+              26 if len(outputs) == 1 else 59 + outputs.index(port) * 16)
         return self.xy(n["x"] + self.width(n), n["y"] + oy)
 
     def resize(self, _=None):
@@ -519,13 +698,24 @@ class QuestFlowView(tk.Frame):
             self.empty_state.place_configure(relwidth=0, width=min(390, max(120, width - 18)))
             return
         ns = self.flow["nodes"]
+        pair = set()
+        selected_node = ns.get(self.selected, {})
+        if selected_node.get("kind") in ("parallel", "join"):
+            fork = self.selected if selected_node["kind"] == "parallel" else selected_node["parallel"]
+            pair = {fork, ns[fork]["join"]} if fork in ns else set()
+            pending = list(self.flow["wires"].get(fork, {}).values())
+            while pending:
+                current = pending.pop()
+                if current not in pair:
+                    pair.add(current)
+                    pending.extend(self.flow["wires"].get(current, {}).values())
         for k, edges in self.flow["wires"].items():
             for p, d in edges.items():
                 selected = self.edge == (k, p)
                 i = self.wire(
                     *self.socket(k, p),
                     *self.socket(d),
-                    TEXT if selected else COLORS[ns[k]["kind"]],
+                    TEXT if selected else GOLD if k in pair and d in pair else COLORS[ns[k]["kind"]],
                     4 if selected else 2,
                 )
                 self.hits[i] = ("edge", k, p)
@@ -534,7 +724,8 @@ class QuestFlowView(tk.Frame):
             z = self.zoom
             w, h = self.width(n) * z, self.height(n) * z
             color = COLORS[n["kind"]]
-            chosen = k == self.selected
+            chosen = k in self.selected_keys()
+            active = bool(self.playing and k in {self.preview_run.owners.get(i, i) for i in self.preview_run.active})
             ids = [
                 c.create_rectangle(
                     x,
@@ -542,8 +733,8 @@ class QuestFlowView(tk.Frame):
                     x + w,
                     y + h,
                     fill=CARD if chosen else PANEL,
-                    outline=color if chosen else "#48606e",
-                    width=2 if chosen else 1,
+                    outline=SUCCESS if active else color if chosen or k in pair else BORDER,
+                    width=2 if chosen or k in pair or active else 1,
                 ),
                 c.create_rectangle(x, y, x + 3 * z, y + h, fill=color, outline=""),
             ]
@@ -554,6 +745,9 @@ class QuestFlowView(tk.Frame):
                 )
             )
             name = title(n) if n["kind"] not in ("start", "end") else details(n, self.flow)
+            if n["kind"] == "parallel":
+                name = (f"{len(n['branches'])} párhuzamos ág" if title(n) == TYPES["parallel"] else
+                        f"{len(n['branches'])} ág · {title(n)}")
             ids.append(
                 self.card_text(
                     x + 9 * z, y + 25 * z, name[:24] + ("…" if len(name) > 24 else ""), TEXT, 13, True
@@ -585,19 +779,42 @@ class QuestFlowView(tk.Frame):
                     sx - r, sy - r, sx + r, sy + r, fill=color if p else BG, outline=color, width=2
                 )
                 self.hits[dot] = ("out", k, p) if p else ("in", k)
+            if n["kind"] == "parallel" and not self.flow.get("readonly"):
+                empty = any(self.flow["wires"].get(k, {}).get(p) in (None, n["join"]) for p in ports(n))
+                for offset, caption, action, enabled in (
+                    (8, "+ Feladat", "parallel_task", len(ns) < 512 and (empty or len(ports(n)) < 16)),
+                    (92, "+ Ág", "parallel_port", len(ports(n)) < 16),
+                ):
+                    bx, by = x + offset * z, y + 64 * z
+                    rect = c.create_rectangle(bx, by, bx + 74 * z, by + 21 * z,
+                                              fill=SELECT if enabled else PANEL, outline=color if enabled else MUTED)
+                    text_id = self.card_text(bx + 5 * z, by + 3 * z, caption, TEXT if enabled else MUTED, 12, True)
+                    if enabled:
+                        self.hits[rect] = self.hits[text_id] = (action, k)
 
-    def hit(self, x, y):
+    def hit(self, x, y, exclude=()):
         for i in reversed(self.canvas.find_overlapping(x - 4, y - 4, x + 4, y + 4)):
-            if i in self.hits:
+            if i in self.hits and self.hits[i][1] not in exclude:
                 return self.hits[i]
         return ()
 
     def press(self, e):
         self.canvas.focus_set()
+        if not self.flow:
+            return
         hit = self.hit(e.x, e.y)
         self.edge = None
+        if hit and hit[0] in ("parallel_task", "parallel_port"):
+            self.gesture = None
+            self.auto_fit = False
+            self.selected, self.selection = hit[1], {hit[1]}
+            if hit[0] == "parallel_task":
+                self.parallel_task()
+            else:
+                self.parallel_branch()
+            return
         if not hit:
-            self.gesture = ("pan", e.x, e.y, self.dx, self.dy)
+            self.gesture = ("box", e.x, e.y) if e.state & 1 else ("pan", e.x, e.y, self.dx, self.dy)
         elif hit[0] == "edge":
             self.edge = hit[1:]
             if not self.flow.get("readonly"):
@@ -605,10 +822,20 @@ class QuestFlowView(tk.Frame):
             self.draw()
         else:
             _, k, *p = hit
+            if hit[0] == "node" and e.state & 4:
+                self.selection = self.selected_keys() ^ {k}
+                self.selected = k if k in self.selection else next(iter(self.selection), None)
+                self.gesture = None
+                self.draw()
+                self.panels()
+                return
+            self.selection = self.selected_keys() if k in self.selected_keys() and hit[0] == "node" else {k}
             self.selected = k
             n = self.flow["nodes"][k]
             if not self.flow.get("readonly"):
                 self.gesture = ("wire", k, p[0]) if hit[0] == "out" else ("move", k, e.x, e.y, n["x"], n["y"])
+                self.move_origins = {key: (self.flow["nodes"][key]["x"], self.flow["nodes"][key]["y"])
+                                     for key in self.selected_keys()}
             self.draw()
             self.panels()
 
@@ -616,6 +843,10 @@ class QuestFlowView(tk.Frame):
         if not self.gesture:
             return
         mode, *g = self.gesture
+        if mode == "box":
+            self.canvas.delete("selection_box")
+            self.canvas.create_rectangle(*g, e.x, e.y, outline=GOLD, dash=(4, 3), tags="selection_box")
+            return
         if mode in ("move", "wire", "edge") and self.local_point(self.shelf.bin, e.x_root, e.y_root):
             self.studio.status.set(
                 "A kezdés és a befejezés rögzített."
@@ -635,9 +866,10 @@ class QuestFlowView(tk.Frame):
             self.draw()
         else:
             k, x, y, ox, oy = g
-            n = self.flow["nodes"][k]
-            n["x"] = max(-100000, min(100000, ox + (e.x - x) / self.zoom))
-            n["y"] = max(-100000, min(100000, oy + (e.y - y) / self.zoom))
+            mx, my = (e.x - x) / self.zoom, (e.y - y) / self.zoom
+            for key, (nx, ny) in self.move_origins.items():
+                self.flow["nodes"][key].update(x=max(-100000, min(100000, nx + mx)),
+                                               y=max(-100000, min(100000, ny + my)))
             self.auto_fit = False
             self.draw()
 
@@ -646,9 +878,19 @@ class QuestFlowView(tk.Frame):
             return
         mode, *g = self.gesture
         self.gesture = None
+        if mode == "box":
+            ax, ay = self.world(*g)
+            bx, by = self.world(e.x, e.y)
+            self.selection = {k for k, n in self.flow["nodes"].items() if k not in ("start", "end")
+                              and min(ax, bx) <= n["x"] + self.width(n) / 2 <= max(ax, bx)
+                              and min(ay, by) <= n["y"] + self.height(n) / 2 <= max(ay, by)}
+            self.selected = next(iter(self.selection), None)
+            self.draw()
+            self.panels()
+            return
         if mode in ("move", "wire", "edge") and not self.local_point(self.canvas, e.x_root, e.y_root):
             if mode == "move":
-                self.flow["nodes"][g[0]].update(x=g[3], y=g[4])
+                self.restore_move()
             if self.local_point(self.shelf.bin, e.x_root, e.y_root):
                 if mode == "move" and g[0] not in ("start", "end"):
                     self.remove()
@@ -666,24 +908,92 @@ class QuestFlowView(tk.Frame):
                 except ValueError as error:
                     self.studio.status.set(str(error))
             self.draw()
-        elif mode == "move" and (self.flow["nodes"][g[0]]["x"], self.flow["nodes"][g[0]]["y"]) != (
-            g[3],
-            g[4],
-        ):
-            self.commit(layout=True)
+        elif mode == "move":
+            if len(self.selected_keys()) == 1 and self.flow["nodes"][g[0]]["kind"] == "task":
+                hit = self.hit(e.x, e.y, self.selected_keys())
+                if hit and self.flow["nodes"].get(hit[1], {}).get("kind") == "parallel":
+                    key = g[0]
+                    self.restore_move()
+                    try:
+                        self.drop_on(self.code, Asset("taskref", title(self.flow["nodes"][key]),
+                                                     origin=key, mission=self.code), target=hit[1])
+                    except ValueError as error:
+                        self.studio.status.set(str(error))
+                        self.draw()
+                    return
+            if (self.flow["nodes"][g[0]]["x"], self.flow["nodes"][g[0]]["y"]) != (g[3], g[4]):
+                self.commit(layout=True)
 
     def cancel(self):
         if self.gesture and self.gesture[0] == "move":
-            _, k, _, _, x, y = self.gesture
-            self.flow["nodes"][k].update(x=x, y=y)
+            self.restore_move()
         self.gesture = None
         self.draw()
+
+    def restore_move(self):
+        for key, (x, y) in self.move_origins.items():
+            if self.flow and key in self.flow["nodes"]:
+                self.flow["nodes"][key].update(x=x, y=y)
+
+    def selected_keys(self):
+        if self.selected is None:
+            return set()
+        return set(self.selection) if self.selected in self.selection else {self.selected}
+
+    @staticmethod
+    def shortcut(command):
+        command()
+        return "break"
+
+    def select_all(self):
+        if self.flow:
+            self.selection = set(self.flow["nodes"]) - {"start", "end"}
+            self.selected = next(iter(self.selection), "start")
+            self.edge = None
+            self.draw()
+            self.panels()
+
+    def copy(self):
+        if not self.flow:
+            return False
+        try:
+            self.fragment = copy_fragment(self.flow, self.selected_keys())
+            self.studio.status.set(f"{len(self.fragment['nodes'])} lépés másolva · Beillesztés: Ctrl+V")
+            return True
+        except ValueError as error:
+            self.studio.status.set(str(error))
+            return False
+
+    def paste(self, position=None):
+        if not self.flow or not self.fragment:
+            return
+        try:
+            position = position or self.world(self.canvas.winfo_width() * .35, self.canvas.winfo_height() * .35)
+            position = self.free_position(self.flow, position)
+            self.flow, keys = paste_fragment(self.flow, self.fragment, position)
+            self.selection, self.selected, self.edge = set(keys), keys[0], None
+            self.commit()
+        except (ValueError, KeyError, TypeError) as error:
+            self.studio.status.set(str(error))
+
+    def duplicate(self):
+        if self.copy():
+            self.paste()
+
+    def arrange(self):
+        if self.flow and not self.flow.get("readonly"):
+            try:
+                self.flow = arrange(self.flow)
+                self.commit(layout=True)
+                self.fit()
+            except ValueError as error:
+                self.studio.status.set(str(error))
 
     def focus_node(self, key):
         if self.flow:
             if key not in self.flow["nodes"]:
                 key = "native." + key if "native." + key in self.flow["nodes"] else "start"
-            self.selected = key
+            self.selected, self.selection = key, {key}
             self.edge = None
             n = self.flow["nodes"][key]
             self.zoom = max(.7, self.zoom)
@@ -695,6 +1005,9 @@ class QuestFlowView(tk.Frame):
 
     def double_click(self, e):
         hit = self.hit(e.x, e.y)
+        if hit and hit[0] in ("parallel_task", "parallel_port"):
+            self.press(e)
+            return
         if hit and hit[0] == "node":
             self.gesture = None
             self.edit(hit[1])
@@ -709,7 +1022,21 @@ class QuestFlowView(tk.Frame):
             menu.add_command(label="Vezeték bontása", command=self.remove)
         else:
             pos = self.world(e.x, e.y)
-            for kind in EDITABLE:
+            if hit and hit[0] in ("node", "in", "out"):
+                if hit[1] not in self.selected_keys():
+                    self.selected, self.selection = hit[1], {hit[1]}
+                menu.add_command(label="Másolás · Ctrl+C", command=self.copy)
+                menu.add_command(label="Duplikálás · Ctrl+D", command=self.duplicate)
+                menu.add_separator()
+            menu.add_command(label="Beillesztés ide · Ctrl+V", command=lambda: self.paste(pos),
+                             state="normal" if self.fragment else "disabled")
+            if len(self.selected_keys()) >= 2:
+                menu.add_command(label="Párhuzamos csoportba rendezés", command=self.parallel_group)
+            menu.add_command(label="Modulkönyvtár…", command=self.modules)
+            if self.selected and self.flow["nodes"][self.selected]["kind"] == "module":
+                menu.add_command(label="Modul kibontása lépésekre", command=self.unpack_module)
+            menu.add_separator()
+            for kind in STEPS:
                 menu.add_command(label=TYPES[kind], command=lambda k=kind: self.add(k, pos))
         menu.tk_popup(e.x_root, e.y_root)
 
@@ -738,12 +1065,12 @@ class QuestFlowView(tk.Frame):
         if self.local_point(self.shelf.bin, x, y) and asset.kind == "stack" and asset.mission == self.code:
             if apply:
                 candidate = deepcopy(self.flow)
-                change_stack(candidate["nodes"][asset.origin]["bundle"], asset.subject, -asset.count)
+                change_stack(candidate["nodes"][asset.origin]["bundle"], asset.subject, -asset.count, asset.role)
                 self.flow = candidate
                 self.commit()
             return "Kivétel a jutalomból · " + asset.name
         code = self.code
-        target = edge = pos = None
+        target = edge = pos = item_role = None
         tab = app.tabs.select()
         tree_point = self.local_point(self.tree, x, y)
         graph_point = self.local_point(self.canvas, x, y)
@@ -797,6 +1124,9 @@ class QuestFlowView(tk.Frame):
             or self.local_point(self.preview, x, y)
         ):
             target = "start" if self.local_point(getattr(self, "giver_button", None), x, y) else self.selected
+            if asset.kind in ("item", "stack"):
+                item_role = next((role for widget, role in self.role_targets.items()
+                                  if self.local_point(widget, x, y)), None)
             table = getattr(self, "answers_table", None)
             row_point = self.local_point(table, x, y)
             if asset.kind == "answer" and row_point and asset.mission == code and asset.origin == target:
@@ -845,7 +1175,7 @@ class QuestFlowView(tk.Frame):
                 app.campaign.refresh()
                 app.save_layout()
             return "Hozzárendelés a kampánykártyához · " + asset.name
-        hint = self.drop_on(code, asset, target, edge, pos, apply)
+        hint = self.drop_on(code, asset, target, edge, pos, apply, item_role)
         if not apply and graph_point and self.flow:
             if target in self.flow["nodes"]:
                 n = self.flow["nodes"][target]
@@ -863,7 +1193,7 @@ class QuestFlowView(tk.Frame):
                     self.wire(*self.socket(a, p), *self.socket(other), GOLD, 4, "drop_hint")
         return hint
 
-    def drop_on(self, code, asset, target=None, edge=None, pos=None, apply=True):
+    def drop_on(self, code, asset, target=None, edge=None, pos=None, apply=True, item_role=None):
         app = self.studio
         graph = next(g for g in app.source["missions"] if g["mission"] == code)
         card = app.board["cards"][code]
@@ -883,6 +1213,8 @@ class QuestFlowView(tk.Frame):
             raise ValueError("Ezt az elemet ugyanazon küldetésen belül húzhatod át.")
         kind = flow["nodes"].get(target, {}).get("kind")
         hint = drop_action(asset, kind, edge)
+        if hint and item_role and kind == "reward":
+            hint = ITEM_ROLES[item_role]
         if not hint:
             raise ValueError("Ez az elem itt nem helyezhető el.")
         if (
@@ -898,10 +1230,18 @@ class QuestFlowView(tk.Frame):
             app.rules[code] = [int(asset.subject.split(".")[1]), old[1]]
             selected = "start"
         else:
-            if pos is None:
+            in_parallel = kind == "parallel" and parallel_asset(asset) and edge is None
+            if in_parallel:
+                children = [flow["nodes"][dest] for dest in flow["wires"].get(target, {}).values()
+                            if dest != flow["nodes"][target]["join"]]
+                parent = flow["nodes"][target]
+                pos = (max((n["x"] for n in children), default=parent["x"] + 250),
+                       max((n["y"] for n in children), default=parent["y"] - 140) + 140)
+                pos = self.free_position(flow, pos)
+            elif pos is None:
                 anchor = flow["nodes"][target or "end"]
                 pos = anchor["x"] - 92, anchor["y"] + 107
-            if target or edge:
+            if (target or edge) and not in_parallel:
                 predecessor = (
                     edge[0]
                     if edge
@@ -914,8 +1254,10 @@ class QuestFlowView(tk.Frame):
                 pos = self.free_position(flow, pos)
             pos = tuple(max(-100000, min(100000, p)) for p in pos)
             candidate = deepcopy(flow)
-            selected = apply_drop(candidate, asset, pos, target, edge)
+            selected = apply_drop(candidate, asset, pos, target, edge, item_role)
             validate(candidate)
+            if item_role:
+                self.item_role = item_role
             card["flow"] = candidate
             card.pop("node_positions", None)
         self.playing = self.gesture = self.edge = None
@@ -951,6 +1293,36 @@ class QuestFlowView(tk.Frame):
             pos = self.world(self.canvas.winfo_width() * 0.42, self.canvas.winfo_height() * 0.45)
         self.drop_on(self.code, Asset("step", TYPES[kind], kind), pos=pos)
 
+    def parallel_group(self):
+        if not self.flow:
+            return
+        try:
+            self.flow, fork = group_parallel(self.flow, self.selected_keys())
+            self.flow = arrange(self.flow)
+            self.selected, self.selection, self.edge = fork, {fork}, None
+            self.commit()
+            self.fit()
+        except ValueError as error:
+            self.studio.status.set(str(error))
+
+    def parallel_branch(self, remove=False):
+        candidate = deepcopy(self.flow)
+        n = candidate["nodes"][self.selected]
+        try:
+            set_parallel_branch_count(candidate, self.selected, len(n["branches"]) + (-1 if remove else 1))
+            validate(candidate)
+            self.flow = candidate
+            self.commit()
+        except ValueError as error:
+            self.studio.status.set(str(error))
+
+    def parallel_task(self):
+        self.auto_fit = False
+        try:
+            self.drop_on(self.code, Asset("step", "Feladat", "task"), target=self.selected)
+        except ValueError as error:
+            self.studio.status.set(str(error))
+
     def remove(self):
         if not self.flow or self.flow.get("readonly"):
             return
@@ -958,9 +1330,12 @@ class QuestFlowView(tk.Frame):
             k, p = self.edge
             self.flow["wires"][k].pop(p, None)
             self.edge = None
-        elif self.selected not in (None, "start", "end"):
-            drop_node(self.flow, self.selected)
+        elif self.selected_keys() - {"start", "end"}:
+            for key in self.selected_keys() - {"start", "end"}:
+                if key in self.flow["nodes"]:
+                    drop_node(self.flow, key)
             self.selected = "start"
+            self.selection = {"start"}
         else:
             return
         self.commit()
@@ -970,10 +1345,15 @@ class QuestFlowView(tk.Frame):
             return
         k = k or self.selected
         n = self.flow["nodes"][k]
-        if n["kind"] == "task":
-            r = self.studio.edit_flow_task((title(n), n["event"], n["subject"], n["goal"]))
+        if n["kind"] == "module":
+            result = ModuleParameters(self, k).result
+            if result:
+                self.flow["nodes"][k] = result
+                self.commit()
+        elif n["kind"] == "task":
+            r = self.studio.edit_flow_task((title(n), n["event"], n["subject"], n["goal"], n.get("distinct", False)))
             if r:
-                n.update(name=r[0], event=r[1], subject=r[2], goal=r[3])
+                n.update(name=r[0], event=r[1], subject=r[2], goal=r[3], distinct=r[4])
                 self.commit()
         elif n["kind"] in EDITABLE:
             if n["kind"] == "reward" and n["bundle"].get("schema", 1) != 3:
@@ -981,10 +1361,24 @@ class QuestFlowView(tk.Frame):
                 return
             result = NodeDialog(self, k).result
             if result:
-                self.flow["nodes"][k] = result
+                self.flow["nodes"][k], self.flow["wires"][k] = result
                 self.commit()
 
+    def modules(self):
+        if self.flow and not self.flow.get("readonly"):
+            ModuleLibrary(self)
+
+    def unpack_module(self):
+        try:
+            self.flow, self.selected = unpack(self.flow, self.selected)
+            self.selection = {self.selected}
+            self.flow = arrange(self.flow)
+            self.commit()
+        except (ValueError, KeyError, TypeError) as error:
+            self.studio.status.set(str(error))
+
     def panels(self):
+        self.role_targets = {}
         for panel in (self.inspector, self.script, self.preview):
             clear(panel)
         if not self.flow or self.selected not in self.flow["nodes"]:
@@ -997,9 +1391,19 @@ class QuestFlowView(tk.Frame):
 
         line(box, TYPES[n["kind"]], 10, COLORS[n["kind"]])
         line(box, title(n), 13)
-        line(box, details(n, self.flow), 10, MUTED)
         if n["kind"] in EDITABLE and not self.flow.get("readonly"):
-            button(box, "Szerkesztés…", self.edit).pack(anchor="w", padx=9, pady=6)
+            button(box, "Paraméterek szerkesztése…", self.edit).pack(anchor="w", padx=9, pady=6)
+        line(box, details(n, self.flow), 10, MUTED)
+        if n["kind"] == "module" and not self.flow.get("readonly"):
+            button(box, "Kibontás lépésekre", self.unpack_module).pack(anchor="w", padx=9, pady=4)
+            line(box, n["definition"].get("description", ""), 9, MUTED)
+        if n["kind"] == "parallel" and not self.flow.get("readonly"):
+            button(box, "+ Feladat hozzáadása", self.parallel_task).pack(anchor="w", padx=9, pady=3)
+            button(box, "+ Ág", self.parallel_branch).pack(anchor="w", padx=9, pady=3)
+            button(box, "Üres utolsó ág törlése", lambda: self.parallel_branch(True)).pack(anchor="w", padx=9)
+            button(box, "Összeváró megmutatása", lambda: self.focus_node(n["join"])).pack(anchor="w", padx=9)
+        elif n["kind"] == "join" and not self.flow.get("readonly"):
+            button(box, "Párhuzamosító megmutatása", lambda: self.focus_node(n["parallel"])).pack(anchor="w", padx=9)
         edges = self.flow["wires"].get(self.selected, {})
         if ports(n):
             line(box, "Kimenetek", 11, GOLD)
@@ -1018,6 +1422,13 @@ class QuestFlowView(tk.Frame):
             self.giver_button = button(btn, "Küldetésadó…", self.studio.admission)
             self.giver_button.pack(anchor="w")
             button(btn, "Küldetés neve és leírása…", self.studio.edit_text).pack(anchor="w")
+            self.repeatable = tk.BooleanVar(value=self.studio.current().get("repeatable", False))
+            def repeat():
+                self.studio.current()["repeatable"] = self.repeatable.get()
+                self.studio.changed(self.studio.current())
+            tk.Checkbutton(btn, text="Ismételhető küldetés / szolgáltatás", variable=self.repeatable,
+                           command=repeat, bg=PANEL, fg=TEXT, selectcolor=CARD, activebackground=PANEL,
+                           activeforeground=TEXT, wraplength=175).pack(anchor="w", pady=6)
         label(
             self.script, "Párbeszéd szerkesztő" if n["kind"] == "dialogue" else "Kijelölt lépés", 11, GOLD
         ).pack(anchor="w")
@@ -1063,9 +1474,31 @@ class QuestFlowView(tk.Frame):
                 return None
 
             self.dragger.bind(answer_list, answer_asset)
-            button(self.script, "Szöveg és válaszok szerkesztése…", self.edit).pack(anchor="w", pady=3)
+            controls = tk.Frame(self.script, bg=PANEL)
+            controls.pack(anchor="w")
+            def edit_answer():
+                selected = answer_list.selection()
+                if selected:
+                    result = AnswerDialog(self, self.selected, selected[0]).result
+                    if result:
+                        self.flow = result
+                        self.commit()
+            if answer_list.get_children():
+                answer_list.selection_set(answer_list.get_children()[0])
+            button(controls, "Kijelölt válasz…", edit_answer).pack(anchor="w", pady=2)
+            button(controls, "Párbeszéd szerkesztése…", self.edit).pack(anchor="w", pady=(1, 0))
         elif n["kind"] == "reward":
-            label(self.script, "Jutalomtárgyak", 12).pack(anchor="w")
+            role = self.item_role
+            label(self.script, ITEM_ROLES[role], 12).pack(anchor="w")
+            tabs = tk.Frame(self.script, bg=PANEL)
+            tabs.pack(fill="x")
+            def select_role(key):
+                self.item_role = key
+                self.panels()
+            for key, caption in zip(ITEM_ROLES, ("Kiosztás", "Leadás", "Birtoklás")):
+                tab_button = button(tabs, caption, lambda key=key: select_role(key))
+                tab_button.pack(side="left", padx=1)
+                self.role_targets[tab_button] = key
             table = ttk.Treeview(
                 self.script, columns=("name", "count"), show="headings", height=4, style="Quest.Treeview"
             )
@@ -1073,7 +1506,8 @@ class QuestFlowView(tk.Frame):
             table.heading("count", text="Darab")
             table.column("count", width=50, stretch=False)
             table.pack(fill="both", expand=True, pady=3)
-            for r in n["bundle"].get("typed_items", []):
+            self.role_targets[table] = role
+            for r in n["bundle"].get(role, []):
                 subject = reward_subject(r)
                 table.insert("", "end", iid=subject, values=(display(subject), r["count"]))
 
@@ -1086,6 +1520,7 @@ class QuestFlowView(tk.Frame):
                         display(subject),
                         subject,
                         count=count,
+                        role=role,
                         origin=self.selected,
                         mission=self.code,
                     )
@@ -1101,7 +1536,7 @@ class QuestFlowView(tk.Frame):
                     a.name, "Darabszám", initialvalue=a.count, minvalue=1, maxvalue=50000, parent=self
                 )
                 if value and value != a.count:
-                    change_stack(n["bundle"], a.subject, value - a.count)
+                    change_stack(n["bundle"], a.subject, value - a.count, a.role)
                     self.commit()
 
             table.bind("<Double-1>", quantity)
@@ -1110,10 +1545,11 @@ class QuestFlowView(tk.Frame):
             label(self.script, n["line"], 10, wraplength=214).pack(anchor="w")
             button(self.script, "Szöveg szerkesztése…", self.edit).pack(anchor="w", pady=4)
         else:
-            label(self.script, title(n), 13).pack(anchor="w", pady=(7, 2))
+            label(self.script, title(n), 13, wraplength=214).pack(anchor="w", pady=(7, 2))
             label(self.script, details(n, self.flow), 10, MUTED, wraplength=214).pack(anchor="w")
-            if n["kind"] == "task":
-                ref = label(self.script, "↗  Húzd egy feltételre", 10, COLORS["condition"], cursor="hand2")
+            if n["kind"] == "task" and not self.flow.get("readonly"):
+                button(self.script, "Feladat szerkesztése…", self.edit).pack(anchor="w", pady=6)
+                ref = label(self.script, "↗  Húzd feltételre vagy párhuzamosítóra", 10, COLORS["condition"], cursor="hand2", wraplength=212)
                 ref.pack(anchor="w")
                 self.dragger.bind(
                     ref, lambda _: Asset("taskref", title(n), origin=self.selected, mission=self.code)
@@ -1133,25 +1569,29 @@ class QuestFlowView(tk.Frame):
         self.panel_preference = True
         self.place_panels()
         self.panel_tabs.select(self.panel_pages[2])
-        self.completed = set()
-        self.playing = "start"
-        self.advance("next")
+        self.preview_run = FlowPreview(self.flow)
+        self.completed = self.preview_run.completed
+        self.preview_refresh()
 
-    def advance(self, port):
+    def advance(self, port, key=None):
         if self.playing is None:
             return
-        n = self.flow["nodes"][self.playing]
-        if n["kind"] == "task":
-            self.completed.add(self.playing)
-        self.playing = self.flow["wires"][self.playing][port]
-        while self.flow["nodes"][self.playing]["kind"] == "condition":
-            n = self.flow["nodes"][self.playing]
-            self.playing = self.flow["wires"][self.playing][
-                "yes" if n.get("test") in self.completed else "no"
-            ]
-        self.selected = self.playing
+        try:
+            self.preview_run.advance(key or self.playing, port)
+        except ValueError as error:
+            self.studio.status.set(str(error))
+            return
+        self.preview_refresh()
+
+    def preview_refresh(self):
+        self.playing = next(iter(self.preview_run.active), "end")
+        self.selected = self.preview_run.owners.get(self.playing, self.playing)
         self.draw()
         self.panels()
+
+    def expire_preview(self, key):
+        self.preview_run.expire(key)
+        self.preview_refresh()
 
     def preview_draw(self):
         box = self.preview
@@ -1163,9 +1603,30 @@ class QuestFlowView(tk.Frame):
             button(header, "Újrakezdés" if self.playing else "▶  Indítás", self.start_preview).pack(
                 side="right"
             )
-        n = self.flow["nodes"][self.playing or self.selected]
+        preview_flow = self.preview_run.flow if self.playing else self.flow
+        n = preview_flow["nodes"][self.playing or self.selected]
         body = tk.Frame(box, bg=box["bg"])
         body.pack(fill="both", expand=True, pady=(4, 0))
+        if self.playing:
+            for key in self.preview_run.deadlines:
+                button(body, "Időkeret lejáratása", lambda k=key:self.expire_preview(k)).pack(anchor="w",pady=3)
+            if self.preview_run.outcome == "failed":
+                label(body,"Sikertelen lezárás · időkeret lejárt",12,DANGER).pack(anchor="w")
+                return
+        if self.playing and len(self.preview_run.active) > 1:
+            label(body, "Egyszerre aktív lépések", 12, GOLD).pack(anchor="w")
+            for key in self.preview_run.active:
+                active = preview_flow["nodes"][key]
+                label(body, title(active), 11, wraplength=214).pack(anchor="w", pady=(5, 0))
+                label(body, details(active, preview_flow), 9, MUTED, wraplength=214).pack(anchor="w")
+                if active["kind"] in ("text", "dialogue"):
+                    for port, answer in zip(ports(active), active.get("answers", [active.get("continue_text", "Tovább")])):
+                        button(body, answer, lambda p=port, k=key: self.advance(p, k), wraplength=198, justify="left").pack(anchor="w")
+                else:
+                    caption = {"task": "Feladat teljesítése", "timer": "Várakozás átlépése",
+                               "reward": "Jutalom átvétele"}.get(active["kind"], "Tovább")
+                    button(body, caption, lambda k=key: self.advance("next", k)).pack(anchor="w")
+            return
         if n["kind"] in ("text", "dialogue"):
             portrait_key = n.get("portrait")
             if portrait_key in self.studio.campaign.images:
@@ -1175,18 +1636,18 @@ class QuestFlowView(tk.Frame):
             panel = tk.Frame(body, bg=box["bg"])
             panel.pack(fill="both", expand=True)
             label(panel, n["speaker"], 12, GOLD).pack(anchor="w")
-            line = label(panel, n["line"], 10, wraplength=214)
+            line = label(panel, n["line"], 10, wraplength=330)
             line.pack(anchor="w", fill="x")
             self.dragger.bind(line, lambda _: Asset("phrase", title(n), line=n["line"], speaker=n["speaker"]))
             panel.bind("<Configure>", lambda e: line.configure(wraplength=max(80, e.width - 4)))
-            for p, ans in zip(ports(n), n.get("answers", ["Tovább"])):
+            for p, ans in zip(ports(n), n.get("answers", [n.get("continue_text", "Tovább")])):
                 if self.playing:
                     button(panel, p + "  " + ans, lambda out=p: self.advance(out), wraplength=198, justify="left").pack(anchor="w")
                 else:
                     label(panel, p + "   " + ans, 9, SUCCESS, wraplength=214).pack(anchor="w")
         else:
             label(body, title(n), 14, wraplength=214).pack(anchor="w")
-            label(body, details(n, self.flow), 10, MUTED, wraplength=214).pack(anchor="w", pady=3)
+            label(body, details(n, preview_flow), 10, MUTED, wraplength=214).pack(anchor="w", pady=3)
             if self.playing and n["kind"] != "end":
                 caption = {
                     "task": "Feladat teljesítése",

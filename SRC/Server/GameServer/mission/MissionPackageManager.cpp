@@ -11,6 +11,25 @@ std::optional<PresentedMission> ProjectPresentation(const MissionPackage &packag
     const auto found = catalog.missions.find(std::string(mission));
     if (found == catalog.missions.end())
         return std::nullopt;
+    if (catalog.externalText)
+    {
+        const auto &p = found->second;
+        // The journal carries references in its existing UTF-8 caption fields. Choice tokens
+        // remain the graph's authoritative values, independent of the displayed translation.
+        PresentedMission view{std::string(mission), {}, "@ms:" + p.titleKey, "@ms:" + p.summaryKey, {}};
+        for (const auto &row : p.objectives)
+        {
+            if (!allowed.contains(row.node))
+                continue;
+            std::string reference = "@ms:" + row.titleKey;
+            if (!row.speakerKey.empty())
+                reference += " speaker:" + row.speakerKey;
+            for (const auto &[choice, key] : row.answerKeys)
+                reference += " " + choice + "=" + key;
+            view.objectives.push_back({row.node, std::move(reference)});
+        }
+        return view;
+    }
     auto language = catalog.locales.find(std::string(locale));
     if (language == catalog.locales.end())
         language = catalog.locales.find(package.Manifest().defaultLocale);

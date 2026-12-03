@@ -11,6 +11,7 @@ struct Evaluator
     const StoryFacts &facts;
     Timestamp now;
     size_t budget;
+    const std::function<bool(std::string_view)> &completed;
     Evaluation result;
     std::set<std::string> visiting;
 
@@ -33,6 +34,8 @@ struct Evaluator
         {
         case ConditionKind::Always:
             return true;
+        case ConditionKind::NodeCompleted:
+            return completed && completed(c.key);
         case ConditionKind::HasFlag:
             return facts.flags.contains(c.key);
         case ConditionKind::NotFlag:
@@ -111,9 +114,9 @@ struct Evaluator
 };
 } // namespace
 Evaluation Evaluate(const Condition &c, const Definition &d, const StoryFacts &f, Timestamp now,
-                    size_t budget)
+                    size_t budget, const std::function<bool(std::string_view)> &completed)
 {
-    Evaluator evaluator{d, f, now, budget, {}, {}};
+    Evaluator evaluator{d, f, now, budget, completed, {}, {}};
     evaluator.result.value = evaluator.Run(c, 0);
     if (evaluator.result.error != Evaluation::Error::None)
         evaluator.result.value = false;

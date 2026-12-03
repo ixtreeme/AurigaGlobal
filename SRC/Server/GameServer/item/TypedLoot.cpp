@@ -330,12 +330,16 @@ void TickTypedLoot()
     TickTypedGathering();
 	TickTypedCompanions();TickTypedCostumes();TickTypedSouls();
 	TickTypedItemRefreshes();
+    // Admit a pending dungeon warp before starting the next recovery commit.
+    // An active automatic potion otherwise takes TypedItemBusy on every tick
+    // before Mission can observe the owner between durable item operations.
+    TickTypedMissionRuntime();
     TickTypedRecovery();TickTypedAccessoryClocks();
 	TickTypedEquipment();
 	TickTypedShops();
 	TickTypedTrades();
 	TickTypedCrafting();
-    TickTypedItemMissions();TickTypedMissionRuntime();
+    TickTypedItemMissions();
     TickTypedContainerOpening();
     TickTypedTokenRedemption();
     TickTypedSocketMaintenance();

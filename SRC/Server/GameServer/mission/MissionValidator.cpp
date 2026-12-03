@@ -47,7 +47,7 @@ struct Check
     void Shape(const Condition &c, const std::string &p, size_t depth = 0)
     {
         Need(++conditions <= Limits::Conditions && depth <= Limits::Depth, p, "condition work/depth limit");
-        Need(c.kind >= ConditionKind::Always && c.kind <= ConditionKind::ExactlyN, p,
+        Need(c.kind >= ConditionKind::Always && c.kind <= ConditionKind::NodeCompleted, p,
              "unknown condition kind");
         const bool aggregate = c.kind == ConditionKind::AllOf || c.kind == ConditionKind::AnyOf ||
                                c.kind == ConditionKind::AtLeastN || c.kind == ConditionKind::ExactlyN ||
@@ -65,7 +65,7 @@ struct Check
             Need(c.children.size() == (c.kind == ConditionKind::Not ? 1 : 2), p,
                  "NOT needs one operand; XOR needs exactly two operands");
         const bool key = c.kind == ConditionKind::HasFlag || c.kind == ConditionKind::NotFlag ||
-                         c.kind == ConditionKind::ChoiceIs || c.kind == ConditionKind::Subgraph;
+                         c.kind == ConditionKind::ChoiceIs || c.kind == ConditionKind::Subgraph || c.kind == ConditionKind::NodeCompleted;
         Need(key ? IsIdentifier(c.key) : c.key.empty(), p, "invalid/misplaced condition key");
         Need(c.kind == ConditionKind::ChoiceIs ? IsIdentifier(c.value) : c.value.empty(), p,
              "invalid/misplaced choice value");
@@ -78,6 +78,9 @@ struct Check
         }
         if (c.kind == ConditionKind::Subgraph)
             Need(source.predicates.contains(c.key), p, "missing predicate subgraph");
+        if (c.kind == ConditionKind::NodeCompleted)
+            Need(std::any_of(source.nodes.begin(), source.nodes.end(), [&](const Node &n) { return n.id == c.key; }),
+                 p, "missing run-local node");
         if (c.kind == ConditionKind::TimeWindow)
             Need(c.beginsAt >= 0 && c.endsAt > c.beginsAt, p, "invalid half-open time window");
         else
@@ -117,6 +120,8 @@ struct Check
             d.facts.insert({FactKey::Kind::Flag, c.key});
         if (c.kind == ConditionKind::ChoiceIs)
             d.facts.insert({FactKey::Kind::Choice, c.key});
+        if (c.kind == ConditionKind::NodeCompleted)
+            d.facts.insert({FactKey::Kind::Node, c.key});
         if (c.kind == ConditionKind::TimeWindow)
         {
             d.boundaries.insert(c.beginsAt);
@@ -313,7 +318,9 @@ struct DefinitionCompiler
                 Need(colours[i] == 2, "nodes/" + source.nodes[i].id,
                      "unreachable node or disconnected cycle");
             check.Height(source.prerequisite);
-            check.Deps(source.prerequisite);
+            const auto prerequisite = check.Deps(source.prerequisite);
+            for (const auto &fact : prerequisite.facts)
+                Need(fact.kind != FactKey::Kind::Node, "prerequisite", "run-local state is unavailable before mission start");
             for (const auto &[key, condition] : source.predicates)
             {
                 check.Height(condition);

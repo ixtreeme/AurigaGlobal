@@ -1,0 +1,374 @@
+{
+  "assessment_date": "2026-11-27",
+  "captured_at_utc": "2026-11-27T21:24:13.7116563Z",
+  "method": "Read-only source inspection and static content counts; no build, runtime tests, or live database queries.",
+  "server": {
+    "root": "D:/AurigaGlobal/LiveWork/AurigaGlobal",
+    "branch": "main",
+    "head": "5524a057926ef564399752e22e17d1f90293372e",
+    "pending_changes_present": true,
+    "source_snapshot_sha256": [
+      {
+        "path": "SRC/Server/common/tables.h",
+        "sha256": "8e9184d2ceb3b21713a828a123a806fe0526841838b169a1926b3e5606f33aca"
+      },
+      {
+        "path": "SRC/Server/common/item/ItemKey.hpp",
+        "sha256": "84fde9bcffaf0b2caa97b82b831f01343360349f6eabef27498a8134f2ea5406"
+      },
+      {
+        "path": "SRC/Server/common/item/ItemCatalog.hpp",
+        "sha256": "93ec5935fa03b6e7976c34db63f4fc5d8c23743e3c1053f7c271c92d23957bfc"
+      },
+      {
+        "path": "SRC/Server/GameServer/entity/mob_manager.cpp",
+        "sha256": "259a9a01275c99b8f0891461251d5c28273e93544dc3333f1d7861aea43b7017"
+      },
+      {
+        "path": "SRC/Server/GameServer/ecs/EntityFactory.cpp",
+        "sha256": "789e8a2722cf8cdeceb3893be543514e7a1880fc247d983df52f4240fce29da8"
+      },
+      {
+        "path": "SRC/Server/GameServer/ecs/components/ai_components.hpp",
+        "sha256": "d109b2fbf51b0ac784e2c2bbe5aeca8f6e5edcbce4a597ffcfed5f20c102563a"
+      },
+      {
+        "path": "SRC/Server/Database/ClientManagerBoot.cpp",
+        "sha256": "673fe0f6e5f45c51d4d43a88a6e8dde316e28580a882261ef94199f5b9d59805"
+      },
+      {
+        "path": "SRC/Server/GameServer/mission/TypedMissionRuntime.cpp",
+        "sha256": "4fd876cab93d62e4bfe852e386715f6931d17fce4f872f2de0d2b35b8e5a3b3e"
+      },
+      {
+        "path": "SRC/Server/GameServer/dungeon/native/Runtime.cpp",
+        "sha256": "8202eb16a8a828d68be2198dc8e725aa73aa4c7d0b8f334ac9426768d92e1ade"
+      }
+    ]
+  },
+  "unity": {
+    "root": "D:/Auriga-Unity6/SRC/AurigaUnity-20261103",
+    "pinned_editor": "6000.3.27f1",
+    "required_branch": "/main/unity63-integration-20261103",
+    "observed_branch": "/main",
+    "observed_changeset": 236,
+    "branch_observation": "cm status --header (outside sandbox), confirmed by .plastic/plastic.selector",
+    "runtime_searches": [
+      {
+        "name": "MobTables",
+        "pattern": "Metin2MobNames|Metin2WikiMobData",
+        "matching_lines": 41,
+        "file_count": 11
+      },
+      {
+        "name": "RaceCatalog",
+        "pattern": "Metin2RaceCatalog|Metin2RaceDataCatalog",
+        "matching_lines": 109,
+        "file_count": 13
+      }
+    ]
+  },
+  "server_search_scope": [
+    "SRC/Server/GameServer",
+    "SRC/Server/Database",
+    "SRC/Server/common"
+  ],
+  "server_searches": [
+    {
+      "name": "DirectMob",
+      "pattern": "TMobTable|CMobManager|MobDataRef|GetMobTable\\(",
+      "matching_lines": 152,
+      "file_count": 45,
+      "files": [
+        "SRC/Server/common/tables.h",
+        "SRC/Server/Database/ClientManager.cpp",
+        "SRC/Server/Database/ClientManager.h",
+        "SRC/Server/Database/ClientManagerBoot.cpp",
+        "SRC/Server/Database/ProtoReader.cpp",
+        "SRC/Server/Database/ProtoReader.h",
+        "SRC/Server/GameServer/combat/battle.cpp",
+        "SRC/Server/GameServer/command/cmd_gm.cpp",
+        "SRC/Server/GameServer/core/locale_service.cpp",
+        "SRC/Server/GameServer/core/main.cpp",
+        "SRC/Server/GameServer/dungeon/native/Runtime.cpp",
+        "SRC/Server/GameServer/ecs/components/ai_components.hpp",
+        "SRC/Server/GameServer/ecs/EntityFactory.cpp",
+        "SRC/Server/GameServer/ecs/EntityFactory.hpp",
+        "SRC/Server/GameServer/ecs/systems/AffectSystem.cpp",
+        "SRC/Server/GameServer/ecs/systems/AffectSystem.hpp",
+        "SRC/Server/GameServer/ecs/systems/AISystem.cpp",
+        "SRC/Server/GameServer/ecs/systems/CombatSystem.cpp",
+        "SRC/Server/GameServer/ecs/systems/HerbalismSystem.cpp",
+        "SRC/Server/GameServer/ecs/systems/MovementSystem.cpp",
+        "SRC/Server/GameServer/ecs/systems/PlayerRuntimeSystem.cpp",
+        "SRC/Server/GameServer/ecs/systems/PlayerRuntimeSystem.hpp",
+        "SRC/Server/GameServer/ecs/systems/PointSystem.cpp",
+        "SRC/Server/GameServer/ecs/systems/SkillSystem.cpp",
+        "SRC/Server/GameServer/ecs/systems/SocialSystem.cpp",
+        "SRC/Server/GameServer/ecs/systems/StatSystem.cpp",
+        "SRC/Server/GameServer/ecs/systems/WoodcuttingSystem.cpp",
+        "SRC/Server/GameServer/entity/char_manager.cpp",
+        "SRC/Server/GameServer/entity/mob_manager.cpp",
+        "SRC/Server/GameServer/entity/mob_manager.h",
+        "SRC/Server/GameServer/entity/motion.cpp",
+        "SRC/Server/GameServer/item/TypedCompanions.cpp",
+        "SRC/Server/GameServer/item/TypedContainerOpening.cpp",
+        "SRC/Server/GameServer/item/TypedPetHatch.cpp",
+        "SRC/Server/GameServer/item/TypedPolymorph.cpp",
+        "SRC/Server/GameServer/item/TypedWikiSources.cpp",
+        "SRC/Server/GameServer/network/input_db.cpp",
+        "SRC/Server/GameServer/pet/PetSystem.cpp",
+        "SRC/Server/GameServer/quest/questlua_global.cpp",
+        "SRC/Server/GameServer/raid/EclipseRaidSystem.cpp",
+        "SRC/Server/GameServer/social/party.cpp",
+        "SRC/Server/GameServer/story/CaravanQuestSystem.cpp",
+        "SRC/Server/GameServer/story/SpyQuestSystem.cpp",
+        "SRC/Server/GameServer/world/regen.cpp",
+        "SRC/Server/GameServer/world/sectree_manager.cpp"
+      ]
+    },
+    {
+      "name": "Spawn",
+      "pattern": "SpawnMob\\w*\\(|SpawnGroup\\w*\\(",
+      "matching_lines": 179,
+      "file_count": 35,
+      "files": [
+        "SRC/Server/GameServer/command/cmd_gm.cpp",
+        "SRC/Server/GameServer/dungeon/dungeon.cpp",
+        "SRC/Server/GameServer/dungeon/dungeon.h",
+        "SRC/Server/GameServer/dungeon/EasterDungeon.cpp",
+        "SRC/Server/GameServer/dungeon/Halloween2022Dungeon.cpp",
+        "SRC/Server/GameServer/dungeon/LostCastleDungeon.cpp",
+        "SRC/Server/GameServer/dungeon/native/Runtime.cpp",
+        "SRC/Server/GameServer/dungeon/NightmareDungeonRazor93.cpp",
+        "SRC/Server/GameServer/dungeon/OrcsDungeon.cpp",
+        "SRC/Server/GameServer/dungeon/PyramidDungeonRazor93.cpp",
+        "SRC/Server/GameServer/dungeon/RuneDungeon.cpp",
+        "SRC/Server/GameServer/dungeon/TritonTempleDungeon.cpp",
+        "SRC/Server/GameServer/dungeon/ValentineDungeon.cpp",
+        "SRC/Server/GameServer/dungeon/VikingDungeon.cpp",
+        "SRC/Server/GameServer/ecs/systems/CombatSystem.cpp",
+        "SRC/Server/GameServer/ecs/systems/HerbalismSystem.cpp",
+        "SRC/Server/GameServer/ecs/systems/MountSystem.cpp",
+        "SRC/Server/GameServer/ecs/systems/WoodcuttingSystem.cpp",
+        "SRC/Server/GameServer/entity/char_manager.cpp",
+        "SRC/Server/GameServer/entity/char_manager.h",
+        "SRC/Server/GameServer/item/TypedContainerOpening.cpp",
+        "SRC/Server/GameServer/item/TypedWorldUtilities.cpp",
+        "SRC/Server/GameServer/mission/MissionDungeon.cpp",
+        "SRC/Server/GameServer/pet/PetSystem.cpp",
+        "SRC/Server/GameServer/quest/questlua_dungeon.cpp",
+        "SRC/Server/GameServer/quest/questlua_global.cpp",
+        "SRC/Server/GameServer/quest/questlua.cpp",
+        "SRC/Server/GameServer/quest/questmanager.cpp",
+        "SRC/Server/GameServer/raid/EclipseRaidSystem.cpp",
+        "SRC/Server/GameServer/story/CaravanQuestSystem.cpp",
+        "SRC/Server/GameServer/story/SpyQuestSystem.cpp",
+        "SRC/Server/GameServer/world/BattleArena.cpp",
+        "SRC/Server/GameServer/world/building.cpp",
+        "SRC/Server/GameServer/world/regen.cpp",
+        "SRC/Server/GameServer/world/war_map.cpp"
+      ]
+    },
+    {
+      "name": "Race",
+      "pattern": "GetRaceNum\\(|GetMobVnum\\(|dwSummonVnum|dwResurrectionVnum",
+      "matching_lines": 187,
+      "file_count": 57,
+      "files": [
+        "SRC/Server/common/tables.h",
+        "SRC/Server/Database/ClientManagerBoot.cpp",
+        "SRC/Server/Database/ProtoReader.cpp",
+        "SRC/Server/GameServer/combat/battle.cpp",
+        "SRC/Server/GameServer/combat/DeathRecap.cpp",
+        "SRC/Server/GameServer/combat/pvp.cpp",
+        "SRC/Server/GameServer/command/cmd_general.cpp",
+        "SRC/Server/GameServer/command/cmd_gm.cpp",
+        "SRC/Server/GameServer/dungeon/dungeon.cpp",
+        "SRC/Server/GameServer/dungeon/DungeonUi.cpp",
+        "SRC/Server/GameServer/dungeon/EasterDungeon.cpp",
+        "SRC/Server/GameServer/dungeon/Halloween2022Dungeon.cpp",
+        "SRC/Server/GameServer/dungeon/LostCastleDungeon.cpp",
+        "SRC/Server/GameServer/dungeon/native/Runtime.cpp",
+        "SRC/Server/GameServer/dungeon/NightmareDungeonRazor93.cpp",
+        "SRC/Server/GameServer/dungeon/OrcsDungeon.cpp",
+        "SRC/Server/GameServer/dungeon/PyramidDungeonRazor93.cpp",
+        "SRC/Server/GameServer/dungeon/RuneDungeon.cpp",
+        "SRC/Server/GameServer/dungeon/TritonTempleDungeon.cpp",
+        "SRC/Server/GameServer/dungeon/ValentineDungeon.cpp",
+        "SRC/Server/GameServer/dungeon/VikingDungeon.cpp",
+        "SRC/Server/GameServer/ecs/services/EntityNetworkDispatch.cpp",
+        "SRC/Server/GameServer/ecs/systems/AISystem.cpp",
+        "SRC/Server/GameServer/ecs/systems/CombatSystem.cpp",
+        "SRC/Server/GameServer/ecs/systems/HerbalismSystem.cpp",
+        "SRC/Server/GameServer/ecs/systems/MovementSystem.cpp",
+        "SRC/Server/GameServer/ecs/systems/NetworkSyncSystem.cpp",
+        "SRC/Server/GameServer/ecs/systems/PlayerRuntimeSystem.cpp",
+        "SRC/Server/GameServer/ecs/systems/PlayerRuntimeSystem.hpp",
+        "SRC/Server/GameServer/ecs/systems/SkillSystem.cpp",
+        "SRC/Server/GameServer/entity/char_manager.cpp",
+        "SRC/Server/GameServer/item/TypedCraft.cpp",
+        "SRC/Server/GameServer/item/TypedDrops.cpp",
+        "SRC/Server/GameServer/item/TypedFishProcessing.cpp",
+        "SRC/Server/GameServer/item/TypedForge.cpp",
+        "SRC/Server/GameServer/item/TypedGathering.cpp",
+        "SRC/Server/GameServer/item/TypedItemMissions.cpp",
+        "SRC/Server/GameServer/item/TypedItemOps.cpp",
+        "SRC/Server/GameServer/item/TypedShop.cpp",
+        "SRC/Server/GameServer/item/TypedStoneExchange.cpp",
+        "SRC/Server/GameServer/item/TypedStorage.cpp",
+        "SRC/Server/GameServer/item/TypedTools.cpp",
+        "SRC/Server/GameServer/mission_pass/MissionPassSystem.cpp",
+        "SRC/Server/GameServer/mission/TypedMissionRuntime.cpp",
+        "SRC/Server/GameServer/pet/horse_rider.cpp",
+        "SRC/Server/GameServer/quest/questlua_dungeon.cpp",
+        "SRC/Server/GameServer/quest/questlua_marriage.cpp",
+        "SRC/Server/GameServer/quest/questlua_npc.cpp",
+        "SRC/Server/GameServer/quest/questlua_pc.cpp",
+        "SRC/Server/GameServer/quest/questmanager.cpp",
+        "SRC/Server/GameServer/quest/trigger.cpp",
+        "SRC/Server/GameServer/quest/TypedIdentityScrolls.cpp",
+        "SRC/Server/GameServer/raid/EclipseRaidSystem.cpp",
+        "SRC/Server/GameServer/social/SocialActions.cpp",
+        "SRC/Server/GameServer/story/CaravanQuestSystem.cpp",
+        "SRC/Server/GameServer/story/SpyQuestSystem.cpp",
+        "SRC/Server/GameServer/warrior/WarriorMobility.hpp"
+      ]
+    }
+  ],
+  "server_unique_files": 94,
+  "unity_csv_snapshot": {
+    "path": "D:\\Auriga-Unity6\\SRC\\AurigaUnity-20261103\\mob_proto.csv",
+    "sha256": "5cd3ec9ab785c2c0a551f68d42ac2ed225989efeba4e284d3e4358149be518df",
+    "rows": 2044,
+    "columns": 81,
+    "type_counts": [
+      {
+        "type": "0",
+        "count": 916
+      },
+      {
+        "type": "1",
+        "count": 711
+      },
+      {
+        "type": "2",
+        "count": 155
+      },
+      {
+        "type": "3",
+        "count": 110
+      },
+      {
+        "type": "4",
+        "count": 14
+      },
+      {
+        "type": "5",
+        "count": 2
+      },
+      {
+        "type": "9",
+        "count": 136
+      }
+    ],
+    "monster_boss_rank_rows": 192,
+    "nonzero_summon_rows": 128,
+    "nonzero_resurrection_rows": 1,
+    "unique_folders": 647,
+    "maximum_vnum": 71185.0,
+    "vnums_over_65535": 9,
+    "duplicate_vnums": 0,
+    "limitation": "Local CSV snapshot, not an authoritative inventory of the running database."
+  },
+  "package_snapshot": {
+    "root": "D:/AurigaGlobal/Server2-Local",
+    "json_files": 517,
+    "vnum_pattern": "\"vnum\"\\s*:",
+    "json_files_with_vnum": 259,
+    "map_files_with_vnum": 142,
+    "dungeon_files_with_vnum": 112,
+    "mob_groups": 926,
+    "group_json_sha256": "63ec337d1a7ea6e22fc6b729a9fb6104e50d3c56343d46a19d89d08c1f6a1cb9",
+    "limitation": "File presence and regex matches do not prove active runtime use."
+  },
+  "estimate": {
+    "basis": "Engineering judgment for one experienced C++ and Unity developer using existing tools and AI assistance.",
+    "hours_per_day": 8,
+    "days_per_week": 5,
+    "phases": [
+      {
+        "high_days": 4,
+        "low_days": 3,
+        "phase": 1
+      },
+      {
+        "high_days": 7,
+        "low_days": 5,
+        "phase": 2
+      },
+      {
+        "high_days": 6,
+        "low_days": 4,
+        "phase": 3
+      },
+      {
+        "high_days": 8,
+        "low_days": 5,
+        "phase": 4
+      },
+      {
+        "high_days": 10,
+        "low_days": 6,
+        "phase": 5
+      },
+      {
+        "high_days": 8,
+        "low_days": 5,
+        "phase": 6
+      },
+      {
+        "high_days": 6,
+        "low_days": 4,
+        "phase": 7
+      },
+      {
+        "high_days": 9,
+        "low_days": 6,
+        "phase": 8
+      }
+    ],
+    "sum_low_days": 38.0,
+    "sum_high_days": 58.0,
+    "rounded_days": [
+      40,
+      60
+    ],
+    "with_contingency_days": [
+      45,
+      70
+    ],
+    "first_playable_subset_days": [
+      12,
+      18
+    ],
+    "confidence": "Medium; not a measured throughput or probabilistic forecast."
+  },
+  "executed_checks": [
+    "Source and documentation inspection",
+    "Git status, branch, HEAD",
+    "Unity VCS branch and pinned editor inspection",
+    "Regex source inventory",
+    "CSV parsing",
+    "Package file counts"
+  ],
+  "not_run": [
+    "Server or Database build",
+    "Native tests",
+    "Unity compilation",
+    "Unity validators",
+    "Live gameplay",
+    "Live database inventory"
+  ],
+  "code_or_database_modified": false
+}

@@ -18,6 +18,7 @@
 #include "../../SRC/Server/GameServer/item/TypedCostumeTransfer.hpp"
 #include "../../SRC/Server/GameServer/item/TypedStoneExchange.hpp"
 #include "../../SRC/Server/GameServer/dungeon/LostCastleDungeon.h"
+#include "../../SRC/Server/GameServer/dungeon/native/Runtime.hpp"
 #include "../../SRC/Server/GameServer/dungeon/OrcsDungeon.h"
 #include "../../SRC/Server/GameServer/dungeon/TritonTempleDungeon.h"
 #include "../../SRC/Server/GameServer/dungeon/ValentineDungeon.h"
@@ -68,6 +69,8 @@ int test_server=0;
 // continue to its quest handlers, as for an NPC without a gathering action.
 namespace WoodcuttingSystem { bool Start(entt::entity, entt::entity) { return false; } }
 namespace HerbalismSystem { bool Start(entt::entity, entt::entity) { return false; } }
+// NPC click routing is outside this isolated Lua quest-runtime fixture.
+namespace NativeDungeon { bool OnNpcClick(entt::entity, entt::entity) { return false; } }
 // This fixture has no active story encounters. Their rule suites cover the
 // story admission; these seams let the real trigger reach ordinary quests.
 bool SpyQuest::Click(entt::entity, entt::entity) { return false; }

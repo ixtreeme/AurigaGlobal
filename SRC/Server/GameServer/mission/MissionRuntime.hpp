@@ -206,7 +206,7 @@ class MissionRuntime final
     OperationResult Mutate(Timestamp now, const std::function<void()> &operation);
     Instance &Edit(InstanceId id);
     void Spend(size_t count = 1);
-    bool Test(const Condition &condition, const Definition &source);
+    bool Test(const Condition &condition, const Definition &source, const Instance *instance = nullptr);
     void Enqueue(NodeToken token, bool priority = false);
     void EnqueueDue();
     void Order(std::vector<NodeToken> &tokens) const;
@@ -215,7 +215,7 @@ class MissionRuntime final
     void Finish(NodeToken token, NodeStatus state);
     void Cancel(NodeToken token);
     void Flag(std::string flag);
-    void Wake(const FactKey &key);
+    void Wake(const FactKey &key, InstanceId instance = 0);
     void Index(InstanceId id, Timestamp observedAt);
     void RemoveIndex(InstanceId id);
     ActionKey Key(NodeToken token) const;

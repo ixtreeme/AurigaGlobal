@@ -1,4 +1,5 @@
 #include "stdafx.h"
+#include "../dungeon/native/Runtime.hpp"
 #include "../benchmark/AISearchExperiment.hpp"
 #include "../ecs/ai/AIRuntime.hpp"
 #include "../social/TypedQuiz.hpp"
@@ -245,6 +246,7 @@ unsigned int save_idx = 0;
 
 void heartbeat(LPHEART ht, int pulse)
 {
+    if(!g_bShutdown)NativeDungeon::Tick();
     if(!g_bShutdown)SpyQuest::Tick();
     if(!g_bShutdown)CaravanQuest::Tick();
     if(!g_bShutdown)EclipseRaid::Tick();

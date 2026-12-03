@@ -14,6 +14,7 @@ PARSER = argparse.ArgumentParser()
 PARSER.add_argument("--compiler", required=True)
 PARSER.add_argument("--source", required=True)
 ARGS, REST = PARSER.parse_known_args()
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "SRC/Tools/MissionStudio"))
 
 
 class MissionPackageToolsTests(unittest.TestCase):
@@ -54,7 +55,7 @@ class MissionPackageToolsTests(unittest.TestCase):
             ids = [entry["type_id"] for entry in schema["types"]]
             self.assertEqual(len(ids), len(set(ids)))
             self.assertEqual({entry["type_id"] for entry in schema["types"] if entry["gameplay_bound"]},
-                             {0x3001, 0x3002, 0x3003, 0x3004, 0x3006, 0x3007, 0x300A})
+                             {0x3001, 0x3002, 0x3003, 0x3004, 0x3005, 0x3006, 0x3007, 0x300A})
             self.assertIn("core.await_reward_receipt", [entry["name"] for entry in schema["types"]])
 
     def test_studio_checks_live_events_separately_from_domain_syntax(self):
@@ -74,15 +75,11 @@ class MissionPackageToolsTests(unittest.TestCase):
             self.run_tool("check-events", package)
 
     def test_studio_exports_and_reopens_whole_and_nested_dungeon_objectives(self):
-        sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "SRC/Tools/MissionStudio"))
-        try:
-            from campaign import empty_board, place_missing
-            from dungeon_objectives import DUNGEONS, MODES, dungeon_title
-            from mission_source import add_objective, build_draft, new_mission, new_package, objective_subject, read_json
-            from quest_flow import import_flow, package_source
-            from target_names import display
-        finally:
-            sys.path.pop(0)
+        from campaign import empty_board, place_missing
+        from dungeon_objectives import DUNGEONS, MODES, dungeon_title
+        from mission_source import add_objective, build_draft, new_mission, new_package, objective_subject, read_json
+        from quest_flow import import_flow, package_source
+        from target_names import display
         event = "dungeon_completed"
         for template in DUNGEONS:
             for mode in MODES:
@@ -122,15 +119,129 @@ class MissionPackageToolsTests(unittest.TestCase):
                     key = flow["wires"][key]["next"]
                 self.assertEqual(actual, expected)
 
+    def test_studio_locale_ids_translations_and_build(self):
+        from campaign import empty_board, place_missing
+        from mission_locales import export_unity_locales, filename, localize, read_tables, write_tables
+        from mission_source import build_draft, new_mission, new_package
+        from quest_assets import reorder_answer
+        from quest_flow import edit_answers, example_flow
+
+        source, board = new_package(), empty_board()
+        graph = new_mission(source, "A kapu őrzője", "Indulj útnak!")
+        code = graph["mission"]
+        place_missing(board, source)
+        flow = board["cards"][code]["flow"] = example_flow()
+        talk = flow["wires"]["start"]["next"]
+        dialogue = flow["nodes"][talk]
+        rules = {code: [9003, 1]}
+        def bindings(wire):
+            mission = wire["presentation"]["missions"][code]
+            return next(row for row in mission["objectives"] if row["node"] == talk)
+
+        wire, tables = localize(source, board)
+        keys = bindings(wire)
+        self.assertEqual(len(set([keys["speaker"], keys["title"], *keys["answers"].values()])), 4)
+        self.assertNotIn("locales", wire["presentation"])
+        self.assertTrue(all(not text for text in tables["en"].values()))
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            translations = root / "locale"
+            first = build_draft(ARGS.compiler, source, rules, root / "build", board)
+            binary = (first / "mission.aurmission").read_bytes()
+            self.assertIn(keys["title"].encode(), binary)
+            for value in tables["hu"].values():
+                self.assertNotIn(value.encode(), binary)
+            tables["en"][keys["answers"]["A"]] = "I'll take the first road."
+            write_tables(translations, source["package"], tables)
+            second = build_draft(ARGS.compiler, source, rules, root / "build", board, translations)
+            self.assertNotEqual(first, second)
+            self.assertEqual((second / "mission.aurmission").read_bytes(), binary)
+            self.assertEqual(second, build_draft(ARGS.compiler, source, rules, root / "build", board, translations))
+            reorder_answer(flow, talk, "A", "B")
+            edit_answers(dialogue, [dialogue["answers"][0], "Megváltozott a magyar válasz."])
+            dialogue["line"] += " Új mondat."
+            updated, revised = localize(source, board, read_tables(translations, source["package"]))
+            row = bindings(updated)
+            self.assertEqual(row["title"], keys["title"])
+            self.assertEqual(row["answers"]["B"], keys["answers"]["A"])
+            self.assertEqual(revised["en"][row["answers"]["B"]], "I'll take the first road.")
+            self.assertEqual(revised["hu"][row["answers"]["B"]], dialogue["answers"][1])
+            project = root / "client"
+            (project / "ProjectSettings").mkdir(parents=True)
+            (project / "ProjectSettings/ProjectVersion.txt").touch()
+            resources = project / "Assets/Metin2/Resources/Metin2/Locales"
+            resources.mkdir(parents=True)
+            (resources / "hu.json").touch()
+            dest = export_unity_locales(second, project, source["package"])
+            self.assertEqual(read_tables(dest, source["package"]), tables)
+            lang = translations / "en" / filename(source["package"])
+            lang.write_text('{"entries":[{"key":"ms.x","text":"x"},{"key":"ms.x","text":"y"}]}')
+            with self.assertRaises(ValueError):
+                build_draft(ARGS.compiler, source, rules, root / "build", board, translations)
+
+    def test_node_parameters_survive_build_and_match_preview(self):
+        from campaign import empty_board, place_missing
+        from mission_locales import read_tables
+        from mission_source import build_draft, check_counter, new_mission, new_package
+        from quest_assets import Asset, apply_drop
+        from quest_flow import condition_result, duration_parts, example_flow, node, validate
+
+        source, board = new_package(), empty_board()
+        code = new_mission(source, "Próba", "Átvétel")["mission"]
+        place_missing(board, source)
+        flow = board["cards"][code]["flow"] = example_flow()
+        nodes, wires = flow["nodes"], flow["wires"]
+        talk = wires["start"]["next"]
+        a, b = wires[talk].values()
+        first, second = wires[a]["next"], wires[b]["next"]
+        nodes[a].update(subject="*", goal=3, distinct=True)
+        nodes["gate"] = node("condition", 0, 0, test=a)
+        apply_drop(flow, Asset("taskref", "Másik", origin=b), (0, 0), "gate")
+        gate = nodes["gate"]
+        for mode, need, results in (("all_of", 0, [False,False,True]), ("any_of", 0, [False,True,True]),
+                                    ("at_least_n", 2, [False,False,True]), ("exactly_n", 1, [False,True,False])):
+            gate.update(mode=mode, required=need)
+            self.assertEqual([condition_result(gate, selected) for selected in (set(), {a}, {a,b})], results)
+        nodes["wait"] = node("timer", 0, 0, duration=3_661_115)
+        self.assertEqual(duration_parts(nodes["wait"]["duration"]), (1,1,1,115))
+        nodes["accept"] = node("text", 0, 0, speaker="Őr", line="Segítesz?", continue_text="Elvállalom")
+        wires[first] = wires[second] = {"next":"gate"}
+        wires.update(gate={"yes":"wait","no":"end"}, wait={"next":"accept"}, accept={"next":"end"})
+        bundle = nodes[first]["bundle"]
+        bundle.update(levels=2, account_coins=9, gold_cost=10)
+        for role in ("typed_items", "typed_requirements", "typed_consume_items"):
+            apply_drop(flow, Asset("item", "Gyöngy", "item.6.117.0", count=3), (0,0), first, item_role=role)
+        apply_drop(flow, Asset("stack", "Gyöngy", "item.6.117.0", count=1, origin=first, role="typed_items"),
+                   (0,0), first, item_role="typed_requirements")
+        with tempfile.TemporaryDirectory() as folder:
+            output = build_draft(ARGS.compiler, source, {code:[9003,1]}, Path(folder), board)
+            graph = json.loads((output / "forras.json").read_bytes())["missions"][0]
+            steps = {step["id"]:step for step in graph["nodes"]}
+            self.assertTrue(steps[a]["objective"]["distinct"])
+            self.assertEqual(steps["wait"]["duration"], 3_661_115)
+            condition = steps["gate.branch"]["branches"][0]["when"]
+            self.assertEqual((condition["op"], condition["required"]), ("exactly_n", 1))
+            self.assertEqual({c["key"] for c in condition["children"]},
+                             {a,b})
+            self.assertTrue(all(c["op"] == "node_completed" for c in condition["children"]))
+            self.assertTrue(all(not steps[k].get("completion_flags") for k in (a,b)))
+            reward = graph["rewards"][steps[first]["reward"]]
+            self.assertEqual([reward[role][0]["count"] for role in
+                              ("typed_items", "typed_requirements", "typed_consume_items")], [2,4,3])
+            self.assertEqual((reward["levels"],reward["account_coins"],reward["gold_cost"]), (2,9,10))
+            self.assertIn("Elvállalom", read_tables(output / "locale", source["package"])["hu"].values())
+        for subject, count in (("mob.103",2), ("*",2049)):
+            with self.assertRaises(ValueError):
+                check_counter(subject, count, True)
+        gate["required"] = 3
+        with self.assertRaises(ValueError):
+            validate(flow)
+
     def test_studio_asset_drops_compile_and_preserve_wires_and_typed_stacks(self):
-        sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "SRC/Tools/MissionStudio"))
-        try:
-            from quest_assets import Asset, apply_drop, change_stack, reorder_answer
-            from quest_flow import example_flow, package_source
-            from campaign import empty_board, place_missing
-            from mission_source import build_draft, new_mission, new_package
-        finally:
-            sys.path.pop(0)
+        from quest_assets import Asset, apply_drop, change_stack, reorder_answer
+        from quest_flow import example_flow, package_source
+        from campaign import empty_board, place_missing
+        from mission_source import build_draft, new_mission, new_package
         source, board = new_package(), empty_board()
         graph = new_mission(source, "A messenger", "Test")
         code = graph["mission"]
@@ -171,13 +282,9 @@ class MissionPackageToolsTests(unittest.TestCase):
             self.assertEqual(package_source(pkg,board),pkg)
 
     def test_quest_graph_compiles_branches_shared_continuation_and_editor_sidecar(self):
-        sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "SRC/Tools/MissionStudio"))
-        try:
-            from campaign import empty_board, place_missing
-            from mission_source import build_draft, new_mission, new_package, source_digest
-            from quest_flow import connect, example_flow, fresh_id, import_flow, node, package_source, task_flag
-        finally:
-            sys.path.pop(0)
+        from campaign import empty_board, place_missing
+        from mission_source import build_draft, new_mission, new_package, source_digest
+        from quest_flow import connect, example_flow, fresh_id, import_flow, node, package_source, task_flag
         source, board = new_package(), empty_board()
         graph = new_mission(source, "Border patrol", "Choose a path")
         code = graph["mission"]
@@ -210,7 +317,8 @@ class MissionPackageToolsTests(unittest.TestCase):
             native = recovered["missions"][0]
             by_id = {n["id"]: n for n in native["nodes"]}
             self.assertEqual(by_id[native["root"]]["children"], [talk, talk+".branch", condition+".branch"])
-            self.assertEqual(by_id[hunt]["completion_flags"], [task_flag(graph,hunt)])
+            self.assertFalse(by_id[hunt].get("completion_flags"))
+            self.assertEqual(by_id[condition+".branch"]["branches"][0]["when"], {"op":"node_completed","key":hunt})
             self.assertEqual(native["choices"][talk+".reply"], ["A","B"])
             self.assertEqual(sum(n["id"] == timer for n in native["nodes"]),1)
             self.run_tool("check-events", output / "mission.aurmission")
@@ -220,12 +328,8 @@ class MissionPackageToolsTests(unittest.TestCase):
             package_source(source, board)
 
     def test_campaign_edges_preserve_native_prerequisites_and_layout(self):
-        sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "SRC/Tools/MissionStudio"))
-        try:
-            from campaign import empty_board, gate, links, place_missing, set_link
-            from mission_source import add_objective, build_draft, new_mission, new_package
-        finally:
-            sys.path.pop(0)
+        from campaign import empty_board, gate, links, place_missing, set_link
+        from mission_source import add_objective, build_draft, new_mission, new_package
         source = new_package()
         rules = {}
         for title in ("First", "Second", "Afterwards"):

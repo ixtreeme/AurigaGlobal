@@ -1,5 +1,6 @@
 
 #include "stdafx.h"
+#include "../dungeon/native/Runtime.hpp"
 #include "../item/TypedQuestSelection.hpp"
 #include <Core/Logging.hpp>
 #include "../ecs/systems/PlayerRuntimeSystem.hpp"
@@ -618,7 +619,8 @@ namespace quest
                 runtime.originalQuestRoot = std::filesystem::absolute(g_stQuestDir).lexically_normal().generic_string();
                 runtime.Capture(runtime.originalDataRoot, runtime.originalQuestRoot);
             }
-            m_questSources = source::LoadFiles(L, runtime.files);
+            m_questSources = source::LoadFiles(L, NativeDungeon::PrepareQuestFiles(runtime.files));
+            NativeDungeon::ValidateLuaOwners(m_questSources);
         }
         catch (const std::exception& error) {
             LOG_ERROR("QUEST source initialization failed: {}", error.what());

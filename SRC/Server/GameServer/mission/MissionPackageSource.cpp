@@ -108,7 +108,8 @@ PackageSourceResult ParsePackageSource(std::string_view text)
         const auto j = Json::parse(text.begin(), text.end(), callback);
         Fields(j, {"schema", "package", "version", "default_locale", "missions", "presentation"},
                {"requires"});
-        Need(Number(j.at("schema")) == 1, "Unsupported authoring schema");
+        const auto schema = Number(j.at("schema"));
+        Need(schema == 1 || schema == 2, "Unsupported authoring schema");
         auto &source = result.source;
         source.manifest.id = Key(j.at("package"));
         source.manifest.version = Number(j.at("version"));
@@ -144,8 +145,13 @@ PackageSourceResult ParsePackageSource(std::string_view text)
             source.missions.push_back(std::move(parsed.value));
         }
         const auto &presentation = j.at("presentation");
-        Fields(presentation, {"locales", "missions"});
-        const auto &locales = presentation.at("locales");
+        source.presentation.externalText = schema == 2;
+        if (schema == 2)
+            Fields(presentation, {"missions"});
+        else
+            Fields(presentation, {"locales", "missions"});
+        const auto empty = Json::object();
+        const auto &locales = schema == 2 ? empty : presentation.at("locales");
         Need(locales.is_object() && locales.size() <= PackageLimits::Locales, "Source locale count limit");
         size_t total = 0;
         for (auto locale = locales.begin(); locale != locales.end(); ++locale)
@@ -178,8 +184,21 @@ PackageSourceResult ParsePackageSource(std::string_view text)
                  "Presentation objective count limit");
             for (const auto &objective : objectives)
             {
-                Fields(objective, {"node", "title"});
-                m.objectives.push_back({Key(objective.at("node")), Key(objective.at("title"))});
+                if (schema == 2)
+                    Fields(objective, {"node", "title"}, {"speaker", "answers"});
+                else
+                    Fields(objective, {"node", "title"});
+                ObjectivePresentation row{Key(objective.at("node")), Key(objective.at("title"))};
+                if (objective.contains("speaker"))
+                    row.speakerKey = Key(objective.at("speaker"));
+                if (objective.contains("answers"))
+                {
+                    const auto &answers = objective.at("answers");
+                    Need(answers.is_object() && answers.size() <= 8, "Invalid answer captions");
+                    for (auto answer = answers.begin(); answer != answers.end(); ++answer)
+                        row.answerKeys.emplace(answer.key(), Key(answer.value()));
+                }
+                m.objectives.push_back(std::move(row));
             }
             source.presentation.missions.emplace(it.key(), std::move(m));
         }

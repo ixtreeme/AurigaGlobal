@@ -1,3 +1,4 @@
+#include "../../dungeon/native/Runtime.hpp"
 #include "TypedShop.hpp"
 #include "../../core/stdafx.h"
 #include "../components/skill_components.hpp"
@@ -409,6 +410,7 @@ void Disconnect(entt::entity e, const char* c_pszReason)
 
     LOG_INFO("DISCONNECT: {} ({})", ecs::PlayerRuntime::GetName(e).data(), c_pszReason ? c_pszReason : "unset");
     StopTypedGrowthPetClock(e);StopTypedRecoveryClock(e);StopTypedAccessoryClock(e);
+    NativeDungeon::OnLogout(e);
 #ifdef ENABLE_CPP_DUNGEON_RAZOR93
     COrcsDungeon::instance().OnPlayerDisconnect(e);
     CTritonTempleDungeon::instance().OnPlayerDisconnect(e);

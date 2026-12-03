@@ -1,0 +1,227 @@
+{
+  "date_local": "2026-11-29",
+  "timezone": "Europe/Bratislava",
+  "dungeon": "native.dragonlair_zone",
+  "base_map": 208,
+  "instance_map": 2080001,
+  "server": {
+    "branch": "main",
+    "head": "5524a057",
+    "preexisting_native_dungeon_working_tree": true,
+    "gameserver_sha256": "9d46f8ac9827648856cda99a010e2537e06a69a048979b6b72d99f6b3861c8b1",
+    "runtime_matches_build": true
+  },
+  "unity": {
+    "branch": "/main",
+    "merged_changeset": 238,
+    "recovery_fix_changeset": 239,
+    "editor": "6000.3.27f1",
+    "mode": "normal rendered Editor Play Mode",
+    "resolution": [
+      1920,
+      1080
+    ]
+  },
+  "fixture": {
+    "character": "MDeb7da9d1",
+    "pid": 31,
+    "level": 100,
+    "gm": false,
+    "test_server": false,
+    "skill_levels": {
+      "1": 40,
+      "2": 40,
+      "3": 40,
+      "4": 40,
+      "5": 40,
+      "6": 40
+    },
+    "gear": [
+      {
+        "slot": 1,
+        "category": 1,
+        "local": 95,
+        "refinement": 9
+      },
+      {
+        "slot": 2,
+        "category": 2,
+        "local": 380,
+        "refinement": 9
+      },
+      {
+        "slot": 3,
+        "category": 2,
+        "local": 1489,
+        "refinement": 0
+      },
+      {
+        "slot": 4,
+        "category": 2,
+        "local": 1541,
+        "refinement": 9
+      },
+      {
+        "slot": 5,
+        "category": 2,
+        "local": 1545,
+        "refinement": 9
+      },
+      {
+        "slot": 6,
+        "category": 3,
+        "local": 492,
+        "refinement": 9
+      },
+      {
+        "slot": 7,
+        "category": 3,
+        "local": 1048,
+        "refinement": 9
+      },
+      {
+        "slot": 8,
+        "category": 3,
+        "local": 518,
+        "refinement": 9
+      }
+    ]
+  },
+  "result": {
+    "success": true,
+    "ui_time_seconds": 523,
+    "ranking_time_seconds": 526,
+    "deaths": 0,
+    "defeated": 5,
+    "total_damage": 4675000,
+    "experience": 5520,
+    "yang_earned": 1476,
+    "yang_balance": 3476,
+    "new_item_instances": 51,
+    "reward_units": 234,
+    "beran_chests": [
+      [
+        "4299108228",
+        "8",
+        "434",
+        "0",
+        "1",
+        "1",
+        "25"
+      ]
+    ],
+    "inventory_identical_after_relogin": true,
+    "ranking_unchanged_after_relogin": true,
+    "normal_prototypes_unchanged": true,
+    "sql_player_cache_flushed": true
+  },
+  "normal_opponents": [
+    {
+      "vnum": "2493",
+      "level": "125",
+      "damage_min": "200",
+      "damage_max": "280",
+      "max_hp": "3000000",
+      "regen_cycle": "35",
+      "regen_percent": "3",
+      "def": "350"
+    },
+    {
+      "vnum": "8031",
+      "level": "60",
+      "damage_min": "0",
+      "damage_max": "0",
+      "max_hp": "250000",
+      "regen_cycle": "5",
+      "regen_percent": "2",
+      "def": "80"
+    },
+    {
+      "vnum": "8032",
+      "level": "60",
+      "damage_min": "0",
+      "damage_max": "0",
+      "max_hp": "250000",
+      "regen_cycle": "5",
+      "regen_percent": "2",
+      "def": "80"
+    },
+    {
+      "vnum": "8033",
+      "level": "60",
+      "damage_min": "0",
+      "damage_max": "0",
+      "max_hp": "250000",
+      "regen_cycle": "5",
+      "regen_percent": "2",
+      "def": "80"
+    },
+    {
+      "vnum": "8034",
+      "level": "60",
+      "damage_min": "0",
+      "damage_max": "0",
+      "max_hp": "250000",
+      "regen_cycle": "5",
+      "regen_percent": "2",
+      "def": "80"
+    }
+  ],
+  "audit": {
+    "utc": "2026-11-29T13:00:21.326281+00:00",
+    "recovery": [
+      [
+        "745",
+        "1",
+        "9702403560",
+        "1000"
+      ],
+      [
+        "748",
+        "1",
+        "989677700",
+        "1000"
+      ]
+    ],
+    "gm_rows": [
+      [
+        "0"
+      ]
+    ],
+    "forbidden_commands": [],
+    "fixture_commands": [
+      "dungeon_ui",
+      "social",
+      "warrior_skill"
+    ],
+    "test_server": 0
+  },
+  "checks": {
+    "native": [
+      "automatic_runtime",
+      "automatic_recovery",
+      "recovery_schedule"
+    ],
+    "native_passed": 3,
+    "unity_recovery_checks": 3228,
+    "unity_automatic_checks": 3161,
+    "unity_compilation": "passed Windows Editor",
+    "final_validation_mode": "recovery-window-offline"
+  },
+  "cleanup": {
+    "owned_services_stopped": true,
+    "ports_released": [
+      57820,
+      57821,
+      57822,
+      57823,
+      57824
+    ],
+    "real_server2_deployment_modified": false
+  },
+  "evidence_root": "build/main-dungeon-live-20261129",
+  "screenshots": [
+    "build/main-dungeon-live-20261129/normal-completion.png",
+    "build/main-dungeon-live-20261129/persisted-reward-inventory.png"
+  ]
+}

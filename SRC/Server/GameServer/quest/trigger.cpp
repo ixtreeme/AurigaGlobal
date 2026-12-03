@@ -4,6 +4,7 @@
 #include "stdafx.h"
 #include "../ecs/SpatialHelpers.hpp"
 #include "../ecs/ai/AIRuntimeHooks.hpp"
+#include "../dungeon/native/Runtime.hpp"
 #include "../mission/TypedMissionRuntime.hpp"
 #include "../item/TypedStoneExchange.hpp"
 #include "../ecs/systems/AffectSystem.hpp"
@@ -139,6 +140,8 @@ void ecs::PlayerRuntime::OnClick(entt::entity target, entt::entity causer)
         }
     }
 
+    if (NativeDungeon::OnNpcClick(causer, target))
+        return;
 #ifdef ENABLE_CPP_DUNGEON_RAZOR93
     if (CLostCastleDungeon::instance().TryHandleNpcClick(causer, target))
         return;

@@ -1,4 +1,6 @@
 #include "stdafx.h"
+#include "native/Runtime.hpp"
+#include <nlohmann/json.hpp>
 #include "DungeonUi.hpp"
 #include "DungeonUiEvents.hpp"
 #include "DungeonUiRules.hpp"
@@ -140,6 +142,20 @@ bool WarpToDungeonEntrance(entt::entity character, const Entry& entry)
 }
 
 std::vector<Entry> Catalog(){
+    if(NativeDungeon::Enabled()){
+        std::vector<Entry> entries;
+        for(const auto& row:NativeDungeon::Catalog()){
+            Entry e;auto value=[&](const char* key,unsigned fallback=0){return row.value(key,fallback);};
+            auto pair=[&](const char* key,unsigned& a,unsigned& b){const auto i=row.find(key);if(i!=row.end()&&i->is_array()&&i->size()==2){a=(*i)[0].get<unsigned>();b=(*i)[1].get<unsigned>();}};
+            e.map=value("map_index");e.status=value("status");e.type=value("type",1);e.organization=value("organization");pair("level_limit",e.min,e.max);pair("party_member_limit",e.partyMin,e.partyMax);pair("map_coords",e.x,e.y);e.count=auriga::item::DungeonEntryForMap(e.map)?1:0;e.cooldown=value("cooldown");e.duration=value("duration");e.entrance=value("entrance_map_index");e.strength=value("strength_bonus");e.resistance=value("resistance_bonus");
+            if(!e.min)e.min=1;if(!e.max)e.max=120;if(!e.partyMin)e.partyMin=1;if(!e.partyMax)e.partyMax=8;
+            if(e.map&&e.x&&e.y&&e.x<20000000&&e.y<20000000)entries.push_back(e);
+        }
+#ifdef ENABLE_CPP_DUNGEON_RAZOR93
+        std::erase_if(entries,[](const Entry& e){return e.map==LostCastleLayout::MapIndex;});entries.push_back(LostCastleEntry());
+#endif
+        return entries;
+    }
     std::vector<Entry> entries;auto* q=quest::CQuestManager::instance_ptr();auto* l=q?q->GetLuaState():nullptr;if(!l)return entries;
     const int top=lua_gettop(l);lua_getglobal(l,"dungeonInfo");
     if(lua_istable(l,-1)){lua_pushstring(l,"table");lua_gettable(l,-2);
@@ -356,6 +372,7 @@ void Tick(){
 }
 void Handle(entt::entity e,const char* argument){
     if(!World()||!g_registry.valid(e)||!P::GetDesc(e))return;std::istringstream input(argument?argument:"");std::string action,a,b,extra;input>>action>>a>>b>>extra;
+    if(action=="answer"&&!a.empty()&&!b.empty()&&extra.empty()){if(!NativeDungeon::Answer(e,a,b))Error(e,"stale");return;}
     const auto throttle=g_registry.get_or_emplace<Throttle>(e);if(!g_registry.valid(e)||!g_registry.all_of<Throttle>(e))return;auto now=Now();if(now<throttle.next){Error(e,"throttle");return;}g_registry.get<Throttle>(e).next=now+150;
     if(action=="info"&&a.empty()){Info(e);return;}if(action=="result"&&a.empty()){Result(e);return;}
     unsigned map=0,metric=0;if(!Parse(a,map)||!extra.empty()){Error(e,"invalid");return;}auto catalog=Catalog();auto d=std::ranges::find(catalog,map,&Entry::map);if(d==catalog.end()){Error(e,"invalid");return;}

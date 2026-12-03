@@ -1,4 +1,5 @@
 #include "stdafx.h"
+#include "../dungeon/DungeonRanking.hpp"
 #include "../dungeon/DungeonUiEvents.hpp"
 #include "../ecs/map/MapIndex.hpp"
 #include "../ecs/components/dungeon_admission.hpp"
@@ -66,34 +67,6 @@ static void CompletePlayerDungeon(entt::entity actor, int templateIndex)
         DungeonUi::Events::Complete(sector.map, index);
 }
 #if defined(__DUNGEON_INFO_SYSTEM__)
-	// Non blocking ranking write: the read runs on the DB worker, the write is
-// issued from the result callback.
-static void DungeonRankUpdateCallback(SQLMsg* msg, uint32_t accId, int32_t pid, int32_t dungeonIndex, int32_t runTime, int32_t runDamage)
-{
-	if (msg && msg->Get() && msg->Get()->uiNumRows > 0)
-	{
-		MYSQL_ROW row = msg->Get()->FetchRow();
-		int32_t lasttime = 0, lastdamage = 0;
-		str_to_number(lasttime, row[0]);
-		str_to_number(lastdamage, row[1]);
-
-		lasttime = runTime > lasttime ? lasttime : runTime;
-		lastdamage = runDamage > lastdamage ? runDamage : lastdamage;
-
-		DBManager::instance().Query("UPDATE dungeon_ranking SET completed=completed+1, time=%d, damage=%d WHERE pid=%u AND dungeon_index=%d", lasttime, lastdamage, pid, dungeonIndex);
-	}
-	else
-	{
-		DBManager::instance().Query("INSERT INTO dungeon_ranking (acc_id, pid, dungeon_index, completed, time, damage) VALUES ('%u', '%d', '%d', '%d', '%d', '%d')", accId, pid, dungeonIndex, 1, runTime, runDamage);
-	}
-}
-
-static void DungeonRankUpdate(int32_t pid, int32_t dungeonIndex, int32_t runTime, int32_t runDamage, uint32_t accId)
-{
-	DBManager::instance().FuncQuery(std::bind(&DungeonRankUpdateCallback, std::placeholders::_1, accId, pid, dungeonIndex, runTime, runDamage),
-		"SELECT time, damage FROM dungeon_ranking WHERE pid=%u AND dungeon_index=%d", pid, dungeonIndex);
-}
-
 ALUA(dungeon_update_rank)
 	{
 		// migrated from CHARACTER::GetDungeon
@@ -129,7 +102,7 @@ ALUA(dungeon_update_rank)
 			damage = 0;
 		}
 
-		DungeonRankUpdate(pid, map_index, time, damage, ecs::PlayerRuntime::GetAccountID(chEntity));
+		DungeonRanking::Update(pid, map_index, time, damage, ecs::PlayerRuntime::GetAccountID(chEntity));
 
 		return 1;
 	}
@@ -1279,7 +1252,7 @@ ALUA(dungeon_update_rank)
 
 					{
 						LPDESC desc = ecs::PlayerRuntime::GetDesc(member);
-						DungeonRankUpdate(pid, idx, time, damage, desc ? desc->GetAccountTable().id : 0);
+						DungeonRanking::Update(pid, idx, time, damage, desc ? desc->GetAccountTable().id : 0);
 					}
 				}
 			}
@@ -1310,7 +1283,7 @@ ALUA(dungeon_update_rank)
 
 			{
 				LPDESC desc = ecs::PlayerRuntime::GetDesc(chEntity);
-				DungeonRankUpdate(pid, idx, time, damage, desc ? desc->GetAccountTable().id : 0);
+				DungeonRanking::Update(pid, idx, time, damage, desc ? desc->GetAccountTable().id : 0);
 			}
 		}
 

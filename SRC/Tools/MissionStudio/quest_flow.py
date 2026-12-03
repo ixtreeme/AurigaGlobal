@@ -4,9 +4,10 @@ from copy import deepcopy
 from graphlib import CycleError, TopologicalSorter
 from hashlib import sha256
 from math import isfinite
+import re
 from uuid import uuid4
 
-from mission_source import EVENTS, objective_subject
+from mission_source import EVENTS, check_counter, objective_subject
 
 TYPES = {
     "start": "Kezdés",
@@ -14,12 +15,63 @@ TYPES = {
     "text": "Szövegdoboz",
     "task": "Feladat",
     "condition": "Feltétel",
+    "parallel": "Párhuzamos feladatok",
+    "join": "Összevárás",
     "reward": "Jutalom",
     "timer": "Várakozás",
+    "module": "Modul",
+    "state": "Állapotjelző",
+    "deadline": "Időkeret",
+    "deadline_end": "Időkeret vége",
+    "fail": "Sikertelen lezárás",
+    "dungeon_entry": "Belépés a kazamatába",
     "end": "Befejezés",
     "native": "Natív lépés",
 }
 ANSWER_KEYS = "ABCDEFGH"
+CONDITION_MODES = {"all_of": "Mindegyik teljesült", "any_of": "Bármelyik teljesült",
+                   "at_least_n": "Legalább ennyi teljesült", "exactly_n": "Pontosan ennyi teljesült"}
+
+
+class FlowError(ValueError):
+    def __init__(self, node, message):
+        super().__init__(message)
+        self.node = node
+
+
+def condition_tasks(n):
+    return n.get("tasks", [n["test"]] if n.get("test") else [])
+
+
+def condition_result(n, completed):
+    tasks = condition_tasks(n)
+    count = sum(key in completed for key in tasks)
+    mode = n.get("mode", "all_of")
+    if mode == "exactly_n":
+        return count == n["required"]
+    if mode == "at_least_n":
+        return count >= n["required"]
+    return count == len(tasks) if mode == "all_of" else count > 0
+
+
+def check_condition(n, nodes, building=False):
+    tasks, mode = condition_tasks(n), n.get("mode", "all_of")
+    if (not isinstance(tasks, list) or not all(isinstance(key, str) for key in tasks)
+            or len(set(tasks)) != len(tasks) or len(tasks) > 64 or mode not in CONDITION_MODES):
+        raise ValueError("Egy feltételhez legfeljebb 64 különböző feladat választható.")
+    if building and (not tasks or any(nodes.get(key, {}).get("kind") not in ("task", "state", "module", "deadline_end") for key in tasks)):
+        raise ValueError(title(n) + " · A feltételhez válassz létező feladatot.")
+    if mode in ("at_least_n", "exactly_n"):
+        threshold = n.get("required")
+        if type(threshold) is not int or not int(mode == "at_least_n") <= threshold <= len(tasks):
+            raise ValueError("A küszöbnek illeszkednie kell a kiválasztott feladatok számához.")
+
+
+def duration_parts(milliseconds):
+    seconds, ms = divmod(milliseconds, 1000)
+    minutes, sec = divmod(seconds, 60)
+    hours, minute = divmod(minutes, 60)
+    return hours, minute, sec, ms
 
 
 def node(kind, x, y, **fields):
@@ -33,7 +85,39 @@ def ports(n):
         return list(ANSWER_KEYS[: len(n["answers"])])
     if n["kind"] == "condition":
         return ["yes", "no"]
+    if n["kind"] == "parallel":
+        return n["branches"]
+    if n["kind"] == "deadline":
+        return ["body", "timeout"]
     return n.get("ports", ["next"])
+
+
+def answer_ids(node):
+    ids = node.get("answer_ids", ports(node))
+    if (not isinstance(ids, list) or len(ids) != len(node["answers"]) or
+            not all(isinstance(i, str) and i for i in ids) or len(set(ids)) != len(ids)):
+        raise ValueError("Érvénytelen párbeszédválasz-azonosítók.")
+    return ids
+
+
+def edit_answers(node, answers):
+    old = node["answers"]
+    identities = answer_ids(node)
+    # Preserve surviving replies even when an author removes a row in the multiline editor.
+    available = list(range(len(old)))
+    matches = []
+    for text in answers:
+        match = next((i for i in available if old[i] == text), None)
+        matches.append(match)
+        if match is not None:
+            available.remove(match)
+    new_ids = []
+    for index in matches:
+        if index is None and available:
+            index = available.pop(0)
+        new_ids.append(identities[index] if index is not None else uuid4().hex)
+    node["answer_ids"] = new_ids
+    node["answers"] = answers
 
 
 def title(n):
@@ -85,6 +169,8 @@ def validate(flow):
             or not all(isinstance(v, str) and v.strip() for v in n["answers"])
         ):
             raise ValueError("Egy párbeszédhez 2–8 válasz szükséges.")
+        if n["kind"] == "dialogue":
+            answer_ids(n)
         if n["kind"] in ("dialogue", "text") and not all(
             isinstance(n.get(f), str) and n[f].strip() for f in ("speaker", "line")
         ):
@@ -98,13 +184,31 @@ def validate(flow):
                 raise ValueError("Érvénytelen feladat vagy darabszám.")
             if not isinstance(n.get("subject"), str):
                 raise ValueError("A feladathoz válassz célpontot.")
-            objective_subject(n["event"], n["subject"])
-        if n["kind"] == "timer" and (type(n.get("duration")) != int or not 1 <= n["duration"] <= 2**63 - 1):
+            subject = objective_subject(n["event"], n["subject"])
+            check_counter(subject, n["goal"], n.get("distinct", False))
+        if n["kind"] == "text" and (not isinstance(n.get("continue_text", "Tovább"), str) or
+                                    not n.get("continue_text", "Tovább").strip()):
+            raise ValueError("Add meg a továbblépés gombjának feliratát.")
+        if n["kind"] in ("timer","deadline") and (type(n.get("duration")) != int or not 1 <= n["duration"] <= 2**63 - 1):
             raise ValueError("A várakozásnak pozitívnak kell lennie.")
+        if n["kind"] == "module" and (not isinstance(n.get("definition"), dict) or not isinstance(n.get("values", {}), dict)):
+            raise ValueError("A modulpéldányból hiányzik a rögzített definíció.")
+        if n["kind"] == "state" and (n.get("scope", "run") not in ("run", "character") or
+                (n.get("scope") == "character" and (not isinstance(n.get("flag"), str) or
+                  not re.fullmatch(r"[A-Za-z0-9_.:/-]{1,96}", n["flag"])) )):
+            raise ValueError("Az állapothoz futás- vagy karakterhatókör, utóbbinál jelzőnév szükséges.")
         if n["kind"] == "reward" and not isinstance(n.get("bundle"), dict):
             raise ValueError("Érvénytelen jutalomcsomag.")
-        if n["kind"] == "condition" and not isinstance(n.get("test"), str):
-            raise ValueError("Érvénytelen feltételhivatkozás.")
+        if n["kind"] == "condition":
+            check_condition(n, nodes)
+        if n["kind"] == "parallel":
+            branches = n.get("branches")
+            if (not isinstance(branches, list) or not 2 <= len(branches) <= 16
+                    or any(not isinstance(p, str) or not p.startswith("branch.") or not p[7:].isdigit() for p in branches)
+                    or len(set(branches)) != len(branches) or not isinstance(n.get("join"), str)):
+                raise ValueError("A párhuzamos csoporthoz 2–16 külön ág és egy összeváró pont szükséges.")
+        if n["kind"] == "join" and not isinstance(n.get("parallel"), str):
+            raise ValueError("Az összeváró ponthoz párhuzamos csoport szükséges.")
     for key, edges in flow["wires"].items():
         if (
             key not in nodes
@@ -137,11 +241,125 @@ def connect(flow, key, port, target):
 def drop_node(flow, key):
     if key in ("start", "end"):
         raise ValueError("A kezdés és a befejezés a küldetés része.")
-    del flow["nodes"][key]
-    flow["wires"].pop(key, None)
+    n = flow["nodes"][key]
+    removed = {key}
+    if n["kind"] in ("parallel", "join", "deadline", "deadline_end"):
+        removed.add(n["join"] if n["kind"] in ("parallel","deadline") else n.get("parallel",n.get("deadline")))
+    for removed_key in removed:
+        flow["nodes"].pop(removed_key, None)
+        flow["wires"].pop(removed_key, None)
     for edges in flow["wires"].values():
-        for port in [p for p, v in edges.items() if v == key]:
+        for port in [p for p, v in edges.items() if v in removed]:
             del edges[port]
+
+
+def make_parallel(flow, x, y, count=2):
+    if not 2 <= count <= 16 or len(flow["nodes"]) + 2 > 512:
+        raise ValueError("A csoporthoz két szabad csomópont és 2–16 ág szükséges.")
+    fork, join = fresh_id(), fresh_id()
+    branches = [f"branch.{i + 1}" for i in range(count)]
+    flow["nodes"][fork] = node("parallel", x, y, branches=branches, join=join)
+    flow["nodes"][join] = node("join", min(100000, x + 500), y, parallel=fork)
+    flow["wires"][fork] = {p: join for p in branches}
+    return fork, join
+
+
+def add_parallel_branch(flow, fork):
+    n = flow["nodes"][fork]
+    if n["kind"] != "parallel" or len(n["branches"]) >= 16:
+        raise ValueError("Egy párhuzamos csoporthoz legfeljebb 16 ág tartozhat.")
+    port = f"branch.{max(int(p[7:]) for p in n['branches']) + 1}"
+    n["branches"].append(port)
+    flow["wires"].setdefault(fork, {})[port] = n["join"]
+    return port
+
+
+def set_parallel_branch_count(flow, fork, count):
+    n = flow["nodes"][fork]
+    if type(count) is not int or not 2 <= count <= 16 or n["kind"] != "parallel":
+        raise ValueError("Egy párhuzamos csoportban 2–16 ág lehet.")
+    wires = flow["wires"].setdefault(fork, {})
+    removed = n["branches"][count:]
+    if any(wires.get(port) not in (None, n["join"]) for port in removed):
+        raise ValueError("Bekötött ág nem törölhető. Előbb bontsd a felesleges ág feladatának vezetékét.")
+    for port in removed:
+        wires.pop(port, None)
+    del n["branches"][count:]
+    while len(n["branches"]) < count:
+        add_parallel_branch(flow, fork)
+
+
+def group_parallel(flow, selected):
+    """Turn selected standalone tasks or a task sequence into independent branches."""
+    selected = set(selected)
+    keys = [k for k in flow["nodes"] if k in selected]
+    if (flow.get("readonly") or not 2 <= len(keys) <= 16 or any(
+            flow["nodes"][k]["kind"] != "task" for k in keys)):
+        raise ValueError("Jelölj ki 2–16 feladatot a párhuzamos csoporthoz.")
+    continuation = {d for k in keys for d in targets(flow, k) if d not in selected}
+    entrances = [(k, p) for k, edges in flow["wires"].items() if k not in selected
+                 for p, d in edges.items() if d in selected]
+    if len(continuation) > 1 or len(entrances) > 1:
+        raise ValueError("A kijelölt feladatoknak egy közös belépésük és egy közös folytatásuk lehet.")
+    result = deepcopy(flow)
+    x = max(-100000, min(result["nodes"][k]["x"] for k in keys) - 240)
+    y = min(result["nodes"][k]["y"] for k in keys)
+    fork, join = make_parallel(result, x, y, len(keys))
+    for port, key in zip(ports(result["nodes"][fork]), keys):
+        result["wires"][fork][port] = key
+        result["wires"][key] = {"next": join}
+    for k, port in entrances:
+        result["wires"][k][port] = fork
+    if continuation:
+        result["wires"][join] = {"next": next(iter(continuation))}
+    validate(result)
+    return result, fork
+
+
+def parallel_regions(flow, post):
+    """Validate paired, single-entry regions before lowering to the native tree."""
+    nodes, wires = flow["nodes"], flow["wires"]
+    owners = {}
+    incoming = {key: set() for key in nodes}
+    for key, edges in wires.items():
+        for dest in edges.values():
+            incoming[dest].add(key)
+    for key, n in nodes.items():
+        if n["kind"] != "parallel":
+            continue
+        join = n["join"]
+        label = title(n)
+        if nodes.get(join, {}).get("kind") != "join" or nodes[join].get("parallel") != key:
+            raise FlowError(key, label + " · Hiányzó vagy másik csoporthoz tartozó összeváró pont.")
+        if join in owners or join not in post[key]:
+            raise FlowError(key, label + " · Minden ágnak a saját összeváró pontjába kell érkeznie.")
+        owners[join] = key
+        seen = set()
+        for port in ports(n):
+            first = wires[key][port]
+            if first == join:
+                raise FlowError(key, label + " · Az üres ágba helyezz egy feladatot: " + port)
+            region, pending = set(), [first]
+            while pending:
+                current = pending.pop()
+                if current != join and current not in region:
+                    region.add(current)
+                    pending.extend(targets(flow, current))
+            if seen & region:
+                raise FlowError(key, label + " · A párhuzamos ágakat csak az összeváró pontnál egyesítsd.")
+            for current in region:
+                if nodes[current]["kind"] in ("dialogue", "text", "reward"):
+                    raise FlowError(current, title(nodes[current]) +
+                                    " · A párbeszédet, szövegdobozt és jutalmat a párhuzamos csoport elé vagy az összevárás után helyezd.")
+                permitted = region | ({key} if current == first else set())
+                if incoming[current] - permitted:
+                    raise FlowError(current, label + " · Egy ág belső lépéséhez kívülről érkezik vezeték.")
+            seen.update(region)
+        if incoming[join] - seen:
+            raise FlowError(join, label + " · Az összeváró pontra idegen ág csatlakozik.")
+    for key, n in nodes.items():
+        if n["kind"] == "join" and owners.get(key) != n["parallel"]:
+            raise FlowError(key, title(n) + " · Az összeváró pont párhuzamos csoportja hiányzik.")
 
 
 def ordered(flow):
@@ -240,6 +458,18 @@ def import_flow(source, graph):
 
 def materialize(source, graph, flow):
     """Compile a single-entry/single-exit flow in a private copy of the package."""
+    from quest_modules import expand_flow
+    flow, owners = expand_flow(flow)
+    try:
+        return _materialize_expanded(source, graph, flow)
+    except FlowError as error:
+        error.node = owners.get(error.node, error.node)
+        raise
+
+
+def _materialize_expanded(source, graph, flow):
+    from quest_dungeons import scope_nodes
+    dungeon_scope=scope_nodes(flow)
     sequence = ordered(flow)
     nodes = flow["nodes"]
     wires = flow["wires"]
@@ -248,6 +478,13 @@ def materialize(source, graph, flow):
     for k in reversed(sequence):
         children = targets(flow, k)
         post[k] = {k} | (set.intersection(*(post[c] for c in children)) if children else set())
+    parallel_regions(flow, post)
+    for key, n in nodes.items():
+        if n["kind"] == "deadline":
+            close = n["join"]
+            first = wires[key]["body"]
+            if first == close or close not in post[first] or nodes[close].get("deadline") != key:
+                raise FlowError(key, "Az időkeret minden belső útja a saját lezárójához vezessen.")
     natives = []
     generated = set()
 
@@ -300,6 +537,43 @@ def materialize(source, graph, flow):
             visited.add(k)
             n = nodes[k]
             kind = n["kind"]
+            if kind == "deadline":
+                close = n["join"]
+                common = next(v for v in sequence if v != k and v in post[k])
+                body = section(wires[k]["body"], close)
+                body.append(emit({"id":close, "kind":"success"}))
+                visited.add(close)
+                main = emit({"id":k+".body", "kind":"sequence", "children":body})
+                timer = emit({"id":k+".timer", "kind":"timer", "duration":n["duration"]})
+                caption(timer, title(n))
+                fail = emit({"id":k+".fail", "kind":"failure"})
+                timeout = emit({"id":k+".clock", "kind":"sequence", "children":[timer,fail]})
+                race = emit({"id":k+".race", "kind":"parallel", "parallel":"first_terminal", "children":[main,timeout]})
+                recovered = emit({"id":k+".recovered", "kind":"success"})
+                result.append(emit({"id":k+".recover", "kind":"recovery", "children":[race,recovered]}))
+                arms = []
+                for port, start in (("yes",wires[close]["next"]),("no",wires[k]["timeout"])):
+                    ids = section(start, common)
+                    arms.append(emit({"id":k+".arm."+port, "kind":"sequence", "children":ids}
+                                     if ids else {"id":k+".arm."+port, "kind":"success"}))
+                result.append(emit({"id":k+".branch", "kind":"branch", "branches":[
+                    {"when":{"op":"node_completed","key":close}, "child":arms[0]}], "fallback":arms[1]}))
+                k = common
+                continue
+            if kind == "deadline_end":
+                raise FlowError(k, "Az időkeret lezárójához a saját csoportján át érkezz.")
+            if kind == "parallel":
+                join = n["join"]
+                arms = []
+                for port in ports(n):
+                    ids = section(wires[k][port], join)
+                    arms.append(emit({"id": k + ".arm." + port, "kind": "sequence", "children": ids}))
+                result.append(emit({"id": k, "kind": "parallel", "parallel": "all", "children": arms}))
+                visited.add(join)
+                k = wires[join]["next"]
+                continue
+            if kind == "join":
+                raise ValueError(title(n) + " · Az összeváró pontra a saját párhuzamos csoportján át érkezz.")
             if kind in ("dialogue", "condition"):
                 branch_key = k + ".branch"
                 out = ports(n)
@@ -325,13 +599,17 @@ def materialize(source, graph, flow):
                     caption(k, prompt)
                     conditions = [{"op": "choice_is", "key": subject, "value": p} for p in out[:-1]]
                 else:
-                    if n.get("test") not in nodes or nodes[n["test"]]["kind"] != "task":
-                        raise ValueError(title(n) + " · Válassz egy feladatot a feltételhez.")
-                    if graph.get("repeatable"):
-                        raise ValueError(
-                            "Ismételhető küldetésben a tartós feladatjelző korábbi teljesítésből is megmaradhat. Válassz párbeszédes elágazást."
-                        )
-                    conditions = [{"op": "has_flag", "key": task_flag(graph, n["test"])}]
+                    check_condition(n, nodes, building=True)
+                    operands = [{"op": "has_flag", "key": nodes[t]["flag"]}
+                                if nodes[t]["kind"] == "state" and nodes[t].get("scope") == "character"
+                                else {"op": "node_completed", "key": t} for t in condition_tasks(n)]
+                    mode = n.get("mode", "all_of")
+                    predicate = {"op": mode, "children": operands}
+                    if mode in ("exactly_n", "at_least_n"):
+                        predicate["required"] = n["required"]
+                    elif len(operands) == 1:
+                        predicate = operands[0]
+                    conditions = [predicate]
                 join = next(v for v in sequence if v != k and v in post[k])
                 arm_ids = []
                 for p in out:
@@ -374,11 +652,12 @@ def materialize(source, graph, flow):
                         "goal": n["goal"],
                     },
                 )
-                if any(t.get("test") == k for t in nodes.values()):
-                    flags = native.setdefault("completion_flags", [])
-                    flag = task_flag(graph, k)
-                    if flag not in flags:
-                        flags.append(flag)
+                if k in dungeon_scope:
+                    if "_dungeon" not in flow or n["subject"] == "*" or n["event"] not in ("mob_killed","boss_defeated"):
+                        raise FlowError(k,"A kazamatafeladat konkrét ellenfelet és kazamatakötést igényel.")
+                    native["objective"]["subject"] = "dungeon."+graph["mission"]+"."+native["objective"]["subject"]
+                if "distinct" in n:
+                    native["objective"]["distinct"] = n["distinct"]
             elif kind == "reward":
                 reward = native.get("reward", k)
                 native.update(kind="reward", reward=reward)
@@ -387,10 +666,19 @@ def materialize(source, graph, flow):
                 rewards[reward] = deepcopy(n["bundle"])
             elif kind == "timer":
                 native.update(kind="timer", duration=n["duration"])
+            elif kind == "state":
+                native.update(kind="success")
+                if n.get("scope") == "character":
+                    native["completion_flags"] = [n["flag"]]
+            elif kind == "fail":
+                native.update(kind="failure")
+            elif kind == "dungeon_entry":
+                native.update(kind="objective", objective={"event":"area_discovered", "subject":"dungeon."+graph["mission"]+".entered", "goal":1})
             else:
                 raise ValueError("Nem fordítható lépés: " + title(n))
             result.append(emit(native))
-            caption(k, n["speaker"] + " · " + n["line"] if kind == "text" else title(n))
+            if kind != "state":
+                caption(k, n["speaker"] + " · " + n["line"] if kind == "text" else title(n))
             k = wires[k]["next"]
         return result
 

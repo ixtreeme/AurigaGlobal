@@ -62,7 +62,8 @@ enum class ConditionKind : uint8_t
     Subgraph,
     Not,
     Xor,
-    ExactlyN
+    ExactlyN,
+    NodeCompleted
 };
 enum class NodeKind : uint8_t
 {
@@ -160,7 +161,8 @@ struct FactKey
     enum class Kind : uint8_t
     {
         Flag,
-        Choice
+        Choice,
+        Node
     };
     Kind kind = Kind::Flag;
     std::string name;

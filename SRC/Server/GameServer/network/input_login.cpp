@@ -1,4 +1,5 @@
 #include "stdafx.h"
+#include "../dungeon/native/Runtime.hpp"
 #include "DungeonArrival.hpp"
 #include "../ecs/services/MapLocationService.hpp"
 #include "../world/MapAtlas.hpp"
@@ -650,8 +651,8 @@ static void FinishEntergame(LPDESC d, entt::entity ch)
 #ifdef ENABLE_ATLAS_BOSS
 	ecs::map::PublishBossAtlas(ecs::MapWorld::instance().MapRuntime().Metadata(), ch);
 #endif
+	NativeDungeon::OnLogin(ch);
 #ifdef ENABLE_CPP_DUNGEON_RAZOR93
-
 	COrcsDungeon::instance().OnPlayerLogin(ch);
 	CTritonTempleDungeon::instance().OnPlayerLogin(ch);
 	CValentineDungeon::instance().OnPlayerLogin(ch);

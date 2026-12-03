@@ -206,6 +206,7 @@ void WriteCondition(Writer &w, const Condition &c)
     case ConditionKind::HasFlag:
     case ConditionKind::NotFlag:
     case ConditionKind::Subgraph:
+    case ConditionKind::NodeCompleted:
         w.Text(c.key);
         break;
     case ConditionKind::ChoiceIs:
@@ -245,6 +246,7 @@ Condition ReadCondition(Reader &r, size_t &conditions, size_t depth = 0)
     case ConditionKind::HasFlag:
     case ConditionKind::NotFlag:
     case ConditionKind::Subgraph:
+    case ConditionKind::NodeCompleted:
         c.key = r.Key();
         break;
     case ConditionKind::ChoiceIs:
@@ -469,7 +471,7 @@ Definition ReadDefinition(Reader &r, uint16_t graphSchema, size_t &packageItems)
 Writer WritePresentation(const PresentationCatalog &p)
 {
     Writer w;
-    w.U32(uint32_t(p.locales.size()));
+    if (!p.externalText) w.U32(uint32_t(p.locales.size()));
     for (const auto &[locale, texts] : p.locales)
     {
         w.Text(locale);
@@ -491,14 +493,25 @@ Writer WritePresentation(const PresentationCatalog &p)
         {
             w.Text(objective.node);
             w.Text(objective.titleKey);
+            if (p.externalText)
+            {
+                w.Text(objective.speakerKey);
+                w.U32(uint32_t(objective.answerKeys.size()));
+                for (const auto &[choice, key] : objective.answerKeys)
+                {
+                    w.Text(choice);
+                    w.Text(key);
+                }
+            }
         }
     }
     return w;
 }
-PresentationCatalog ReadPresentation(Reader &r)
+PresentationCatalog ReadPresentation(Reader &r, bool external)
 {
     PresentationCatalog p;
-    const auto locales = r.Count(PackageLimits::Locales);
+    p.externalText = external;
+    const auto locales = external ? 0 : r.Count(PackageLimits::Locales);
     size_t total = 0;
     for (size_t i = 0; i < locales; ++i)
     {
@@ -527,7 +540,18 @@ PresentationCatalog ReadPresentation(Reader &r)
         {
             auto node = r.Key();
             auto text = r.Key();
-            m.objectives.push_back({std::move(node), std::move(text)});
+            ObjectivePresentation row{std::move(node), std::move(text)};
+            if (external)
+            {
+                row.speakerKey = r.Text(96);
+                const auto answers = r.Count(8);
+                for (size_t k = 0; k < answers; ++k)
+                {
+                    auto choice = r.Key();
+                    Need(row.answerKeys.emplace(std::move(choice), r.Key()).second, "Duplicate answer caption");
+                }
+            }
+            m.objectives.push_back(std::move(row));
         }
         Need(p.missions.emplace(std::move(key), std::move(m)).second, "Duplicate mission presentation");
     }
@@ -601,7 +625,8 @@ struct PackageCodec
         std::sort(p->graphs_.begin(), p->graphs_.end(),
                   [](const auto &a, const auto &b) { return a->Source().id < b->Source().id; });
         const auto &presentation = source.presentation;
-        Need(!presentation.locales.empty() && presentation.locales.size() <= PackageLimits::Locales &&
+        Need(presentation.externalText ? presentation.locales.empty() :
+             !presentation.locales.empty() && presentation.locales.size() <= PackageLimits::Locales &&
                  presentation.locales.contains(source.manifest.defaultLocale),
              "Missing/default locale or locale limit");
         Need(presentation.missions.size() == source.missions.size(),
@@ -622,7 +647,8 @@ struct PackageCodec
             const auto &m = found->second;
             const auto textKey = [&](const std::string &key)
             {
-                Need(IsIdentifier(key), "Invalid presentation text key");
+                Need(IsIdentifier(key) && (!presentation.externalText || key.starts_with("ms.")),
+                     "Invalid presentation text key");
                 for (const auto &[locale, texts] : presentation.locales)
                     Need(texts.contains(key), "Missing localization key in a declared locale");
             };
@@ -635,6 +661,21 @@ struct PackageCodec
                 Need(graph->Find(objective.node) != NoNode && nodes.insert(objective.node).second,
                      "Unknown/duplicate presentation node");
                 textKey(objective.titleKey);
+                if (!objective.speakerKey.empty() || !objective.answerKeys.empty())
+                {
+                    Need(presentation.externalText, "Dialogue text references require external localization");
+                    if (!objective.speakerKey.empty())
+                        textKey(objective.speakerKey);
+                    const auto &node = graph->Nodes()[graph->Find(objective.node)].value;
+                    const auto &choices = graph->Source().choices;
+                    const auto it = choices.find(node.objective.subject);
+                    for (const auto &[choice, key] : objective.answerKeys)
+                    {
+                        Need(node.kind == NodeKind::Objective && node.objective.event == EventKind::DialogueChoiceCommitted &&
+                             it != choices.end() && std::ranges::find(it->second, choice) != it->second.end(), "Unknown choice for answer caption");
+                        textKey(key);
+                    }
+                }
             }
         }
         return p;
@@ -685,7 +726,7 @@ struct PackageCodec
             payload.AddSection(Section::Manifest, manifest);
             payload.AddSection(Section::Graphs, graphs, graphSchema);
             payload.AddSection(Section::Requirements, requirements);
-            payload.AddSection(Section::Presentation, WritePresentation(package->presentation_));
+            payload.AddSection(Section::Presentation, WritePresentation(package->presentation_), package->presentation_.externalText ? 2 : 1);
             Writer w;
             w.Raw(Magic);
             w.U16(Format);
@@ -731,6 +772,7 @@ struct PackageCodec
             Need(r.U64() == 0, "Nonzero reserved header");
             Need(Digest(bytes) == expected, "Package SHA-256 mismatch");
             std::map<uint16_t, std::span<const uint8_t>> parts;
+            bool externalText = false;
             std::set<uint16_t> seen;
             for (size_t i = 0; i < sections; ++i)
             {
@@ -741,7 +783,9 @@ struct PackageCodec
                 auto part = r.Part(PackageLimits::Bytes);
                 if (type >= uint16_t(Section::Manifest) && type <= uint16_t(Section::Presentation))
                 {
-                    const auto supported = type == uint16_t(Section::Graphs) ? graphSchema : 1;
+                    if (type == uint16_t(Section::Presentation)) externalText = version == 2;
+                    const auto supported = type == uint16_t(Section::Graphs) ? graphSchema :
+                        type == uint16_t(Section::Presentation) && externalText ? 2 : 1;
                     Need(version == supported && flags == Required, "Unsupported/malformed required section");
                     parts.emplace(type, part.bytes);
                 }
@@ -778,7 +822,7 @@ struct PackageCodec
             }
             graphs.End();
             Reader presentation{parts.at(uint16_t(Section::Presentation))};
-            source.presentation = ReadPresentation(presentation);
+            source.presentation = ReadPresentation(presentation, externalText);
             auto package = Validate(source);
             package->digest_ = expected;
             result.package = std::move(package);

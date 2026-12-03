@@ -83,17 +83,29 @@ def objective_subject(event, target):
     return prefix + ".".join(map(str, values))
 
 
-def add_objective(source, graph, title, event, target, count):
-    if not title.strip() or not 1 <= count <= 1_000_000_000:
-        raise ValueError("Adj meg egy célnevet és 1–1 000 000 000 közötti darabszámot.")
+def check_counter(subject, count, distinct):
+    if type(count) is not int or type(distinct) is not bool or not 1 <= count <= 1_000_000_000:
+        raise ValueError("A darabszám 1 és 1 000 000 000 közötti egész szám lehet.")
+    if distinct and count > 2048:
+        raise ValueError("Legfeljebb 2048 különböző célponttípus számolható.")
+    if distinct and subject != "*" and count > 1:
+        raise ValueError("Több különböző típus számolásához válaszd a Bármelyik célpontot.")
+
+
+def add_objective(source, graph, title, event, target, count, distinct=False):
+    if not title.strip():
+        raise ValueError("Adj meg egy célnevet.")
     root = next(n for n in graph["nodes"] if n["id"] == graph["root"])
     if root["kind"] != "sequence":
         raise ValueError("Ehhez a művelethez sorrendben teljesítendő célokból álló küldetés szükséges.")
     subject = objective_subject(event, target.strip())
+    check_counter(subject, count, distinct)
     node = "step." + uuid4().hex
     title_key = node + ".title"
     graph["nodes"].append({"id": node, "kind": "objective",
                            "objective": {"event": event, "subject": subject, "goal": count}})
+    if distinct:
+        graph["nodes"][-1]["objective"]["distinct"] = True
     final = root["children"][-1] if root["children"] else None
     if any(n["id"] == final and n["kind"] == "reward" for n in graph["nodes"]):
         root["children"].insert(-1, node)
@@ -151,7 +163,7 @@ def check_source(data):
     return data
 
 
-def runtime_config(source, rules):
+def runtime_config(source, rules, board=None):
     if not 1 <= len(source["missions"]) <= 32:
         raise ValueError("A játékbeli napló egy csomagból 1–32 küldetést tud betölteni.")
     rows = []
@@ -163,6 +175,12 @@ def runtime_config(source, rules):
             name = source["presentation"]["locales"][source["default_locale"]][title]
             raise ValueError(f"Adj meg érvényes küldetésadót és belépési szintet ehhez a küldetéshez: {name}")
         rows.append({"code": code, "version": graph["version"], "npc_race": npc, "min_level": level})
+        flow = (board or {}).get("cards",{}).get(code,{}).get("flow")
+        if flow:
+            from quest_dungeons import runtime_binding
+            dungeon = runtime_binding(flow)
+            if dungeon:
+                rows[-1]["dungeon"] = dungeon
     return {"version": 1, "package": "mission.aurmission", "missions": rows}
 
 
@@ -196,12 +214,65 @@ def source_digest(source):
     return sha256(json.dumps(source, sort_keys=True, ensure_ascii=False).encode("utf-8")).hexdigest()
 
 
-def build_draft(compiler, source, rules, directory, board=None):
+def supports_map_entry(compiler):
+    """Earlier Map-ECS compilers predate the MapEntry adapter and locale-key presentation."""
+    with tempfile.TemporaryDirectory() as temp:
+        schema = Path(temp) / "schema.json"
+        result = subprocess.run([compiler, "schema", schema], capture_output=True, text=True, encoding="utf-8",
+                                errors="replace", timeout=45, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        if result.returncode:
+            raise ValueError((result.stderr or result.stdout).strip() or f"Fordítóhiba ({result.returncode})")
+        return any(entry["name"] == "event.area_discovered" and entry["gameplay_bound"]
+                   for entry in read_json(schema)["types"])
+
+
+def map_ecs_presentation(wire, tables):
+    """Embed translations and fold speaker/answers into the ECS journal caption."""
+    primary = wire["default_locale"]
+    available = {lang: table for lang, table in tables.items() if lang == primary or any(table.values())}
+    localized = {lang: {} for lang in available}
+    missions = {}
+    for code, mission in wire["presentation"]["missions"].items():
+        result = missions[code] = {"title": mission["title"], "summary": mission["summary"], "objectives": []}
+        for row in mission["objectives"]:
+            result["objectives"].append({"node": row["node"], "title": row["title"]})
+        for lang, table in available.items():
+            def translated(key):
+                return table.get(key) or tables[primary][key]
+            texts = localized[lang]
+            for key in (mission["title"], mission["summary"]):
+                texts[key] = translated(key)
+            for row in mission["objectives"]:
+                key = row["title"]
+                caption = translated(key)
+                if "speaker" in row:
+                    caption = translated(row["speaker"]) + " · " + caption
+                    if list(row["answers"]) != ["OK"]:
+                        caption += "\n" + "\n".join(f"{token}. {translated(answer)}" for token, answer in row["answers"].items())
+                texts[key] = caption
+    return {**wire, "schema": 1, "presentation": {"missions": missions, "locales": localized}}
+
+
+def build_draft(compiler, source, rules, directory, board=None, locale_folder=None, *, maps=None, map_ecs=False):
+    from mission_locales import localize, read_tables, write_tables
+    if maps is not None and board is not None:
+        from map_catalog import validate_maps
+        validate_maps(board, maps)
     if board is not None and any("flow" in card for card in board["cards"].values()):
         from quest_flow import package_source
         source = package_source(source, board)
-    runtime = runtime_config(source, rules)
-    components = [source, runtime]
+    runtime = runtime_config(source, rules, board)
+    translations = read_tables(locale_folder, source["package"]) if locale_folder else {}
+    wire, tables = localize(source, board, translations)
+    components = [source, runtime, tables]
+    if map_ecs:
+        if supports_map_entry(compiler):
+            # Keep modern exports distinct from earlier bundles in map-ecs-csomagok.
+            components.append(wire)
+        else:
+            if any("dungeon" in row for row in runtime["missions"]):
+                raise ValueError("Ez a régi Map-ECS fordító nem tud külön Studio-kazamatapéldányt létrehozni.")
+            wire = map_ecs_presentation(wire, tables)
     if board is not None:
         components.append(board)
     content = json.dumps(components, sort_keys=True, ensure_ascii=False).encode("utf-8")
@@ -210,7 +281,8 @@ def build_draft(compiler, source, rules, directory, board=None):
     with tempfile.TemporaryDirectory(dir=directory) as temp:
         bundle = Path(temp) / "csomag"
         bundle.mkdir()
-        compile_source(compiler, source, bundle, check_events=True)
+        compile_source(compiler, wire, bundle, check_events=True)
+        write_tables(bundle / "locale", source["package"], tables)
         save_draft(bundle / "typed_mission_runtime.json", runtime)
         save_draft(bundle / "forras.json", source)
         if board is not None:
@@ -220,6 +292,8 @@ def build_draft(compiler, source, rules, directory, board=None):
         try:
             bundle.rename(target)
         except OSError:
-            if not target.is_dir() or any((target / p.name).read_bytes() != p.read_bytes() for p in bundle.iterdir()):
+            files = {p.relative_to(bundle) for p in bundle.rglob("*") if p.is_file()}
+            existing = {p.relative_to(target) for p in target.rglob("*") if p.is_file()}
+            if files != existing or any((target / p).read_bytes() != (bundle / p).read_bytes() for p in files):
                 raise
     return target

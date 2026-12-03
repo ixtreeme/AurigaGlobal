@@ -1,0 +1,161 @@
+{
+  "date": "2026-11-30",
+  "endpoint": "127.0.0.1:3307",
+  "datadir": "D:\\AurigaGlobal\\Server2-Local\\run\\mariadb\\data",
+  "table": "player.skill_proto",
+  "source": "C:\\Users\\ixtre\\Desktop\\Razi_SLQ_módosítás\\skill_color.sql",
+  "source_sha256": "0bd9db4cd524178c566aada86e4dc26dad100370228355554b4736da2d464a35",
+  "source_rows": 157,
+  "before_rows": 132,
+  "after_rows": 157,
+  "inserted_ids": [
+    180,
+    181,
+    182,
+    183,
+    184,
+    185,
+    186,
+    187,
+    188,
+    189,
+    190,
+    191,
+    192,
+    193,
+    194,
+    195,
+    196,
+    197,
+    198,
+    199,
+    200,
+    201,
+    202,
+    203,
+    204
+  ],
+  "existing_rows_unchanged": 132,
+  "full_source_matches_target": true,
+  "warnings": 0,
+  "backup": "D:\\AurigaGlobal\\Server2-Local\\run\\backups\\skill-proto-20261130-164532",
+  "backup_row_restore_verified": true,
+  "before_content_sha256": "1f4c756fa299b5eeca2a9e6ba645b1c8fc6f03b7061ff60f9e8c85367560ad43",
+  "after_content_sha256": "15c86e5dc4a13d42cdf2f597abb57fde2c74c3857e030eea4dd963314f5e0b26",
+  "schema_sha256": "44e30177db2a504e2abf2d0a8e3c8f463af1e9ffe0493f0de56855c9812f3a10",
+  "schema_unchanged": true,
+  "idempotency_inserted_rows": 0,
+  "database_boot_query_rows": 157,
+  "database_boot_query_columns": 30,
+  "new_point_labels_and_runtime_string_limits": "PASS",
+  "new_skills": [
+    {
+      "id": 180,
+      "name": "Steel Defense"
+    },
+    {
+      "id": 181,
+      "name": "Battle Evasion"
+    },
+    {
+      "id": 182,
+      "name": "Battle Power"
+    },
+    {
+      "id": 183,
+      "name": "Deadly Precision"
+    },
+    {
+      "id": 184,
+      "name": "Energy Slash"
+    },
+    {
+      "id": 185,
+      "name": "Flame Blade"
+    },
+    {
+      "id": 186,
+      "name": "Spirit Blade"
+    },
+    {
+      "id": 187,
+      "name": "Lightning Slash"
+    },
+    {
+      "id": 188,
+      "name": "Blood Moon Blade"
+    },
+    {
+      "id": 189,
+      "name": "Heavenly Strike"
+    },
+    {
+      "id": 190,
+      "name": "Storm Strike"
+    },
+    {
+      "id": 191,
+      "name": "Flame Burst"
+    },
+    {
+      "id": 192,
+      "name": "Thunderous Ground Strike"
+    },
+    {
+      "id": 193,
+      "name": "Celestial Siege"
+    },
+    {
+      "id": 194,
+      "name": "Lightning Fervor"
+    },
+    {
+      "id": 195,
+      "name": "Dragon Chain"
+    },
+    {
+      "id": 196,
+      "name": "Crimson Volley"
+    },
+    {
+      "id": 197,
+      "name": "Azure Shockwave"
+    },
+    {
+      "id": 198,
+      "name": "Blood Sigil"
+    },
+    {
+      "id": 199,
+      "name": "Meteor Tempest"
+    },
+    {
+      "id": 200,
+      "name": "Yin and Yang"
+    },
+    {
+      "id": 201,
+      "name": "Lightning Step"
+    },
+    {
+      "id": 202,
+      "name": "Vengeance of Metins"
+    },
+    {
+      "id": 203,
+      "name": "Bane of Bosses"
+    },
+    {
+      "id": 204,
+      "name": "Bane of Half-Humans"
+    }
+  ],
+  "migration": "D:\\AurigaGlobal\\LiveWork\\AurigaGlobal\\db\\migrations\\20261130_missing_skill_proto.sql",
+  "migration_sha256": "bc6469a9ee646519123c1ef308059f414e0ff6a4553a230735c9cce4580c7c3b",
+  "not_run": [
+    "Native test suite",
+    "Unity compilation and validators",
+    "In-game skill use"
+  ],
+  "runtime_restarted": false
+}

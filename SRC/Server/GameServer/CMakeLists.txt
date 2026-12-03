@@ -27,6 +27,28 @@ target_sources(GameServer PRIVATE world/AtlasActions.cpp item/TypedWorldUtilitie
 target_sources(GameServer PRIVATE social/SocialActions.cpp social/TypedChatLinks.cpp social/TypedQuiz.cpp item/TypedStoneExchange.cpp)
 target_sources(GameServer PRIVATE social/SocialHistory.cpp social/SocialHistoryCrypto.cpp)
 target_sources(GameServer PRIVATE dungeon/DungeonUi.cpp)
+target_sources(GameServer PRIVATE dungeon/native/Runtime.cpp dungeon/native/SourceCutover.cpp dungeon/native/Program.cpp dungeon/native/Programs.generated.cpp)
+add_executable(NativeDungeonProgramTests EXCLUDE_FROM_ALL
+    ${CMAKE_SOURCE_DIR}/tests/server/NativeDungeonProgramTests.cpp
+    dungeon/native/Program.cpp dungeon/native/Programs.generated.cpp)
+add_test(NAME native_dungeon_programs COMMAND NativeDungeonProgramTests)
+add_executable(NativeDungeonParityTests EXCLUDE_FROM_ALL
+    ${CMAKE_SOURCE_DIR}/tests/server/NativeDungeonParityTests.cpp
+    dungeon/native/Program.cpp dungeon/native/Programs.generated.cpp quest/quest_source.cpp)
+target_link_libraries(NativeDungeonParityTests PRIVATE LUA)
+add_test(NAME native_dungeon_parity COMMAND NativeDungeonParityTests)
+add_executable(NativeDungeonCutoverTests EXCLUDE_FROM_ALL
+    ${CMAKE_SOURCE_DIR}/tests/server/NativeDungeonCutoverTests.cpp dungeon/native/SourceCutover.cpp
+    dungeon/native/Program.cpp dungeon/native/Programs.generated.cpp)
+target_link_libraries(NativeDungeonCutoverTests PRIVATE OpenSSL::Crypto)
+add_test(NAME native_dungeon_cutover COMMAND NativeDungeonCutoverTests)
+
+if(MSVC)
+    target_compile_options(NativeDungeonProgramTests PRIVATE /utf-8)
+    target_compile_options(NativeDungeonCutoverTests PRIVATE /utf-8)
+    target_compile_options(NativeDungeonParityTests PRIVATE /utf-8)
+endif()
+
 target_sources(GameServer PRIVATE combat/DeathRecap.cpp)
 add_executable(LegacyItemBoundaryTests EXCLUDE_FROM_ALL ${CMAKE_SOURCE_DIR}/tests/server/LegacyItemBoundaryTests.cpp)
 target_link_libraries(LegacyItemBoundaryTests PRIVATE EnTT::EnTT)
@@ -337,7 +359,34 @@ add_executable(MissionPackageTests EXCLUDE_FROM_ALL
     mission/MissionRuntime.cpp
     mission/MissionCheckpoint.cpp
 )
-foreach(_mission_package_target MissionCompiler MissionPackageTests)
+add_executable(MissionStudioRuntimeTests EXCLUDE_FROM_ALL
+    ${CMAKE_SOURCE_DIR}/tests/server/MissionStudioRuntimeTests.cpp
+    ${_mission_package_sources}
+    mission/MissionConditionEvaluator.cpp
+    mission/MissionEventRouter.cpp
+    mission/MissionRuntime.cpp
+    mission/MissionCheckpoint.cpp
+    mission/MissionCheckpointCodec.cpp
+)
+add_executable(MissionStudioSystemsTests EXCLUDE_FROM_ALL
+    ${CMAKE_SOURCE_DIR}/tests/server/MissionStudioSystemsTests.cpp
+    ${_mission_package_sources}
+    mission/MissionConditionEvaluator.cpp
+    mission/MissionEventRouter.cpp
+    mission/MissionRuntime.cpp
+    mission/MissionCheckpoint.cpp
+    mission/MissionCheckpointCodec.cpp
+)
+add_executable(MissionStudioDungeonTests EXCLUDE_FROM_ALL
+    ${CMAKE_SOURCE_DIR}/tests/server/MissionStudioDungeonTests.cpp
+    ${_mission_package_sources}
+    mission/MissionConditionEvaluator.cpp mission/MissionEventRouter.cpp
+    mission/MissionRuntime.cpp mission/MissionCheckpoint.cpp mission/MissionCheckpointCodec.cpp
+    mission/MissionDungeonBinding.cpp
+    mission/MissionDungeonController.cpp
+)
+target_link_libraries(MissionStudioDungeonTests PRIVATE EnTT::EnTT)
+foreach(_mission_package_target MissionCompiler MissionPackageTests MissionStudioRuntimeTests MissionStudioSystemsTests MissionStudioDungeonTests)
     target_include_directories(${_mission_package_target} PRIVATE ${AURIGA_MISSION_JSON_INCLUDE})
     target_link_libraries(${_mission_package_target} PRIVATE Threads::Threads OpenSSL::Crypto)
     if(TARGET auriga_sanitizers)
@@ -358,7 +407,9 @@ set(_mission_persistence_sources
     mission/MissionRewardBinding.cpp
 )
 # The typed Mission coordinator and SQL integration use the same kernel/store.
-target_sources(GameServer PRIVATE mission/TypedMissionItems.cpp mission/MissionProgression.cpp mission/TypedMissionWire.cpp mission/TypedMissionRuntime.cpp mission/MissionPersistence.cpp)
+target_sources(GameServer PRIVATE mission/TypedMissionItems.cpp mission/MissionProgression.cpp mission/TypedMissionWire.cpp mission/TypedMissionRuntime.cpp mission/MissionPersistence.cpp mission/MissionDungeon.cpp)
+target_sources(GameServer PRIVATE mission/MissionDungeonBinding.cpp)
+target_sources(GameServer PRIVATE mission/MissionDungeonController.cpp)
 target_sources(ItemPersistenceSqlTests PRIVATE ${_mission_persistence_sources} mission/MissionPersistence.cpp mission/TypedMissionItems.cpp mission/MissionProgression.cpp mission/TypedMissionWire.cpp)
 target_include_directories(ItemPersistenceSqlTests PRIVATE ${AURIGA_MISSION_JSON_INCLUDE})
 target_link_libraries(ItemPersistenceSqlTests PRIVATE Threads::Threads)
@@ -476,6 +527,12 @@ if(Python3_Interpreter_FOUND)
         ${CMAKE_SOURCE_DIR}/tests/server/MissionPackageToolsTests.py
         --compiler $<TARGET_FILE:MissionCompiler>
         --source ${CMAKE_SOURCE_DIR}/config/mission_engine_package.example.json)
+    add_test(NAME mission_studio_authoring COMMAND ${Python3_EXECUTABLE} -B
+        ${CMAKE_SOURCE_DIR}/tests/server/MissionStudioAuthoringTests.py
+        --compiler $<TARGET_FILE:MissionCompiler>
+        --runtime $<TARGET_FILE:MissionStudioRuntimeTests>
+        --systems-runtime $<TARGET_FILE:MissionStudioSystemsTests>
+        --dungeon-runtime $<TARGET_FILE:MissionStudioDungeonTests>)
     add_test(NAME server_config_tools COMMAND ${Python3_EXECUTABLE} -B ${CMAKE_SOURCE_DIR}/tests/server/ServerConfigToolsTests.py)
     add_test(NAME server_package_tools COMMAND ${Python3_EXECUTABLE} -B ${CMAKE_SOURCE_DIR}/tests/server/ServerPackageToolsTests.py --checker $<TARGET_FILE:ServerPackageCheck>)
     add_test(NAME quest_source_migration COMMAND ${Python3_EXECUTABLE} -B ${CMAKE_SOURCE_DIR}/tests/server/QuestSourceMigrationTests.py --checker $<TARGET_FILE:ServerPackageCheck>)
@@ -1326,11 +1383,14 @@ foreach(_map_runtime_fixture IN LISTS _server_test_targets)
     target_link_libraries(${_map_runtime_fixture} PRIVATE AurigaMapRuntime)
 endforeach()
 add_custom_target(ServerTests DEPENDS ${_server_test_targets})
+add_dependencies(ServerTests MissionStudioRuntimeTests MissionStudioSystemsTests MissionStudioDungeonTests)
 add_dependencies(ServerTests ContainerOpeningTests)
 add_dependencies(ServerTests TokenRedemptionTests SocketMaintenanceTests SocketInsertionTests)
 add_dependencies(ServerTests ServerPackageCheck MissionCheck MissionCompiler ItemKeyTests ItemCatalogTests RefinementProfileTests BonusProfileTests AccessorySocketTests ConsumableTests AutomaticRecoveryTests TimedEffectTests ToggleEffectTests SkillBookTests RefinementRecipeTests MobDropTests QuestItemTests SocketStoneTests CostumeTests GatheringItemTests PolymorphItemTests SoulItemTests CompanionItemTests GrowthPetTests PetCareTests PetLifecycleTests SocketServiceTests InstanceAttributeTests PersistentItemTests TypedInventoryWireTests TypedGroundTests ItemPersistenceSqlTests ItemBenchTool ContainerTests CurrencyTokenTests CatalogSnapshotTests CatalogSqlReaderTests CatalogEditorTool)
 get_property(_server_tests DIRECTORY PROPERTY TESTS)
 set_tests_properties(${_server_tests} PROPERTIES LABELS server TIMEOUT 60)
+# Compare every native dungeon handler against Lua across all scenario variants.
+set_tests_properties(native_dungeon_parity PROPERTIES TIMEOUT 300)
 if(TEST item_catalog_runtime_mariadb)
     set_tests_properties(item_catalog_runtime_mariadb PROPERTIES TIMEOUT 180 LABELS "server;integration")
 endif()

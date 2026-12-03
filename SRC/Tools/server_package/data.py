@@ -191,6 +191,8 @@ class DataBuilder:
             self.quest_report['dungeon_check'] = checked['check']
         for relative in result['dungeon_fixes']['custom']:
             self.notes.append('Dungeon fix skipped for custom source: ' + relative)
+        from .native_dungeons import install_native_dungeons
+        result['native_dungeons'] = install_native_dungeons(data)
         result['quest_migration'] = self.quest_report
         return result
 

@@ -103,3 +103,30 @@ function kill(vnum)
     end
     error('missing mob '..vnum)
 end
+
+-- The serving content now uses persistent typed items. Retain this historical
+-- Lua oracle so the AOT migration can be compared against its reviewed source.
+d.typed_check_entrance=d.check_entrance
+d.typed_ticket_name=function() return 'test-ticket' end
+d.typed_enter=function() joins=joins+1; return true end
+d.typed_item_cleanup=function() end
+d.typed_item_target=function(race,vid)
+    local target=vid or selected
+    if monsters[target] and monsters[target].vnum==race then selected=target;return target end
+    return nil
+end
+pc.typed_dungeon_item_redeem=function() removed=removed+1;return true end
+pc.typed_dungeon_item_exchange=function(costs,grants)
+    for _,grant in ipairs(grants) do
+        local key=grant[1]..':'..grant[2];rewards[key]=(rewards[key] or 0)+grant[4]
+    end
+    return true
+end
+pc.typed_item_grant=function(category,id,level,count)
+    local key=category..':'..id;rewards[key]=(rewards[key] or 0)+count
+end
+game.drop_typed_item=function(category,id,level,count)
+    local key=category..':'..id;drops[key]=(drops[key] or 0)+count;return true
+end
+npc.set_vid_attack_mul=function() end
+npc.set_vid_damage_mul=function() end

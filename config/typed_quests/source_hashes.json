@@ -13,8 +13,8 @@
     ]
   },
   "begin_weapons.lua": {
-    "original_sha256": "5502646dfaa62138eb5cfc8a4781b0744515afdf37ac6183eb4b311deb02f8f8",
-    "resource": "login/begin_weapons.lua"
+    "resource": "login/begin_weapons.lua",
+    "original_sha256": "5502646dfaa62138eb5cfc8a4781b0744515afdf37ac6183eb4b311deb02f8f8"
   },
   "change_yang.lua": {
     "resource": "item/change_yang.lua",

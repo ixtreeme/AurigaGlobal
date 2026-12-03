@@ -1,0 +1,1041 @@
+{
+  "schema": 1,
+  "sources": {
+    "catacombe.lua": "648491626f994a969f0e7db7f919ff5f6cb89a69508e7922995fd12fe32779e9",
+    "christmas_zone1.lua": "1719c359f2b9456d992bacfeb8442e3e984205feba77b8287b65a1751a10e800",
+    "christmas_zone2.lua": "793d9a30aed7823cb917761e64c6c1057a049c310d491bfc5f54c6ae7ce33901",
+    "deviltower_zone.lua": "b1a8241084302e1d15e2611454ccf8881dce9118a1b0f3e4308d56ef4aebc067",
+    "dragonlair_zone.lua": "1e3f44488b6e025be0626be149dcf33565abe3cca030d362de48a37fa2b916d9",
+    "dungeon_spider.lua": "cc5150103058f49c9c6ba44959d5e997224147d4afd82b3a0a7f3193c12b1e2a",
+    "enchanted_forest.lua": "3ea2d553b2af7a483234d08a01036345158e4ea0651258d20f722979dd8ea6db",
+    "meleylair_zone.lua": "ed21e2c3df265363d262e304ff3f2557ffbd7568183785d2c7c07db7cb4cecec",
+    "monkey_tower_razor93.lua": "a403bf7592098ab3e408fb7741bd3a1fe833291b9cb3b825dc55cd7edc3b91d8",
+    "nemere_zone.lua": "bc2af357dcf0c81912e8c67267b35e6a13714f11283ad1da223cadeab7e75d28",
+    "owl_zone_razor93.lua": "1e385e42a3813f59f60fc77921c82f5f3f8df0f9ceffb427838491b755bb4615",
+    "razador_zone.lua": "add8c803d53666cfe4b38ef520c22701435d7ee48d85b826e6ee85e16ab2e8c5",
+    "slime_dungeon.lua": "063886ba9e00a632548e713dad8362be4ce507155b6c9a0d83f7a54deb8e58cb",
+    "temple_ochao.lua": "1eab83fedc497a1a7c43d6851517773325c513f7c2d7a7fd18ed99e12d5481ba",
+    "underwater_zone.lua": "ee67a04518c652635322bcd2b3649359726ab961219d87bca813531abfb33426"
+  },
+  "catalog": [
+    {
+      "status": 0,
+      "type": 1,
+      "organization": 0,
+      "level_limit": [
+        30,
+        50
+      ],
+      "party_member_limit": [
+        0,
+        0
+      ],
+      "map_index": 367,
+      "map_coords": [
+        5304,
+        14424
+      ],
+      "cooldown": 0,
+      "duration": 0,
+      "entrance_map_index": 219,
+      "strength_bonus": 18,
+      "resistance_bonus": 88,
+      "required_item": [
+        0,
+        0
+      ]
+    },
+    {
+      "status": 0,
+      "type": 1,
+      "organization": 0,
+      "level_limit": [
+        35,
+        65
+      ],
+      "party_member_limit": [
+        0,
+        0
+      ],
+      "map_index": 355,
+      "map_coords": [
+        5304,
+        14424
+      ],
+      "cooldown": 900,
+      "duration": 1800,
+      "entrance_map_index": 219,
+      "strength_bonus": 18,
+      "resistance_bonus": 88,
+      "required_item": [
+        89106,
+        1
+      ]
+    },
+    {
+      "status": 0,
+      "type": 1,
+      "organization": 0,
+      "level_limit": [
+        40,
+        140
+      ],
+      "party_member_limit": [
+        0,
+        0
+      ],
+      "map_index": 66,
+      "map_coords": [
+        5305,
+        14439
+      ],
+      "cooldown": 0,
+      "duration": 0,
+      "entrance_map_index": 363,
+      "strength_bonus": 21,
+      "resistance_bonus": 89,
+      "required_item": [
+        0,
+        0
+      ]
+    },
+    {
+      "status": 0,
+      "type": 1,
+      "organization": 0,
+      "level_limit": [
+        42,
+        65
+      ],
+      "party_member_limit": [
+        0,
+        0
+      ],
+      "map_index": 352,
+      "map_coords": [
+        5304,
+        14431
+      ],
+      "cooldown": 2400,
+      "duration": 3000,
+      "entrance_map_index": 219,
+      "strength_bonus": 110,
+      "resistance_bonus": 87,
+      "required_item": [
+        71175,
+        1
+      ]
+    },
+    {
+      "status": 0,
+      "type": 1,
+      "organization": 0,
+      "level_limit": [
+        45,
+        65
+      ],
+      "party_member_limit": [
+        0,
+        0
+      ],
+      "map_index": 27,
+      "map_coords": [
+        5304,
+        14434
+      ],
+      "cooldown": 900,
+      "duration": 1800,
+      "entrance_map_index": 219,
+      "strength_bonus": 18,
+      "resistance_bonus": 88,
+      "required_item": [
+        30625,
+        1
+      ]
+    },
+    {
+      "status": 0,
+      "type": 1,
+      "organization": 0,
+      "level_limit": [
+        60,
+        75
+      ],
+      "party_member_limit": [
+        0,
+        0
+      ],
+      "map_index": 369,
+      "map_coords": [
+        5305,
+        14449
+      ],
+      "cooldown": 900,
+      "duration": 1800,
+      "entrance_map_index": 219,
+      "strength_bonus": 22,
+      "resistance_bonus": 89,
+      "required_item": [
+        76019,
+        1
+      ]
+    },
+    {
+      "status": 0,
+      "type": 1,
+      "organization": 0,
+      "level_limit": [
+        60,
+        100
+      ],
+      "party_member_limit": [
+        0,
+        0
+      ],
+      "map_index": 208,
+      "map_coords": [
+        5492,
+        14328
+      ],
+      "cooldown": 1800,
+      "duration": 1800,
+      "entrance_map_index": 219,
+      "strength_bonus": 109,
+      "resistance_bonus": 36,
+      "required_item": [
+        30179,
+        1
+      ]
+    },
+    {
+      "status": 0,
+      "type": 1,
+      "organization": 0,
+      "level_limit": [
+        72,
+        82
+      ],
+      "party_member_limit": [
+        0,
+        0
+      ],
+      "map_index": 357,
+      "map_coords": [
+        5354,
+        14536
+      ],
+      "cooldown": 1200,
+      "duration": 1800,
+      "entrance_map_index": 219,
+      "strength_bonus": 112,
+      "resistance_bonus": 88,
+      "required_item": [
+        30798,
+        1
+      ]
+    },
+    {
+      "status": 0,
+      "type": 1,
+      "organization": 0,
+      "level_limit": [
+        82,
+        102
+      ],
+      "party_member_limit": [
+        0,
+        0
+      ],
+      "map_index": 373,
+      "map_coords": [
+        5305,
+        14465
+      ],
+      "cooldown": 1200,
+      "duration": 1800,
+      "entrance_map_index": 219,
+      "strength_bonus": 21,
+      "resistance_bonus": 89,
+      "required_item": [
+        71095,
+        1
+      ]
+    },
+    {
+      "status": 0,
+      "type": 1,
+      "organization": 0,
+      "level_limit": [
+        85,
+        100
+      ],
+      "party_member_limit": [
+        0,
+        0
+      ],
+      "map_index": 216,
+      "map_coords": [
+        5495,
+        14281
+      ],
+      "cooldown": 1800,
+      "duration": 2400,
+      "entrance_map_index": 219,
+      "strength_bonus": 21,
+      "resistance_bonus": 89,
+      "required_item": [
+        30320,
+        1
+      ]
+    },
+    {
+      "status": 0,
+      "type": 1,
+      "organization": 0,
+      "level_limit": [
+        92,
+        112
+      ],
+      "party_member_limit": [
+        0,
+        0
+      ],
+      "map_index": 18,
+      "map_coords": [
+        5303,
+        14454
+      ],
+      "cooldown": 900,
+      "duration": 2400,
+      "entrance_map_index": 219,
+      "strength_bonus": 21,
+      "resistance_bonus": 89,
+      "required_item": [
+        30713,
+        1
+      ]
+    },
+    {
+      "status": 0,
+      "type": 1,
+      "organization": 0,
+      "level_limit": [
+        92,
+        112
+      ],
+      "party_member_limit": [
+        0,
+        0
+      ],
+      "map_index": 209,
+      "map_coords": [
+        5423,
+        14539
+      ],
+      "cooldown": 1800,
+      "duration": 1800,
+      "entrance_map_index": 219,
+      "strength_bonus": 22,
+      "resistance_bonus": 38,
+      "required_item": [
+        76025,
+        1
+      ]
+    },
+    {
+      "status": 0,
+      "type": 1,
+      "organization": 0,
+      "level_limit": [
+        92,
+        112
+      ],
+      "party_member_limit": [
+        0,
+        0
+      ],
+      "map_index": 210,
+      "map_coords": [
+        5495,
+        14494
+      ],
+      "cooldown": 2400,
+      "duration": 1800,
+      "entrance_map_index": 219,
+      "strength_bonus": 19,
+      "resistance_bonus": 88,
+      "required_item": [
+        30613,
+        1
+      ]
+    },
+    {
+      "status": 0,
+      "type": 1,
+      "organization": 0,
+      "level_limit": [
+        102,
+        140
+      ],
+      "party_member_limit": [
+        0,
+        0
+      ],
+      "map_index": 351,
+      "map_coords": [
+        5352,
+        14325
+      ],
+      "cooldown": 2400,
+      "duration": 3000,
+      "entrance_map_index": 219,
+      "strength_bonus": 108,
+      "resistance_bonus": 35,
+      "required_item": [
+        71174,
+        1
+      ]
+    },
+    {
+      "status": 0,
+      "type": 1,
+      "organization": 0,
+      "level_limit": [
+        120,
+        140
+      ],
+      "party_member_limit": [
+        0,
+        0
+      ],
+      "map_index": 217,
+      "map_coords": [
+        5311,
+        14499
+      ],
+      "cooldown": 900,
+      "duration": 1800,
+      "entrance_map_index": 219,
+      "strength_bonus": 18,
+      "resistance_bonus": 88,
+      "required_item": [
+        30325,
+        1
+      ]
+    },
+    {
+      "status": 0,
+      "type": 1,
+      "organization": 0,
+      "level_limit": [
+        120,
+        140
+      ],
+      "party_member_limit": [
+        0,
+        0
+      ],
+      "map_index": 218,
+      "map_coords": [
+        5370,
+        14356
+      ],
+      "cooldown": 0,
+      "duration": 0,
+      "entrance_map_index": 219,
+      "strength_bonus": 121,
+      "resistance_bonus": 124,
+      "required_item": [
+        89101,
+        1
+      ]
+    },
+    {
+      "status": 0,
+      "type": 1,
+      "organization": 0,
+      "level_limit": [
+        120,
+        140
+      ],
+      "party_member_limit": [
+        0,
+        0
+      ],
+      "map_index": 212,
+      "map_coords": [
+        5304,
+        14459
+      ],
+      "cooldown": 2400,
+      "duration": 3600,
+      "entrance_map_index": 219,
+      "strength_bonus": 108,
+      "resistance_bonus": 35,
+      "required_item": [
+        71130,
+        1
+      ]
+    },
+    {
+      "status": 0,
+      "type": 1,
+      "organization": 0,
+      "level_limit": [
+        140,
+        160
+      ],
+      "party_member_limit": [
+        1,
+        8
+      ],
+      "map_index": 161,
+      "map_coords": [
+        5370,
+        14356
+      ],
+      "cooldown": 3600,
+      "duration": 1800,
+      "entrance_map_index": 219,
+      "strength_bonus": 0,
+      "resistance_bonus": 0,
+      "required_item": [
+        30930,
+        1
+      ]
+    },
+    {
+      "status": 0,
+      "type": 1,
+      "organization": 0,
+      "level_limit": [
+        140,
+        160
+      ],
+      "party_member_limit": [
+        1,
+        8
+      ],
+      "map_index": 179,
+      "map_coords": [
+        5370,
+        14356
+      ],
+      "cooldown": 3600,
+      "duration": 1800,
+      "entrance_map_index": 219,
+      "strength_bonus": 0,
+      "resistance_bonus": 0,
+      "required_item": [
+        33014,
+        1
+      ]
+    }
+  ],
+  "locales": {
+    "it": {
+      "common.yes": "Si",
+      "common.no": "No",
+      "common.close": "Chiudi",
+      "common.unknownerr": "Errore sconosciuto.",
+      "common.hour": "ora",
+      "common.hours": "ore",
+      "common.minute": "minuto",
+      "common.minutes": "minuti",
+      "common.dungeon_1": "Hei %s, abbiamo scoperto un nuovo teritorio.[ENTER]Da qualche giorno proviamo a conquistarli[ENTER]ma non ci siamo mai riusciti.[ENTER]",
+      "common.dungeon_2": "Vuoi provare ad aiutarci perfavore?",
+      "common.dungeon_3": "Ok, ritorna da me se ci ripensi.",
+      "common.dungeon_4": "Hai giŕ un dungeon in corso.[ENTER]Desideri procedere con quello?",
+      "common.dungeon_5": "Bene, avrai bisogno di:",
+      "common.dungeon_6": "- Livello minimo: %d.",
+      "common.dungeon_7": "- Livello massimo: %d.",
+      "common.dungeon_8": "- E devi essere il capogruppo.",
+      "common.dungeon_9": "Desideri continuare?",
+      "common.dungeon_10": "Non sei il capogruppo.",
+      "common.dungeon_11": "Il livello di %s č troppo basso.",
+      "common.dungeon_12": "Il tuo livello č troppo basso.",
+      "common.dungeon_13": "Il livello di %s č troppo alto.",
+      "common.dungeon_14": "Il tuo livello č troppo alto.",
+      "common.dungeon_15": "%s deve attendere ancora: %d %s e %d %s per accedere.",
+      "common.dungeon_16": "Devi attendere ancora: %d %s e %d %s per accedere.",
+      "common.dungeon_17": "%s ha bisogno di %d %s.",
+      "common.dungeon_18": "Hai bisogno di %d %s.",
+      "common.dungeon_19": "Riprova tra almeno 10 secondi perchč [ENTER]%s non puň essere[ENTER]teletrasportato al momento.",
+      "common.dungeon_20": "Riprova tra almeno 10 secondi perchč [ENTER]non ti posso teletrasportare[ENTER]al momento.",
+      "common.dungeon_21": "Tra poco sarete teletrasportati...",
+      "common.dungeon_24": "Solo il capogruppo puň farlo.",
+      "common.dungeon_26": "Hai giŕ un dungeon in corso su CH %d.",
+      "common.dungeon_28": "Qualcuno ha giŕ aperto questo dungeon meno di 5 secondi fŕ.",
+      "common.dungeon_29": "Riprova tra %d secondi.",
+      "christmas_zone1._1": "Ora mi credi?[ENTER]E' tutto sbagliato![ENTER]Qui ci sono 5 forzieri, perň solo uno č [ENTER]quello reale che puň sbloccare il[ENTER]prossimo step, i altri 4 sono solo illusioni.[ENTER]Non sbagliare il forzier perchč puo[ENTER]accadere di peggio. Fai attenzione!",
+      "christmas_zone1._2": "Questo č un posto davvero pericoloso.[ENTER]Dovrai distruggere il %s perň ti[ENTER]servirŕ la %s.[ENTER]",
+      "christmas_zone1._3": "Io posso crearla perň mi servono[ENTER]questi item:[ENTER][ENTER][ENTER]",
+      "christmas_zone1._4": "Buona fortuna!",
+      "deviltower_zone._1": "Siete stati bravi ad arrivare fin qui.",
+      "deviltower_zone._2": "Ma vi avverto, solo i guerrieri piů forti",
+      "deviltower_zone._3": "possono sfidare i mostri dei prossimi piani.[ENTER]",
+      "meleylair_zone._1": "Niente da fare per ora, aspetta e pulisci l'arma!",
+      "meleylair_zone._2": "Hai giŕ ricevuto la tua ricompensa.",
+      "meleylair_zone._3": "Hai sconfitto Meley, la regina dei Draghi, scegli",
+      "meleylair_zone._4": "una ricompensa:",
+      "meleylair_zone._5": "Sicuro di voler ricevere[ENTER]%s?",
+      "meleylair_zone._6": "Ecco a te la ricompensa.",
+      "meleylair_zone._7": "Puoi ricevere la tua ricompensa solo se[ENTER]hai il drop attivo.",
+      "common.next": "Avanti"
+    },
+    "ro": {
+      "common.yes": "Da",
+      "common.no": "Nu",
+      "common.close": "Închide",
+      "common.unknownerr": "Eroare necunoscuta.",
+      "common.hour": "oră ",
+      "common.hours": "ore",
+      "common.minute": "minut",
+      "common.minutes": "minute",
+      "common.dungeon_1": "Hei %s, am descoperit un nou teritoriu.[ENTER]De câteva zile tot încercăm să îi[ENTER]cucerim, dar nu am reuşit niciodată.[ENTER]",
+      "common.dungeon_2": "Vrei să încerci tu?",
+      "common.dungeon_3": "Ok, revino la mine dacă te răzgandeşti.",
+      "common.dungeon_4": "Deja ai un dungeon în curs.[ENTER]Doreşti să continuii cu el?",
+      "common.dungeon_5": "Bine, va trebuii să ai:",
+      "common.dungeon_6": "- Nivel minim: %d.",
+      "common.dungeon_7": "- Nivel maxim: %d.",
+      "common.dungeon_8": "- Şi trebuie să fii şeful grupului.",
+      "common.dungeon_9": "Doreşti să continuii?",
+      "common.dungeon_10": "Nu eşti şeful grupului.",
+      "common.dungeon_11": "Nivelul lui %s este prea mic.",
+      "common.dungeon_12": "Nivelul tău este prea mic.",
+      "common.dungeon_13": "Nivelul lui %s este prea mare.",
+      "common.dungeon_14": "Nivelul tău este prea mare.",
+      "common.dungeon_15": "%s trebuie să aştepte încă:[ENTER]%d %s şi %d %s[ENTER]pentru a avea acces.",
+      "common.dungeon_16": "Trebuie să aştepţi încă:[ENTER]%d %s şi %d %s[ENTER]pentru a avea acces.",
+      "common.dungeon_17": "%s are nevoie de %d %s.",
+      "common.dungeon_18": "Ai nevoie de %d %s.",
+      "common.dungeon_19": "Reîncearcă în 10 secunde deoarece[ENTER]%s nu poate fi[ENTER]teleportat în acest moment.",
+      "common.dungeon_20": "Reîncearcă în 10 secunde deoarece[ENTER]nu te pot teleporta[ENTER]în acest moment.",
+      "common.dungeon_21": "În puţin veţi fi teleportaţi...",
+      "common.dungeon_24": "Doar şeful grupului poate face asta.",
+      "common.dungeon_26": "Deja ai un dungeon în curs pe CH-ul %d.",
+      "common.dungeon_28": "Cineva a deschis deja aceasta temnita cu mai putin de 5 secunde în urma.",
+      "common.dungeon_29": "Reîncearcă în %d secunde.",
+      "christmas_zone1._1": "Acum mă crezi?[ENTER]Totul este greşit![ENTER]Aici sunt 5 cufere, dar numai unul este[ENTER]cel real care poate debloca următorul pas[ENTER], celelalte 4 sunt doar iluzii.[ENTER]Nu greşipi cufărul deoarece[ENTER]poate deveni din ce în ce mai greu. Atenţie!",
+      "christmas_zone1._2": "Acesta este un loc foarte periculos.[ENTER]Va trebui sa distrugeţi %s, dar[ENTER]veţi avea nevoie de %s.[ENTER]",
+      "christmas_zone1._3": "Îl pot crea eu, dar am nevoie de[ENTER]aceste elemente:[ENTER][ENTER][ENTER]",
+      "christmas_zone1._4": "Mult succes!",
+      "deviltower_zone._1": "Sunteţi puternici dacă a-ţi ajuns până aici.",
+      "deviltower_zone._2": "Dar vă avertizez, doar cei mai puternici vor",
+      "deviltower_zone._3": "face faţă monştrilor de la următoarele nivele.[ENTER]",
+      "meleylair_zone._1": "Nimic de făcut deocamdată, doar aşteptă şi curăţă arma!",
+      "meleylair_zone._2": "Deja ai primit recompensa.",
+      "meleylair_zone._3": "Ai învins-o pe Meley, regina dragonilor, alege",
+      "meleylair_zone._4": "o recompensă:",
+      "meleylair_zone._5": "Sigur doreşti să primeşti[ENTER]%s?",
+      "meleylair_zone._6": "Poftim recompensa.",
+      "meleylair_zone._7": "Poţi primi recompensa doar dacă ai[ENTER]dropul activ.",
+      "common.next": "Continuă"
+    },
+    "en": {
+      "common.yes": "Yes",
+      "common.no": "No",
+      "common.close": "Close",
+      "common.unknownerr": "Unknown error.",
+      "common.hour": "hour",
+      "common.hours": "hours",
+      "common.minute": "minute",
+      "common.minutes": "minutes",
+      "common.dungeon_1": "Hey %s, we discover a new territory.[ENTER]Since a few days we're trying to[ENTER]conquer them but all our attemps fail.[ENTER]",
+      "common.dungeon_2": "You want to try?",
+      "common.dungeon_3": "Ok, if you change you're mind come back.",
+      "common.dungeon_4": "You have a dungeon in progress.[ENTER]Do you want to continue with it?",
+      "common.dungeon_5": "All right, you'will need:",
+      "common.dungeon_6": "- Minimum level: %d.",
+      "common.dungeon_7": "- Maximum level: %d.",
+      "common.dungeon_8": "- And you need to be party leader.",
+      "common.dungeon_9": "Do you want to continue?",
+      "common.dungeon_10": "You're not the party leader.",
+      "common.dungeon_11": "%s level is too low.",
+      "common.dungeon_12": "You're level is too low.",
+      "common.dungeon_13": "%s level is too high.",
+      "common.dungeon_14": "You're level is too high.",
+      "common.dungeon_15": "%s still have to wait:[ENTER]%d %s and %d %s[ENTER]to be able to enter.",
+      "common.dungeon_16": "You still have to wait:[ENTER]%d %s and %d %s[ENTER]to be able to enter.",
+      "common.dungeon_17": "%s need %d %s.",
+      "common.dungeon_18": "You need %d %s.",
+      "common.dungeon_19": "Try again in 10 seconds because[ENTER]%s cannot be teleported[ENTER]at the moment.",
+      "common.dungeon_20": "Try again in 10 seconds because[ENTER]you cannot be teleported[ENTER]at the moment.",
+      "common.dungeon_21": "Soon you and you're party members will be teleported...",
+      "common.dungeon_24": "Just the party leader can do this.",
+      "common.dungeon_26": "You already have a dungeon in progress on CH %d.",
+      "common.dungeon_28": "Someone has already opened this dungeon less than 5 seconds ago.",
+      "common.dungeon_29": "Please try again in %d seconds.",
+      "christmas_zone1._1": "Now do you believe me?[ENTER]It is all wrong![ENTER]Here there are 5 chests, but only one is[ENTER]the real one that can unlock the[ENTER]next step, the other 4 are just illusions.[ENTER]Do not mistake the box because[ENTER]can happen worse. Be careful!",
+      "christmas_zone1._2": "This is a very dangerous place.[ENTER]You will have to destroy the %s but[ENTER]you will need the %s.[ENTER]",
+      "christmas_zone1._3": "I can create it but I need[ENTER]these items:[ENTER][ENTER][ENTER]",
+      "christmas_zone1._4": "Good luck!",
+      "deviltower_zone._1": "You all, seem a powerfull fighter if you arrived here.",
+      "deviltower_zone._2": "But I advise you, just the most powerfull fighters",
+      "deviltower_zone._3": "can have a chance against the monsters from next levels.[ENTER]",
+      "meleylair_zone._1": "Nothing to do for now, wait and clean the weapon!",
+      "meleylair_zone._2": "You have already received your reward.",
+      "meleylair_zone._3": "You defeated Meley, the queen of dragons,",
+      "meleylair_zone._4": "choose a reward:",
+      "meleylair_zone._5": "Are you sure you want to receive[ENTER]%s?",
+      "meleylair_zone._6": "Here is the reward for you.",
+      "meleylair_zone._7": "You can only receive your reward if[ENTER]you have the drop activated.",
+      "common.next": "Continue"
+    },
+    "de": {
+      "common.yes": "Ja",
+      "common.no": "Nein",
+      "common.close": "Schließen",
+      "common.unknownerr": "Unbekannter Fehler",
+      "common.hour": "Stunde",
+      "common.hours": "hours",
+      "common.minute": "minute",
+      "common.minutes": "Minuten",
+      "common.dungeon_1": "Hey %s, wir haben ein neues Gebiet entdeckt.[ENTER]Wir versuchen nun schon seit ein paar Tagen, es zu erobern[ENTER]aber es ist uns nicht gelungen.[ENTER]",
+      "common.dungeon_2": "Würden Sie bitte versuchen, uns zu helfen?",
+      "common.dungeon_3": "Ok, komm zu mir zurück, wenn du es dir anders überlegt hast.",
+      "common.dungeon_4": "Sie haben bereits einen Kerker in Arbeit.[ENTER]Möchten Sie damit fortfahren?",
+      "common.dungeon_5": "Also, Sie brauchen:",
+      "common.dungeon_6": "- Mindeststufe: %d.",
+      "common.dungeon_7": "- Maximale Stufe: %d.",
+      "common.dungeon_8": "- Und Sie müssen der Gruppenleiter sein.",
+      "common.dungeon_9": "Möchten Sie fortfahren?",
+      "common.dungeon_10": "Sie sind nicht der Gruppenleiter.",
+      "common.dungeon_11": "Der Level von %s ist zu niedrig.",
+      "common.dungeon_12": "Ihr Level ist zu niedrig.",
+      "common.dungeon_13": "Ihr Level %s ist zu hoch.",
+      "common.dungeon_14": "Ihr Level ist zu hoch.",
+      "common.dungeon_15": "%s muss wieder warten: %d %s und %d %s zum Zugriff.",
+      "common.dungeon_16": "Muss wieder warten: %d %s und %d %s zum Zugriff.",
+      "common.dungeon_17": "%s braucht %d %s.",
+      "common.dungeon_18": "Sie benötigen %d %s.",
+      "common.dungeon_19": "Versuchen Sie es in mindestens 10 Sekunden erneut, da [ENTER]%s im Moment nicht [ENTER]teleportiert werden kann.",
+      "common.dungeon_20": "Versuchen Sie es in mindestens 10 Sekunden erneut, da [ENTER]im Moment nicht [ENTER]teleportiert werden kann.",
+      "common.dungeon_21": "Sie werden bald teleportiert...",
+      "common.dungeon_24": "Nur der Gruppenleiter kann dies tun.",
+      "common.dungeon_26": "Sie haben bereits einen Kerker auf CH %d laufen.",
+      "common.dungeon_28": "Jemand hat diesen Dungeon bereits vor weniger als 5 Sekunden geöffnet.",
+      "common.dungeon_29": "Bitte versuchen Sie es in %d Sekunden erneut.",
+      "christmas_zone1._1": "Glaubst du mir jetzt?[ENTER]Es ist alles falsch![ENTER]Hier sind 5 Truhen, aber nur eine ist [ENTER]die echte, die den nächsten Schritt[ENTER]freischalten kann, die anderen 4 sind nur Illusionen.[ENTER]Machen Sie keinen Fehler in der Box, denn[ENTER]könnte schlimmer passieren. Vorsichtig sein!",
+      "christmas_zone1._2": "Dies ist ein sehr gefährlicher Ort.[ENTER] Sie müssen die %s zerstören, aber[ENTER] Sie benötigen die %s.[ENTER]",
+      "christmas_zone1._3": "Ich kann es erstellen, aber ich brauche[ENTER]diese Elemente:[ENTER][ENTER][ENTER]",
+      "christmas_zone1._4": "Viel Glück!",
+      "deviltower_zone._1": "Du hast gut daran getan, hierher zu kommen.",
+      "deviltower_zone._2": "Aber ich warne dich, nur die stärksten Krieger.",
+      "deviltower_zone._3": "kann die Monster der nächsten Etagen herausfordern.[ENTER]",
+      "meleylair_zone._1": "Vorerst nichts zu tun, warten und die Waffe reinigen!",
+      "meleylair_zone._2": "Sie haben Ihre Belohnung bereits erhalten.",
+      "meleylair_zone._3": "Du hast Meley, die Konigin der Drachen, besiegt,",
+      "meleylair_zone._4": "wahle eine Belohnung:",
+      "meleylair_zone._5": "Sind Sie sicher, dass Sie empfangen mochten[ENTER]%s?",
+      "meleylair_zone._6": "Hier ist die Belohnung fur Sie.",
+      "meleylair_zone._7": "Sie konnen Ihre Belohnung nur erhalten, wenn[ENTER]Sie den Drop aktiviert haben.",
+      "common.next": "Weiter"
+    },
+    "tr": {
+      "common.yes": "Evet",
+      "common.no": "Hayir",
+      "common.close": "Kapat",
+      "common.unknownerr": "Bilinmeyen hata.",
+      "common.hour": "Saat",
+      "common.hours": "Saat",
+      "common.minute": "Dakika",
+      "common.minutes": "Dakika",
+      "common.dungeon_1": "Merhaba %s, yeni bir bölge kesfettik.[ENTER]birkaç gün boyunca[ENTER]fethetmeye çalistik ancak hiç basarili olamadik.[ENTER]",
+      "common.dungeon_2": "Fethetmeyi denemek istermisin?",
+      "common.dungeon_3": "Tamam, eger fikriniz degisirse tekrar geliniz.",
+      "common.dungeon_4": "Devam eden bir zindaniniz zaten var.[ENTER]devam etmek istiyor musunuz?",
+      "common.dungeon_5": "Evet, ihtiyaciniz olacak:",
+      "common.dungeon_6": "- Gereken seviye: %d.",
+      "common.dungeon_7": "- Son seviye: %d.",
+      "common.dungeon_8": "- Ve lider olmaniz gerekir.",
+      "common.dungeon_9": "Devam etmek istiyor musunuz?",
+      "common.dungeon_10": "Grup lideri degilsiniz.",
+      "common.dungeon_11": "%s Seviyesi çok düsük.",
+      "common.dungeon_12": "Seviyeniz çok düsük.",
+      "common.dungeon_13": "%s Seviyesi çok yüksek.",
+      "common.dungeon_14": "Seviyeniz çok yüksek.",
+      "common.dungeon_15": "%s Hala beklemek zorunda: Oturum açmak için %d %s ve %d %s.",
+      "common.dungeon_16": "Tekrar beklemeniz gerekiyor: Oturum açmak için %d %s ve %d %s.",
+      "common.dungeon_17": "%s için %d %s gerekiyor.",
+      "common.dungeon_18": "Ihtiyaciniz olan %d %s.",
+      "common.dungeon_19": "En az 10 saniye içinde tekrar deneyin çünkü [ENTER]%s su anda[ENTER]ile isinlanamaz.",
+      "common.dungeon_20": "En az 10 saniye içinde tekrar deneyin çünkü [ENTER]su anda[ENTER]ile isinlanamazsin.",
+      "common.dungeon_21": "Yakinda sen ve takim arkadaslarin isinlanacak...",
+      "common.dungeon_24": "Bunu sadece grup lideri yapabilir.",
+      "common.dungeon_26": "CH %d üzerinde çalisan bir zindan zaten var.",
+      "common.dungeon_28": "Birisi bu zindani 5 saniyeden daha kisa bir süre önce açmis.",
+      "common.dungeon_29": "Lütfen %d saniye sonra tekrar deneyin.",
+      "christmas_zone1._1": "Simdi bana inaniyor musun?[ENTER]Her sey yanlis![ENTER]Iste 5 sandik, ancak bir sonraki[ENTER]adiminin kilidini açabilen gerçek olan[ENTER]dir, diger 4ü ise yalnizca illüzyondur.[ENTER]Kutuda hata yapmayin çünku[ENTER]daha kötü olabilir. dikkat olmak!",
+      "christmas_zone1._2": "Burasi çok tehlikeli bir yer.[ENTER] %s yi yok etmeniz gerekecek ama[ENTER] %s ye ihtiyaciniz olacak.[ENTER]",
+      "christmas_zone1._3": "Olusturabilirim ama su ögelere[ENTER]ihtiyacim var:[ENTER][ENTER][ENTER]",
+      "christmas_zone1._4": "Iyi sanlar!",
+      "deviltower_zone._1": "Hepiniz, buraya geldiyseniz, güçlü bir dövüsçü gibi görünüyorsunuz. .",
+      "deviltower_zone._2": "Ama seni uyariyorum, yalnizca en güçlü savasçilar",
+      "deviltower_zone._3": "sonraki katlarin canavarlarina meydan okuyabilir.[ENTER]",
+      "meleylair_zone._1": "Simdilik yapacak bir sey yok, bekle ve silahi temizle!",
+      "meleylair_zone._2": "Odulunuzu zaten aldiniz.",
+      "meleylair_zone._3": "Ejderhalarin kraliçesi Meley i yendin,",
+      "meleylair_zone._4": "bir odul secin:",
+      "meleylair_zone._5": "Almak istediginizden emin misiniz?[ENTER]%s?",
+      "meleylair_zone._6": "Iste size odul.",
+      "meleylair_zone._7": "Odulunuzu ancak[ENTER]dropu etkinlestirdiyseniz alabilirsiniz.",
+      "common.next": "Devam"
+    },
+    "pl": {
+      "common.yes": "Tak",
+      "common.no": "Nie",
+      "common.close": "Zamknij",
+      "common.unknownerr": "Nieznany blad.",
+      "common.hour": "godzina",
+      "common.hours": "godziny",
+      "common.minute": "minuta",
+      "common.minutes": "minuty",
+      "common.dungeon_1": "Hej %s, odkrylismy nowe terytorium.[ENTER]Próbujemy je podbic juz od kilku dni[ENTER]ale nigdy nam sie to nie udalo.[ENTER]",
+      "common.dungeon_2": "Czy zechcesz spróbowac nam pomóc?",
+      "common.dungeon_3": "Ok, wróc do mnie, jesli bedziesz mial chwile.",
+      "common.dungeon_4": "Jestes juz w trakcie wyprawy.[ENTER]Czy chcesz kontynuowac?",
+      "common.dungeon_5": "Dobrze, bedziesz potrzebowal:",
+      "common.dungeon_6": "- Minimalny poziom: %d.",
+      "common.dungeon_7": "- Maksymalny poziom: %d.",
+      "common.dungeon_8": "- A ty musisz byc liderem grupy.",
+      "common.dungeon_9": "Czy chcesz kontynuowac?",
+      "common.dungeon_10": "Nie jestes liderem grupy.",
+      "common.dungeon_11": "Poziom %s jest zbyt niski.",
+      "common.dungeon_12": "Twój poziom jest za niski.",
+      "common.dungeon_13": "Twój poziom %s jest zbyt wysoki.",
+      "common.dungeon_14": "Twój poziom jest zbyt wysoki",
+      "common.dungeon_15": "%s musi ponownie czekac: %d %s i %d %s, aby uzyskac dostep.",
+      "common.dungeon_16": "Musi ponownie czekac: %d %s i %d %s, aby uzyskac dostep.",
+      "common.dungeon_17": "%s potrzebuje %d %s.",
+      "common.dungeon_18": "Potrzebujesz %d %s.",
+      "common.dungeon_19": "Spróbuj ponownie za co najmniej 10 sekund, poniewaz [ENTER]%s nie mozesz[ENTER]zostac teleportowany w tej chwili.",
+      "common.dungeon_20": "Spróbuj ponownie za co najmniej 10 sekund, poniewaz [ENTER]nie mozna teleportowac[ENTER]sie w tej chwili.",
+      "common.dungeon_21": "Wkrótce zostaniesz teleportowany...",
+      "common.dungeon_24": "Tylko lider grupy moze to zrobic.",
+      "common.dungeon_26": "Masz juz aktywna wyprawe na CH %d.",
+      "common.dungeon_28": "Ktos otworzyl juz ten loch mniej niz 5 sekund temu.",
+      "common.dungeon_29": "Spróbuj ponownie za %d sekund.",
+      "christmas_zone1._1": "Teraz mi wierzysz?[ENTER]Wszystko jest nie tak![ENTER]Tutaj jest 5 skrzyn, ale tylko jedna jest[ENTER]prawdziwa, która moze odblokowac nastepny krok[ENTER], pozostale 4 to tylko iluzje.[ENTER]Nie popelnij bledu w polu, poniewaz[ENTER]moze sie pogorszyc. Badz ostrozny!",
+      "christmas_zone1._2": "To bardzo niebezpieczne miejsce.[ENTER]Bedziesz musial zniszczyc %s, ale[ENTER]bedziesz potrzebowac %s.[ENTER]",
+      "christmas_zone1._3": "Moge to stworzyc, ale potrzebuje[ENTER]tych elementów:[ENTER][ENTER][ENTER]",
+      "christmas_zone1._4": "Powodzenia!",
+      "deviltower_zone._1": "Dobrze zrobiles, ze sie tu znalazles.",
+      "deviltower_zone._2": "Ale ostrzegam cie, tylko najsilniejsi wojownicy",
+      "deviltower_zone._3": "moga rzucic wyzwanie potworom z nastepnych pieter.[ENTER]",
+      "meleylair_zone._1": "Na razie nic do roboty, poczekaj i wyczysc bron!",
+      "meleylair_zone._2": "Otrzymales juz nagrode.",
+      "meleylair_zone._3": "Pokonales Meley, krolowa smokow,",
+      "meleylair_zone._4": "wybierz nagrode:",
+      "meleylair_zone._5": "Czy na pewno chcesz otrzymac[ENTER]%s?",
+      "meleylair_zone._6": "Oto nagroda dla ciebie.",
+      "meleylair_zone._7": "Mozesz otrzymac nagrode tylko wtedy, gdy[ENTER]aktywujesz zrzut.",
+      "common.next": "Dalej"
+    },
+    "hu": {
+      "common.yes": "Igen",
+      "common.no": "Nem",
+      "common.close": "Bezárás",
+      "common.unknownerr": "Ismeretlen hiba.",
+      "common.hour": "óra",
+      "common.hours": "órák",
+      "common.minute": "perc",
+      "common.minutes": "percek",
+      "common.dungeon_1": "Hé %s, felfedeztünk egy új területet.[ENTER]Már néhány napja próbáljuk meghódítani oket[ENTER]de eddig nem sikerült.[ENTER]",
+      "common.dungeon_2": "Megpróbálnál segíteni nekünk?",
+      "common.dungeon_3": "Oké, gyere vissza hozzám, ha meggondoltad magad.",
+      "common.dungeon_4": "Már van egy folyamatban lévo dungeonod.[ENTER]Szeretnéd folytatni?",
+      "common.dungeon_5": "Nos, szükséged lesz:",
+      "common.dungeon_6": "- Minimális szint: %d.",
+      "common.dungeon_7": "- Maximális szint: %d.",
+      "common.dungeon_8": "- És neked kell a csoport vezetojének lenned.",
+      "common.dungeon_9": "Szeretné folytatni?",
+      "common.dungeon_10": "Nem te vagy a csoport vezetoje.",
+      "common.dungeon_11": "A %s szintje túl alacsony.",
+      "common.dungeon_12": "A szinted túl alacsony.",
+      "common.dungeon_13": "A %s szinted túl magas.",
+      "common.dungeon_14": "A szinted túl magas.",
+      "common.dungeon_15": "%s -nak még egy kicsit várnia kell: %d %s és %d %s a bejelentkezéshez.",
+      "common.dungeon_16": "Még egy kicsit várni kell: %d %s és %d %s a bejelentkezéshez.",
+      "common.dungeon_17": "%s needs %d %s.",
+      "common.dungeon_18": "Szükséged van %d %s.",
+      "common.dungeon_19": "Próbáld újra legalább 10 másodperc múlva, mert [ENTER]%s jelenleg nem lehet[ENTER]teleportálni.",
+      "common.dungeon_20": "Próbáld újra legalább 10 másodperc múlva, mert [ENTER]jelenleg nem lehet[ENTER]teleportálni.",
+      "common.dungeon_21": "Hamarosan teleportálnak...",
+      "common.dungeon_24": "Ezt csak a csoportvezeto teheti meg.",
+      "common.dungeon_26": "A CH %d -n már fut egy dungeon.",
+      "common.dungeon_28": "Valaki már kinyitotta ezt a kazamatát kevesebb mint 5 másodperce.",
+      "common.dungeon_29": "Kerjuk, próbálja újra %d másodperc múlva.",
+      "christmas_zone1._1": "Most hiszel nekem?[ENTER]Minden rossz![ENTER]Itt van 5 láda, de csak az egyik[ENTER]az igazi, amely feloldhatja az[ENTER]következo lépését, a többi 4 csak illúzió.[ENTER]Ne hibázz a mezoben, mert az[ENTER]rosszabb is elofordulhat. légy óvatos!",
+      "christmas_zone1._2": "Ez egy nagyon veszélyes hely.[ENTER]Meg kell semmisítenie a %s, de[ENTER]szüksége lesz a %s re.[ENTER]",
+      "christmas_zone1._3": "Létrehozhatom, de szükségem van[ENTER]ezekre az elemekre:[ENTER][ENTER][ENTER]",
+      "christmas_zone1._4": "Sok szerencsét!",
+      "deviltower_zone._1": "Ügyi vagy, hogy idáig eljutottál.Nyalom a f*szod.",
+      "deviltower_zone._2": "De figyelmeztetlek, csak a legerosebb harcosok.",
+      "deviltower_zone._3": "kihívhatja a következo szintek szörnyeit.[ENTER]",
+      "meleylair_zone._1": "Egyelore nincs mit tenni, varj es tisztitsd meg a fegyvert!",
+      "meleylair_zone._2": "Mar megkaptad a jutalmad.",
+      "meleylair_zone._3": "Legyozted Meleyt, a sarkanyok kiralynojet,",
+      "meleylair_zone._4": "valassz jutalmat:",
+      "meleylair_zone._5": "Biztos, hogy szeretne kapni?[ENTER]%s?",
+      "meleylair_zone._6": "Itt a jutalom neked.",
+      "meleylair_zone._7": "Csak akkor kaphatja meg a jutalmat[ENTER]ha, aktivalta a cseppet.",
+      "common.next": "Tovább"
+    },
+    "es": {
+      "common.yes": "Sí ",
+      "common.no": "No",
+      "common.close": "Cerrar",
+      "common.unknownerr": "Error desconocido",
+      "common.hour": "hora",
+      "common.hours": "horas",
+      "common.minute": "minuto",
+      "common.minutes": "minutos",
+      "common.dungeon_1": "Hola %s, hemos descubierto un nuevo territorio.[ENTER]Llevamos unos días intentando conquistarlo[ENTER]pero nunca lo hemos conseguido.[ENTER]",
+      "common.dungeon_2": "żQuieres intentar ayudarnos?",
+      "common.dungeon_3": "Ok, vuelve a mí si tienes dudas",
+      "common.dungeon_4": "Ya tienes una mazmorra en curso.[ENTER]żQuieres continuar con ella?",
+      "common.dungeon_5": "Bien, necesitarás:",
+      "common.dungeon_6": "- Nivel mínimo: %d.",
+      "common.dungeon_7": "- Nivel máximo: %d.",
+      "common.dungeon_8": "- Y tú debes ser el líder del grupo",
+      "common.dungeon_9": "żQuieres continuar?",
+      "common.dungeon_10": "No eres el líder del grupo",
+      "common.dungeon_11": "El nivel de %s es demasiado bajo",
+      "common.dungeon_12": "Tu nivel es demasiado bajo",
+      "common.dungeon_13": "Tu nivel %s es demasiado alto",
+      "common.dungeon_14": "Tu nivel es demasiado alto",
+      "common.dungeon_15": "%s debe esperar de nuevo: %d %s y %d %s para acceder",
+      "common.dungeon_16": "Debe esperar de nuevo: %d %s y %d %s para acceder",
+      "common.dungeon_17": "%s necesita %d %s.",
+      "common.dungeon_18": "Necesitas %d %s.",
+      "common.dungeon_19": "Inténtalo de nuevo en al menos 10 segundos porque [ENTER]%s no puede ser[ENTER]teletransportado en este momento",
+      "common.dungeon_20": "Inténtalo de nuevo en al menos 10 segundos porque [ENTER]no se puede[ENTER]teletransportar en este momento",
+      "common.dungeon_21": "Serás teletransportado pronto...",
+      "common.dungeon_24": "Sólo el líder del grupo puede hacerlo",
+      "common.dungeon_26": "Ya tienes una mazmorra funcionando en el CH %d.",
+      "common.dungeon_28": "Alguien ya abrió esta mazmorra hace menos de 5 segundos.",
+      "common.dungeon_29": "Vuelva a intentarlo en %d segundos.",
+      "christmas_zone1._1": "Ahora me crees?[ENTER]ˇEstá todo mal![ENTER]Aquí hay 5 cofres, pero solo uno es[ENTER]el real que puede desbloquear el siguiente paso de[ENTER], los otros 4 son solo ilusiones.[ENTER]No se equivoque en el cuadro porque[ENTER]puede ser peor. Ten cuidado!",
+      "christmas_zone1._2": "Este es un lugar muy peligroso.[ENTER]Tendrás que destruir %s pero[ENTER]necesitarás %s.[ENTER]",
+      "christmas_zone1._3": "Puedo crearlo pero necesito[ENTER]estos elementos:[ENTER][ENTER][ENTER]",
+      "christmas_zone1._4": "Buena suerte!",
+      "deviltower_zone._1": "Has hecho bien en llegar aquí ",
+      "deviltower_zone._2": "Pero te advierto, sólo los guerreros más fuertes",
+      "deviltower_zone._3": "puede desafiar a los monstruos de los siguientes pisos.[ENTER]",
+      "meleylair_zone._1": "Nada que hacer por ahora, espera y limpia el arma!",
+      "meleylair_zone._2": "Ya ha recibido su recompensa.",
+      "meleylair_zone._3": "Derrotaste a Meley, la reina de los dragones,",
+      "meleylair_zone._4": "elige una recompensa:",
+      "meleylair_zone._5": "Estas seguro de que quieres recibir[ENTER]%s?",
+      "meleylair_zone._6": "Aqui esta la recompensa para ti.",
+      "meleylair_zone._7": "Solo puede recibir su recompensa si[ENTRAR]tiene activada la entrega.",
+      "common.next": "Continuar"
+    },
+    "cz": {
+      "common.yes": "Ano",
+      "common.no": "Ne",
+      "common.close": "Zavrít",
+      "common.unknownerr": "Neznámá chyba.",
+      "common.hour": "hodina",
+      "common.hours": "hodiny",
+      "common.minute": "minuta",
+      "common.minutes": "minuty",
+      "common.dungeon_1": "Ahoj %s, objevili jsme nové území.[ENTER]Snažíme se je dobýt už nekolik dní[ENTER]ale nikdy se nám to nepodarilo.[ENTER]",
+      "common.dungeon_2": "Zkusíte nám prosím pomoci?",
+      "common.dungeon_3": "Dobre, pokud si to rozmyslíš, vrat se ke mne.",
+      "common.dungeon_4": "Již máte rozpracovaný dungeon.[ENTER]Chcete v nem pokracovat?",
+      "common.dungeon_5": "Dobre, budete potrebovat:",
+      "common.dungeon_6": "- Minimální úroven: %d.",
+      "common.dungeon_7": "- Maximální úroven: %d.",
+      "common.dungeon_8": "- A musíte být vudcem skupiny.",
+      "common.dungeon_9": "Chcete pokracovat?",
+      "common.dungeon_10": "Nejste vedoucí skupiny.",
+      "common.dungeon_11": "Vaše úroven %s je príliš nízká.",
+      "common.dungeon_12": "Vaše úroven je príliš nízká.",
+      "common.dungeon_13": "Vaše úroven %s je príliš vysoká.",
+      "common.dungeon_14": "Vaše úroven je príliš vysoká.",
+      "common.dungeon_15": "%s musí opet cekat: %d %s a %d %s na prihlášení.",
+      "common.dungeon_16": "Musíte znovu cekat: %d %s a %d %s na prístup.",
+      "common.dungeon_17": "%s potrebuje %d %s.",
+      "common.dungeon_18": "Potrebujete %d %s.",
+      "common.dungeon_19": "Zkuste to znovu alespon za 10 sekund, protože [ENTER]%s nelze v tuto chvíli [ENTER]teleportovat.",
+      "common.dungeon_20": "Zkuste to znovu alespon za 10 sekund, protože [ENTER]v tuto chvíli nelze [ENTER]teleportovat.",
+      "common.dungeon_21": "Za chvíli budete teleportováni...",
+      "common.dungeon_24": "To muže udelat pouze vedoucí skupiny.",
+      "common.dungeon_26": "Na CH %d již beží dungeon.",
+      "common.dungeon_28": "Nekdo již tento dungeon otevrel pred méne než 5 sekundami.",
+      "common.dungeon_29": "Zkuste to znovu za %d sekund.",
+      "christmas_zone1._1": "Ted mi veríte?[ENTER]Všechno je špatne![ENTER]Zde je 5 truhel, ale pouze jedna je[ENTER]ta pravá, která muže odemknout[ENTER]další krok, ostatní 4 jsou jen iluze.[ENTER]Neudelejte chybu v rámecku, protože[ENTER]se muže stát horší. bud opatrný!",
+      "christmas_zone1._2": "Toto je velmi nebezpecné místo.[ENTER]Budete muset znicit %s, ale[ENTER]budete potrebovat %s.[ENTER]",
+      "christmas_zone1._3": "Mohu jej vytvorit, ale potrebuji[ENTER]tyto položky:[ENTER][ENTER][ENTER]",
+      "christmas_zone1._4": "Hodne štestí!",
+      "deviltower_zone._1": "Udelali jste dobre, že jste se sem dostali.",
+      "deviltower_zone._2": "Ale varuji vás, jen ti nejsilnejší bojovníci.",
+      "deviltower_zone._3": "mužou vyzvat príšery v dalších patrech.[ENTER]",
+      "meleylair_zone._1": "Zatim nic delat, pockat a vycistit zbran!",
+      "meleylair_zone._2": "Odmenu jste jiz obdrzeli.",
+      "meleylair_zone._3": "Porazil jsi Meley, královnu draku,",
+      "meleylair_zone._4": "vyberte si odmenu:",
+      "meleylair_zone._5": "Jste si jisti, ze chcete prijimat?[ENTER]%s?",
+      "meleylair_zone._6": "Zde je odmena pro vas.",
+      "meleylair_zone._7": "Svou odmenu muzete obdrzet pouze v pripade, že[ENTER]mate drop aktivovany.",
+      "common.next": "Pokračovat"
+    },
+    "pt": {
+      "common.yes": "Sim",
+      "common.no": "Năo",
+      "common.close": "Feche",
+      "common.unknownerr": "Erro desconhecido.",
+      "common.hour": "hora",
+      "common.hours": "horas",
+      "common.minute": "minuto",
+      "common.minutes": "minutos",
+      "common.dungeon_1": "Hey %s, descobrimos um novo território.[ENTER]Por alguns dias, temos tentado conquistá-los[ENTER]mas nós nunca conseguimos.[ENTER]",
+      "common.dungeon_2": "Vocę gostaria de nos ajudar porfavor?",
+      "common.dungeon_3": "Ok, se mudar de ideia, volte a falar comigo.",
+      "common.dungeon_4": "Vocę já está com uma marmorra em andamento.[ENTER]Vocę deseja prosseguir com isso?",
+      "common.dungeon_5": "Bem, vocę irá precisar de:",
+      "common.dungeon_6": "- Level minimo: %d.",
+      "common.dungeon_7": "- Level máximo: %d.",
+      "common.dungeon_8": "- Tem que ser o líder do grupo.",
+      "common.dungeon_9": "Deseja continuar?",
+      "common.dungeon_10": "Vocę năo é o líder do grupo.",
+      "common.dungeon_11": "O level do %s é muito baixo.",
+      "common.dungeon_12": "O teu level é muito baixo.",
+      "common.dungeon_13": "O level do %s é muito alto.",
+      "common.dungeon_14": "O teu level é muito alto.",
+      "common.dungeon_15": "%s Vocę ainda tem que esperar: %d %s e %d %s para entrar.",
+      "common.dungeon_16": "Vocę ainda tem que esperar: %d %s e %d %s para entrar.",
+      "common.dungeon_17": "%s Vocę precisa de %d %s.",
+      "common.dungeon_18": "Vocę precisa de %d %s.",
+      "common.dungeon_19": "Por favor, tente novamente daqui 10 segundos porque [ENTER]%s năo pode ser[ENTER]teletransportado no momento.",
+      "common.dungeon_20": "Por favor, tente novamente daqui 10 segundos porque [ENTER]năo posso te teletransportar[ENTER]no momento.",
+      "common.dungeon_21": "Vocę logo estará se teletransportando...",
+      "common.dungeon_24": "Apenas o líder do grupo pode fazer isso.",
+      "common.dungeon_26": "Vocę já tem uma masmorra em execuçăo no CH %d.",
+      "common.dungeon_28": "Alguém já abriu esta masmorra há menos de 5 segundos.",
+      "common.dungeon_29": "Tente novamente em %d segundos.",
+      "christmas_zone1._1": "Agora vocę acredita em mim?[ENTER]Está tudo errado![ENTER]Aqui estăo 5 baús, mas apenas um e[ENTER]o real que pode desbloquear a próxima etapa[ENTER], os outros 4 săo apenas ilusőes.[ENTER]Năo se engane na caixa porque[ENTER]pode acontecer pior. Tome cuidado!",
+      "christmas_zone1._2": "Este é um lugar muito perigoso.[ENTER]Vocę terá que destruir o %s, mas[ENTER]vocę precisará do %s.[ENTER]",
+      "christmas_zone1._3": "Posso criá-lo, mas preciso[ENTER]destes itens:[ENTER][ENTER][ENTER]",
+      "christmas_zone1._4": "Boa sorte!",
+      "deviltower_zone._1": "Vocęs mandaram bem para chegar aqui.",
+      "deviltower_zone._2": "Mas já vou avisar, apenas os guerreiros mais fortes",
+      "deviltower_zone._3": "podem desafiar os monstros dos próximos andares.[ENTER]",
+      "meleylair_zone._1": "Por enquanto, nada a fazer, espere e limpe a arma!",
+      "meleylair_zone._2": "Voce ja recebeu sua recompensa.",
+      "meleylair_zone._3": "Voce derrotou Meley, a rainha dos dragoes,",
+      "meleylair_zone._4": "escolha uma recompensa:",
+      "meleylair_zone._5": "Tem certeza que deseja receber[ENTER]%s?",
+      "meleylair_zone._6": "Aqui esta a recompensa para voce.",
+      "meleylair_zone._7": "Voce so pode receber sua recompensa se[ENTER]tiver o drop ativado.",
+      "common.next": "Continuar"
+    }
+  },
+  "provenance": {
+    "dungeonlib_sha256": "6083e5977b507340237debbde4759449790acbe0aeade7b09710441fa52af905",
+    "translate_sha256": "ecd6158becb7c33af962174e9d561153effb617636360f6a8e91619284c012ef"
+  }
+}

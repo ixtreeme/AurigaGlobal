@@ -212,7 +212,8 @@ Condition Predicate(const Json &j, const std::string &p, size_t depth = 0)
                                    {"subgraph", ConditionKind::Subgraph},
                                    {"not", ConditionKind::Not},
                                    {"xor", ConditionKind::Xor},
-                                   {"exactly_n", ConditionKind::ExactlyN}});
+                                   {"exactly_n", ConditionKind::ExactlyN},
+                                   {"node_completed", ConditionKind::NodeCompleted}});
     switch (c.kind)
     {
     case ConditionKind::Always:
@@ -239,6 +240,7 @@ Condition Predicate(const Json &j, const std::string &p, size_t depth = 0)
     case ConditionKind::HasFlag:
     case ConditionKind::NotFlag:
     case ConditionKind::Subgraph:
+    case ConditionKind::NodeCompleted:
         Fields(j, p, {"op", "key"});
         c.key = Text(j.at("key"), p + "/key");
         break;

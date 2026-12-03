@@ -13,6 +13,7 @@
 #include "../services/MapLocationService.hpp"
 #include <item/PremiumAttack.hpp>
 #include "../../dungeon/DungeonUiEvents.hpp"
+#include "../../dungeon/native/Runtime.hpp"
 #include "../../combat/DeathRecapEvents.hpp"
 #include "../../warrior/WarriorMobility.hpp"
 #include "../../warrior/WarriorSkillSystem.hpp"
@@ -3215,8 +3216,9 @@ void Reward(entt::entity e, bool bItemDrop)
 		}
 
 		ecs::PlayerRuntime::SetQuestNPC(attacker, e);
+		NativeDungeon::OnKill(attacker,e);
 		quest::CQuestManager::instance().Kill(ecs::PlayerRuntime::GetPlayerID(attacker), ecs::PlayerRuntime::GetRaceNum(e));
-        TypedMissionMobKilled(attacker, ecs::PlayerRuntime::GetRaceNum(e), ecs::PlayerRuntime::GetMobRank(e) >= MOB_RANK_BOSS);
+        TypedMissionMobKilled(attacker, ecs::PlayerRuntime::GetRaceNum(e), ecs::PlayerRuntime::GetMobRank(e) >= MOB_RANK_BOSS, ecs::PlayerRuntime::GetMapIndex(e));
 		CHARACTER_MANAGER::instance().KillLog(ecs::PlayerRuntime::GetRaceNum(e));
 #ifdef ENABLE_CPP_DUNGEON_RAZOR93
 		COrcsDungeon::instance().OnMobKilled(attacker, e);

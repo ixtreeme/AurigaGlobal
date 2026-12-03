@@ -1,6 +1,7 @@
 #include "stdafx.h"
 #include "TypedMissionRuntime.hpp"
 #include "TypedMissionWire.hpp"
+#include "MissionDungeon.hpp"
 #include "../item/ItemStore.hpp"
 #include "../item/ItemCatalogRuntime.hpp"
 #include "../item/TypedInventorySync.hpp"
@@ -37,6 +38,7 @@ using Status=m::TypedMissionStatus;using Message=std::unique_ptr<SQLMsg>;
 struct Admission {uint32_t version=0,npc=0;uint16_t level=0;};
 std::shared_ptr<const m::MissionPackage> package;std::vector<uint8_t> packageBytes;std::map<std::string,Admission> admissions;GameSqlConfig connection;
 std::string dungeonDeliveryUpdate;
+std::map<std::string,m::DungeonBinding> dungeonBindings;
 #pragma pack(push,1)
 struct Request {uint8_t header=202,action=1;uint32_t npc=0;uint64_t nonce=0,request=0;char mission[97]{},choice[97]{};};
 #pragma pack(pop)
@@ -230,24 +232,42 @@ std::expected<void,std::string> LoadTypedMissionRuntime(const std::string& folde
      for(const auto& [key,bundle]:graph->Source().rewards){const auto node=std::ranges::find_if(graph->Nodes(),[&](const auto& n){return n.value.kind==m::NodeKind::Reward && n.value.reward==key;});if(node==graph->Nodes().end())return std::unexpected("Unused Mission reward");auto pin=m::PinReward({1,graph->Source().id,graph->Source().version,1,node->value.id,key},m::FingerprintDefinition(*graph),*graph);if(!pin || !m::TypedItemContract(*catalog,*pin.reward))return std::unexpected("Mission reward needs a supported typed item contract");for(const auto* table:{&bundle.typedItems,&bundle.typedConsumeItems,&bundle.typedRequirements})for(const auto& [item,count]:*table)policy.typedItems[item]={50000,50000};}
    }
    m::MissionPackageManager manager(*registry,m::MissionPackageManager::Mode::Gameplay,loaded.package->Manifest().requiresTypes,policy);if(manager.Activate(loaded).status!=m::MissionPackageManager::Status::Activated)return std::unexpected("Mission gameplay bindings rejected");
-   std::map<std::string,Admission> rules;for(const auto& row:config.at("missions")){if(row.size()!=4)return std::unexpected("Invalid Mission admission");const auto code=row.at("code").get<std::string>();Admission a{row.at("version").get<uint32_t>(),row.at("npc_race").get<uint32_t>(),row.at("min_level").get<uint16_t>()};if(!a.npc || a.level>255 || !registry->Get(code,a.version) || !rules.emplace(code,a).second)return std::unexpected("Unknown or duplicate Mission admission");}if(rules.size()!=loaded.package->Graphs().size())return std::unexpected("Every live Mission needs admission rules");
-   connection=sql;package=std::move(loaded.package);admissions=std::move(rules);std::ifstream bytes(path,std::ios::binary);packageBytes.assign(std::istreambuf_iterator<char>(bytes),{});LOG_INFO("TypedMission: {} native missions enabled",admissions.size());return {};
+   std::map<std::string,Admission> rules;std::map<std::string,m::DungeonBinding> dungeons;
+   for(const auto& row:config.at("missions")){
+     if(row.size()!=(row.contains("dungeon")?5:4))return std::unexpected("Invalid Mission admission");
+     const auto code=row.at("code").get<std::string>();Admission a{row.at("version").get<uint32_t>(),row.at("npc_race").get<uint32_t>(),row.at("min_level").get<uint16_t>()};
+     const auto graph=registry->Get(code,a.version);
+     if(!a.npc || a.level>255 || !graph || !rules.emplace(code,a).second)return std::unexpected("Unknown or duplicate Mission admission");
+     if(row.contains("dungeon"))dungeons.emplace(code,m::ParseDungeonBinding(row.at("dungeon"),*graph));
+     for(const auto& node:graph->Nodes())
+       if(node.value.kind==m::NodeKind::Objective && node.value.objective.event==m::EventKind::AreaDiscovered &&
+          (!dungeons.contains(code) || node.value.id!=dungeons.at(code).entryNode))
+         return std::unexpected("Area event needs an explicit Mission dungeon entry binding");
+   }
+   if(rules.size()!=loaded.package->Graphs().size())return std::unexpected("Every live Mission needs admission rules");
+   connection=sql;package=std::move(loaded.package);admissions=std::move(rules);dungeonBindings=std::move(dungeons);std::ifstream bytes(path,std::ios::binary);packageBytes.assign(std::istreambuf_iterator<char>(bytes),{});LOG_INFO("TypedMission: {} native missions enabled",admissions.size());return {};
  }catch(const std::exception&){return std::unexpected("Cannot load typed Mission package/configuration");}
 }
 void TickTypedMissionRuntime(){
+ m::TickMissionDungeonCleanup();
  if(!package)return;std::vector<entt::entity> entities;for(auto e:g_registry.view<ecs::TypedItems,ecs::TypedItemLogin>())entities.push_back(e);
  for(const auto e:entities){auto s=Get(e);const auto login=g_registry.get<ecs::TypedItemLogin>(e).token;if(!s || s->login!=login){s=std::make_shared<Session>();s->pid=ecs::PlayerRuntime::GetPlayerID(e);if(auto* d=ecs::PlayerRuntime::GetDesc(e))s->accountId=d->GetAccountTable().id;s->login=login;s->native=g_registry.get<ecs::TypedItems>(e).state.fence.sessionGeneration;g_registry.emplace_or_replace<Reference>(e,s);}if(!s->loaded){if(!s->pending && Now()>=s->nextLoad)Load(s);continue;}if(s->pending || s->polling)continue;
    const auto now=std::max(Now(),s->checkpoint.now);
+   const auto dungeons=m::SyncMissionDungeons(e,s->checkpoint,*s->registry,dungeonBindings,now);
+   for(const auto& subject:dungeons.arrivals)
+     if(std::ranges::none_of(s->events,[&](const Event& event){return event.kind==m::EventKind::AreaDiscovered && event.subject==subject;}))
+       s->events.push_back({0,m::EventKind::AreaDiscovered,subject,{},1,now});
    // Rebuild the decision runtime only for an event or a due deadline. A fresh
    // durable checkpoint invalidates this cached deadline; idle ticks do no
    // graph traversal or instance allocation.
-   if(s->events.empty() && s->nextDeadline>now){if(now>=s->nextPoll)Poll(s);continue;}
+   if(dungeons.abort.empty() && s->events.empty() && s->nextDeadline>now){if(now>=s->nextPoll)Poll(s);continue;}
    if (!s->nextDeadline) {
        const auto since = OldestActiveDungeonObjective(*s);
        if (s->dungeonSince != since) s->nextDungeonPoll = 0;
        s->dungeonSince = since;
    }
    auto runtime=Runtime(s);s->nextDeadline=runtime->NextDeadline().value_or(INT64_MAX);size_t count=0;
+   for(const auto instance:dungeons.abort)runtime->Abandon(instance,now);
    if(!s->events.empty()){for(const auto& event:s->events){const auto result=runtime->Dispatch({{s->pid,s->login},{34,runtime->Revision()+1},std::min(now,event.time),event.kind,event.subject,event.amount,event.choice},now);if(result.code!=m::ResultCode::Applied && result.code!=m::ResultCode::NoChange)break;count++;if(count==32)break;}}
    else if(const auto deadline=runtime->NextDeadline();deadline && *deadline<=now)runtime->AdvanceTime(now);
    if(runtime->Revision()!=s->checkpoint.revision){auto checkpoint=runtime->Save();auto plan=mp::Save(checkpoint,*s->registry,s->owner,s->revision,mp::NewToken());m::FenceTypedMissionPlan(plan,g_registry.get<ecs::TypedItems>(e).state.fence);
@@ -272,7 +292,14 @@ void TypedMissionNpcInteracted(entt::entity e,uint32_t npcVid){
  auto s=Get(e);const auto npc=CHARACTER_MANAGER::instance().FindEntity(npcVid);if(!s || !s->loaded || !g_registry.valid(npc) || s->events.size()>4096)return;const auto race=ecs::PlayerRuntime::GetRaceNum(npc);if(!Near(e,npcVid,race))return;const auto subject="npc."+std::to_string(race);
  for(const auto& [id,instance]:s->checkpoint.instances){if(instance.status!=m::MissionStatus::Active)continue;const auto graph=s->registry->Get(instance.mission,instance.version);for(unsigned j=0;j<instance.nodes.size();j++){const auto& node=graph->Nodes()[j].value;if(instance.nodes[j].status==m::NodeStatus::Active && node.kind==m::NodeKind::Objective && node.objective.event==m::EventKind::NpcInteracted && (node.objective.subject=="*" || node.objective.subject==subject)){s->events.push_back({0,m::EventKind::NpcInteracted,subject,{},1,Now()});return;}}}
 }
-void TypedMissionMobKilled(entt::entity e,uint32_t race,bool boss){auto s=Get(e);if(!s || !s->loaded || s->events.size()>4096)return;s->events.push_back({0,m::EventKind::MobKilled,"mob."+std::to_string(race),{},1,Now()});if(boss)s->events.push_back({0,m::EventKind::BossDefeated,"mob."+std::to_string(race),{},1,Now()});}
+void TypedMissionMobKilled(entt::entity e,uint32_t race,bool boss,int32_t victimMap){auto s=Get(e);if(!s || !s->loaded || s->events.size()>4096)return;
+ s->events.push_back({0,m::EventKind::MobKilled,"mob."+std::to_string(race),{},1,Now()});
+ if(boss)s->events.push_back({0,m::EventKind::BossDefeated,"mob."+std::to_string(race),{},1,Now()});
+ if(const auto subject=m::MissionDungeonKillSubject(e,race,victimMap)){
+   s->events.push_back({0,m::EventKind::MobKilled,*subject,{},1,Now()});
+   if(boss)s->events.push_back({0,m::EventKind::BossDefeated,*subject,{},1,Now()});
+ }
+}
 void TypedMissionDungeonResultSaved(entt::entity player) {
     if (auto session = Get(player)) {
         session->nextDungeonPoll = 0;
