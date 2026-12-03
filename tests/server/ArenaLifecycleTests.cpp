@@ -2,6 +2,7 @@
 #include "../../SRC/Server/GameServer/world/arena.h"
 #include "../../SRC/Server/GameServer/world/BattleArena.h"
 #include "../../SRC/Server/GameServer/ecs/services/MapWorld.hpp"
+#include "../../SRC/Server/GameServer/ecs/services/MapPopulationService.hpp"
 #include "../../SRC/Server/GameServer/ecs/services/MapActivityService.hpp"
 #include "../../SRC/Server/GameServer/ecs/components/social_components.hpp"
 #include "../../SRC/Server/GameServer/ecs/components/transform_components.hpp"
@@ -27,6 +28,8 @@ struct Actor { uint32_t pid{}; DESC* descriptor{}; bool observer{}; int position
 std::map<const DESC*,std::vector<std::vector<uint8_t>>> packets;
 std::vector<entt::entity> warps;
 std::vector<uint32_t> notices;
+std::vector<ecs::map::MapHandle> countedMaps, monsterPurgedMaps, stonePurgedMaps;
+std::function<void()> onMonsterPurge;
 std::map<std::string,int64_t> flags;
 std::function<void(entt::entity)> onWarp,onShow,onChat;
 std::function<void(const DESC*)> onPacket;
@@ -44,10 +47,11 @@ size_t ArenaCount(){size_t count{};for(const auto actor:g_registry.view<ecs::Are
 entt::entity OnlyArena(){Check(ArenaCount()==1,"fixture expected one ECS arena");return *g_registry.view<ecs::ArenaState>().begin();}
 void Run(int64_t relative){fixtureHeart.pulse=static_cast<int>(base+relative);ecs::UpdateMapActivities(fixtureHeart.pulse);}
 void Reset(CArenaManager& arenas,CBattleArena& battle){
-    onWarp=onShow=onChat={};onPacket={};onNotice={};
+    onWarp=onShow=onChat={};onPacket={};onNotice={};onMonsterPurge={};
     battle.End();arenas.Destroy();ecs::ClearMapActivities();g_registry.clear();
     base=ecs::MapWorld::instance().Activities().Pulse();fixtureHeart.pulse=static_cast<int>(base);
-    packets.clear();warps.clear();notices.clear();flags.clear();flags["arena_potion_limit_count"]=30;
+    packets.clear();warps.clear();notices.clear();countedMaps.clear();monsterPurgedMaps.clear();stonePurgedMaps.clear();
+    flags.clear();flags["arena_potion_limit_count"]=30;
     monsterCount=regenLoads=stoneSpawns=bossSpawns=reencodes=recoveries=0;
 }
 void DuelLifecycle(CArenaManager& arenas,CBattleArena& battle,DESC& aDesc,DESC& bDesc,DESC& observerDesc){
@@ -112,6 +116,40 @@ void BattleLifecycle(CArenaManager& arenas,CBattleArena& battle){
     Check(notices.size()==noticesBefore&&ecs::MapWorld::instance().Activities().Size()==0,"battle End abandoned a live event");
     onNotice=[&](uint32_t){battle.End();};Check(!battle.Start(1)&&!battle.IsRunning(),"battle start ignored notice-time cancellation");onNotice={};test_server=false;
 }
+void BattlePopulation(CArenaManager& arenas,CBattleArena& battle) {
+    Reset(arenas,battle); test_server=true;
+    auto& world=ecs::MapWorld::instance();
+    const auto source=world.MapRuntime().Find(190);
+    Check(battle.Start(1),"battle population fixture did not start"); battle.ForceEnd();
+    auto event=g_registry.get<ecs::BattleArenaState>(battle.StateEntity()).event;
+    std::array<int64_t,6> values{}; values[0]=3; values[1]=4;
+    Check(world.Activities().SetValues(event,values),"battle population stage publication failed"); monsterCount=1;
+    Run(125); Run(1625);
+    Check(countedMaps==std::vector<ecs::map::MapHandle>{source}&&monsterPurgedMaps==std::vector<ecs::map::MapHandle>{source}&&stonePurgedMaps.empty(),
+        "battle wave count/purge lost the captured map generation");
+
+    Reset(arenas,battle); Check(battle.Start(1),"battle final purge fixture did not start"); battle.ForceEnd();
+    event=g_registry.get<ecs::BattleArenaState>(battle.StateEntity()).event;
+    values={}; values[0]=7; values[1]=5;
+    Check(world.Activities().SetValues(event,values),"battle final purge stage publication failed"); monsterCount=1;
+    Run(125);
+    Check(countedMaps==std::vector<ecs::map::MapHandle>{source}&&monsterPurgedMaps==std::vector<ecs::map::MapHandle>{source}&&stonePurgedMaps==std::vector<ecs::map::MapHandle>{source},
+        "battle final count/monster/stone purge lost the captured map generation");
+
+    Reset(arenas,battle); Check(battle.Start(1),"battle purge reentry fixture did not start"); battle.ForceEnd();
+    event=g_registry.get<ecs::BattleArenaState>(battle.StateEntity()).event;
+    Check(world.Activities().SetValues(event,values),"battle reentry purge stage publication failed"); monsterCount=1;
+    onMonsterPurge=[&] {
+        auto& maps=world.MapRuntime();
+        Check(maps.BeginDrain(source)&&maps.Retire(source),"battle purge source retirement failed");
+        const auto replacement=ecs::map::Bootstrap(maps).Create(190,190,{688000,245000,12800,12800,50});
+        Check(replacement&&replacement.map!=source,"battle purge replacement did not change generation");
+    };
+    Run(125);
+    Check(monsterPurgedMaps==std::vector<ecs::map::MapHandle>{source}&&stonePurgedMaps.empty()&&!battle.IsRunning(),
+        "battle purge continued into a replacement map generation");
+    onMonsterPurge={}; test_server=false;
+}
 void BattleMapReentry(CArenaManager& arenas,CBattleArena& battle) {
     Reset(arenas,battle); test_server=true;
     auto& maps=ecs::MapWorld::instance().MapRuntime();
@@ -167,9 +205,9 @@ CHARACTER_MANAGER::CHARACTER_MANAGER()=default;CHARACTER_MANAGER::~CHARACTER_MAN
 entt::entity CHARACTER_MANAGER::FindEntityByPID(uint32_t pid){for(auto [e,a]:g_registry.view<Actor>().each())if(a.pid==pid)return e;return entt::null;}
 entt::entity CHARACTER_MANAGER::SpawnMobRange(uint32_t,int32_t,int,int,int,int,bool,bool,bool){++stoneSpawns;return entt::null;}
 entt::entity CHARACTER_MANAGER::SpawnMobEntity(uint32_t vnum,int32_t,int32_t,int32_t,int32_t,bool,int,bool){if(vnum==8616)++bossSpawns;return entt::null;}
-size_t ecs::MapWorld::GetMonsterCountInMap(int32_t){return monsterCount;}
-void ecs::MapWorld::PurgeMonstersInMap(int32_t){monsterCount=0;}
-void ecs::MapWorld::PurgeStonesInMap(int32_t){}
+size_t ecs::map_population::CountMonsters(ecs::map::MapHandle map){countedMaps.push_back(map);return monsterCount;}
+void ecs::map_population::PurgeMonsters(ecs::map::MapHandle map){monsterPurgedMaps.push_back(map);monsterCount=0;if(onMonsterPurge){const auto callback=onMonsterPurge;callback();}}
+void ecs::map_population::PurgeStones(ecs::map::MapHandle map){stonePurgedMaps.push_back(map);}
 bool regen_do(const char*,int32_t,int,int,entt::entity,bool){++regenLoads;return true;}
 CAsyncSQL::CAsyncSQL():m_queueLane(0){}CAsyncSQL::~CAsyncSQL()=default;
 CSemaphore::CSemaphore()=default;CSemaphore::~CSemaphore()=default;
@@ -221,6 +259,6 @@ int main(){
     ecs::MapWorld world;CHARACTER_MANAGER characters;quest::CQuestManager quests;CArenaManager arenas;CBattleArena battle;DESC a,b,observer;
     if(!ecs::map::Bootstrap(world.MapRuntime()).Create(9001,9001,{0,0,25600,12800,50})||!ecs::map::Bootstrap(world.MapRuntime()).Create(190,190,{688000,245000,12800,12800,50}))return 1;
     fixtureHeart.passes_per_sec=25;
-    try{DuelLifecycle(arenas,battle,a,b,observer);TimeoutsAndGenerations(arenas,battle,a,b);CallbackRetirement(arenas,battle,a,b,observer);BattleLifecycle(arenas,battle);BattleMapReentry(arenas,battle);IdleArenaMapReplacement(arenas,battle,a,b);MapGeneration(arenas,battle,a,b);Reset(arenas,battle);std::cout<<"ARENA_LIFECYCLE_PASSED checks="<<checks<<'\n';return 0;}
+    try{DuelLifecycle(arenas,battle,a,b,observer);TimeoutsAndGenerations(arenas,battle,a,b);CallbackRetirement(arenas,battle,a,b,observer);BattleLifecycle(arenas,battle);BattlePopulation(arenas,battle);BattleMapReentry(arenas,battle);IdleArenaMapReplacement(arenas,battle,a,b);MapGeneration(arenas,battle,a,b);Reset(arenas,battle);std::cout<<"ARENA_LIFECYCLE_PASSED checks="<<checks<<'\n';return 0;}
     catch(const std::exception& e){std::cerr<<"ARENA_LIFECYCLE_FAILED "<<e.what()<<'\n';Reset(arenas,battle);return 1;}
 }

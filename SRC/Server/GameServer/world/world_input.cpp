@@ -42,9 +42,6 @@
 
 void CInputMain::Warp(entt::entity character, const char * pcData)
 {
-// migrated from CHARACTER handler
-// TODO Phase 8: migrate Warp handler ECS
-// DUAL-PATH: legacy only during migration window
 	ecs::MovementSystem::WarpEnd(character);
 }
 

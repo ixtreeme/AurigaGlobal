@@ -14,6 +14,7 @@
 #include "../../SRC/Server/GameServer/ecs/Registry.hpp"
 #include "../../SRC/Server/GameServer/ecs/CharacterAccessors.hpp"
 #include "../../SRC/Server/GameServer/ecs/services/SpatialService.hpp"
+#include "../../SRC/Server/GameServer/ecs/systems/VisibilitySystem.hpp"
 #include "../../SRC/Server/GameServer/ecs/systems/SocialSystem.hpp"
 #include "../../SRC/Server/GameServer/ecs/systems/PlayerRuntimeSystem.hpp"
 #include "../../SRC/Server/GameServer/item/TypedQuestItems.hpp"
@@ -221,12 +222,12 @@ void RemoveEntity(entt::registry&, entt::entity e) {
     if (!placed.erase(e)) return;
     if (onRemove) { auto callback = onRemove; callback(e); }
 }
-void UpdateSectree(entt::registry&, entt::entity e) {
+ecs::map::SectorHandle Owner(const entt::registry&, entt::entity e) { return placed.contains(e) ? ecs::map::SectorHandle{entt::entity{1}, 1} : ecs::map::SectorHandle{}; }
+}
+void ecs::VisibilitySystem::Refresh(entt::registry&, entt::entity e) {
     ++published;
     Check(g_registry.get<ecs::BuildingState>(e).attributesApplied, "published before collision attributes installed");
     if (onPublish) { auto callback = onPublish; callback(e); }
-}
-ecs::map::SectorHandle Owner(const entt::registry&, entt::entity e) { return placed.contains(e) ? ecs::map::SectorHandle{entt::entity{1}, 1} : ecs::map::SectorHandle{}; }
 }
 
 namespace {

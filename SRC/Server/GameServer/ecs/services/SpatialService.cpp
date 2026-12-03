@@ -90,7 +90,7 @@ bool InsertEntityImpl(entt::registry& reg, entt::entity e, uint32_t mapIndex, in
     // the generation captured before any construct observers ran.
     if (!ecs::MapWorld::instance().MembershipOps().Insert(target, e)) return false;
     committed = true;
-    // Membership is committed. The caller publishes with UpdateSectree after
+    // Membership is committed. The caller publishes with VisibilitySystem::Refresh after
     // installing its timers/state; insertion itself sends no network packets.
     return true;
 }
@@ -108,11 +108,6 @@ void RemoveEntity(entt::registry& reg, entt::entity e)
     if (!reg.valid(e) || Owner(reg, e)) return;
     // Visibility state is detached before packets; a callback may reinsert.
     ecs::VisibilitySystem::Remove(reg, e);
-}
-
-void UpdateSectree(entt::registry& reg, entt::entity e)
-{
-    ecs::VisibilitySystem::Refresh(reg, e);
 }
 
 void ForEachAround(entt::registry& reg, entt::entity source, int32_t range, const std::function<void(entt::entity)>& callback)

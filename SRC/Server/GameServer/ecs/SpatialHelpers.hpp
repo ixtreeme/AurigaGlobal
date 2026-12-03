@@ -47,8 +47,7 @@ inline void RemoveFromSector(entt::registry& reg, entt::entity entity)
     }
 }
 
-// ECS-side wrapper for movable-position check.
-// Delegates to legacy ecs::MapWorld::IsMovablePosition.
+// Movability is resolved through MapWorld's ECS sector and terrain services.
 inline bool IsMovablePosition(int32_t mapIndex, int32_t x, int32_t y)
 {
     return ecs::MapWorld::instance().IsMovablePosition(mapIndex, x, y);

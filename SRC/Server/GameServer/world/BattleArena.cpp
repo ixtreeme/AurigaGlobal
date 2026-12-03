@@ -11,6 +11,7 @@
 #include "char_interface.hpp"
 #include "../ecs/CharacterAccessors.hpp"
 #include "../ecs/services/MapWorld.hpp"
+#include "../ecs/services/MapPopulationService.hpp"
 #include "regen.h"
 #include "../ecs/services/MapActivityService.hpp"
 #include <utility>
@@ -152,7 +153,7 @@ int64_t battle_arena_event(ecs::activity::Handle token, const ecs::activity::Pay
 
 			case 3 :
 				{
-					if ( ecs::MapWorld::instance().GetMonsterCountInMap(mapIndex) <= 0 )
+					if ( ecs::map_population::CountMonsters(payload.map) <= 0 )
 					{
 						values[0] = 6;
 #ifdef TEXTS_IMPROVEMENT
@@ -187,7 +188,7 @@ int64_t battle_arena_event(ecs::activity::Handle token, const ecs::activity::Pay
 					SendNoticeNew(CHAT_TYPE_NOTICE, 0, mapIndex, 593, "");
                     if (!Still()) return 0;
 #endif
-					ecs::MapWorld::instance().PurgeMonstersInMap(mapIndex);
+					ecs::map_population::PurgeMonsters(payload.map);
                     if (!Still()) return 0;
 				}
 				return Next(PASSES_PER_SEC(30));
@@ -215,7 +216,7 @@ int64_t battle_arena_event(ecs::activity::Handle token, const ecs::activity::Pay
 
 			case 7 :
 				{
-					if ( ecs::MapWorld::instance().GetMonsterCountInMap(mapIndex) <= 0 )
+					if ( ecs::map_population::CountMonsters(payload.map) <= 0 )
 					{
 #ifdef TEXTS_IMPROVEMENT
 						SendNoticeNew(CHAT_TYPE_NOTICE, 0, mapIndex, 595, "");
@@ -233,9 +234,9 @@ int64_t battle_arena_event(ecs::activity::Handle token, const ecs::activity::Pay
 						SendNoticeNew(CHAT_TYPE_NOTICE, 0, mapIndex, 596, "");
                     if (!Still()) return 0;
 #endif
-						ecs::MapWorld::instance().PurgeMonstersInMap(mapIndex);
+						ecs::map_population::PurgeMonsters(payload.map);
                     if (!Still()) return 0;
-						ecs::MapWorld::instance().PurgeStonesInMap(mapIndex);
+						ecs::map_population::PurgeStones(payload.map);
                     if (!Still()) return 0;
 						values[0] = 5;
 						return Next(PASSES_PER_SEC(60));

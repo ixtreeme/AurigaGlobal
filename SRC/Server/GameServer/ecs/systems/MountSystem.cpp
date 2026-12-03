@@ -71,10 +71,7 @@ void MountSystem::UpdateMountCountOverheadToViewers(entt::entity owner)
     MountSystem::UpdateMountInventoryCountOverhead(owner, owner);
     if (!g_registry.valid(owner)) return;
 
-    // The ECS ViewMap, not m_map_view: this is a CHARACTER, and for characters
-    // the legacy map stopped being maintained when D.6 disabled the polling in
-    // UpdateSectree. It is frozen at whatever it held then, so this loop was
-    // walking stale contents.
+    // Read the character's authoritative ECS visibility graph.
     const entt::entity selfEntity = owner;
     if (const auto* viewMap = g_registry.try_get<ecs::ViewMap>(selfEntity))
     {

@@ -41,6 +41,7 @@
 #include "../ecs/services/SpatialService.hpp"
 #include "../ecs/systems/MountSystem.hpp"
 #include "../ecs/systems/ViewSystem.hpp"
+#include "../ecs/systems/VisibilitySystem.hpp"
 #include "OXEvent.h"
 #include "../item/TypedDrops.hpp"
 #include "../ecs/components/visibility_components.hpp"
@@ -150,7 +151,7 @@ void CInputMain::Move(entt::entity character, const char * data)
 			// PacketAround(GC_MOVE) broadcast, so peers never receive
 			// a movement packet for the rejected client move.
 			// Pre-Phase D the m_map_view polling at the receiving
-			// peers next tick self-corrected via UpdateSectree.
+			// peers next tick self-corrected via visibility refresh.
 			// After D.6 stubbed that polling, the peer is left
 			// rendering whatever the last packet said - typically
 			// frozen at the post-stop position.
@@ -167,7 +168,7 @@ void CInputMain::Move(entt::entity character, const char * data)
 #ifdef ENALBE_MOUNT_SECTREE_UPDATE_RAZOR93
 		if (true == MountSystem::IsRiding(character))
 		{
-			ecs::SpatialService::UpdateSectree(g_registry, character);
+			ecs::VisibilitySystem::Refresh(g_registry, character);
 		}
 #endif
 #ifdef ENABLE_CHECK_GHOSTMODE

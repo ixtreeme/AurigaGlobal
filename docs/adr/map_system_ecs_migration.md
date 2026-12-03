@@ -16,6 +16,9 @@ actor/account/session scheduling now uses value handles into the ECS deadline
 kernel; the pointer-owned generic event engine and sorted-vector queue are
 retired in the thirty-first checkpoint. A 3000-active-player timer model favors
 keeping the production heap; the wheel remains a measured test-only prototype.
+The thirty-second checkpoint retires the remaining index-based MapWorld
+population helpers and the UpdateSectree visibility forwarder. Map population
+operations use captured ECS map handles without a parallel count collection.
 Platform file I/O, integer content APIs and interserver wire/peer-lifetime policy
 remain by scope. The preceding
 checkpoints record broader map gameplay, guild-land and terrain compatibility
@@ -1163,6 +1166,36 @@ movement and map/private-map warps. The owned stack and SQL clone stop normally
 and restore HP/Z and content fixtures. Retained quest empty-name semantics,
 PvP successor cleanup and Warrior motion reentry have focused regressions too.
 Broader Unity content coverage and 3000 actual clients remain untested.
+
+## Thirty-second checkpoint: population and visibility compatibility APIs
+
+Parent `c993bf8b`. A follow-up audit of map runtime, spatial/warp/routing and
+map-owned dungeon/story/raid controllers found no remaining native map-state
+owner beside ECS. This checkpoint removes two concrete API remnants, rather
+than introducing another storage migration: the `UpdateSectree` forwarding
+adapter and MapWorld's integer-index monster count/purge methods.
+
+Building, movement and ground-loot callers now invoke VisibilitySystem::Refresh
+directly. BattleArena passes its captured map handle to a stateless population
+service; the redundant per-monster tree collection and old functors are gone.
+The service uses the existing ECS membership snapshot/cursor, preserving pet,
+missing-type and stone-tag selection policy and rejecting stale/cross-world
+ownership. A small production binding supplies character disposal. No new map
+registry, population cache or map-index directory is added.
+
+See [the checkpoint report](../reports/map_api_retirement_2026-12-03.md) for
+verification, audit evidence and the remaining acceptance boundaries. Live file
+loaders, coordinate/entry services, integer content identities and gameplay
+disposal hooks are separate required operations. CH/wire/zone changes remain
+deferred. This checkpoint is not a normal-server or VPS deployment.
+
+The final Release build and 122 selected native tests pass. Population, Arena
+and Spatial ASAN runs pass 59315 checks in total, alongside pinned Unity
+compilation/calendar validation and 96 owned TLS checks for login, movement,
+combat/affect lifetime and map/private-map warps. The owned stack and SQL clone
+stop normally and restore HP/Z and content fixtures. Full BattleArena waves and
+ground-loot expiry were not replayed in Unity in this checkpoint; broader
+content/multiplayer acceptance remains before zone work.
 
 ## Alternatives and next checkpoints
 

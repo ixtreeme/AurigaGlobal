@@ -2,7 +2,7 @@
 #include "../map/PrivateMaps.hpp"
 
 namespace ecs {
-// Binding to the authoritative world, membership and native allocation leaves.
+// Bind ECS map publication and membership to the world's gameplay hooks.
 // Private identity, capacity, draining and recycling are implemented by ECS.
 map::Instances MapInstances();
 }

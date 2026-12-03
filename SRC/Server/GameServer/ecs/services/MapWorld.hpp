@@ -43,9 +43,6 @@ class MapWorld : public singleton<MapWorld>
 		bool		GetMovablePosition(int32_t lMapIndex, int32_t x, int32_t y, PIXEL_POSITION & pos);
 		bool		IsMovablePosition(int32_t lMapIndex, int32_t x, int32_t y);
 
-		void		PurgeMonstersInMap(int32_t lMapIndex);
-		void		PurgeStonesInMap(int32_t lMapIndex);
-		size_t		GetMonsterCountInMap(int32_t lMapIndex);
 
 		bool		SaveAttributeToImage(int32_t lMapIndex, const char * c_pszFileName);
 

@@ -173,7 +173,7 @@ entt::entity Entity(ecs::SpatialKind kind = ecs::SpatialKind::TypedLoot, bool pu
 }
 bool Spawn(entt::entity e, int map = 1, int x = 100, int y = 100) {
     if (!ecs::SpatialService::InsertEntity(g_registry, e, map, x, y, 0)) return false;
-    ecs::SpatialService::UpdateSectree(g_registry, e);
+    ecs::VisibilitySystem::Refresh(g_registry, e);
     return true;
 }
 bool Visible(entt::entity source, entt::entity viewer) {
@@ -740,7 +740,7 @@ void RemovalCallbacksAndTeardown() {
         onPacket = {};
         Check(ecs::SpatialService::InsertEntity(g_registry, item, 1, 100, 100, -75),
             "despawn packet callback cannot respawn");
-        ecs::SpatialService::UpdateSectree(g_registry, item);
+        ecs::VisibilitySystem::Refresh(g_registry, item);
     };
     ecs::SpatialService::RemoveEntity(g_registry, item);
     Check(Contains(map.At(), item) && Visible(item, player) &&
@@ -2098,7 +2098,7 @@ void Place(entt::entity e, int x, int y) {
     g_registry.get<ecs::Position>(e) = {x, y, 0};
     const auto target = ecs::SectorHandleAt(1, x, y);
     if (ecs::SpatialService::Owner(g_registry, e) != target) Check(ecs::MapWorld::instance().MembershipOps().Insert(target, e), "refresh fixture move");
-    ecs::SpatialService::UpdateSectree(g_registry, e);
+    ecs::VisibilitySystem::Refresh(g_registry, e);
 }
 void ReservedTypedLootPublication() {
     Reset(); MapFixture map;

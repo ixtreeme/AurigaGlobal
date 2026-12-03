@@ -40,6 +40,7 @@
 #include "../ecs/components/spatial_components.hpp"
 #include "../ecs/components/transform_components.hpp"
 #include "../ecs/services/SpatialService.hpp"
+#include "../ecs/systems/VisibilitySystem.hpp"
 #include "../ecs/services/GroundLootService.hpp"
 #include "../ecs/services/MapWorld.hpp"
 #include "../ecs/systems/ChatSystem.hpp"
@@ -153,7 +154,7 @@ bool PublishGround(ground::Handle handle) {
         g_registry.storage<ecs::TypedLootView>().push(entry->visual,&view);
         if(!ground::Placed(handle))return false;
     }
-    ecs::SpatialService::UpdateSectree(g_registry,entry->visual);
+    ecs::VisibilitySystem::Refresh(g_registry,entry->visual);
     entry=ground::Read(handle);if(!entry||!ground::Placed(handle))return false;
     const auto revision=entry->revision;entry->reservedView.clear();entry->reservedClaimName.clear();
     return ground::Write(handle,revision,std::move(*entry));

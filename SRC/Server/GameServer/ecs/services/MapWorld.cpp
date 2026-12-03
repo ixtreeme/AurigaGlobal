@@ -1,40 +1,18 @@
 #include "stdafx.h"
-#include "../SpatialHelpers.hpp"
-#include "../ai/AIRuntimeHooks.hpp"
-#include "../../mission_pass/MissionPassEvents.hpp"
-#include "../systems/PlayerRuntimeSystem.hpp"
-#include "../systems/MovementSystem.hpp"
-#include "../AIHelpers.hpp"
-#include <sstream>
-#include <Base/targa.h>
-#include "config.h"
-#include "utils.h"
 #include "MapWorld.hpp"
 #include "MapWorldHooks.hpp"
+#include "../map/SectorQueries.hpp"
+#include "../components/ai_components.hpp"
+#include "../Registry.hpp"
+#include "config.h"
+#include "constants.h"
+#include "utils.h"
 #include "regen.h"
 #include "lzo_manager.h"
-#include "desc.h"
-#include "desc_manager.h"
-#include "char_interface.hpp"
-#include "char_manager.h"
-#include "../CharacterAccessors.hpp"
-#include "../EntityFactory.hpp"
-#include "../Registry.hpp"
-#include "../components/spatial_components.hpp"
-#include "buffer_manager.h"
-#include "packet.h"
-#include "start_position.h"
-#include "dev_log.h"
+#include <Base/targa.h>
 #include <Core/Logging.hpp>
-#include "Core/Logging.hpp"
 #include "FileHandle.h"
 #include "JsonFile.h"
-#include "../systems/CombatSystem.hpp"
-#include "../systems/VisibilitySystem.hpp"
-#include "SpatialService.hpp"
-#include "../components/identity_components.hpp"
-#include "../components/ai_components.hpp"
-
 #include <nlohmann/json.hpp>
 #include <vector>
 
@@ -495,94 +473,4 @@ bool ecs::MapWorld::SaveAttributeToImage(int32_t lMapIndex, const char * c_pszFi
 		LOG_ERROR("cannot save file, map_index {} filename {}", lMapIndex, c_pszFileName);
 		return false;
 	}
-}
-
-struct FPurgeMonsters
-{
-	void operator() (entt::entity character)
-	{
-		if (!ecs::IsCharacter(character))
-			return;
-
-#ifdef __NEWPET_SYSTEM__
-		if (ecs::PlayerRuntime::GetCharType(character) == CHAR_TYPE_MONSTER && !ecs::PlayerRuntime::IsPet(character) && !ecs::PlayerRuntime::IsNewPet(character))
-#else
-		if (ecs::PlayerRuntime::GetCharType(character) == CHAR_TYPE_MONSTER && !ecs::PlayerRuntime::IsPet(character))
-#endif
-		{
-			CHARACTER_MANAGER::instance().DestroyCharacter(character);
-		}
-	}
-};
-
-void ecs::MapWorld::PurgeMonstersInMap(int32_t lMapIndex)
-{
-	const auto sectree = ecs::MapHandleForIndex(lMapIndex);
-
-	if (sectree)
-	{
-		struct FPurgeMonsters f;
-
-		ecs::ForEachInMap(g_registry, sectree, f);
-	}
-}
-
-struct FPurgeStones
-{
-	void operator() (entt::entity character)
-	{
-		if (!ecs::IsCharacter(character))
-			return;
-
-		if ( ecs::PlayerRuntime::IsStone(character) == true )
-		{
-			CHARACTER_MANAGER::instance().DestroyCharacter(character);
-		}
-	}
-};
-
-void ecs::MapWorld::PurgeStonesInMap(int32_t lMapIndex)
-{
-	const auto sectree = ecs::MapHandleForIndex(lMapIndex);
-
-	if (sectree)
-	{
-		struct FPurgeStones f;
-
-		ecs::ForEachInMap(g_registry, sectree, f);
-	}
-}
-
-struct FCountMonsters
-{
-	std::map<entt::entity, entt::entity> m_map_Monsters;
-
-	void operator() (entt::entity character)
-	{
-		if (!ecs::IsCharacter(character))
-			return;
-
-		if (ecs::PlayerRuntime::GetCharType(character) == CHAR_TYPE_MONSTER)
-		{
-			if (character != entt::null) m_map_Monsters[character] = character;
-		}
-	}
-};
-
-
-
-size_t ecs::MapWorld::GetMonsterCountInMap(int32_t lMapIndex)
-{
-	const auto sectree = ecs::MapHandleForIndex(lMapIndex);
-
-	if (sectree)
-	{
-		struct FCountMonsters f;
-
-		ecs::ForEachInMap(g_registry, sectree, f);
-
-		return f.m_map_Monsters.size();
-	}
-
-	return 0;
 }

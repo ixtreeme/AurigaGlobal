@@ -2729,9 +2729,7 @@ void ecs::PlayerRuntime::RestartAtSamePos(entt::entity e)
     if (self == entt::null || !g_registry.valid(self))
         return;
 
-    // The ECS ViewMap, not m_map_view: this is a CHARACTER, and the legacy map
-    // stopped being maintained for characters when D.6 disabled the polling in
-    // UpdateSectree, so this walk was reading whatever it was frozen with.
+    // Read the character's authoritative ECS visibility graph.
     //
     // Unlike ViewReencode this keeps BOTH packet directions. Fixup-5 dropped
     // the peer direction there because a moving character's animation was

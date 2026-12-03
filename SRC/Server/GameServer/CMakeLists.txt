@@ -139,6 +139,13 @@ add_executable(MapActivityRuntimeTests EXCLUDE_FROM_ALL ${CMAKE_SOURCE_DIR}/test
 target_link_libraries(MapActivityRuntimeTests PRIVATE AurigaMapRuntime)
 add_test(NAME map_activity_runtime COMMAND MapActivityRuntimeTests)
 set_tests_properties(map_activity_runtime PROPERTIES LABELS "server;map" TIMEOUT 60)
+add_executable(MapPopulationServiceTests EXCLUDE_FROM_ALL
+    ${CMAKE_SOURCE_DIR}/tests/server/MapPopulationServiceTests.cpp
+    ecs/services/MapPopulationService.cpp
+)
+target_link_libraries(MapPopulationServiceTests PRIVATE SERVER EnTT::EnTT AurigaMapRuntime AurigaItemCatalog)
+add_test(NAME map_population_service COMMAND MapPopulationServiceTests)
+set_tests_properties(map_population_service PROPERTIES LABELS "server;map" TIMEOUT 60)
 add_executable(MissionDungeonRunTests EXCLUDE_FROM_ALL ${CMAKE_SOURCE_DIR}/tests/server/MissionDungeonRunTests.cpp)
 target_link_libraries(MissionDungeonRunTests PRIVATE AurigaMapRuntime)
 add_test(NAME mission_dungeon_runs COMMAND MissionDungeonRunTests)
@@ -1451,6 +1458,7 @@ endforeach()
 add_dependencies(ServerTests CharacterTimerServiceTests)
 add_dependencies(ServerTests PvpDisconnectLifecycleTests)
 add_dependencies(ServerTests WarriorMobilityLifecycleTests)
+add_dependencies(ServerTests MapPopulationServiceTests)
 
 # Native fixtures that used the retired event implementation now exercise the
 # production ECS timer service. Fixtures with explicit external scheduler doubles

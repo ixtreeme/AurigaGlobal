@@ -31,11 +31,13 @@ for path in (*game.rglob('*'), *(root / 'tests/server').rglob('*')):
         errors.append(relative + ': retired map route directory implementation returned')
     if re.search(r'\b(?:CMapLocation|g_mapLocations)\b|\bmap_location\.(?:h|cpp)\b', text):
         errors.append(relative + ': retired map route directory reference')
-    # Keep the live one-argument monster count API; the removed overload had a
-    # vnum argument and no callers. Examine a full signature across newlines.
+    # Gameplay population operations accept complete ECS map handles. The old
+    # index-only facade and per-entity collector copies must not return.
     signatures = re.sub(r'"(?:\\.|[^"\\])*"|//[^\n]*|/\*.*?\*/', '', text, flags=re.S)
-    if re.search(r'\bGetMonsterCountInMap\s*\([^;{}()]*,', signatures):
-        errors.append(relative + ': retired vnum-filtered MapWorld count API')
+    if re.search(r'\b(?:GetMonsterCountInMap|PurgeMonstersInMap|PurgeStonesInMap|FPurgeMonsters|FPurgeStones|FCountMonsters)\b', signatures):
+        errors.append(relative + ': retired MapWorld population facade or collector')
+    if re.search(r'\bUpdateSectree\b', signatures):
+        errors.append(relative + ': retired visibility forwarding adapter')
     if re.search(r'\bCharEvent\s*::\s*(?:Dead|Stun|Recovery)\b', signatures):
         errors.append(relative + ': retired generic character timer slot')
     for enum in re.finditer(r'\benum\s+class\s+CharEvent\b[^{}]*\{([^}]*)\}', signatures, flags=re.S):
@@ -119,4 +121,4 @@ if not re.search(r'\becs::character_timers::Clear\s*\(', heartbeat):
 if errors:
     raise SystemExit('\n'.join(errors))
 print('POINTER_EVENT_ENGINE_RETIRED legacy_pointer_event_uses=0 old_queue_files=0')
-print('MAP_ECS_BOUNDARY_PASSED gameplay_native_map_dependencies=0 legacy_map_controllers=0 legacy_land_objects=0 legacy_quest_target_events=0 legacy_static_map_waves=0 legacy_warp_npc_events=0 legacy_actor_lifetime_events=0 legacy_ground_loot_tables=0 legacy_terrain_region_api=0 legacy_map_route_directory=0 legacy_sector_aliases=0 unused_map_world_api=0 legacy_spatial_duplicates=0 legacy_character_life_events=0')
+print('MAP_ECS_BOUNDARY_PASSED gameplay_native_map_dependencies=0 legacy_map_controllers=0 legacy_land_objects=0 legacy_quest_target_events=0 legacy_static_map_waves=0 legacy_warp_npc_events=0 legacy_actor_lifetime_events=0 legacy_ground_loot_tables=0 legacy_terrain_region_api=0 legacy_map_route_directory=0 legacy_sector_aliases=0 unused_map_world_api=0 legacy_spatial_duplicates=0 legacy_character_life_events=0 legacy_population_facade=0 legacy_sectree_refresh_adapter=0')

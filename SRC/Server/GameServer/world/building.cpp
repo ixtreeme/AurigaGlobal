@@ -1,6 +1,7 @@
 #include "stdafx.h"
 #include "../ecs/SpatialHelpers.hpp"
 #include "../ecs/systems/ViewSystem.hpp"
+#include "../ecs/systems/VisibilitySystem.hpp"
 #include "../ecs/systems/PlayerRuntimeSystem.hpp"
 #include "../ecs/systems/SocialSystem.hpp"
 #include "../ecs/AIHelpers.hpp"
@@ -378,7 +379,7 @@ bool Show(entt::entity object, int32_t mapIndex, int32_t x, int32_t y)
     }
     if (!current()) return false;
     g_registry.get<ecs::BuildingState>(object).attributesApplied = true;
-    ecs::SpatialService::UpdateSectree(g_registry, object);
+    ecs::VisibilitySystem::Refresh(g_registry, object);
     return current() && bool(ecs::SpatialService::Owner(g_registry, object));
 }
 

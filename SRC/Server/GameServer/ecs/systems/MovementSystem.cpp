@@ -685,10 +685,7 @@ bool Show(entt::entity e, int32_t lMapIndex, int32_t x, int32_t y, int32_t z, bo
 #ifdef ENABLE_FAKE_SHOP_HEADER
     if (ecs::PlayerRuntime::IsPC(e))
     {
-        // The ECS ViewMap, not m_map_view: this is a CHARACTER, and for characters
-        // the legacy map stopped being maintained when D.6 disabled the polling in
-        // UpdateSectree. It is frozen at whatever it held then, so this loop was
-        // walking stale contents.
+        // Read the character's authoritative ECS visibility graph.
         const entt::entity selfEntity = e;
         if (const auto* viewMap = g_registry.try_get<ecs::ViewMap>(selfEntity))
         {

@@ -65,7 +65,7 @@ void BenchmarkVisibilityLoad(bool measure,bool profile) {
                 for(auto b:actual)checksum+=uint64_t(entt::to_integral(a)+1)*65537+entt::to_integral(b)+1;
             }
             // Build actual directed visibility edges before timing steady movement.
-            for(auto e:players)ecs::SpatialService::UpdateSectree(g_registry,e);
+            for(auto e:players)ecs::VisibilitySystem::Refresh(g_registry,e);
             const auto edges=recipients-count;
             for(size_t i=0;i<players.size();++i){auto& view=g_registry.get<ecs::ViewMap>(players[i]).visible;
                 Check(view.size()==reference[i].size()-1,"load view-edge count differs");
@@ -77,7 +77,7 @@ void BenchmarkVisibilityLoad(bool measure,bool profile) {
                 for(int round=0;round<rounds;++round)for(auto a:players){const auto list=ecs::VisibilityService::GetViewersOf(g_registry,a);seen+=list.size();
                     for(auto b:list)sum+=uint64_t(entt::to_integral(a)+1)*65537+entt::to_integral(b)+1;}
                 const auto gather=VisibilityMs(start);start=VisibilityClock::now();
-                for(int round=0;round<rounds;++round)for(auto e:players){g_registry.get<ecs::Position>(e).x+=(round%2? -1:1);ecs::SpatialService::UpdateSectree(g_registry,e);}
+                for(int round=0;round<rounds;++round)for(auto e:players){g_registry.get<ecs::Position>(e).x+=(round%2? -1:1);ecs::VisibilitySystem::Refresh(g_registry,e);}
                 const auto refresh=VisibilityMs(start);
                 Check(seen==recipients*rounds&&sum==checksum*rounds,"load result changed while timing");
                 Check(packets.empty(),"steady in-range movement recreated visibility edges");
