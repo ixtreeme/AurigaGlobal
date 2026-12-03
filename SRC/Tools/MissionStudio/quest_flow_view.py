@@ -5,7 +5,8 @@ from copy import deepcopy
 from tkinter import messagebox, simpledialog, ttk
 
 from asset_shelf import STEPS, AssetShelf, PointerDrag
-from campaign_view import button
+from campaign_view import ScrollPane, button
+from nexoria_theme import ACCENT, BG, BORDER, CARD, Dialog, FONT, MUTED, PANEL, SUCCESS, TEXT, TITLE
 from mission_source import EVENTS
 from quest_assets import (
     Asset,
@@ -22,13 +23,13 @@ from quest_flow import (
     import_flow,
     materialize,
     ports,
-    title,
+    title as flow_title,
     validate,
 )
 from target_names import display, folded
 
-BG, PANEL, CARD, GRID = "#101820", "#17222c", "#20303e", "#1d2b36"
-TEXT, MUTED, GOLD = "#eaf1f3", "#a4b6c3", "#e5bf7d"
+GRID = "#152b42"
+GOLD = ACCENT
 COLORS = {
     "start": "#6ece95",
     "dialogue": "#7cc3ea",
@@ -61,7 +62,7 @@ def label(parent, value, size=10, color=TEXT, **opts):
         text=value,
         fg=color,
         bg=parent["bg"],
-        font=("Segoe UI", size),
+        font=(FONT, size),
         anchor="w",
         justify="left",
         **opts,
@@ -75,6 +76,25 @@ def clear(parent):
 
 def outlet(p):
     return {"next": "Tovább", "yes": "Igen", "no": "Nem"}.get(p, p)
+
+
+NATIVE_TYPES = {
+    "objective": "Feladat", "condition": "Feltétel", "branch": "Elágazás",
+    "sequence": "Lépéssor", "parallel": "Párhuzamos feladatok", "timer": "Várakozás",
+    "reward": "Jutalom", "sub_mission": "Alküldetés", "success": "Sikeres lezárás",
+    "failure": "Sikertelen lezárás", "recovery": "Helyreállítás",
+}
+
+
+def native_title(kind):
+    return NATIVE_TYPES.get(kind, kind)
+
+
+def title(node):
+    name = flow_title(node)
+    if node["kind"] == "native" and name == node["original"]["kind"]:
+        return native_title(name)
+    return name
 
 
 def details(n, flow):
@@ -96,11 +116,13 @@ def details(n, flow):
     if kind == "timer":
         return f"{n['duration'] / 1000:g} másodperc"
     if kind == "native":
-        return n["original"]["kind"]
+        return native_title(n["original"]["kind"])
     return "Küldetés felvétele" if kind == "start" else "Küldetés teljesítve"
 
 
-class NodeDialog(simpledialog.Dialog):
+class NodeDialog(Dialog):
+    accept_text = "Mentés"
+
     def __init__(self, view, key):
         self.view, self.key = view, key
         self.n = deepcopy(view.flow["nodes"][key])
@@ -110,7 +132,7 @@ class NodeDialog(simpledialog.Dialog):
     def field(self, frame, name, caption, value, lines=0):
         ttk.Label(frame, text=caption).pack(anchor="w", pady=(6, 2))
         if lines:
-            widget = tk.Text(frame, width=55, height=lines, wrap="word", font=("Segoe UI", 10))
+            widget = tk.Text(frame, width=55, height=lines, wrap="word", font=(FONT, 10))
             widget.insert("1.0", value)
             self.fields[name] = lambda: widget.get("1.0", "end-1c").strip()
         else:
@@ -191,28 +213,25 @@ class QuestFlowView(tk.Frame):
         self.gesture = self.edge = self.playing = None
         self.completed = set()
         self.columnconfigure(1, weight=1)
-        self.rowconfigure(0, weight=1)
+        self.rowconfigure(2, weight=1)
         sidebar = studio.dock
         self.dragger = PointerDrag(
             studio.root, self.route_drop, lambda s: studio.status.set(s), self.clear_drop_hint
         )
-        label(sidebar, "Küldetések", 12, GOLD).pack(fill="x", padx=10, pady=(13, 6))
+        label(sidebar, "Küldetések", 13, TITLE).pack(fill="x", padx=12, pady=(10, 4))
         self.query = tk.StringVar()
-        label(sidebar, "Keresés név szerint", 9, MUTED).pack(anchor="w", padx=10)
-        tk.Entry(
-            sidebar,
-            textvariable=self.query,
-            bg=BG,
-            fg=TEXT,
-            insertbackground=TEXT,
-            relief="flat",
-            highlightthickness=1,
-            highlightbackground="#3a505f",
-        ).pack(fill="x", padx=8, pady=(1, 0))
+        label(sidebar, "Keresés név szerint", 9, MUTED).pack(anchor="w", padx=12)
+        self.search = ttk.Entry(sidebar, textvariable=self.query)
+        self.search.pack(fill="x", padx=10, pady=(2, 5))
         self.query.trace_add("write", lambda *_: self.tree_refresh())
-        self.tree = ttk.Treeview(sidebar, show="tree", height=7, selectmode="browse", style="Quest.Treeview")
-        self.tree.column("#0", width=166, minwidth=50)
-        self.tree.pack(fill="both", padx=5, pady=6)
+        index_frame = ttk.Frame(sidebar)
+        index_frame.pack(fill="x", padx=9)
+        self.tree = ttk.Treeview(index_frame, show="tree", height=5, selectmode="browse", style="Quest.Treeview")
+        self.tree.column("#0", width=132, minwidth=40)
+        index_scroll = ttk.Scrollbar(index_frame, command=self.tree.yview)
+        index_scroll.pack(side="right", fill="y")
+        self.tree.configure(yscrollcommand=index_scroll.set)
+        self.tree.pack(side="left", fill="both", expand=True)
 
         def mission_asset(e):
             code = self.tree.identify_row(e.y)
@@ -223,25 +242,50 @@ class QuestFlowView(tk.Frame):
         self.dragger.bind(self.tree, mission_asset)
         self.tree.bind("<ButtonRelease-1>", self.pick_mission, add=True)
         self.tree.bind("<KeyRelease>", self.pick_mission, add=True)
-        button(sidebar, "+ Küldetés", studio.add_mission).pack(anchor="w", padx=8)
+        createbar = tk.Frame(sidebar, bg=PANEL)
+        createbar.pack(fill="x", padx=8)
+        button(createbar, "+ Küldetés", studio.add_mission).pack(side="left")
         self.shelf = AssetShelf(sidebar, self)
         self.shelf.pack(fill="both", expand=True, padx=8, pady=6)
         middle = tk.Frame(self, bg=BG)
-        middle.grid(row=0, column=1, sticky="nsew")
-        bar = tk.Frame(middle, bg=PANEL, pady=3)
-        bar.pack(fill="x")
-        self.head = label(bar, "Küldetésgráf", 12, GOLD)
-        self.head.pack(side="left", padx=10)
-        for text, cmd in (
-            ("Illesztés", self.fit),
-            ("+", lambda: self.scale(1.2)),
-            ("−", lambda: self.scale(1 / 1.2)),
-        ):
-            button(bar, text, cmd).pack(side="right")
+        middle.grid(row=2, column=1, sticky="nsew")
+        bar = tk.Frame(self, bg=PANEL, pady=3)
+        bar.grid(row=0, column=1, columnspan=2, sticky="ew")
+        self.head = label(bar, "Küldetésgráf", 13, TITLE)
+        self.head.configure(width=1)
+        self.head.pack(side="left", fill="x", expand=True, padx=(10, 4))
+        for text, cmd in (("Illesztés", self.fit), ("−", lambda: self.scale(1 / 1.2)),
+                          ("+", lambda: self.scale(1.2))):
+            button(bar, text, cmd).pack(side="left", padx=1)
         self.pct = label(bar, "100%", 9, MUTED)
-        self.pct.pack(side="right", padx=3)
-        self.canvas = tk.Canvas(middle, bg=BG, highlightthickness=0, takefocus=True)
+        self.pct.pack(side="left", padx=4)
+        self.tools = tk.Frame(self, bg=PANEL, pady=3)
+        self.tools.grid(row=1, column=1, columnspan=2, sticky="ew")
+        self.insert_menu = ttk.Menubutton(self.tools, text="Lépés hozzáadása")
+        steps = tk.Menu(self.insert_menu, tearoff=False)
+        for kind in STEPS:
+            steps.add_command(label=TYPES[kind], command=lambda k=kind: self.add(k))
+        self.insert_menu.configure(menu=steps)
+        self.insert_menu.pack(side="left", padx=(7, 3))
+        self.edit_menu = ttk.Menubutton(self.tools, text="Műveletek")
+        actions = tk.Menu(self.edit_menu, tearoff=False)
+        actions.add_command(label="Lépés szerkesztése…", accelerator="Enter", command=self.edit)
+        actions.add_command(label="Törlés", accelerator="Del", command=self.remove)
+        self.edit_menu.configure(menu=actions)
+        self.edit_menu.pack(side="left", padx=2)
+        self.panel_button = ttk.Button(self.tools, text="Panelek", style="Quiet.TButton", command=self.toggle_panels)
+        self.panel_button.pack(side="right", padx=(2, 6))
+        self.canvas = tk.Canvas(middle, bg=BG, highlightthickness=1,
+                                highlightbackground=BORDER, highlightcolor=ACCENT, takefocus=True)
         self.canvas.pack(fill="both", expand=True)
+        self.empty_state = tk.Frame(self.canvas, bg=PANEL, padx=22, pady=18, highlightthickness=1, highlightbackground=BORDER)
+        label(self.empty_state, "Készítsd el az első küldetést", 15, TITLE).pack(anchor="w")
+        label(self.empty_state, "Hozz létre egy küldetést, vagy nyiss meg egy mentett tervezetet.", 10, MUTED,
+              wraplength=286).pack(anchor="w", pady=(5, 12))
+        empty_actions = tk.Frame(self.empty_state, bg=PANEL)
+        empty_actions.pack(anchor="w")
+        ttk.Button(empty_actions, text="Új küldetés…", style="Primary.TButton", command=studio.add_mission).pack(side="left")
+        ttk.Button(empty_actions, text="Megnyitás…", command=studio.open_source).pack(side="left", padx=(5, 0))
         for ev, handler in (
             ("<Configure>", self.resize),
             ("<ButtonPress-1>", self.press),
@@ -251,34 +295,48 @@ class QuestFlowView(tk.Frame):
             ("<Button-3>", self.context),
             ("<MouseWheel>", lambda e: self.scale(1.15 if e.delta > 0 else 1 / 1.15, e.x, e.y)),
             ("<Delete>", lambda _: self.remove()),
+            ("<Return>", lambda _: self.edit() if self.selected else None),
+            ("<Right>", lambda _: self.navigate_node(1)),
+            ("<Left>", lambda _: self.navigate_node(-1)),
             ("<Escape>", lambda _: self.cancel()),
         ):
             self.canvas.bind(ev, handler)
-        self.inspector = tk.Frame(self, bg=PANEL, width=204)
-        self.inspector.grid(row=0, column=2, sticky="nsew", padx=(2, 0))
-        self.inspector.pack_propagate(False)
-        bottom = tk.Frame(self, bg=GRID, height=222)
-        bottom.grid(row=1, column=1, columnspan=2, sticky="ew", pady=(2, 0))
-        bottom.pack_propagate(False)
-        self.script = tk.Frame(bottom, bg=PANEL, padx=13, pady=8)
-        self.script.pack(side="left", fill="both", expand=True)
-        self.preview = self.scroll_panel(bottom, "#1c272b")
+        self.panel_host = tk.Frame(self, bg=PANEL, width=285, highlightthickness=1, highlightbackground=BORDER)
+        self.panel_host.grid(row=2, column=2, sticky="nsew", padx=(5, 0))
+        self.panel_host.pack_propagate(False)
+        self.panel_tabs = ttk.Notebook(self.panel_host)
+        self.panel_tabs.pack(fill="both", expand=True, padx=4, pady=5)
+        self.panel_pages = []
+        for caption in ("Lépés", "Tartalom", "Próbajáték"):
+            page = ScrollPane(self.panel_tabs, bg=PANEL)
+            self.panel_tabs.add(page, text=caption)
+            self.panel_pages.append(page)
+        self.inspector, self.script, self.preview = [page.body for page in self.panel_pages]
+        self.panel_preference = None
+        self.bind("<Configure>", lambda _: self.place_panels(), add=True)
         self.tree_busy = False
         self.auto_fit = True
 
-    def scroll_panel(self, parent, color):
-        shell = tk.Frame(parent, bg=color)
-        shell.pack(side="left", fill="both", expand=True, padx=(2, 0))
-        canvas = tk.Canvas(shell, bg=color, width=310, highlightthickness=0)
-        canvas.pack(side="left", fill="both", expand=True)
-        scroll = ttk.Scrollbar(shell, command=canvas.yview)
-        scroll.pack(side="right", fill="y")
-        canvas.configure(yscrollcommand=scroll.set)
-        body = tk.Frame(canvas, bg=color, padx=13, pady=8)
-        window = canvas.create_window(0, 0, anchor="nw", window=body)
-        canvas.bind("<Configure>", lambda e: canvas.itemconfigure(window, width=e.width))
-        body.bind("<Configure>", lambda _: canvas.configure(scrollregion=canvas.bbox("all")))
-        return body
+    def toggle_panels(self):
+        self.panel_preference = not self.panel_host.winfo_manager()
+        self.place_panels()
+
+    def place_panels(self):
+        scale = self.tk.call("tk", "scaling") / (96 / 72)
+        self.panel_host.configure(width=round(285 * scale))
+        show = bool(self.flow) and (self.winfo_width() >= 694 * scale if self.panel_preference is None else self.panel_preference)
+        if show and not self.panel_host.winfo_manager():
+            self.panel_host.grid()
+        elif not show and self.panel_host.winfo_manager():
+            self.panel_host.grid_remove()
+        self.panel_button.configure(text="Panelek ◂" if show else "Panelek ▸")
+
+    def navigate_node(self, direction):
+        if self.flow:
+            keys = sorted(self.flow["nodes"], key=lambda k: (self.flow["nodes"][k]["x"], self.flow["nodes"][k]["y"], k))
+            current = keys.index(self.selected) if self.selected in keys else 0
+            self.focus_node(keys[(current + direction) % len(keys)])
+        return "break"
 
     def tree_refresh(self):
         if not hasattr(self.studio, "board"):
@@ -344,6 +402,16 @@ class QuestFlowView(tk.Frame):
             self.selected = "start"
         self.head.config(text=self.mission_name(g) if g else "Küldetésgráf")
         self.tree_refresh()
+        self.place_panels()
+        state = "normal" if self.flow and not self.flow.get("readonly") else "disabled"
+        for control in (self.insert_menu, self.edit_menu):
+            control.configure(state=state)
+        if self.flow:
+            self.empty_state.place_forget()
+            self.panel_button.configure(state="normal")
+        else:
+            self.empty_state.place(relx=.5, rely=.5, anchor="center", relwidth=.85, width=0)
+            self.panel_button.configure(state="disabled")
         if self.shelf.group.get() == "Szövegek":
             self.shelf.refresh()
         self.fit() if self.auto_fit else self.draw()
@@ -433,7 +501,7 @@ class QuestFlowView(tk.Frame):
             text=value,
             fill=color,
             anchor="nw",
-            font=("Segoe UI", -max(5, round(size * self.zoom)), "bold" if bold else "normal"),
+            font=(FONT, -max(5, round(size * self.zoom)), "bold" if bold else "normal"),
         )
 
     def draw(self):
@@ -448,7 +516,7 @@ class QuestFlowView(tk.Frame):
         for y in range(int(self.dy) % step, height, step):
             c.create_line(0, y, width, y, fill=GRID)
         if not self.flow:
-            c.create_text(width / 2, height / 2, text="Hozz létre egy küldetést a bal oldalon.", fill=MUTED)
+            self.empty_state.place_configure(relwidth=0, width=min(390, max(120, width - 18)))
             return
         ns = self.flow["nodes"]
         for k, edges in self.flow["wires"].items():
@@ -509,7 +577,7 @@ class QuestFlowView(tk.Frame):
                         text=outlet(p),
                         fill=color,
                         anchor="e",
-                        font=("Segoe UI", -max(6, int(11 * z)), "bold"),
+                        font=(FONT, -max(6, int(11 * z)), "bold"),
                     )
                     self.hits[ab] = ("out", k, p)
                 r = max(3, 4.3 * z)
@@ -610,6 +678,20 @@ class QuestFlowView(tk.Frame):
             self.flow["nodes"][k].update(x=x, y=y)
         self.gesture = None
         self.draw()
+
+    def focus_node(self, key):
+        if self.flow:
+            if key not in self.flow["nodes"]:
+                key = "native." + key if "native." + key in self.flow["nodes"] else "start"
+            self.selected = key
+            self.edge = None
+            n = self.flow["nodes"][key]
+            self.zoom = max(.7, self.zoom)
+            self.dx = self.canvas.winfo_width() / 2 - (n["x"] + self.width(n) / 2) * self.zoom
+            self.dy = self.canvas.winfo_height() / 2 - (n["y"] + self.height(n) / 2) * self.zoom
+            self.auto_fit = False
+            self.draw()
+            self.panels()
 
     def double_click(self, e):
         hit = self.hit(e.x, e.y)
@@ -911,9 +993,8 @@ class QuestFlowView(tk.Frame):
         box = self.inspector
 
         def line(parent, s, sz=10, col=TEXT):
-            label(parent, s, sz, col, wraplength=177).pack(anchor="w", padx=10, pady=(4, 0))
+            label(parent, s, sz, col, wraplength=215).pack(anchor="w", padx=4, pady=(4, 0))
 
-        line(box, "Tulajdonságok", 12, GOLD)
         line(box, TYPES[n["kind"]], 10, COLORS[n["kind"]])
         line(box, title(n), 13)
         line(box, details(n, self.flow), 10, MUTED)
@@ -947,8 +1028,8 @@ class QuestFlowView(tk.Frame):
             )
             answer_list.heading("answer", text="Válasz")
             answer_list.heading("next", text="Következő lépés")
-            answer_list.column("answer", width=205, minwidth=80)
-            answer_list.column("next", width=160, minwidth=70)
+            answer_list.column("answer", width=115, minwidth=75)
+            answer_list.column("next", width=95, minwidth=65)
             answer_list.pack(fill="both", expand=True, pady=(2, 1))
             for p, answer in zip(ports(n), n["answers"]):
                 dest = edges.get(p)
@@ -1026,11 +1107,11 @@ class QuestFlowView(tk.Frame):
             table.bind("<Double-1>", quantity)
         elif n["kind"] == "text":
             label(self.script, n["speaker"], 12).pack(anchor="w")
-            label(self.script, n["line"], 10, wraplength=350).pack(anchor="w")
+            label(self.script, n["line"], 10, wraplength=214).pack(anchor="w")
             button(self.script, "Szöveg szerkesztése…", self.edit).pack(anchor="w", pady=4)
         else:
             label(self.script, title(n), 13).pack(anchor="w", pady=(7, 2))
-            label(self.script, details(n, self.flow), 10, MUTED, wraplength=330).pack(anchor="w")
+            label(self.script, details(n, self.flow), 10, MUTED, wraplength=214).pack(anchor="w")
             if n["kind"] == "task":
                 ref = label(self.script, "↗  Húzd egy feltételre", 10, COLORS["condition"], cursor="hand2")
                 ref.pack(anchor="w")
@@ -1049,6 +1130,9 @@ class QuestFlowView(tk.Frame):
         except ValueError as error:
             self.studio.status.set(str(error))
             return
+        self.panel_preference = True
+        self.place_panels()
+        self.panel_tabs.select(self.panel_pages[2])
         self.completed = set()
         self.playing = "start"
         self.advance("next")
@@ -1086,23 +1170,23 @@ class QuestFlowView(tk.Frame):
             portrait_key = n.get("portrait")
             if portrait_key in self.studio.campaign.images:
                 tk.Label(body, image=self.studio.campaign.images[portrait_key], bg=box["bg"]).pack(
-                    side="left", anchor="n", padx=(0, 10)
+                    anchor="w", pady=(0, 4)
                 )
             panel = tk.Frame(body, bg=box["bg"])
-            panel.pack(side="left", fill="both", expand=True)
+            panel.pack(fill="both", expand=True)
             label(panel, n["speaker"], 12, GOLD).pack(anchor="w")
-            line = label(panel, n["line"], 10, wraplength=330)
+            line = label(panel, n["line"], 10, wraplength=214)
             line.pack(anchor="w", fill="x")
             self.dragger.bind(line, lambda _: Asset("phrase", title(n), line=n["line"], speaker=n["speaker"]))
             panel.bind("<Configure>", lambda e: line.configure(wraplength=max(80, e.width - 4)))
             for p, ans in zip(ports(n), n.get("answers", ["Tovább"])):
                 if self.playing:
-                    button(panel, p + "  " + ans, lambda out=p: self.advance(out)).pack(anchor="w")
+                    button(panel, p + "  " + ans, lambda out=p: self.advance(out), wraplength=198, justify="left").pack(anchor="w")
                 else:
-                    label(panel, p + "   " + ans, 9, "#b1d8c6").pack(anchor="w")
+                    label(panel, p + "   " + ans, 9, SUCCESS, wraplength=214).pack(anchor="w")
         else:
-            label(body, title(n), 14).pack(anchor="w")
-            label(body, details(n, self.flow), 10, MUTED).pack(anchor="w", pady=3)
+            label(body, title(n), 14, wraplength=214).pack(anchor="w")
+            label(body, details(n, self.flow), 10, MUTED, wraplength=214).pack(anchor="w", pady=3)
             if self.playing and n["kind"] != "end":
                 caption = {
                     "task": "Feladat teljesítése",
