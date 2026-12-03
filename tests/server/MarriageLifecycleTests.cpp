@@ -78,7 +78,7 @@ entt::entity OwnerOf(LPDESC desc) { return static_cast<entt::entity>(reinterpret
 
 CHARACTER_MANAGER character_manager;
 P2P_MANAGER p2p_manager;
-ecs::MapWorld sectree_manager;
+ecs::MapWorld mapWorld;
 marriage::WeddingManager wedding_manager;
 marriage::CManager marriages;
 
@@ -391,7 +391,7 @@ void WeddingMapLifecycle()
     ecs::map::Definition wedding;
     wedding.index = 81; wedding.name = "wedding_fixture";
     wedding.geometry = {0, 0, 1024, 1024, 50, 100, 200, 0};
-    Check(sectree_manager.MapRuntime().Metadata().Define(std::move(wedding)), "wedding recall fixture failed");
+    Check(mapWorld.MapRuntime().Metadata().Define(std::move(wedding)), "wedding recall fixture failed");
     marriages.Add(10, 20, now, "first", "second");
     const auto couple = marriages.Get(10);
     const auto a = Character(10);

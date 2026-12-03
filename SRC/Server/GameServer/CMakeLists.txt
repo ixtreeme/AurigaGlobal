@@ -1026,7 +1026,7 @@ else()
     target_link_options(SpatialLifecycleTests PRIVATE -Wl,--gc-sections)
 endif()
 add_test(NAME spatial_lifecycle COMMAND SpatialLifecycleTests)
-add_test(NAME sectree_attribute_sharing COMMAND SpatialLifecycleTests --attribute-sharing)
+add_test(NAME sector_attribute_sharing COMMAND SpatialLifecycleTests --attribute-sharing)
 add_test(NAME sector_membership_native COMMAND SpatialLifecycleTests --verify-membership)
 add_test(NAME sector_terrain_native COMMAND SpatialLifecycleTests --verify-terrain)
 add_test(NAME dense_map_native COMMAND SpatialLifecycleTests --verify-dense-map)
@@ -1225,7 +1225,7 @@ endif()
 # EntityNetworkDispatch::BuildCharacterInsert. Removed in LPENTITY.6.
 # It was on for RelWithDebInfo as well, which is the configuration the live
 # server runs: DriftSweep walks every character entity every five seconds and
-# recomputes its viewer set from the sectree, and the same flag adds a parity
+# recomputes its viewer set from nearby sectors, and the same flag adds a parity
 # check inside BuildCharacterInsert, on the path every insert packet takes.
 target_compile_definitions(GameServer PRIVATE
     $<$<CONFIG:Debug>:AURIGA_LPENTITY_FIXUP_AUDIT>

@@ -453,7 +453,7 @@ int main(int argc, char **argv)
 #ifdef __NEW_EVENT_HANDLER__
 	CEventFunctionHandler EventFunctionHandler;
 #endif
-	ecs::MapWorld	sectree_manager;
+	ecs::MapWorld	mapWorld;
 	CHARACTER_MANAGER	char_manager;
 	CMobManager		mob_manager;
 	CMotionManager	motion_manager;

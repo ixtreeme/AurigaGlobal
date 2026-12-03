@@ -1,4 +1,5 @@
 #include "MapRuntime.hpp"
+#include "MapIndex.hpp"
 #include "SectorQueries.hpp"
 #include "../ai/AIRuntimeHooks.hpp"
 #include <atomic>
@@ -46,8 +47,8 @@ MapHandle Runtime::PublishImpl(int32_t index, int32_t sourceIndex, Geometry geom
     Owner();
     queries::RequireMutable();
     if (index <= 0 || sourceIndex <= 0 || index_.contains(index)) return {};
-    if (templateMap && (!HasMap(templateMap) || IsDraining(templateMap) || sourceIndex >= 10000 ||
-        registry_.get<Identity>(templateMap.entity).index != sourceIndex || index < 10000 || index / 10000 != sourceIndex)) return {};
+    if (templateMap && (!HasMap(templateMap) || IsDraining(templateMap) || IsPrivateIndex(sourceIndex) ||
+        registry_.get<Identity>(templateMap.entity).index != sourceIndex || !IsPrivateIndex(index) || TemplateIndex(index) != sourceIndex)) return {};
     // Validate before allocating any ECS state; a failed publication is invisible.
     std::unordered_set<uint32_t> packages;
     for (const auto& sector : sectors)
@@ -98,28 +99,28 @@ std::optional<uint32_t> Runtime::PackageOf(SectorHandle sector) const {
 }
 std::optional<int32_t> Runtime::PrivateCandidate(MapHandle source, int capacity) const {
     Owner();
-    if (!HasMap(source) || capacity < 1 || capacity > 10000 || IsDraining(source)) return {};
+    if (!HasMap(source) || capacity < 1 || capacity > PrivateIndexStride || IsDraining(source)) return {};
     const auto index = registry_.get<Identity>(source.entity).index;
-    if (index <= 0 || index >= 10000) return {};
+    if (index <= 0 || IsPrivateIndex(index)) return {};
     int next = registry_.get<PrivateCursor>(source.entity).next;
     if (next >= capacity) next = 0;
     for (int i = 0; i < capacity; ++i, next = (next + 1) % capacity)
-        if (!index_.contains(index * 10000 + next)) return index * 10000 + next;
+        if (!index_.contains(index * PrivateIndexStride + next)) return index * PrivateIndexStride + next;
     return {};
 }
 void Runtime::CommitPrivate(MapHandle source, int32_t index, int capacity) {
     queries::RequireMutable(); Owner();
-    if (HasMap(source) && capacity > 0 && capacity <= 10000 &&
-        index / 10000 == registry_.get<Identity>(source.entity).index)
-        registry_.get<PrivateCursor>(source.entity).next = (index % 10000 + 1) % capacity;
+    if (HasMap(source) && capacity > 0 && capacity <= PrivateIndexStride &&
+        IsPrivateIndex(index) && TemplateIndex(index) == registry_.get<Identity>(source.entity).index)
+        registry_.get<PrivateCursor>(source.entity).next = (index % PrivateIndexStride + 1) % capacity;
 }
 void Runtime::RecyclePrivate(MapHandle source, int32_t index) {
     queries::RequireMutable(); Owner();
     if (!HasMap(source) || IsDraining(source)) return;
     const auto sourceIndex = registry_.get<Identity>(source.entity).index;
-    if (index < 10000 || index / 10000 != sourceIndex) return;
+    if (!IsPrivateIndex(index) || TemplateIndex(index) != sourceIndex) return;
     auto& next = registry_.get<PrivateCursor>(source.entity).next;
-    if (index % 10000 < next) next = index % 10000;
+    if (index % PrivateIndexStride < next) next = index % PrivateIndexStride;
 }
 MapHandle Runtime::Find(int32_t index) const {
     Owner(); auto it = index_.find(index); return it == index_.end() ? MapHandle{} : it->second;

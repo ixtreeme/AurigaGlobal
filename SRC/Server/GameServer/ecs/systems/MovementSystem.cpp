@@ -32,6 +32,7 @@
 #include "../../entity/motion.h"
 #include "../../core/vector.h"
 #include "../services/MapWorld.hpp"
+#include "../map/MapIndex.hpp"
 #include "../../world/regen.h"
 #include "../../world/start_position.h"
 #include "../../core/config.h"
@@ -349,14 +350,6 @@ bool GetWalkingPreference(entt::entity e)
 
 // Sending the client to another map, and the arrival on the other side.
 namespace {
-inline int32_t NormalizeMapIndex(int32_t mapIndex)
-{
-    if (mapIndex > 10000)
-        mapIndex /= 10000;
-
-    return mapIndex;
-}
-
 bool CheckAndHandleSameHwid(entt::entity character)
 {
     if (character == entt::null || !g_registry.valid(character) ||
@@ -376,7 +369,7 @@ bool CheckAndHandleSameHwid(entt::entity character)
     if (!selfHost || !*selfHost)
         return false;
 
-    int32_t normalizedMapIndex = NormalizeMapIndex(ecs::PlayerRuntime::GetMapIndex(character));
+    const auto normalizedMapIndex = ecs::map::TemplateIndex(ecs::PlayerRuntime::GetMapIndex(character));
     bool duplicateFound = false;
 
     CHARACTER_MANAGER::instance().for_each_pc([&](entt::entity candidate)
@@ -394,7 +387,7 @@ bool CheckAndHandleSameHwid(entt::entity character)
             if (!otherDesc)
                 return;
 
-            int32_t otherMapIndex = NormalizeMapIndex(ecs::PlayerRuntime::GetMapIndex(candidate));
+            const auto otherMapIndex = ecs::map::TemplateIndex(ecs::PlayerRuntime::GetMapIndex(candidate));
             if (otherMapIndex != normalizedMapIndex)
                 return;
 
@@ -429,8 +422,7 @@ bool CheckAndHandleSameHwid(entt::entity character)
 
 } // namespace
 
-// Placing a character on a map: the sectree membership, the visibility
-// burst that follows it, and the spawn state around both.
+// Place the character in a sector and publish its spawn state to nearby viewers.
 bool Show(entt::entity e, int32_t lMapIndex, int32_t x, int32_t y, int32_t z, bool bShowSpawnMotion)
 {
     if (!IsValid(e))
@@ -447,7 +439,7 @@ bool Show(entt::entity e, int32_t lMapIndex, int32_t x, int32_t y, int32_t z, bo
 
     if (ecs::PlayerRuntime::IsPC(e))
     {
-        const int32_t normalizedTargetMapIndex = NormalizeMapIndex(lMapIndex);
+        const auto normalizedTargetMapIndex = ecs::map::TemplateIndex(lMapIndex);
 
         if (normalizedTargetMapIndex == 1 && CheckAndHandleSameHwid(e))
         {
@@ -480,12 +472,9 @@ bool Show(entt::entity e, int32_t lMapIndex, int32_t x, int32_t y, int32_t z, bo
     if (ecs::PlayerRuntime::IsPC(e))
         ecs::SocialSystem::ClearDungeonIfOtherMap(e, lMapIndex);
 
-    bool bChangeTree = false;
+    const bool sectorChanged = ecs::SpatialService::Owner(g_registry, e) != destinationSector;
 
-    if (ecs::SpatialService::Owner(g_registry, e) != destinationSector)
-        bChangeTree = true;
-
-    if (bChangeTree)
+    if (sectorChanged)
     {
         if (ecs::SpatialService::Owner(g_registry, e))
         {
@@ -553,13 +542,9 @@ bool Show(entt::entity e, int32_t lMapIndex, int32_t x, int32_t y, int32_t z, bo
 
     ecs::MovementSystem::SyncDestinationClear(e);
 
-    if (bChangeTree)
+    if (sectorChanged)
     {
-        // Routed through the dispatch, which needs a SpatialKindTag that this
-        // line runs before sectree->InsertEntity would set. It is already
-        // there: CreatePC applies the spatial state at character creation, and
-        // the packet only does anything for an entity with a descriptor - which
-        // is a PC, so it came through CreatePC.
+        // CreatePC installs the spatial kind before the self-insert packet is sent.
         ecs::EntityNetworkDispatch::SendInsert(g_registry, e, e);
         ecs::MapWorld::instance().MembershipOps().Insert(destinationSector, e);
 
@@ -568,23 +553,8 @@ bool Show(entt::entity e, int32_t lMapIndex, int32_t x, int32_t y, int32_t z, bo
 
         ecs::VisibilitySystem::Refresh(g_registry, e);
 
-        // Phase 15E-final.LPENTITY.4-architect.D.6.fixup-1:
-        // Explicit spawn-shaped PositionChangedEvent for character entry to
-        // a sectree (login spawn, map warp, dungeon entry). The
-        // SyncPositionComponents call earlier in this function is suppressed
-        // by its idempotent filter when CharacterFactory pre-emplaced the
-        // ECS Position to the same coordinates the Show is being called with
-        // (which is the typical login flow). Without this trigger, the
-        // VisibilitySystem D.4 handler never sees the spawn, ViewerMap stays
-        // empty, and after D.6 the player is invisible to all peers and
-        // sees no one. Mirrors the spawn trigger SpatialService::InsertEntity
-        // emits for items / buildings / shops.
-        //
-        // The event is shaped as old==(0,0,0) and oldMapIndex==0 (real map
-        // indices start at 1) so the handler treats it as a fresh spawn -
-        // empty oldViewers, full newViewers from the sectree query. This
-        // produces the correct one-shot SendInsert burst to every nearby
-        // viewer (and the symmetric reverse direction added in D.6).
+        // Login can initialize Position at the destination before Show runs.
+        // Publish a spawn with no previous map so nearby viewers discover the character.
         if (e != entt::null && g_registry.valid(e))
         {
             g_dispatcher.trigger(ecs::PositionChangedEvent {
@@ -598,42 +568,8 @@ bool Show(entt::entity e, int32_t lMapIndex, int32_t x, int32_t y, int32_t z, bo
     {
         if (e != entt::null && g_registry.valid(e))
             g_registry.emplace_or_replace<ecs::ViewActiveTag>(e);
-        // Phase 15E-final.LPENTITY.4-architect H fixup-7:
-        // ViewReencode() removed from intra-sectree Show. Pre-fixup-7
-        // ViewReencode emitted DispatchRemove(this,this)+DispatchInsert(this,this)
-        // forcing the SELF client to despawn-then-respawn its own character,
-        // and DispatchInsert(other,this) for every visible peer forcing the
-        // e client to respawn each peer at the packet position with idle
-        // pose. After the respawn, peer move packets that arrive in flight
-        // can fail to override the freshly-set idle render-state on the e
-        // client, leaving peers visually frozen on the backporting client
-        // (the symptom user reported as 'a backportos kliens egy backport
-        // utan nem latja a masik karakter mozgasat').
-        //
-        // The fixup-3 spawn event below already handles ViewerMap maintenance
-        // (heal-only mode: add missing peers, never remove existing). The
-        // fixup-2 PacketView e-heal further keeps the broadcast set in
-        // sync at every emit. Neither of those triggers a render-state reset,
-        // so peers continue animating cleanly through backport+resync.
-        //
-        // ViewReencode remains used by polymorph / equipment-change /
-        // arena-warp callers where a deliberate full re-encode is wanted.
-        //
-        // Phase 15E-final.LPENTITY.4-architect H fixup-8:
-        // Explicit e-resync packet pair. The fixup-7 ViewReencode skip
-        // also dropped the e-direction DispatchRemove(this, this) +
-        // DispatchInsert(this, this) emit which kept the moving client's
-        // own render in sync with the server's authoritative position.
-        // Without it, fast-mount client-side prediction overshoots the
-        // server during backport cycles and never receives a snap-back
-        // packet for itself - the moving client and its peers diverge
-        // randomly.
-        //
-        // Emit the e-resync directly here (NOT via ViewReencode, which
-        // also produces the unwanted DispatchInsert(other, this) burst).
-        // The packets travel only to the moving character's own client;
-        // peers are unaffected because PacketView's except-e filter
-        // applies to the source/viewer pair (here both are 	his).
+        // Resync the moving client to the authoritative position. Sending this
+        // packet pair to peers would reset their movement animations.
         if (e != entt::null && g_registry.valid(e))
         {
             ecs::EntityNetworkDispatch::SendRemove(g_registry, e, e);
@@ -641,29 +577,8 @@ bool Show(entt::entity e, int32_t lMapIndex, int32_t x, int32_t y, int32_t z, bo
         }
         LOG_TRACE("movement stayed in the same sector");
 
-        // Phase 15E-final.LPENTITY.4-architect.D.6.fixup-2:
-        // Explicit spawn-shaped PositionChangedEvent for the intra-sectree
-        // Show path. This fires on:
-        //   * input_main.cpp Move handler backport (anti-cheat rubberband
-        //     when client moves too far from server's authoritative position)
-        //   * cmd_general.cpp /warp commands within the same sectree
-        //   * Other intra-sectree Show callers
-        //
-        // Without this, the SyncPositionComponents at line 987 is suppressed
-        // by the D.2 idempotent filter when MovementSystem::Show is called
-        // with the entity's CURRENT (GetX, GetY, GetZ) coordinates - which
-        // is exactly the backport pattern (input_main.cpp:2284). The D.4
-        // handler never runs, the ViewerMap is not refreshed, and the post
-        // D.6 ECS-only ViewerMap walk in PacketView produces stale recipient
-        // sets - manifesting as "the other character disappears after a
-        // backport" because the backport-source's ViewerMap was last filled
-        // at login and any peer that moved into range since then is missing.
-        //
-        // Spawn-shape (oldMapIndex=0) means the handler treats it as a fresh
-        // visibility computation: empty oldViewers, full newViewers from the
-        // sectree query at the current position. Idempotent SendInsert per
-        // viewer - the protocol tolerates duplicates (same as the legacy
-        // CFuncViewInsert refresh path used to before D.6).
+        // A same-sector correction can leave Position unchanged. Use a spawn
+        // event to discover any peers that entered range since the previous refresh.
         if (e != entt::null && g_registry.valid(e))
         {
             g_dispatcher.trigger(ecs::PositionChangedEvent {
@@ -722,32 +637,23 @@ static bool WarpSetImpl(entt::entity e, int32_t x, int32_t y, int32_t lPrivateMa
     int32_t lMapIndex;
     uint16_t wPort;
 
+    uint8_t channel = 0;
+    const bool privateDestination = ecs::map::IsPrivateIndex(lPrivateMapIndex);
+    const bool localPrivate = privateDestination &&
+        ecs::MapWorld::instance().MapRuntime().GeometryOf(lPrivateMapIndex) != nullptr;
 #ifdef ENABLE_GENERAL_CH
-    uint8_t ch = sourceDescriptor->GetAccountTable().bChannel;
-    ch=auriga::world::WarpChannel(ch,g_bChannel,lPrivateMapIndex,lPrivateMapIndex>=10000&&ecs::MapWorld::instance().MapRuntime().GeometryOf(lPrivateMapIndex)!=nullptr);
-    if (!ecs::map_routing::ResolveAt(ch, x, y, lMapIndex, lAddr, wPort)) {
-        LOG_ERROR("cannot find map location index {} x {} y {} name {}", lMapIndex, x, y, ecs::PlayerRuntime::GetName(e).data());
-        return false;
-    }
-
-    if (lPrivateMapIndex >= 10000) {
-        if (lPrivateMapIndex / 10000 != lMapIndex) {
-            LOG_ERROR("Invalid map index {}, must be child of {}", lPrivateMapIndex, lMapIndex);
-            return false;
-        }
-
-        lMapIndex = lPrivateMapIndex;
-    }
-#else
-    if (!ecs::map_routing::ResolveAt(0, x, y, lMapIndex, lAddr, wPort))
+    channel = auriga::world::WarpChannel(sourceDescriptor->GetAccountTable().bChannel,
+        g_bChannel, lPrivateMapIndex, localPrivate);
+#endif
+    if (!ecs::map_routing::ResolveAt(channel, x, y, lMapIndex, lAddr, wPort))
     {
         LOG_ERROR("cannot find map location index {} x {} y {} name {}", lMapIndex, x, y, ecs::PlayerRuntime::GetName(e).data());
         return false;
     }
 
-    if (lPrivateMapIndex >= 10000)
+    if (privateDestination)
     {
-        if (lPrivateMapIndex / 10000 != lMapIndex)
+        if (ecs::map::TemplateIndex(lPrivateMapIndex) != lMapIndex)
         {
             LOG_ERROR("Invalid map index {}, must be child of {}", lPrivateMapIndex, lMapIndex);
             return false;
@@ -755,11 +661,10 @@ static bool WarpSetImpl(entt::entity e, int32_t x, int32_t y, int32_t lPrivateMa
 
         lMapIndex = lPrivateMapIndex;
     }
-#endif
 
     // A locally created private map must return to its owning core. The public
     // base-map route may belong to another channel (also when GENERAL_CH is off).
-    if(auriga::world::OwnsPrivateWarp(lPrivateMapIndex,ecs::MapWorld::instance().MapRuntime().GeometryOf(lPrivateMapIndex)!=nullptr)||(mode == WarpMode::CurrentCore&&ecs::MapWorld::instance().MapRuntime().GeometryOf(lMapIndex)!=nullptr)){
+    if (localPrivate || (mode == WarpMode::CurrentCore && ecs::MapWorld::instance().MapRuntime().GeometryOf(lMapIndex))) {
         const auto localAddress=inet_addr(g_szPublicIP);
         if(localAddress==INADDR_NONE||localAddress==0)return false;
         lAddr=localAddress;wPort=mother_port;
@@ -829,12 +734,7 @@ void WarpEnd(entt::entity e)
     if (warp.x == 0 && warp.y == 0)
         return;
 
-    int32_t index = warp.mapIndex;
-
-    if (index > 10000)
-        index /= 10000;
-
-    if (!map_allow_find(index))
+    if (!map_allow_find(ecs::map::TemplateIndex(warp.mapIndex)))
     {
         LOG_ERROR("location {} {} not allowed to login this server", warp.x, warp.y);
 #ifdef ENABLE_GOHOME_IF_MAP_NOT_ALLOWED
@@ -854,7 +754,7 @@ void WarpEnd(entt::entity e)
     SetWarpLocationRaw(e, 0, 0, 0);
     if(IsValid(e))ResumeTypedWorldWarp(e);
 
-    // Show places the character in a sectree and can retire it.
+    // Show places the character in a sector and can retire it.
     if (IsValid(e))
     {
         TPacketGGLogin p;
@@ -1146,7 +1046,7 @@ void SyncWalkingWrite(entt::entity e, bool isNowWalking)
 
 void MovementSystem_Update(entt::registry& reg, uint32_t tick)
 {
-    // Sectree and gameplay services share the world registry. Do not partially
+    // Sector membership and gameplay services share the world registry. Do not partially
     // update a different registry through the global services.
     if (&reg != &g_registry)
         return;
@@ -1424,16 +1324,11 @@ bool ecs::MovementSystem::Sync(entt::entity e, int32_t x, int32_t y)
 
 	if (!destinationSector)
 	{
-		if (ecs::PlayerRuntime::GetDesc(e))
-		{
-			LOG_ERROR("cannot find tree at {} {} (name: {})", x, y, ecs::PlayerRuntime::GetName(e));
-			ecs::PlayerRuntime::GetDesc(e)->SetPhase(PHASE_CLOSE);
-		}
+		LOG_ERROR("missing sector at ({}, {}) on map {} for {}", x, y, ecs::PlayerRuntime::GetMapIndex(e), ecs::PlayerRuntime::GetName(e));
+		if (auto* desc = ecs::PlayerRuntime::GetDesc(e))
+			desc->SetPhase(PHASE_CLOSE);
 		else
-		{
-			LOG_ERROR("no tree: {} {} {} {}", ecs::PlayerRuntime::GetName(e), x, y, ecs::PlayerRuntime::GetMapIndex(e));
 			CombatSystem::Dead(e);
-		}
 
 		return false;
 	}

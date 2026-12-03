@@ -375,9 +375,9 @@ namespace marriage
 
 	uint32_t WeddingManager::__CreateWeddingMap(uint32_t dwPID1, uint32_t dwPID2)
 	{
-		ecs::MapWorld& rkSecTreeMgr = ecs::MapWorld::instance();
+		ecs::MapWorld& mapWorld = ecs::MapWorld::instance();
 
-		const auto instance = ecs::MapInstances().Create(rkSecTreeMgr.MapRuntime().Find(WEDDING_MAP_INDEX));
+		const auto instance = ecs::MapInstances().Create(mapWorld.MapRuntime().Find(WEDDING_MAP_INDEX));
 		const auto dwMapIndex = instance.index;
 
 		if (!dwMapIndex)
@@ -398,7 +398,7 @@ namespace marriage
 
 
 		// LOCALE_SERVICE
-		const auto* geometry = rkSecTreeMgr.MapRuntime().GeometryOf(instance.map);
+		const auto* geometry = mapWorld.MapRuntime().GeometryOf(instance.map);
 		if (!geometry) {
 			return 0;
 		}

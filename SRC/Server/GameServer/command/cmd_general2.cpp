@@ -28,6 +28,7 @@
 #include "skill.h"
 #include "config.h"
 #include "../ecs/services/MapWorld.hpp"
+#include "../ecs/map/MapIndex.hpp"
 #include "../world/AtlasActions.hpp"
 #include "db.h"
 #ifdef ENABLE_CHOOSE_DOCTRINE_GUI
@@ -701,7 +702,7 @@ ACMD(do_go_savepoint) {
 		return;
 	}
 
-	if (ecs::PlayerRuntime::GetMapIndex(character) > 10000) {
+	if (ecs::map::IsPrivateIndex(ecs::PlayerRuntime::GetMapIndex(character))) {
 #ifdef TEXTS_IMPROVEMENT
 		ecs::ChatSystem::SendNew(character, CHAT_TYPE_INFO, 1288, "");
 #endif
@@ -717,6 +718,14 @@ ACMD(do_go_savepoint) {
 			int c = 0;
 			int x = atoi(data[c++]), y = atoi(data[c++]), mapIdx = atoi(data[c++]);
 
+			// Older servers could save slot zero of template 1 as a destination.
+			// Its coordinates alone would take the player to the public template.
+			if (ecs::map::IsPrivateIndex(mapIdx)) {
+#ifdef TEXTS_IMPROVEMENT
+				ecs::ChatSystem::SendNew(character, CHAT_TYPE_INFO, 1288, "");
+#endif
+				return;
+			}
 			if (mapIdx == ecs::PlayerRuntime::GetMapIndex(character)) {
 				int x2 = x - ecs::PlayerRuntime::GetX(character);
 				int y2 = y - ecs::PlayerRuntime::GetY(character);
@@ -786,7 +795,7 @@ ACMD(do_save_savepoint) {
 		LOG_ERROR("{} savepoint slot ({}) is not empty. Maybe a hacker?", ecs::PlayerRuntime::GetName(character).data(), slot);
 	} else {
 		int mapIdx = ecs::PlayerRuntime::GetMapIndex(character);
-		if (mapIdx > 10000) {
+		if (ecs::map::IsPrivateIndex(mapIdx)) {
 #ifdef TEXTS_IMPROVEMENT
 			ecs::ChatSystem::SendNew(character, CHAT_TYPE_INFO, 531, "");
 #endif

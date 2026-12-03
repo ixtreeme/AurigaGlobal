@@ -1,4 +1,5 @@
 #pragma once
+#include "MapIndex.hpp"
 #include "MapMetadata.hpp"
 #include <entt/entt.hpp>
 #include <thread>
@@ -66,7 +67,6 @@ public:
         Write(out, {int32_t(int64_t(region->MinX()) + region->geometry.width / 2),
             int32_t(int64_t(region->MinY()) + region->geometry.height / 2), 0}); return true;
     }
-    static int32_t TemplateIndex(int32_t index) { return index >= 10000 ? index / 10000 : index; }
     static bool ValidGeometry(const Geometry& geometry);
 private:
     void Owner() const;

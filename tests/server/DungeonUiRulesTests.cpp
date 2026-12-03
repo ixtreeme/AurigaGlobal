@@ -16,5 +16,9 @@ int main(){
     check(auriga::world::WarpChannel(1,99,660000,false)==1);
     check(auriga::world::WarpChannel(1,99,66,true)==1);
     check(auriga::world::WarpChannel(2,2,660000,true)==2);
+    check(auriga::world::WarpChannel(1,99,9999,true)==1);
+    check(auriga::world::WarpChannel(1,99,10000,true)==99);
+    check(auriga::world::WarpChannel(1,99,10000,false)==1);
+    check(auriga::world::WarpChannel(1,99,10001,true)==99);
     std::cout<<"DUNGEON_UI_RULES=PASS checks="<<checks<<'\n';
 }

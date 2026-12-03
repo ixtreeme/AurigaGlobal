@@ -522,7 +522,7 @@ namespace DungeonSystem
 			CombatSystem::Dead(character);
 		}
 
-		struct FKillSectree
+		struct KillDungeonCharacter
 		{
 			void operator () (entt::entity character)
 			{
@@ -540,7 +540,7 @@ namespace DungeonSystem
 			}
 		};
 
-		struct FKillMonstersSectree
+		struct KillMonsterOrStone
 		{
 			void operator () (entt::entity character)
 			{
@@ -555,7 +555,7 @@ namespace DungeonSystem
 		};
 
 #ifdef __DEFENSE_WAVE__
-		struct FKillMonstersHydraSectree
+		struct KillHydraMonsterOrStone
 		{
 			void operator () (entt::entity character)
 			{
@@ -894,7 +894,7 @@ namespace DungeonSystem
 			return;
 		}
 
-		FKillSectree f;
+		KillDungeonCharacter f;
 		ecs::ForEachInMap(g_registry, map, f);
 	}
 
@@ -911,7 +911,7 @@ namespace DungeonSystem
 			return;
 		}
 
-		FKillMonstersSectree f;
+		KillMonsterOrStone f;
 		ecs::ForEachInMap(g_registry, map, f);
 	}
 
@@ -929,7 +929,7 @@ namespace DungeonSystem
 			return;
 		}
 
-		FKillMonstersHydraSectree f;
+		KillHydraMonsterOrStone f;
 		ecs::ForEachInMap(g_registry, map, f);
 	}
 #endif

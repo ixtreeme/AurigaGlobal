@@ -165,7 +165,7 @@ void CInputMain::Move(entt::entity character, const char * data)
 
 						return;
 		}
-#ifdef ENALBE_MOUNT_SECTREE_UPDATE_RAZOR93
+#ifdef ENABLE_MOUNT_VISIBILITY_REFRESH
 		if (true == MountSystem::IsRiding(character))
 		{
 			ecs::VisibilitySystem::Refresh(g_registry, character);

@@ -9,7 +9,7 @@ void BenchmarkSectorTerrain(bool measure) {
     for (const std::string scenario : {"read_uniform", "read_byte", "read_word", "read_dword", "write_local", "clone_detach"}) {
         for (int sample = measure ? -1 : 0; sample < (measure ? 5 : 1); ++sample) {
             Reset(); MapFixture map;
-            const auto tree = map.At();
+            const auto sector = map.At();
             auto& runtime = ecs::MapWorld::instance().MapRuntime();
             auto terrain = ecs::MapWorld::instance().TerrainOps();
             std::vector<uint32_t> cells(side * side, 2);
@@ -17,7 +17,7 @@ void BenchmarkSectorTerrain(bool measure) {
                 const uint32_t value = (i * 13 + i / side) & 127;
                 cells[i] = scenario == "read_byte" ? value : scenario == "read_word" ? value | 0x100 : value | 0x10000;
             }
-            Check(terrain.Bind(tree, cells), "terrain benchmark bind failed");
+            Check(terrain.Bind(sector, cells), "terrain benchmark bind failed");
             const int operations = !measure ? 64 : scenario == "clone_detach" ? 256 : 1000000;
             uint64_t checksum = 1469598103934665603ull;
             uint32_t random = 7321;
@@ -28,16 +28,16 @@ void BenchmarkSectorTerrain(bool measure) {
                 uint32_t value;
                 if (scenario == "clone_detach") {
                     ecs::map::SectorTerrain clone;
-                    ecs::map::Terrain::Share(clone, *runtime.ReadTerrain(tree));
+                    ecs::map::Terrain::Share(clone, *runtime.ReadTerrain(sector));
                     ecs::map::Terrain::Write(clone, x, y, 128, false);
                     value = ecs::map::Terrain::Get(clone, x * ecs::map::CellSize, y * ecs::map::CellSize);
-                    Check(terrain.Get(tree, x * ecs::map::CellSize, y * ecs::map::CellSize) == cells[y * side + x], "terrain clone changed its source");
+                    Check(terrain.Get(sector, x * ecs::map::CellSize, y * ecs::map::CellSize) == cells[y * side + x], "terrain clone changed its source");
                 } else {
                     if (scenario == "write_local") {
-                        terrain.Set(tree, x, y, 128);
-                        terrain.Remove(tree, x, y, 128);
+                        terrain.Set(sector, x, y, 128);
+                        terrain.Remove(sector, x, y, 128);
                     }
-                    value = terrain.Get(tree, x * ecs::map::CellSize, y * ecs::map::CellSize);
+                    value = terrain.Get(sector, x * ecs::map::CellSize, y * ecs::map::CellSize);
                     Check(value == cells[y * side + x], "terrain benchmark read differs");
                 }
                 checksum = (checksum ^ value) * 1099511628211ull;

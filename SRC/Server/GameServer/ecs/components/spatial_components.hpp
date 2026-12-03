@@ -9,7 +9,7 @@
 
 namespace ecs {
 
-// Marker tag: entity participates in sectree visibility.
+// Marks an entity that participates in sector visibility.
 struct SpatialEntity {};
 
 // Final retirement is distinct from a reversible sector detach/move. A remove

@@ -1,5 +1,6 @@
 #include "stdafx.h"
 #include "SummonRules.hpp"
+#include "../ecs/map/MapIndex.hpp"
 #include "BattleArena.h"
 #include "../core/config.h"
 bool IS_SUMMONABLE_ZONE(int map_index)
@@ -21,7 +22,7 @@ bool IS_SUMMONABLE_ZONE(int map_index)
 
 	if (CBattleArena::IsBattleArenaMap(map_index)) return false;
 
-	if (map_index > 10000) return false;
+	if (ecs::map::IsPrivateIndex(map_index)) return false;
 
 	return true;
 }

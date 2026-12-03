@@ -144,6 +144,36 @@ def seed_clone_accounts(package, prepared, config, fixture, output):
         proof['location_validation'] = dict(pid=pid, seed_map_index=seed_map, expected_map_index=start_map,
                                           x=expected_x, y=expected_y, applied_before_server_start=True)
     (output / 'account-seed.json').write_text(json.dumps(proof, indent=2) + '\n')
+    return query
+
+
+def insert_legacy_savepoint(query, package, config, fixture):
+    """Create one otherwise-empty slot on the verified fixture player's cloned row."""
+    pid, slot = int(fixture['Accounts'][0]['Pid']), fixture['LegacySavepointSlot']
+    assert type(slot) is int and 0 <= slot <= 5 and fixture['FirstPrivateMapAckRequired']
+    name = 'owned_' + fixture['Token']
+    map_root = (package / config['game_defaults']['server']['data_path'] / 'map').resolve()
+    definitions = json.loads((map_root / 'index.json').read_text())['maps']
+    first, = [map_root / row['name'] for row in definitions if int(row['index']) == 1]
+    assert first.resolve().is_relative_to(map_root)
+    base = json.loads((first / 'setting.json').read_text())['base_position']
+    x, y = json.loads((first / 'town.json').read_text())['spawn']
+    gx, gy = base[0] + x * 100, base[1] + y * 100
+    fields = ('id', 'slot', 'name', 'map', 'x', 'y', 'g_x', 'g_y')
+    values = (pid, slot, name, 10000, x, y, gx, gy)
+    assert all(type(v) is int for v in (pid, slot, x, y, gx, gy)) and re.fullmatch('owned_[0-9a-f]{8}', name)
+    key = f'id={pid} AND slot={slot}'
+    assert query('SELECT COUNT(*) FROM player.savepoint WHERE ' + key) == '0', 'Fixture requires an unused savepoint slot'
+    sql_values = ','.join(repr(v) for v in values)
+    query('INSERT INTO player.savepoint (' + ','.join(fields) + ') VALUES (' + sql_values + ')')
+
+    def verify_and_remove():
+        condition = ' AND '.join(f'{k}={v!r}' for k, v in zip(fields, values))
+        # A successful conditional delete proves every saved field survived the command.
+        assert query('DELETE FROM player.savepoint WHERE ' + condition + '; SELECT ROW_COUNT();') == '1'
+        assert query('SELECT COUNT(*) FROM player.savepoint WHERE ' + key) == '0'
+        return dict(pid=pid, slot=slot, map=10000, preserved=True, fixture_removed=True)
+    return verify_and_remove
 
 
 def run(args):
@@ -179,7 +209,7 @@ def run(args):
     assert not (args.crowd_load and fixture.get('LocationValidationRequired')), 'Location fallback uses only the owned two-client fixture'
     assert not (fixture.get('MapFileExportRequired') and (args.crowd_load or args.native_only)), 'Map export requires the owned two-client Unity flow'
     export_probe = prepare_map_file_export(package, config, fixture, output)
-    seed_clone_accounts(package, prepared, config, fixture, output)
+    query = seed_clone_accounts(package, prepared, config, fixture, output)
     if args.crowd_load:
         from CrowdLoadFixture import seed_crowd
         seed_crowd(package,prepared,fixture,args.fixture,output)
@@ -189,7 +219,10 @@ def run(args):
     unity = None
     log_offsets = {}
     no_window = subprocess.CREATE_NO_WINDOW if os.name == 'nt' else 0
+    remove_savepoint = None
     try:
+        if fixture.get('LegacySavepointRequired'):
+            remove_savepoint = insert_legacy_savepoint(query, package, config, fixture)
         for name in names:
             binary_name = 'Database' if name == 'database' else 'LoginServer' if name == 'login' else 'GameServer'
             binary = package / 'bin' / (binary_name + '.exe')
@@ -284,7 +317,13 @@ def run(args):
                 assert phases[2]['MinimumHitsPerAttacker']>0
             record['scope']='Real headless Unity crowd TLS clients; idle, synchronized movement, native starter-equipment melee; no rendering/AoE'
         if fixture.get('PrivateTemplateIndex', 0):
-            assert fixture['PrivateTemplateIndex'] == json.loads((output / 'account-seed.json').read_text())['start_map']
+            start_map = json.loads((output / 'account-seed.json').read_text())['start_map']
+            if fixture.get('FirstPrivateMapAckRequired'):
+                assert fixture['PrivateTemplateIndex'] == 1 and proof.get('AcknowledgedPrivateMapIndex') == 10000
+                record['acknowledged_private_map_index'] = 10000
+            else:
+                assert fixture['PrivateTemplateIndex'] == start_map
+            record['return_map_index'] = start_map
             assert proof.get('PrivateMapCreations') == 1 and proof.get('PrivateMapWarps') == 2
             record['private_template_index'] = fixture['PrivateTemplateIndex']
         if fixture.get('LocationValidationRequired'):
@@ -302,6 +341,8 @@ def run(args):
         if fixture.get('OccupiedDungeonExitRequired'):
             from OccupiedDungeonFixture import verify_exit
             record['occupied_dungeon'] = verify_exit(fixture, config, children, log_offsets, proof)
+        if fixture.get('LegacySavepointRequired'):
+            assert record['return_map_index'] == 41 and proof.get('RejectedLegacySavepoints') == 1
         record['success'] = True
         record['unity_checks'] = proof['Checks']
     finally:
@@ -325,6 +366,8 @@ def run(args):
         # These native mains return 1 on normal shutdown as well. A forced stop
         # or an exception/crash exit is still a failed integration result.
         record['clean_shutdown'] = all(not v['forced'] and v['exit_code'] in (0, 1) for v in record['cleanup'])
+        if remove_savepoint:
+            record['legacy_savepoint'] = remove_savepoint()
         if export_probe:
             try:
                 record['map_file_export'] = collect_map_file_export(export_probe, children)
@@ -354,11 +397,13 @@ def run(args):
                     indices.extend(int(v) for v in re.findall(r'PRIVATE_MAP: (\d+) created', recent))
                     entered = [int(v) for v in re.findall(r'ENTERGAME: ' + actor_name + r'\s+[^\r\n]*\bmap_index (\d+)', recent)]
                     for i, index in enumerate(entered):
-                        if index >= 10000 and index // 10000 == record['private_template_index'] and record['private_template_index'] in entered[i + 1:]:
+                        if index >= 10000 and index // 10000 == record['private_template_index'] and record['return_map_index'] in entered[i + 1:]:
                             server_round_trips.add(index)
             record['private_instance_indices'] = sorted(set(v for v in indices if v // 10000 == record['private_template_index']))
             record['private_server_round_trips'] = sorted(server_round_trips)
             record['private_instance_proof'] = len(record['private_instance_indices']) == 1 and record['private_instance_indices'][0] in server_round_trips
+            if fixture.get('FirstPrivateMapAckRequired'):
+                record['private_instance_proof'] &= record['private_instance_indices'] == [10000]
         if fixture.get('PureMapWorldRequired'):
             record['ecs_only_worlds'] = {}
             for name, _, directory, _ in children:

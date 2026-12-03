@@ -911,8 +911,6 @@ namespace quest
 
 	ALUA(_big_notice_in_map)
 	{
-		// migrated from CHARACTER::big_notice_in_map
-		// DUAL-PATH: legacy only during migration window
 		const entt::entity pChar = CQuestManager::instance().GetCurrentCharacter();
 		if (ecs::PlayerRuntime::IsValid(pChar)) {
 			SendNoticeMap(lua_tostring(L,1), ecs::PlayerRuntime::GetMapIndex(pChar), true);
@@ -991,8 +989,6 @@ namespace quest
 
 	ALUA(_warp_all_to_village)
 	{
-		// migrated from CHARACTER::warp_all_to_village
-		// DUAL-PATH: legacy only during migration window
 		int iMapIndex 	= static_cast<int>(lua_tonumber(L, 1));
 		int iSec		= static_cast<int>(lua_tonumber(L, 2));
 
@@ -1005,8 +1001,6 @@ namespace quest
 
 	ALUA(_warp_to_village)
 	{
-		// migrated from CHARACTER::warp_to_village
-		// DUAL-PATH: legacy only during migration window
 		const entt::entity chEntity = CQuestManager::instance().GetCurrentPCEntity();
 		if (chEntity != entt::null && g_registry.valid(chEntity))
 		{
@@ -1019,8 +1013,6 @@ namespace quest
 
 	ALUA(_say_in_map)
 	{
-		// migrated from CHARACTER::say_in_map
-		// DUAL-PATH: legacy only during migration window
 		int32_t iMapIndex 		= static_cast<int32_t>(lua_tonumber( L, 1 ));
 		std::string Script(lua_tostring( L, 2 ));
 
@@ -1038,17 +1030,17 @@ namespace quest
 		f.buf.write(&packet_script, sizeof(struct packet_script));
 		f.buf.write(&Script[0], Script.size());
 
-		const auto pSecMap = ecs::MapHandleForIndex( iMapIndex );
+		const auto mapHandle = ecs::MapHandleForIndex( iMapIndex );
 
-		if ( pSecMap )
+		if ( mapHandle )
 		{
-			ecs::ForEachInMap(g_registry, pSecMap, f);
+			ecs::ForEachInMap(g_registry, mapHandle, f);
 		}
 
 		return 0;
 	}
 
-	struct FKillSectree2
+	struct KillMapCharacter
 	{
 		void operator () (entt::entity character)
 		{
@@ -1066,14 +1058,12 @@ namespace quest
 
 	ALUA(_kill_all_in_map)
 	{
-		// migrated from CHARACTER::kill_all_in_map
-		// DUAL-PATH: legacy only during migration window
-		const auto pSecMap = ecs::MapHandleForIndex( lua_tonumber(L,1) );
+		const auto mapHandle = ecs::MapHandleForIndex( lua_tonumber(L,1) );
 
-		if (pSecMap)
+		if (mapHandle)
 		{
-			FKillSectree2 f;
-			ecs::ForEachInMap(g_registry, pSecMap, f);
+			KillMapCharacter f;
+			ecs::ForEachInMap(g_registry, mapHandle, f);
 		}
 
 		return 0;
@@ -1081,8 +1071,6 @@ namespace quest
 
 	ALUA(_regen_in_map)
 	{
-		// migrated from CHARACTER::regen_in_map
-		// DUAL-PATH: legacy only during migration window
 		int32_t iMapIndex = static_cast<int32_t>(lua_tonumber(L, 1));
 		std::string szFilename(lua_tostring(L, 2));
 
@@ -1163,13 +1151,13 @@ namespace quest
 			lua_pushnumber(L, -2);
 			return 1;
 		}
-		const ecs::map::Geometry* pkSectreeMap = ecs::MapWorld::instance().MapRuntime().GeometryOf(lMapIndex);
-		if (!pkSectreeMap)
+		const ecs::map::Geometry* geometry = ecs::MapWorld::instance().MapRuntime().GeometryOf(lMapIndex);
+		if (!geometry)
 		{
 			lua_pushnumber(L, -3);
 			return 1;
 		}
-		const entt::entity mob = CHARACTER_MANAGER::instance().SpawnMobEntity(dwVnum, lMapIndex, pkSectreeMap->baseX+dwX*100, pkSectreeMap->baseY+dwY*100, 0, false, -1);
+		const entt::entity mob = CHARACTER_MANAGER::instance().SpawnMobEntity(dwVnum, lMapIndex, geometry->baseX+dwX*100, geometry->baseY+dwY*100, 0, false, -1);
 		lua_pushnumber(L, mob != entt::null ? ecs::PlayerRuntime::GetPacketVID(mob) : 0);
 		return 1;
 	}
@@ -1279,8 +1267,6 @@ namespace quest
 
 	ALUA(_notice_in_map)
 	{
-		// migrated from CHARACTER::notice_in_map
-		// DUAL-PATH: legacy only during migration window
 		const entt::entity pChar = CQuestManager::instance().GetCurrentCharacter();
 
 
@@ -1385,8 +1371,6 @@ namespace quest
 
 	ALUA(_warp_all_in_area_to_area)
 	{
-		// migrated from CHARACTER::warp_all_in_area_to_area
-		// DUAL-PATH: legacy only during migration window
 		int32_t from_x1 = (int32_t)lua_tonumber(L, 1);
 		int32_t from_y1 = (int32_t)lua_tonumber(L, 2);
 		int32_t from_x2 = (int32_t)lua_tonumber(L, 3);
@@ -1406,13 +1390,13 @@ namespace quest
 			return 1;
 		}
 
-		const auto pSectree = ecs::MapHandleForIndex(mapIndex);
+		const auto mapHandle = ecs::MapHandleForIndex(mapIndex);
 
-		if (pSectree)
+		if (mapHandle)
 		{
 			FWarpAllInAreaToArea func(from_x1, from_y1, from_x2, from_y2, to_x1, to_y1, to_x2, to_y2);
 
-			ecs::ForEachInMap(g_registry, pSectree, func);
+			ecs::ForEachInMap(g_registry, mapHandle, func);
 
 			lua_pushnumber(L, func.warpCount);
 			LOG_INFO("_warp_all_in_area_to_area: {} character warp", func.warpCount);

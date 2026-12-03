@@ -34,12 +34,12 @@ int BenchmarkPublishedTerrain(ecs::MapWorld& maps, bool measure) {
                 const auto sectors = maps.MapRuntime().Capture(instance.map).sectors;
                 cloneMs += Ms(start);
                 const auto faultsBefore = TerrainPageFaults(); start = Clock::now();
-                const auto edit = [&](ecs::map::SectorHandle tree) {
-                    if (scenario == "all_cells") for (uint32_t i = 0; i < cells.size(); ++i) terrain.Set(tree,i % 128, i / 128, 128);
-                    else if (scenario == "all_blocks") for (uint32_t i = 0; i < 8; ++i) terrain.Set(tree,2, i * 16, 128);
-                    else terrain.Set(tree,2, 0, scenario == "promote" ? 0x80000000u : 128u);
+                const auto edit = [&](ecs::map::SectorHandle sector) {
+                    if (scenario == "all_cells") for (uint32_t i = 0; i < cells.size(); ++i) terrain.Set(sector,i % 128, i / 128, 128);
+                    else if (scenario == "all_blocks") for (uint32_t i = 0; i < 8; ++i) terrain.Set(sector,2, i * 16, 128);
+                    else terrain.Set(sector,2, 0, scenario == "promote" ? 0x80000000u : 128u);
                 };
-                if (scenario == "map_wide") for (auto tree : sectors) edit(tree);
+                if (scenario == "map_wide") for (auto sector : sectors) edit(sector);
                 else edit(sectors.front());
                 writeMs += Ms(start); faults += TerrainPageFaults() - faultsBefore;
                 // Verify all cells, outside the write timer, including untouched

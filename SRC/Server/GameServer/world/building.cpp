@@ -695,7 +695,7 @@ std::optional<TPacketGDCreateObject> LandSystem::PrepareCreateObject(entt::entit
 	float xRot, float yRot, float zRot, bool checkAnother)
 {
     LandMutable(); const auto token=Capture(land);const auto value=GetData(land);if(!token||!value||!Current(*token))return {};const auto m_data=*value;
-	ecs::MapWorld& rkSecTreeMgr = ecs::MapWorld::instance();
+	ecs::MapWorld& mapWorld = ecs::MapWorld::instance();
 	const auto* sourceProto = CManager::instance().GetObjectProto(dwVnum);
     const std::optional<TObjectProto> copiedProto=sourceProto?std::optional<TObjectProto>{*sourceProto}:std::nullopt;
     const auto* pkProto=copiedProto?&*copiedProto:nullptr;
@@ -705,7 +705,7 @@ std::optional<TPacketGDCreateObject> LandSystem::PrepareCreateObject(entt::entit
 		LOG_ERROR("Invalid Object vnum {}", dwVnum);
 		return {};
 	}
-	const ecs::map::Definition * r = rkSecTreeMgr.MapRuntime().Metadata().Region(lMapIndex);
+	const ecs::map::Definition * r = mapWorld.MapRuntime().Metadata().Region(lMapIndex);
 	if (!r || lMapIndex != m_data.lMapIndex || !std::isfinite(xRot) || !std::isfinite(yRot) || !std::isfinite(zRot) ||
 		std::abs(xRot) > 360 || std::abs(yRot) > 360 || std::abs(zRot) > 360 ||
 		!std::in_range<int32_t>(int64_t{r->MinX()} + x) || !std::in_range<int32_t>(int64_t{r->MinY()} + y))
@@ -748,7 +748,7 @@ std::optional<TPacketGDCreateObject> LandSystem::PrepareCreateObject(entt::entit
 	// ADD_BUILDING_ROTATION
 	if ( checkAnother )
 	{
-        if (ecs::map::TerrainRegion{rkSecTreeMgr.MapRuntime()}.Check(token->map, *collisionRegion, ATTR_OBJECT))
+        if (ecs::map::TerrainRegion{mapWorld.MapRuntime()}.Check(token->map, *collisionRegion, ATTR_OBJECT))
 		{
 			LOG_ERROR("another object already exist");
 			return {};

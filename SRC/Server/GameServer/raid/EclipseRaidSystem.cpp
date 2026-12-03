@@ -179,7 +179,7 @@ bool DestroyActors(Run& r){
     current=runs.Find(owner);return current&&current->incarnation==version&&RuntimeState::MapCurrent(ecs::MapWorld::instance().MapRuntime(),*current);
 }
 void Retire(Run& r){if(!DestroyActors(r)){Call::Check();return;}r.state=State::Retiring;for(auto& m:r.members){auto p=Player(m);if(Present(r,p))Return(p);}r.changed=get_dword_time();}
-bool Walk(const Run& r,Vec p){Call::Check();if(!RuntimeState::MapCurrent(ecs::MapWorld::instance().MapRuntime(),r))return false;const auto tree=ecs::MapWorld::instance().MapRuntime().Locate(r.map,BaseX+int(p.x*100),BaseY+int(p.y*100));return tree&&!(ecs::MapWorld::instance().TerrainOps().Get(tree,BaseX+int(p.x*100),BaseY+int(p.y*100))&(ATTR_BLOCK|ATTR_OBJECT));}
+bool Walk(const Run& r,Vec p){Call::Check();if(!RuntimeState::MapCurrent(ecs::MapWorld::instance().MapRuntime(),r))return false;const auto sector=ecs::MapWorld::instance().MapRuntime().Locate(r.map,BaseX+int(p.x*100),BaseY+int(p.y*100));return sector&&!(ecs::MapWorld::instance().TerrainOps().Get(sector,BaseX+int(p.x*100),BaseY+int(p.y*100))&(ATTR_BLOCK|ATTR_OBJECT));}
 void WarpCheckpoint(Run& r,entt::entity p){int next=r.encounter>0?r.encounter:1;for(int n=1;n<=12;n++)if(Cleared(availableEncounters,n)&&Unlocked(r.cleared,n)&&!Cleared(r.cleared,n)){next=n;break;}Vec checkpoint=Arenas[next-1].center;checkpoint.y-=25;
  if(Present(r,p)&&Walk(r,checkpoint)){M::Sync(p,BaseX+int(checkpoint.x*100),BaseY+int(checkpoint.y*100));RaidCalls::BroadcastSync(g_registry,p);}
 }

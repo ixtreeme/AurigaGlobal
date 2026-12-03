@@ -11,7 +11,7 @@
 
 namespace ecs::ai_search {
 
-// Owned value data only. No registry, sectree, prototype or session pointer
+// Owned value data only. No registry, sector, prototype or session pointer
 // crosses the worker boundary. Member order preserves the native tie-break.
 enum Flag : uint16_t {
     Character=1, Npc=2, Monster=4, Construction=8, Dead=16,

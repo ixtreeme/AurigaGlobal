@@ -264,7 +264,7 @@ void StateIdle_Monster(entt::entity e)
     }
 
     // The search result gets the same treatment: it was chosen during a
-    // sectree scan, and a callback in between can have retired it.
+    // sector query, and a callback in between can have retired it.
     if (victim != entt::null && g_registry.valid(victim) && !CombatSystem::IsDead(victim)) {
         if (CombatSystem::CanBeginFight(e))
             CombatSystem::BeginFight(e, victim);

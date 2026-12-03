@@ -902,7 +902,7 @@ void NativeVictimSearch() {
     const auto edge=Target(CHAR_TYPE_MONSTER,std::numeric_limits<int32_t>::min());
     const auto distant=Target(CHAR_TYPE_PC,std::numeric_limits<int32_t>::max());
     Check(CombatSystem::FindVictim(edge,500)==entt::null,"coordinate arithmetic wrapped into a nearby target");
-    searchActive=false;Check(CombatSystem::FindVictim(edge,500)==entt::null,"missing sectree accepted");
+    searchActive=false;Check(CombatSystem::FindVictim(edge,500)==entt::null,"missing sector accepted");
     Check(CombatSystem::FindVictim(entt::null,500)==entt::null,"null searcher accepted");
 }
 void NativeClick() {

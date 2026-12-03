@@ -27,7 +27,7 @@
 #include <vector>
 #include "PrivateMapFixture.hpp"
 
-// Real wedding.cpp with entity-only fixtures. Sectree/desc/DB services are
+// Real wedding.cpp with entity-only fixtures. Map, descriptor and DB services are
 // doubles; no private map file, socket or database is touched.
 entt::registry g_registry;
 int passes_per_sec = 25;
@@ -87,8 +87,8 @@ LPDESC DescToken(entt::entity e) { return reinterpret_cast<LPDESC>(static_cast<u
 // Production WeddingManager instance (main.cpp constructs one as well).
 marriage::WeddingManager wedding_manager;
 DESC_MANAGER desc_manager;
-ecs::MapWorld sectree_manager;
-PrivateMapFixture privateFixture{sectree_manager.MapRuntime(), sectree_manager.MembershipOps()};
+ecs::MapWorld mapWorld;
+PrivateMapFixture privateFixture{mapWorld.MapRuntime(), mapWorld.MembershipOps()};
 
 std::shared_ptr<spdlog::logger> logging::GetErrorLogger() {
     static auto logger = std::make_shared<spdlog::logger>("wedding-error-test");
@@ -125,10 +125,10 @@ const std::string& LocaleService_GetMapPath() { static const std::string path = 
 
 namespace ecs {
 map::Instances MapInstances() {
-    return {sectree_manager.MapRuntime(), sectree_manager.MembershipOps(), {false, true},
+    return {mapWorld.MapRuntime(), mapWorld.MembershipOps(), {false, true},
         {nullptr, [](void*, map::InstanceEvent event, map::PublishedMap instance) noexcept {
             if (event == map::InstanceEvent::Created) { ++privateMapsCreated; privateFixture.Track(instance); }
-            if (event == map::InstanceEvent::Drained) sectree_manager.Activities().CancelMap(instance.map);
+            if (event == map::InstanceEvent::Drained) mapWorld.Activities().CancelMap(instance.map);
             if (event == map::InstanceEvent::Retired) { ++privateMapsDestroyed; destroyedMapIndices.push_back(instance.index); }
         }}};
 }
@@ -327,11 +327,11 @@ void WarpAndEndEvent() {
     Check(timerHarness.Count() == 0, "warp scheduled an event");
 
     marriage::WeddingSystem::SetEnded(map);
-    Check(State(map).endEvent && sectree_manager.Activities().Size() == 1 && timerHarness.Count() == 0, "end activity was not scheduled independently of generic events");
+    Check(State(map).endEvent && mapWorld.Activities().Size() == 1 && timerHarness.Count() == 0, "end activity was not scheduled independently of generic events");
     const auto activity = State(map).endEvent;
     const auto deadline = ecs::MapActivityDeadline(PASSES_PER_SEC(5));
     marriage::WeddingSystem::SetEnded(map);
-    Check(sectree_manager.Activities().Size() == 1 && State(map).endEvent == activity, "second end activity was scheduled");
+    Check(mapWorld.Activities().Size() == 1 && State(map).endEvent == activity, "second end activity was scheduled");
 
     // The couple, NPCs and guests below level 10 are excluded from the ceremony gift.
     Check(granted.size() == 1 && granted.front().character == guest
@@ -344,7 +344,7 @@ void WarpAndEndEvent() {
     Check(warped.empty(), "wedding end activity fired early");
     ecs::UpdateMapActivities(deadline);
     Check(warped.size() == 4, "end event warp step missed members");
-    Check(sectree_manager.Activities().Read(activity)->values[0] == 1, "wedding phase was not retained in ECS activity payload");
+    Check(mapWorld.Activities().Read(activity)->values[0] == 1, "wedding phase was not retained in ECS activity payload");
 
     ecs::UpdateMapActivities(deadline + PASSES_PER_SEC(15) - 1);
     Check(g_registry.valid(map), "wedding end activity skipped its fifteen-second delay");
@@ -352,7 +352,7 @@ void WarpAndEndEvent() {
     Check(Manager().Find(privateMapIndex) == entt::null && !g_registry.valid(map)
         && privateMapsDestroyed == 1 && destroyedMapIndices.size() == 1
         && destroyedMapIndices.front() == privateMapIndex, "finished ceremony was not destroyed");
-    Check(!sectree_manager.Activities().Reschedule(activity, deadline) && privateMapsDestroyed == 1, "stale end activity acted again");
+    Check(!mapWorld.Activities().Reschedule(activity, deadline) && privateMapsDestroyed == 1, "stale end activity acted again");
 }
 
 void DestroyAllReentrancy() {
@@ -395,13 +395,13 @@ void StaleWeddingOwnerCannotRetireReplacement() {
     marriage::WeddingSystem::SetEnded(old);
     const auto activity = State(old).endEvent;
     const auto deadline = ecs::MapActivityDeadline(PASSES_PER_SEC(5));
-    Check(sectree_manager.Activities().Valid(activity), "stale wedding activity fixture missing");
+    Check(mapWorld.Activities().Valid(activity), "stale wedding activity fixture missing");
     Check(ecs::MapInstances().Retire(handle),"wedding external retirement failed");
     Manager().Request(3,4);
     const auto fresh=Manager().Find(privateMapIndex);
     Check(fresh!=entt::null && fresh!=old && State(fresh).mapHandle!=handle,"wedding replacement incarnation missing");
     ecs::UpdateMapActivities(deadline);
-    Check(!sectree_manager.Activities().Valid(activity) && g_registry.valid(fresh), "retired wedding activity affected replacement owner");
+    Check(!mapWorld.Activities().Valid(activity) && g_registry.valid(fresh), "retired wedding activity affected replacement owner");
     const auto count=privateMapsDestroyed;
     Manager().DestroyWeddingMap(old);
     Check(Manager().Find(privateMapIndex)==fresh && ecs::MapInstances().Current(State(fresh).mapHandle) && privateMapsDestroyed==count,
@@ -420,7 +420,7 @@ void EndWarpOwnerDestruction() {
     ecs::UpdateMapActivities(deadline);
     Check(warped.size() == 1 && !g_registry.valid(map) && privateMapsDestroyed == 1,
         "warp callback did not safely retire its ceremony owner");
-    Check(!sectree_manager.Activities().Valid(activity), "destroyed ceremony repeated its active end task");
+    Check(!mapWorld.Activities().Valid(activity), "destroyed ceremony repeated its active end task");
     ecs::UpdateMapActivities(deadline + PASSES_PER_SEC(15));
     Check(warped.size() == 1 && privateMapsDestroyed == 1, "retired ceremony activity resumed after callback destruction");
 }
@@ -437,7 +437,7 @@ void NoticeRetirement() {
     const auto fresh=Manager().Find(privateMapIndex);
     Check(chat.size()==1&&!g_registry.valid(old)&&fresh!=entt::null&&fresh!=old,
         "wedding notice continued after callback retired and replaced its owner");
-    Check(granted.empty()&&State(fresh).members.empty()&&sectree_manager.Activities().Size()==0,
+    Check(granted.empty()&&State(fresh).members.empty()&&mapWorld.Activities().Size()==0,
         "old wedding notice gifted or scheduled the replacement ceremony");
     onChat={};
 

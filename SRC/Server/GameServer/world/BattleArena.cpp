@@ -135,16 +135,16 @@ int64_t battle_arena_event(ecs::activity::Handle token, const ecs::activity::Pay
 					BroadcastNoticeNew(CHAT_TYPE_NOTICE, 0, 0, 550, "");
                     if (!Still()) return 0;
 #endif
-					const ecs::map::Geometry* sectree = ecs::MapWorld::instance().MapRuntime().GeometryOf(payload.map);
+					const ecs::map::Geometry* geometry = ecs::MapWorld::instance().MapRuntime().GeometryOf(payload.map);
 
-					if (sectree)
+					if (geometry)
 					{
 						std::string strMap = LocaleService_GetMapPath();
 						if ( empire > 0 )
 						{
 							strMap += strRegen[empire];
 
-							regen_do(strMap.c_str(), mapIndex, sectree->baseX, sectree->baseY, entt::null, false);
+							regen_do(strMap.c_str(), mapIndex, geometry->baseX, geometry->baseY, entt::null, false);
                     if (!Still()) return 0;
 						}
 					}

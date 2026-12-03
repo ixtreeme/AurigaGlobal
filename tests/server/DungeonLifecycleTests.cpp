@@ -65,7 +65,7 @@ entt::dispatcher g_dispatcher;
 // Production singletons the manager resolves.
 CDungeonManager dungeon_manager;
 CHARACTER_MANAGER character_manager;
-ecs::MapWorld sectree_manager;
+ecs::MapWorld mapWorld;
 quest::CQuestManager quest_manager;
 
 namespace {
@@ -74,7 +74,7 @@ int legacyEventCreates = 0;
 int privateMapsCreated = 0;
 int privateMapsDestroyed = 0;
 int canceledTimers = 0;
-PrivateMapFixture privateFixture{sectree_manager.MapRuntime(), sectree_manager.MembershipOps()};
+PrivateMapFixture privateFixture{mapWorld.MapRuntime(), mapWorld.MembershipOps()};
 uint32_t nextSpawnVid = 100000;
 std::vector<int32_t> destroyedPrivateMaps;
 std::vector<entt::entity> deadChecks;
@@ -147,7 +147,7 @@ ecs::activity::Handle Activity(entt::entity dungeon, uint32_t slot) {
     const auto* slots = g_registry.valid(dungeon) ? g_registry.try_get<ecs::DungeonActivitySlots>(dungeon) : nullptr;
     if (!slots) return {};
     const auto found = slots->values.find(slot);
-    return found != slots->values.end() && sectree_manager.Activities().Valid(found->second) ? found->second : ecs::activity::Handle{};
+    return found != slots->values.end() && mapWorld.Activities().Valid(found->second) ? found->second : ecs::activity::Handle{};
 }
 void AdvanceSeconds(int seconds) { ecs::UpdateMapActivities(ecs::MapActivityDeadline(PASSES_PER_SEC(seconds))); }
 uint32_t PreparationSlot(int base) {
@@ -185,7 +185,7 @@ void Reset() {
     std::vector<uint32_t> ids;
     for (auto e:g_registry.view<ecs::DungeonState>()) ids.push_back(State(e).id);
     for (auto id:ids) CDungeonManager::instance().Destroy(id);
-    sectree_manager.Activities().Clear();
+    mapWorld.Activities().Clear();
     privateFixture.Clear();
     g_registry.clear();
     Check(legacyEventCreates == 0, "dungeon content returned to the legacy scheduler");
@@ -270,10 +270,10 @@ bool regen_do(const char* filename, int32_t, int, int, entt::entity dungeon, boo
 
 namespace ecs {
 map::Instances MapInstances() {
-    return {sectree_manager.MapRuntime(), sectree_manager.MembershipOps(), {false, true},
+    return {mapWorld.MapRuntime(), mapWorld.MembershipOps(), {false, true},
         {nullptr, [](void*, map::InstanceEvent event, map::PublishedMap instance) noexcept {
             if (event == map::InstanceEvent::Created) { ++privateMapsCreated; privateFixture.Track(instance); }
-            if (event == map::InstanceEvent::Drained) sectree_manager.Activities().CancelMap(instance.map);
+            if (event == map::InstanceEvent::Drained) mapWorld.Activities().CancelMap(instance.map);
             if (event == map::InstanceEvent::Retired) { ++privateMapsDestroyed; destroyedPrivateMaps.push_back(instance.index); }
         }}};
 }
@@ -542,14 +542,14 @@ void StaleDungeonOwnerCannotRetireReplacement() {
     DungeonSystem::IncMember(old, member); DungeonSystem::DecMember(old, member);
     const auto activity = State(old).deadEvent;
     const auto deadline = ecs::MapActivityDeadline(PASSES_PER_SEC(300));
-    Check(sectree_manager.Activities().Valid(activity), "stale dungeon activity fixture missing");
+    Check(mapWorld.Activities().Valid(activity), "stale dungeon activity fixture missing");
     Check(ecs::MapInstances().Retire(handle), "external dungeon instance retirement failed");
     Check(!DungeonSystem::IsValid(old), "retired instance retained gameplay validity");
     Check(CDungeonManager::instance().FindByMapIndex(index) == entt::null, "retired instance exposed old dungeon");
     const auto fresh = CDungeonManager::instance().Create(101);
     Check(State(fresh).mapIndex == index && State(fresh).mapHandle != handle, "dungeon slot was not recycled by generation");
     ecs::UpdateMapActivities(deadline);
-    Check(!sectree_manager.Activities().Valid(activity) && DungeonSystem::IsValid(fresh),
+    Check(!mapWorld.Activities().Valid(activity) && DungeonSystem::IsValid(fresh),
         "retired map activity acted on replacement dungeon");
     const auto destroyed = privateMapsDestroyed, canceled = canceledTimers;
     CDungeonManager::instance().Destroy(id);
@@ -649,7 +649,7 @@ void MembershipAndDeadEvent() {
     Check(State(dungeon).deadEvent == abandoned, "second refusal postponed the empty instance deadline");
     warpResult = true;
     DungeonSystem::Join_Coords(dungeon, player, 100, 100, mapIndex);
-    Check(!State(dungeon).deadEvent && !sectree_manager.Activities().Valid(abandoned),
+    Check(!State(dungeon).deadEvent && !mapWorld.Activities().Valid(abandoned),
         "successful entry failed to cancel the abandoned instance deadline");
     Check(State(dungeon).members.count(player) == 1, "entry did not register the member");
     Check(!warped.empty() && warped.back() == player, "entry did not warp the member");
@@ -665,14 +665,14 @@ void MembershipAndDeadEvent() {
     Check(State(dungeon).members.empty(), "leave kept the member counted");
     const auto activity = State(dungeon).deadEvent;
     const auto deadline = ecs::MapActivityDeadline(PASSES_PER_SEC(300));
-    Check(activity && sectree_manager.Activities().Valid(activity) && legacyEventCreates == 0, "dead activity was not armed independently of generic events");
+    Check(activity && mapWorld.Activities().Valid(activity) && legacyEventCreates == 0, "dead activity was not armed independently of generic events");
 
     // A live player on the map blocks the teardown and the callback re-arms.
     const auto blocker = Player(12); PlaceOnMap(blocker, mapIndex);
     Check(DungeonSystem::HasLivePlayers(dungeon), "live player was not found on the map");
     ecs::UpdateMapActivities(deadline);
     Check(DungeonSystem::IsValid(dungeon), "dungeon was destroyed under a live player");
-    Check(State(dungeon).deadEvent == activity && sectree_manager.Activities().Valid(activity), "re-armed activity was replaced");
+    Check(State(dungeon).deadEvent == activity && mapWorld.Activities().Valid(activity), "re-armed activity was replaced");
 
     // When the map is empty the callback retires the instance.
     ecs::RemoveFromSector(g_registry, blocker);
@@ -683,7 +683,7 @@ void MembershipAndDeadEvent() {
     ecs::UpdateMapActivities(deadline + PASSES_PER_SEC(3));
     Check(CDungeonManager::instance().Find(id) == entt::null, "dead event left the dungeon registered");
     Check(privateMapsDestroyed == 1, "dead event left the private map");
-    Check(!sectree_manager.Activities().Valid(activity), "completed dungeon retained its activity");
+    Check(!mapWorld.Activities().Valid(activity), "completed dungeon retained its activity");
 }
 
 // ---------------------------------------------------------------------------
@@ -800,7 +800,7 @@ void TeardownCallbacksPreserveReplacementRelations() {
     Check(observer.fired&&!g_registry.valid(old)&&DungeonSystem::IsValid(fresh),"teardown callback did not safely retire original owner");
     Check(DungeonSystem::GetMemberDungeon(observer.survivor)==fresh&&State(fresh).members.contains(observer.survivor),
         "old teardown cleared replacement dungeon relation");
-    Check(!sectree_manager.Activities().Valid(oldActivity)&&sectree_manager.Activities().Valid(observer.successor),
+    Check(!mapWorld.Activities().Valid(oldActivity)&&mapWorld.Activities().Valid(observer.successor),
         "old teardown retained its activity or canceled replacement activity");
     AdvanceSeconds(1);Check(!oldCalls&&freshCalls==1,"teardown callback dispatched old work or lost replacement work");
 }
@@ -814,16 +814,16 @@ void PyramidEntryAndProgression() {
     Check(dungeon != entt::null, "pyramid entrance did not create an instance");
     // The network transfer can take several seconds. Starting on the NPC click
     // sends the one-shot notice to an empty map and marks it already started.
-    Check(sectree_manager.Activities().Size()==0 && spawned.empty(), "pyramid prepared before the player arrived");
+    Check(mapWorld.Activities().Size()==0 && spawned.empty(), "pyramid prepared before the player arrived");
     g_registry.get<Actor>(player).mapIndex = 3570000; PlaceOnMap(player, g_registry.get<Actor>(player).mapIndex);
     pyramid.OnPlayerLogin(player);
     Check(DungeonSystem::GetMemberDungeon(player) == dungeon, "pyramid arrival did not attach the player");
     const auto prepare = Activity(dungeon, 0x1800);
-    Check(bool(prepare) && sectree_manager.Activities().Size()==1, "pyramid arrival did not schedule preparation");
+    Check(bool(prepare) && mapWorld.Activities().Size()==1, "pyramid arrival did not schedule preparation");
     pyramid.OnPlayerLogin(player);
-    Check(Activity(dungeon,0x1800) == prepare && sectree_manager.Activities().Size()==1, "repeated login duplicated preparation");
+    Check(Activity(dungeon,0x1800) == prepare && mapWorld.Activities().Size()==1, "repeated login duplicated preparation");
     AdvanceSeconds(1);
-    Check(!sectree_manager.Activities().Valid(prepare), "pyramid preparation did not finish");
+    Check(!mapWorld.Activities().Valid(prepare), "pyramid preparation did not finish");
     Check(spawned.size() == 7 && DungeonSystem::GetFlag(dungeon, "step") == 7,
         "pyramid did not spawn its seven initial metins");
     Check(!notices.empty() && notices.back() == "[Pyramid] Destroy all metins!",
@@ -926,7 +926,7 @@ void ControllerInstanceIsolation() {
         DungeonSystem::SetFlag(dungeon,"hw22_can_destroy_first_stone",1);
         const auto before=State(dungeon).flags;
         c.kill(player,victim);
-        Check(State(dungeon).flags==before && spawned.empty() && sectree_manager.Activities().Size()==0,"cross-instance kill changed a dungeon");
+        Check(State(dungeon).flags==before && spawned.empty() && mapWorld.Activities().Size()==0,"cross-instance kill changed a dungeon");
         c.kill(entt::null,victim);
         Check(State(dungeon).flags==before,"missing killer changed a dungeon");
     }
@@ -953,11 +953,11 @@ void DelayedControllerStartupAndCorpseCounters() {
         const bool entered=index==0?COrcsDungeon::instance().OnClickNpc(player):index==1?CTritonTempleDungeon::instance().OnClickNpc(player):index==2?CValentineDungeon::instance().OnClickNpc(player):CEasterDungeon::instance().OnClickNpc(player);
         const auto dungeon=CDungeonManager::instance().FindByMapIndex(c.base*10000);
         Check(entered && dungeon!=entt::null,"controller entrance failed");
-        Check(sectree_manager.Activities().Size()==0 && spawned.empty(),"controller prepared before client arrival");
+        Check(mapWorld.Activities().Size()==0 && spawned.empty(),"controller prepared before client arrival");
         g_registry.get<Actor>(player).mapIndex=c.base*10000;PlaceOnMap(player, g_registry.get<Actor>(player).mapIndex);
         c.login(player);auto prepare=Activity(dungeon,PreparationSlot(c.base));Check(bool(prepare),"arrival did not schedule controller startup");
         AdvanceSeconds(1);
-        Check(!sectree_manager.Activities().Valid(prepare),"controller startup retained its slot");
+        Check(!mapWorld.Activities().Valid(prepare),"controller startup retained its slot");
         Check(spawned.size()==(index==0?5:index==1?36:11),"controller did not create initial objectives");
         if (index<2) {
             auto end=Activity(dungeon,index==0?0x1201:0x1401);auto seals=spawned;auto boss=spawned.back();
@@ -965,7 +965,7 @@ void DelayedControllerStartupAndCorpseCounters() {
             for (size_t n=0;n+1<seals.size();++n) {DungeonSystem::RemoveMonster(seals[n]);c.kill(player,seals[n]);}
             Check(!g_registry.get<Actor>(boss).invincible,"last seal did not unlock boss");
             AdvanceSeconds(1799); // actual end deadline cancels the remaining controller slots.
-            Check(!sectree_manager.Activities().Valid(end),"controller end timer survived completion");
+            Check(!mapWorld.Activities().Valid(end),"controller end timer survived completion");
         } else {
             auto stones=spawned;
             for(auto stone:stones){DungeonSystem::RemoveMonster(stone);g_registry.get<Actor>(stone).dead=true;c.kill(player,stone);}
@@ -1023,7 +1023,7 @@ void RuneAndNightmareProgression() {
         login();auto prepare=Activity(dungeon,PreparationSlot(base));Check(bool(prepare),"Rune/Nightmare prepare activity missing");
         Check(DungeonSystem::GetMemberDungeon(player)==dungeon,"controller login did not attach party member");
         Check(DungeonSystem::GetFlag(dungeon,"floor")>0,"first non-leader arrival did not start controller");
-        const auto n=sectree_manager.Activities().Size();login();Check(sectree_manager.Activities().Size()==n&&Activity(dungeon,PreparationSlot(base))==prepare,"repeated login duplicated preparation");
+        const auto n=mapWorld.Activities().Size();login();Check(mapWorld.Activities().Size()==n&&Activity(dungeon,PreparationSlot(base))==prepare,"repeated login duplicated preparation");
         AdvanceSeconds(1);auto end=Activity(dungeon,base==218?0x1301:0x1601);Check(bool(end),"Rune/Nightmare end activity missing");
         if(base==218) {
             auto check=Activity(dungeon,0x1303);Check(bool(check),"Rune unlock check missing");AdvanceSeconds(2);
@@ -1045,7 +1045,7 @@ void RuneAndNightmareProgression() {
             Check(spawned.size()==19 && ecs::PlayerRuntime::GetRaceNum(spawned.back())==4203,"Nightmare waves did not reach boss");
         }
         AdvanceSeconds(base==218?3899:1799);
-        Check(!sectree_manager.Activities().Valid(end),"Rune/Nightmare terminal activity retained");
+        Check(!mapWorld.Activities().Valid(end),"Rune/Nightmare terminal activity retained");
     }
 }
 
@@ -1086,12 +1086,12 @@ void ContentActivitiesRejectRetiredOwners() {
         controller->login(player);
         const auto activity=Activity(dungeon,PreparationSlot(base));
         Check(bool(activity),"retired-owner content timer missing");
-        const auto task=sectree_manager.Activities().Read(activity);
+        const auto task=mapWorld.Activities().Read(activity);
         const auto originalMap=State(dungeon).mapHandle; const auto index=State(dungeon).mapIndex;
         Check(task && task->owner==dungeon && task->map==originalMap && task->kind==PreparationSlot(base),
             "content timer did not capture original owner/map/slot");
         Check(ecs::MapInstances().Retire(originalMap),"external content map retirement failed");
-        Check(!sectree_manager.Activities().Valid(activity),"map retirement left content timer armed");
+        Check(!mapWorld.Activities().Valid(activity),"map retirement left content timer armed");
         const auto* oldSlots=g_registry.try_get<ecs::DungeonActivitySlots>(dungeon);
         Check(oldSlots&&oldSlots->values.empty(),"activity finalizer retained source slot");
         const auto fresh=CDungeonManager::instance().Create(base);
@@ -1120,7 +1120,7 @@ void PyramidPrepareNoticeMayRetireItsOwner() {
     AdvanceSeconds(1);onChat={};
     Check(fresh!=entt::null&&chatRecipients.size()==1&&chatRecipients.front()!=replacementPlayer,
         "prepare callback visited later old/replacement players after owner retirement");
-    Check(!sectree_manager.Activities().Valid(activity)&&!sectree_manager.MapRuntime().Valid(sourceMap)&&
+    Check(!mapWorld.Activities().Valid(activity)&&!mapWorld.MapRuntime().Valid(sourceMap)&&
         State(fresh).mapHandle!=sourceMap&&State(fresh).flags.empty(),"prepare callback continued into replacement owner");
 }
 }
@@ -1158,8 +1158,8 @@ void ActivitySlotPublicationReentry() {
         entt::scoped_connection observer{g_registry.on_construct<ecs::DungeonActivitySlots>().connect<&ActivityConstructionObserver::Created>(action)};
         int outerCallbacks{};
         const auto task=ecs::ScheduleDungeonActivity(dungeon,0xF000,1,[&](auto,const auto&){++outerCallbacks;return int64_t{};});
-        if(replace)Check(task==action.winner&&task&&sectree_manager.Activities().Size()==1,"slot construction overwrote callback-created task");
-        else Check(!task&&sectree_manager.Activities().Size()==0,"removed slot component published an orphan activity");
+        if(replace)Check(task==action.winner&&task&&mapWorld.Activities().Size()==1,"slot construction overwrote callback-created task");
+        else Check(!task&&mapWorld.Activities().Size()==0,"removed slot component published an orphan activity");
         ecs::UpdateMapActivities(ecs::MapActivityDeadline(1));
         Check(outerCallbacks==0&&action.callbacks==int(replace),"slot construction dispatched the rejected outer callback");
     }

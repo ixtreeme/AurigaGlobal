@@ -1258,6 +1258,31 @@ warps. The real GM export produces a verified, archived 2560x2560 TGA of
 map_index/X/Y/Z/HP and content fixtures. Broader content/crowd acceptance remains;
 formats, CH/peer policy and dynamic zone/concurrency changes are separate work.
 
+## Private instance index boundary
+
+The first private instance of template 1 has index 10000 (slot zero). The
+allocator, warp routing and arrival checks use the same template-index rule.
+Arrival checks the public template against the core's allow list and places
+the character in the original instance. Summoning and saved-point commands
+also classify 10000 as private. Older saved destinations in private instances
+are rejected on use and the player can still clear the slot.
+
+The spatial lifecycle regression exercises actual warp arrival at 9999, 10000
+and 10001. The [Unity test patch](../patches/unity_private_map_index_boundary_2026-12-03.patch)
+adds a loopback check to the existing map smoke test. Set `PrivateTemplateIndex`
+to 1 and `FirstPrivateMapAckRequired` to true. A fresh core must host both the
+public starting map (41) and template 1. The client acknowledges the warp,
+reads its map index and coordinates from the server, reconnects and returns to
+41. `LegacySavepointRequired` with an unused `LegacySavepointSlot` also tests
+a saved destination of 10000 in the isolated SQL clone.
+
+On the December 3 local run, the previous server disconnected the Unity
+client on warp acknowledgement. The corrected Release build passed 28 selected
+CTest cases and all 75 Unity checks using Editor 6000.3.27f1. The server
+reported map 10000 at (1191000, 427200) after acknowledgement. After the
+return warp, attempting to use the old saved destination kept the player at
+the same position on map 41.
+
 ## Alternatives and next checkpoints
 
 Keeping an ECS mirror beside the native map index would allow the two to drift.

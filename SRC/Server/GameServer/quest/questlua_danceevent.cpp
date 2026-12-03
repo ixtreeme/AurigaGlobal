@@ -30,12 +30,12 @@ namespace quest
 
 	ALUA(dance_event_go_home)
 	{
-		const auto pSecMap = ecs::MapHandleForIndex( 115 );
+		const auto mapHandle = ecs::MapHandleForIndex( 115 );
 
-		if (pSecMap)
+		if (mapHandle)
 		{
 			FWarpToHome f;
-			ecs::ForEachInMap(g_registry, pSecMap, f);
+			ecs::ForEachInMap(g_registry, mapHandle, f);
 		}
 
 		return 0;

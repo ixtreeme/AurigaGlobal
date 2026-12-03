@@ -427,8 +427,8 @@ entt::entity CHARACTER_MANAGER::SpawnMobRandomPosition(uint32_t dwVnum, int32_t 
 		return entt::null;
 	}
 
-	const ecs::map::Geometry* pkSectreeMap = ecs::MapWorld::instance().MapRuntime().GeometryOf(lMapIndex);
-	if (pkSectreeMap == nullptr) {
+	const ecs::map::Geometry* geometry = ecs::MapWorld::instance().MapRuntime().GeometryOf(lMapIndex);
+	if (geometry == nullptr) {
 		return entt::null;
 	}
 
@@ -436,15 +436,15 @@ entt::entity CHARACTER_MANAGER::SpawnMobRandomPosition(uint32_t dwVnum, int32_t 
 	int32_t x, y;
 	for (i = 0; i < 2000; i++)
 	{
-		x = number(1, pkSectreeMap->width / 100 - 1) * 100 + pkSectreeMap->baseX;
-		y = number(1, pkSectreeMap->height / 100 - 1) * 100 + pkSectreeMap->baseY;
+		x = number(1, geometry->width / 100 - 1) * 100 + geometry->baseX;
+		y = number(1, geometry->height / 100 - 1) * 100 + geometry->baseY;
 
-		const auto tree = ecs::SectorHandleAt(lMapIndex, x, y);
+		const auto sector = ecs::SectorHandleAt(lMapIndex, x, y);
 
-		if (!tree)
+		if (!sector)
 			continue;
 
-		uint32_t dwAttr = ecs::MapWorld::instance().TerrainOps().Get(tree,x, y);
+		uint32_t dwAttr = ecs::MapWorld::instance().TerrainOps().Get(sector,x, y);
 
 		if (IS_SET(dwAttr, ATTR_BLOCK | ATTR_OBJECT))
 			continue;
@@ -461,9 +461,9 @@ entt::entity CHARACTER_MANAGER::SpawnMobRandomPosition(uint32_t dwVnum, int32_t 
 		return entt::null;
 	}
 
-	const auto sectree = ecs::SectorHandleAt(lMapIndex, x, y);
+	const auto sector = ecs::SectorHandleAt(lMapIndex, x, y);
 
-	if (!sectree)
+	if (!sector)
 	{
 		LOG_INFO("SpawnMobRandomPosition: missing sector at ({}, {}) on map {}", x, y, lMapIndex);
 		return entt::null;
@@ -514,15 +514,15 @@ entt::entity CHARACTER_MANAGER::SpawnMobEntity(uint32_t dwVnum, int32_t lMapInde
 
 	if (!(pkMob->m_table.bType == CHAR_TYPE_NPC || pkMob->m_table.bType == CHAR_TYPE_WARP || pkMob->m_table.bType == CHAR_TYPE_GOTO) || mining::IsVeinOfOre(dwVnum))
 	{
-		const auto tree = ecs::SectorHandleAt(lMapIndex, x, y);
+		const auto sector = ecs::SectorHandleAt(lMapIndex, x, y);
 
-		if (!tree)
+		if (!sector)
 		{
 			LOG_INFO("missing sector at ({}, {}) for mob {} on map {}", x, y, dwVnum, lMapIndex);
 			return entt::null;
 		}
 
-		uint32_t dwAttr = ecs::MapWorld::instance().TerrainOps().Get(tree,x, y);
+		uint32_t dwAttr = ecs::MapWorld::instance().TerrainOps().Get(sector,x, y);
 
 		bool is_set = false;
 
@@ -566,9 +566,9 @@ entt::entity CHARACTER_MANAGER::SpawnMobEntity(uint32_t dwVnum, int32_t lMapInde
 		}
 	}
 
-	const auto sectree = ecs::SectorHandleAt(lMapIndex, x, y);
+	const auto sector = ecs::SectorHandleAt(lMapIndex, x, y);
 
-	if (!sectree)
+	if (!sector)
 	{
 		LOG_INFO("SpawnMob: missing sector at ({}, {}) on map {}", x, y, lMapIndex);
 		return entt::null;
@@ -1253,9 +1253,9 @@ int CHARACTER_MANAGER::GetUserDamageRate(entt::entity character)
 
 void CHARACTER_MANAGER::SendScriptToMap(int32_t lMapIndex, std::string_view s)
 {
-	const auto pSecMap = ecs::MapHandleForIndex(lMapIndex);
+	const auto mapHandle = ecs::MapHandleForIndex(lMapIndex);
 
-	if (!pSecMap)
+	if (!mapHandle)
 		return;
 
 	packet_script p;
@@ -1269,7 +1269,7 @@ void CHARACTER_MANAGER::SendScriptToMap(int32_t lMapIndex, std::string_view s)
 	f.buf.write(&p, sizeof(packet_script));
 	f.buf.write(s.data(), s.size());
 
-	ecs::ForEachInMap(g_registry, pSecMap, f);
+	ecs::ForEachInMap(g_registry, mapHandle, f);
 }
 
 bool CHARACTER_MANAGER::BeginPendingDestroy()

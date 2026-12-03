@@ -111,7 +111,7 @@ struct World {
         if(flags&4)affect.flags.Set(AFF_TERROR);
         auto& ai=g_registry.emplace<ecs::AIFlags>(e,ecs::AIFlags{});ai.isAggressive=true;
         g_registry.emplace<ecs::CombatTarget>(e);
-        const auto tree=ecs::SectorHandleAt(map,x,y);Require(tree && ecs::MapWorld::instance().MembershipOps().Insert(tree,e),"fixture sector insertion failed");
+        const auto sector=ecs::SectorHandleAt(map,x,y);Require(sector && ecs::MapWorld::instance().MembershipOps().Insert(sector,e),"fixture sector insertion failed");
         if(!monster)g_registry.emplace<ecs::TagPC>(e);
         return e;
     }

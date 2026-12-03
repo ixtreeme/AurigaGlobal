@@ -39,7 +39,7 @@ LPCLIENT_DESC db_clientdesc = reinterpret_cast<LPCLIENT_DESC>(&dbMarker);
 CPartyManager cparty_manager;
 CHARACTER_MANAGER character_manager;
 P2P_MANAGER p2p_manager;
-ecs::MapWorld sectree_manager;
+ecs::MapWorld mapWorld;
 
 namespace {
 int checks = 0;

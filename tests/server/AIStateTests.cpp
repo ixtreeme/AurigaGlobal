@@ -678,7 +678,7 @@ int main()
 {
     CHARACTER_MANAGER characters;
     CMotionManager motions;
-    ecs::MapWorld sectrees;
+    ecs::MapWorld mapWorld;
     try {
         AWaitingStateIsNotRunEarly();
         ADeadCharacterDoesNotRunItsState();

@@ -1755,7 +1755,7 @@ void SkillSystem::ResetChainLightningIndex(entt::entity e)
 		g_registry.remove<ecs::ChainLightningState>(e);
 }
 
-// FFindNearVictim keeps this reference for one sectree walk; nothing in that
+// FFindNearVictim keeps this reference for one sector query; nothing in that
 // walk adds or removes chain lightning state, so the storage does not move.
 const std::unordered_set<entt::entity>& SkillSystem::GetChainLightningExcepts(entt::entity e)
 {

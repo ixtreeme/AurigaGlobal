@@ -411,7 +411,7 @@ int OnIdleDefault(TRIGGERPARAM)
 
 namespace {
 
-// Consume the sectree's generation-aware entity snapshot directly.
+// Consume the generation-aware sector query snapshot directly.
 class FindMobVictim
 {
 public:
@@ -520,7 +520,7 @@ private:
 
 namespace CombatSystem {
 
-// Lives here rather than in CombatSystem.cpp because the sectree scan and its
+// Lives here rather than in CombatSystem.cpp because the sector query and its
 // helpers are already set up in this translation unit.
 entt::entity FindVictim(entt::entity self, int maxDistance)
 {

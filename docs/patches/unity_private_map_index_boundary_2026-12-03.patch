@@ -1,0 +1,139 @@
+--- a/Assets/Metin2/Editor/Metin2MapRuntimeLiveValidator.cs
++++ b/Assets/Metin2/Editor/Metin2MapRuntimeLiveValidator.cs
+@@ -21,6 +21,9 @@
+             public string Host, ServerName, Pin, Version, Token, OutputRoot;
+             public int AuthPort, GamePort, WarpGamePort, WarpX, WarpY, StartX, StartY;
+             public int PrivateTemplateIndex;
++            public bool FirstPrivateMapAckRequired;
++            public bool LegacySavepointRequired;
++            public int LegacySavepointSlot;
+             // Opt-in owned-fixture check; the ordinary map flow is unchanged.
+             public bool SpawnRespawnRequired;
+             public int SpawnMobVnum, SpawnWorldX, SpawnWorldY;
+@@ -107,6 +110,8 @@
+             public double NpcGotoMs, NpcWarpMs;
+             public int QuestTargetCreates, QuestTargetUpdates, QuestTargetDeletes, QuestTargetArrivals, QuestTargetClicks, QuestTargetDeaths, QuestTargetReplacements;
+             public int PrivateMapCreations, PrivateMapWarps;
++            public int AcknowledgedPrivateMapIndex;
++            public int RejectedLegacySavepoints;
+             public int OccupiedDungeonEntries, OccupiedDungeonExits, OccupiedDungeonLobbyPort;
+             public int ArenaEntries, ArenaDuelStarts, ArenaReturns;
+             public uint BattleWaveMob;
+@@ -298,7 +303,7 @@
+                 {
+                     Check(config.PrivateTemplateIndex < 10000, "A public private-map template is required");
+                     var privateClock = Stopwatch.StartNew();
+-                    await CommandWarp(actor, "/private " + config.PrivateTemplateIndex, token);
++                    await CommandWarp(actor, "/private " + config.PrivateTemplateIndex, token, acknowledgeFirstInstance: config.FirstPrivateMapAckRequired);
+                     ++proof.PrivateMapCreations;
+                     if (config.DelayedVillageWarpRequired)
+                     {
+@@ -315,6 +320,8 @@
+                     Stage("private map creation and round trip verified; server generation proof required");
+                 }
+                 Check(proof.MovementBroadcasts == 8 && proof.Warps == 4, "Incomplete map-runtime flow");
++                if (config.LegacySavepointRequired)
++                    await VerifyLegacySavepoint(actor, token);
+                 if (config.OccupiedDungeonExitRequired)
+                 {
+                     // The fixture quest creates a real dungeon, then completes
+@@ -1902,7 +1909,7 @@
+             Stage("two arena returns verified");
+         }
+         static Metin2TlsOptions Policy() => new Metin2TlsOptions { ServerName = config.ServerName, PinnedCertificateSha256 = config.Pin };
+-        static async Task CommandWarp(Client client, string command, CancellationToken token)
++        static async Task CommandWarp(Client client, string command, CancellationToken token, bool acknowledgeFirstInstance = false)
+         {
+             await client.Game.SendChatAsync(0, command, token);
+             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
+@@ -1916,12 +1923,53 @@
+             }
+             Check(destination.Port == config.GamePort, "Private-map warp changed the owning game core");
+             Check(destination.Address == 0x0100007f, "Private-map warp left the isolated fixture");
++            if (acknowledgeFirstInstance)
++            {
++                Check(config.PrivateTemplateIndex == 1, "Boundary probe requires the first public map");
++                await client.Game.SendWarpRequestAsync(timeout.Token);
++                await VerifyMapPosition(client, 10000, destination.X, destination.Y, timeout.Token);
++                proof.AcknowledgedPrivateMapIndex = 10000;
++                Stage("warp acknowledgement placed the player on private map 10000 at the requested coordinates");
++            }
+             client.Dispose();
+             await Enter(client, destination.Port, token, warp: true);
+             Check(Math.Abs(client.Main.X - destination.X) < 100 && Math.Abs(client.Main.Y - destination.Y) < 100,
+                 "Private-map warp position differs");
+             ++proof.PrivateMapWarps;
+             await Task.Delay(1000, token);
++        }
++        static async Task VerifyMapPosition(Client client, int index, int x, int y, CancellationToken token)
++        {
++            await client.Game.SendChatAsync(0, "/state " + client.Account.Name, token);
++            while (true)
++            {
++                var packet = await client.Game.ReceiveGamePacketAsync(token);
++                if (packet[0] == 65) throw new InvalidOperationException("Server redirected the client while verifying map " + index);
++                if (packet[0] != 4) continue;
++                string text = Metin2GamePacketCodec.ReadChat(packet).Text;
++                if (!text.StartsWith("Coordinate ", StringComparison.Ordinal)) continue;
++                var fields = text.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
++                int map = Array.IndexOf(fields, "MapIndex");
++                Check(map >= 0 && map + 1 < fields.Length && int.TryParse(fields[map + 1], out int actual) &&
++                    actual == index && fields[1] == x + "x" + y, "Unexpected placement while verifying map " + index);
++                return;
++            }
++        }
++        static async Task VerifyLegacySavepoint(Client actor, CancellationToken token)
++        {
++            Check(config.LegacySavepointSlot >= 0 && config.LegacySavepointSlot <= 5, "Invalid owned savepoint slot");
++            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
++            timeout.CancelAfter(TimeSpan.FromSeconds(15));
++            await actor.Game.SendChatAsync(0, "/go_savepoint " + config.LegacySavepointSlot, timeout.Token);
++            while (true)
++            {
++                var packet = await actor.Game.ReceiveGamePacketAsync(timeout.Token);
++                if (packet[0] == 65) throw new InvalidOperationException("Saved private map 10000 triggered a warp");
++                if (packet[0] == 155 && Metin2GamePacketCodec.ReadChatNew(packet).Index == 1288) break;
++            }
++            await VerifyMapPosition(actor, 41, config.StartX * 100, config.StartY * 100, timeout.Token);
++            ++proof.RejectedLegacySavepoints;
++            Stage("server refused the saved private map and kept the player on map 41");
+         }
+         static async Task VerifyMapFileExport(Client actor, Client observer, CancellationToken token)
+         {
+--- a/Assets/Metin2/Runtime/Network/Metin2ClientBootstrap.cs
++++ b/Assets/Metin2/Runtime/Network/Metin2ClientBootstrap.cs
+@@ -934,19 +934,13 @@
+         }
+
+         /// <summary>
+-        /// Authoritative enter-game order, mirroring CPythonNetworkStream.
++        /// The character list supplies the core that hosts the selected character's map.
++        /// Reconnect to its address and port before sending CG_PLAYER_SELECT.
+         ///
+-        /// The character list carries a per-character game-core address and port
+-        /// (TSimplePlayerInformation.lAddr / wPort). CPythonNetworkStream::ConnectGameServer drops the
+-        /// current socket and reconnects there before anything else - that is what net.DirectEnter does
+-        /// in introselect.py. Sending CG_PLAYER_SELECT to the wrong core makes the server fail with
+-        /// "GetValidLocation: cannot find sectree_map by map index N" and close the descriptor, because
+-        /// each core only serves the map indices in its own MAP_ALLOW list.
+-        ///
+-        /// After the redirect the order is:
++        /// Enter-game packet order after the redirect:
+         /// LOGIN2 -> character list -> CG_PLAYER_SELECT -> GC_PHASE(PHASE_LOADING) -> GC_MAIN_CHARACTER
+         /// -> CG_CLIENT_VERSION -> CG_ENTERGAME -> GC_PHASE(PHASE_GAME).
+-        /// CInputLogin::Entergame is what calls CHARACTER::Show, so the world burst follows enter game.
++        /// The server places the character on the map after CG_ENTERGAME.
+         /// </summary>
+         private async void SelectCharacter(int index)
+         {
+--- a/Assets/Metin2/Runtime/Network/Metin2Language.cs
++++ b/Assets/Metin2/Runtime/Network/Metin2Language.cs
+@@ -168,7 +168,7 @@
+                 foreach (var row in JsonUtility.FromJson<MapTable>(asset.text).entries)
+                     mapNameKeys.Add(row.index, row.key);
+             }
+-            // Server sectree_manager.cpp encodes private maps as base * 10000 + instance.
++            // Private instances use the map name of their public template.
+             if (index >= 10000) index /= 10000;
+             if(index==430)return Get("ER_TITLE");
+             return Get(mapNameKeys.TryGetValue(index, out string key) ? key : "UNITY_MAP_UNKNOWN");
