@@ -12,7 +12,7 @@
 #include "../ecs/CharacterAccessors.hpp"
 #include "../ecs/Registry.hpp"
 #include "../ecs/components/social_components.hpp"
-#include "sectree_manager.h"
+#include "../ecs/services/MapWorld.hpp"
 #include "desc_client.h"
 #include "p2p.h"
 #include "wedding.h"
@@ -236,7 +236,7 @@ namespace marriage
 			if (ecs::IsCharacter(ch))
 			{
 				PIXEL_POSITION pos;
-				if (!SECTREE_MANAGER::instance().GetRecallPositionByEmpire(mapIndex/10000, 0, pos))
+				if (!ecs::MapWorld::instance().MapRuntime().Metadata().Recall(mapIndex/10000, 0, pos))
 				{
 					LOG_ERROR("cannot get warp position");
 					return;
@@ -265,7 +265,7 @@ namespace marriage
 
 			state->lastLovePoint = 0;
 			state->lastNear = false;
-			event_cancel(&state->nearCheckEvent);
+			ecs::timers::Cancel(&state->nearCheckEvent);
 		}
 
 		void NearCheck(entt::entity couple)
@@ -308,7 +308,7 @@ namespace marriage
 
 		// The timer holds the couple entity, not a pointer, so a couple removed
 		// without its timer being cancelled reads as gone and ends the timer.
-		EVENTINFO(near_check_event_info)
+		struct near_check_event_info : ecs::timers::Data
 		{
 			entt::entity couple;
 
@@ -318,9 +318,9 @@ namespace marriage
 			}
 		};
 
-		EVENTFUNC(near_check_event)
+		int32_t near_check_event(ecs::timers::Context event, int32_t processing_time)
 		{
-			near_check_event_info* info = dynamic_cast<near_check_event_info*>( event->info );
+			near_check_event_info* info = dynamic_cast<near_check_event_info*>( event.Info() );
 
 			if ( info == nullptr)
 			{
@@ -328,11 +328,11 @@ namespace marriage
 				return 0;
 			}
 
-			if (!Couple(info->couple))
-				return 0;
-
-			NearCheck(info->couple);
-			return PASSES_PER_SEC(5);
+            const auto* state = Couple(info->couple);
+            if (!ecs::timers::Valid(event.handle) || !state || state->nearCheckEvent != event.handle) return 0;
+            NearCheck(info->couple);
+            state = Couple(info->couple);
+            return ecs::timers::Valid(event.handle) && state && state->nearCheckEvent == event.handle ? PASSES_PER_SEC(5) : 0;
 		}
 
 		void StartNearCheckEvent(entt::entity couple)
@@ -343,9 +343,12 @@ namespace marriage
 			if (!state)
 				return;
 
-			near_check_event_info* info = AllocEventInfo<near_check_event_info>();
+			auto info = ecs::timers::MakeData<near_check_event_info>();
 			info->couple = couple;
-			state->nearCheckEvent = event_create(near_check_event, info, 1);
+            auto task = ecs::timers::Schedule(near_check_event, std::move(info), 1);
+            state = Couple(couple);
+            if (!state || state->nearCheckEvent) { ecs::timers::Cancel(task); return; }
+            state->nearCheckEvent = task;
 		}
 
 		entt::entity CreateCouple(uint32_t pid1, uint32_t pid2, int lovePoint, int64_t marryTime, const char* name1, const char* name2)

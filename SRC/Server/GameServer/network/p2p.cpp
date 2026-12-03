@@ -11,7 +11,7 @@
 #include "char_interface.hpp"
 #include "char_manager.h"
 #include "../ecs/CharacterAccessors.hpp"
-#include "sectree_manager.h"
+#include "../ecs/services/MapWorld.hpp"
 #include "guild_manager.h"
 #include "party.h"
 #include "messenger_manager.h"
@@ -49,7 +49,7 @@ void P2P_MANAGER::Boot(LPDESC d)
 		strlcpy(p.szName, ecs::PlayerRuntime::GetName(chEntity).data(), sizeof(p.szName));
 		p.dwPID = (ecs::PlayerRuntime::GetPlayerID(chEntity));
 		p.bEmpire = ecs::PlayerRuntime::GetEmpire(chEntity);
-		p.lMapIndex = SECTREE_MANAGER::instance().GetMapIndex(ecs::PlayerRuntime::GetX(chEntity), ecs::PlayerRuntime::GetY(chEntity));
+		p.lMapIndex = ecs::MapWorld::instance().MapRuntime().Metadata().IndexAt(ecs::PlayerRuntime::GetX(chEntity), ecs::PlayerRuntime::GetY(chEntity));
 		p.bChannel = g_bChannel;
 
 		d->Packet(&p, sizeof(p));

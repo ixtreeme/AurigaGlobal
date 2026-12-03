@@ -10,6 +10,7 @@
 #include "../../SRC/Server/GameServer/raid/icc/CreatureRecords.generated.hpp"
 #include "../../SRC/Server/GameServer/raid/icc/BloodCouncil.hpp"
 #include "../../SRC/Server/GameServer/raid/icc/Festergut.hpp"
+#include "../../SRC/Server/GameServer/raid/EclipseRaidSource.hpp"
 #include <map>
 #include <set>
 #include <memory>
@@ -43,8 +44,11 @@ namespace M {void Stop(entt::entity){}void Goto(entt::entity,int,int){}void SetR
 namespace ecs {struct ChatSystem {template<class...T>static void Send(entt::entity,int,const char* format,T... args){char buffer[1024];std::snprintf(buffer,sizeof(buffer),format,args...);messages.push_back(buffer);}};}
 enum {DAMAGE_TYPE_SPECIAL,CHAT_TYPE_COMMAND,FUNC_MOVE,FUNC_ATTACK,FUNC_MOB_SKILL};
 struct Member {uint32_t pid=0;Mechanic aura=Mechanic::Strike;uint32_t auraEnd=0,object=0;int stacks=0;};
-struct SourceRuntime {virtual ~SourceRuntime()=default;virtual bool Action(entt::entity,const std::string&,uint32_t){return false;}virtual bool Update(uint32_t)=0;virtual void Attacked(entt::entity,int64_t)=0;virtual void Died(entt::entity)=0;virtual void Status(entt::entity){};virtual int64_t Outgoing(entt::entity,int64_t amount){return amount;};virtual int64_t Healing(entt::entity,int64_t amount){return amount;}virtual bool Dispel(entt::entity){return false;}virtual int64_t TargetDamage(entt::entity,entt::entity,int64_t amount){return amount;}};
-struct Run {std::vector<Member> members;std::vector<entt::entity> bosses;std::set<uint32_t> rooted;ICC::Difficulty mode=ICC::Difficulty::Normal10;State state=State::Combat;uint32_t id=17,nextHazard=1;int encounter=8,resource=0,phase=0,empowered=0;uint64_t barrier=0;};
+using SourceRuntime=::EclipseRaid::EncounterSource<entt::entity>;
+struct Run : ::EclipseRaid::Callbacks::Scope {
+ bool Current()const override{return true;}
+ bool ActorCurrent(uint64_t actor)const override{return actors.count(static_cast<entt::entity>(actor))!=0;}
+ std::vector<Member> members;std::vector<entt::entity> bosses;std::set<uint32_t> rooted;ICC::Difficulty mode=ICC::Difficulty::Normal10;State state=State::Combat;uint32_t id=17,nextHazard=1;int encounter=8,resource=0,phase=0,empowered=0;uint64_t barrier=0;};
 Vec Position(entt::entity e){return actors.at(e).point;}
 entt::entity Player(const Member& m){return m.pid;}
 bool Present(const Run&,entt::entity e){return Valid(e)&&actors.at(e).present;}

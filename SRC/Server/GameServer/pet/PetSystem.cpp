@@ -16,12 +16,12 @@
 #include <utility>
 #include <vector>
 
-EVENTINFO(petsystem_event_info)
+struct petsystem_event_info : ecs::timers::Data
 {
     entt::entity owner { entt::null };
 };
 
-EVENTFUNC(petsystem_update_event);
+int32_t petsystem_update_event(ecs::timers::Context event, int32_t processing_time);
 
 namespace
 {
@@ -135,28 +135,37 @@ void TeardownActor(PetRecord& actor, bool keepRecord)
         ecs::PlayerRuntime::DestroyCharacter(character);
 }
 
-void EnsureFollowEvent(entt::entity owner, PetRuntime& runtime)
+void EnsureFollowEvent(entt::entity owner)
 {
-    if (runtime.updateEvent)
+    auto* runtime = g_registry.valid(owner) ? g_registry.try_get<PetRuntime>(owner) : nullptr;
+    if (!runtime || runtime->destroying || ecs::timers::Valid(runtime->updateEvent))
         return;
-    auto* info = AllocEventInfo<petsystem_event_info>();
+    runtime->updateEvent.reset();
+    auto info = ecs::timers::MakeData<petsystem_event_info>();
     info->owner = owner;
-    runtime.updateEvent = event_create(petsystem_update_event, info, PASSES_PER_SEC(1) / 4);
+    auto timer = ecs::timers::Schedule(petsystem_update_event, std::move(info), PASSES_PER_SEC(1) / 4);
+    runtime = g_registry.valid(owner) ? g_registry.try_get<PetRuntime>(owner) : nullptr;
+    if (runtime && !runtime->destroying && !runtime->updateEvent && ecs::timers::Valid(timer))
+        runtime->updateEvent = timer;
+    else
+        ecs::timers::Cancel(timer);
 }
 } // namespace
 
-EVENTFUNC(petsystem_update_event)
+int32_t petsystem_update_event(ecs::timers::Context event, int32_t processing_time)
 {
-    const auto* info = dynamic_cast<petsystem_event_info*>(event->info);
+    const auto* info = dynamic_cast<petsystem_event_info*>(event.Info());
     if (!info || !ecs::PlayerRuntime::IsValid(info->owner))
         return 0;
     const auto owner = info->owner;
     const auto* runtime = g_registry.try_get<ecs::PetRuntime>(owner);
     // A cancelled callback cannot enter a replacement runtime on the same owner.
-    if (!runtime || runtime->updateEvent != event)
+    if (!runtime || runtime->updateEvent != event.handle || !ecs::timers::Valid(event.handle))
         return 0;
     PetSystem::Update(owner, 0);
-    return PASSES_PER_SEC(1) / 4;
+    runtime = g_registry.valid(owner) ? g_registry.try_get<ecs::PetRuntime>(owner) : nullptr;
+    return runtime && runtime->updateEvent == event.handle && ecs::timers::Valid(event.handle)
+        ? PASSES_PER_SEC(1) / 4 : 0;
 }
 
 namespace PetSystem {
@@ -257,7 +266,7 @@ bool SummonTyped(entt::entity owner, uint32_t vnum, uint64_t seal, bool mount, s
         TeardownActor(*actor, false);
         return false;
     }
-    EnsureFollowEvent(owner, *runtime);
+    EnsureFollowEvent(owner);
     return true;
 }
 
@@ -295,7 +304,7 @@ void Unsummon(entt::entity owner, uint32_t vnum, bool deleteFromList)
     TeardownActor(*actor, !deleteFromList);
     runtime = g_registry.try_get<ecs::PetRuntime>(owner);
     if (runtime && CountSummoned(owner) == 0)
-        event_cancel(&runtime->updateEvent);
+        ecs::timers::Cancel(&runtime->updateEvent);
 }
 
 void UnsummonAll(entt::entity owner)
@@ -304,10 +313,12 @@ void UnsummonAll(entt::entity owner)
         ? nullptr : g_registry.try_get<ecs::PetRuntime>(owner);
     if (!runtime)
         return;
-    event_cancel(&runtime->updateEvent);
-    for (auto& actor : runtime->actors)
-        if (actor.vnum != 0)
-            TeardownActor(actor, true);
+    auto timer = std::exchange(runtime->updateEvent, {});
+    std::vector<uint32_t> vnums;
+    for (const auto& actor : runtime->actors) if (actor.vnum) vnums.push_back(actor.vnum);
+    ecs::timers::Cancel(timer);
+    for (const auto vnum : vnums)
+        if (auto* actor = FindActor(owner, vnum)) TeardownActor(*actor, true);
 }
 
 void DeleteActor(entt::entity owner, uint32_t vnum)
@@ -322,14 +333,17 @@ void DestroyRuntime(entt::entity owner)
     if (!runtime || runtime->destroying)
         return;
     runtime->destroying = true;
-    event_cancel(&runtime->updateEvent);
+    auto timer = std::exchange(runtime->updateEvent, {});
+    auto actors = std::move(runtime->actors);
+    runtime->actors.clear();
+    ecs::timers::Cancel(timer);
     // Teardown runs with destroying set: ComputePoints -> RefreshBuff must see
     // only living actors, never one whose teardown is in progress.
-    for (auto& actor : runtime->actors)
+    for (auto& actor : actors)
         if (actor.vnum != 0)
             TeardownActor(actor, true);
-    runtime->actors.clear();
-    if (g_registry.valid(owner))
+    runtime = g_registry.valid(owner) ? g_registry.try_get<ecs::PetRuntime>(owner) : nullptr;
+    if (runtime && runtime->destroying)
         g_registry.remove<ecs::PetRuntime>(owner);
 }
 
@@ -361,7 +375,7 @@ bool Update(entt::entity owner, uint32_t deltaTime)
     {
         current->lastUpdateTime = now;
         if (CountSummoned(owner) == 0)
-            event_cancel(&current->updateEvent);
+            ecs::timers::Cancel(&current->updateEvent);
     }
     return result;
 }

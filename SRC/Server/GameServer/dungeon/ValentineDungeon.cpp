@@ -1,4 +1,7 @@
 #include "stdafx.h"
+#include "../ecs/services/DungeonActivityService.hpp"
+#include <utility>
+#include "../ecs/SpatialHelpers.hpp"
 #include "../item/TypedDungeonEntry.hpp"
 #include "../mission_pass/MissionPassEvents.hpp"
 #include "../ecs/systems/PointSystem.hpp"
@@ -10,7 +13,6 @@
 
 #include "ValentineDungeon.h"
 
-#include <unordered_map>
 #include <functional>
 #include <cstdio>
 #include <cstdarg>
@@ -20,13 +22,20 @@
 #include "config.h"
 #include "desc.h"
 #include "party.h"
-#include "sectree_manager.h"
+#include "../ecs/services/MapWorld.hpp"
 #include "dungeon.h"
 #include "cmd.h"
 #include "log.h"
 #include "../ecs/EventDispatcher.hpp"
 #include "../ecs/events.hpp"
 #include "../ecs/CharacterAccessors.hpp"
+
+namespace {
+constexpr uint32_t kActivityPrepare = 0x1100;
+constexpr uint32_t kActivityExit = 0x1101;
+constexpr uint32_t kActivityCheck = 0x1102;
+constexpr uint32_t kActivityToF2 = 0x1103;
+}
 
 namespace
 {
@@ -99,58 +108,56 @@ namespace
         ecs::ChatSystem::Send(ch, CHAT_TYPE_INFO, "%s", buf);
     }
 
-    struct FForEachPC
-    {
-        std::function<void(entt::entity)> fn;
-        void operator()(entt::entity ch)
-        {
-            if (!ecs::IsCharacter(ch) || !ecs::PlayerRuntime::IsPC(ch))
-                return;
-            fn(ch);
-        }
-    };
 
-    inline void ForEachPcOnMap(int32_t mapIndex, const std::function<void(entt::entity)>& fn)
+
+    inline void ForEachPcOnMap(ecs::map::MapHandle mapHandle, const std::function<void(entt::entity)>& fn)
     {
-        LPSECTREE_MAP map = SECTREE_MANAGER::instance().GetMap(mapIndex);
-        if (!map)
-            return;
-        FForEachPC f{ fn };
-        map->for_each(f);
+        const auto snapshot = ecs::MapWorld::instance().MapRuntime().Capture(mapHandle);
+        if (!snapshot.map) return;
+        const auto dungeon = CDungeonManager::instance().FindByMapIndex(snapshot.identity.index);
+        if (ecs::DungeonMapCurrent(dungeon, mapHandle)) ecs::ForEachDungeonPC(dungeon, fn);
+    }
+    inline void ForEachPcOnMap(int32_t index, const std::function<void(entt::entity)>& fn)
+    {
+        ForEachPcOnMap(ecs::MapHandleForIndex(index), fn);
     }
 
-    inline void ChatToMap(int32_t mapIndex, const char* fmt, ...)
-    {
+
+    inline void ChatToMap(ecs::map::MapHandle mapHandle, const char* fmt, ...)
+{
         char buf[512];
         va_list ap;
         va_start(ap, fmt);
         std::vsnprintf(buf, sizeof(buf), fmt, ap);
         va_end(ap);
 
-        ForEachPcOnMap(mapIndex, [&](entt::entity pc){
+        ForEachPcOnMap(mapHandle, [&](entt::entity pc){
                 if (ecs::PlayerRuntime::IsValid(pc))
                     ecs::ChatSystem::Send(pc, CHAT_TYPE_INFO, "%s", buf);
             });
     }
+template<class... Args>
+void ChatToMap(int32_t index, const char* fmt, Args... args) { ChatToMap(ecs::MapHandleForIndex(index), fmt, args...); }
 
-    inline bool GetMapBaseTiles(int32_t mapIndex, int32_t& baseX, int32_t& baseY)
+    inline bool GetMapBaseTiles(ecs::map::MapHandle mapHandle, int32_t& baseX, int32_t& baseY)
     {
-        LPSECTREE_MAP map = SECTREE_MANAGER::instance().GetMap(mapIndex);
-        if (!map)
+        const auto* geometry = ecs::MapWorld::instance().MapRuntime().GeometryOf(mapHandle);
+        if (!geometry)
             return false;
-        baseX = map->m_setting.iBaseX / 100;
-        baseY = map->m_setting.iBaseY / 100;
+        baseX = geometry->baseX / 100;
+        baseY = geometry->baseY / 100;
         return true;
     }
+    inline bool GetMapBaseTiles(int32_t index, int32_t& x, int32_t& y) { return GetMapBaseTiles(ecs::MapHandleForIndex(index), x, y); }
 
     // CDungeon::SpawnMob() expects LOCAL tile coords, but we only know GLOBAL coords.
     inline entt::entity SpawnMobGlobal(entt::entity d, uint32_t vnum, int32_t gx, int32_t gy, int32_t dir = 0)
     {
-        if (d == entt::null)
+        if (!DungeonSystem::IsValid(d))
             return entt::null;
 
         int32_t baseX = 0, baseY = 0;
-        if (!GetMapBaseTiles(DungeonSystem::GetMapIndex(d), baseX, baseY))
+        if (!GetMapBaseTiles(DungeonSystem::Find(d)->mapHandle, baseX, baseY))
             return entt::null;
 
         const int32_t lx = gx - baseX;
@@ -159,29 +166,16 @@ namespace
     }
 
     // ---- Count helper: how many mobs/metins remain on map (by vnum) ----
-    struct FCountMobVnum
+
+
+    inline int CountMobVnumOnMap(ecs::map::MapHandle mapHandle, uint32_t vnum)
     {
-        uint32_t vnum;
-        int count;
-        explicit FCountMobVnum(uint32_t v) : vnum(v), count(0) {}
-
-        void operator()(entt::entity character)
-        {
-            if (!ecs::IsCharacter(character))
-                return;
-
-            if (!(ecs::PlayerRuntime::GetCharType(character) == CHAR_TYPE_MONSTER || ecs::PlayerRuntime::IsStone(character)))
-                return;
-
-            if (ecs::PlayerRuntime::GetRaceNum(character) == vnum)
-                ++count;
-        }
-    };
-
-    inline int CountMobVnumOnMap(int32_t mapIndex, uint32_t vnum)
-    {
-        return DungeonSystem::CountMonster(CDungeonManager::instance().FindByMapIndex(mapIndex), vnum);
+        const auto snapshot = ecs::MapWorld::instance().MapRuntime().Capture(mapHandle);
+        if (!snapshot.map) return 0;
+        const auto dungeon = CDungeonManager::instance().FindByMapIndex(snapshot.identity.index);
+        return ecs::DungeonMapCurrent(dungeon, mapHandle) ? DungeonSystem::CountMonster(dungeon, vnum) : 0;
     }
+inline int CountMobVnumOnMap(int32_t mapIndex, uint32_t vnum) { return CountMobVnumOnMap(ecs::MapHandleForIndex(mapIndex), vnum); }
 
     struct FCooldownCheck
     {
@@ -228,45 +222,24 @@ namespace
 }
 
 // ------------------ Event plumbing ------------------
-namespace
-{
-    EVENTINFO(val_dungeon_event_info)
-    {
-        int32_t mapIndex;
-        val_dungeon_event_info() : mapIndex(0) {}
-    };
-}
-
 class CValentineDungeonImpl
 {
 public:
-    std::unordered_map<int32_t, LPEVENT> m_evPrepare;
-    std::unordered_map<int32_t, LPEVENT> m_evExit;
-    std::unordered_map<int32_t, LPEVENT> m_evCheck; // floor2 settle check
-    std::unordered_map<int32_t, LPEVENT> m_evToF2;  // floor1 -> floor2 delay
 
-    void CancelEvent(std::unordered_map<int32_t, LPEVENT>& m, int32_t mapIndex)
+    void CancelAll(entt::entity d)
     {
-        auto it = m.find(mapIndex);
-        if (it == m.end())
-            return;
-        event_cancel(&it->second);
-        m.erase(it);
+        ecs::CancelDungeonActivity(d, kActivityPrepare);
+        ecs::CancelDungeonActivity(d, kActivityExit);
+        ecs::CancelDungeonActivity(d, kActivityCheck);
+        ecs::CancelDungeonActivity(d, kActivityToF2);
     }
 
-    void CancelAll(int32_t mapIndex)
+    void ClearDungeon(entt::entity d)
     {
-        CancelEvent(m_evPrepare, mapIndex);
-        CancelEvent(m_evExit, mapIndex);
-        CancelEvent(m_evCheck, mapIndex);
-        CancelEvent(m_evToF2, mapIndex);
-    }
-
-    void ClearDungeon(int32_t mapIndex)
-    {
-        CancelAll(mapIndex);
-
-        const entt::entity d = CDungeonManager::instance().FindByMapIndex(mapIndex);
+        if (!DungeonSystem::IsValid(d)) return;
+        const int32_t mapIndex = DungeonSystem::GetMapIndex(d);
+        const auto mapHandle = DungeonSystem::Find(d)->mapHandle;
+        CancelAll(d);
         if (d == entt::null)
             return;
 
@@ -274,14 +247,16 @@ public:
         DungeonSystem::KillAll(d);
         DungeonSystem::ClearRegen(d);
         DungeonSystem::ExitAllLobby(d, 1);
-    }
+        }
 
-    void StartFloor1(int32_t mapIndex)
+    void StartFloor1(entt::entity d)
     {
-        const entt::entity d = CDungeonManager::instance().FindByMapIndex(mapIndex);
+        if (!DungeonSystem::IsValid(d)) return;
+        const int32_t mapIndex = DungeonSystem::GetMapIndex(d);
+        const auto mapHandle = DungeonSystem::Find(d)->mapHandle;
         if (d == entt::null)
         {
-            CancelAll(mapIndex);
+            CancelAll(d);
             return;
         }
 
@@ -309,13 +284,15 @@ public:
         SpawnMobGlobal(d, kFloor1StoneVnum, 11343, 2362);
 
         // TASK INFO
-        ChatToMap(mapIndex, "Valentin: Feladat #1: Oljetek meg az osszes kovet (11 db).");
-        ChatToMap(mapIndex, "Valentin: Ha kesz, 10 mp mulva indul a 2. emelet.");
-    }
+        ChatToMap(mapHandle, "Valentin: Feladat #1: Oljetek meg az osszes kovet (11 db).");
+        ChatToMap(mapHandle, "Valentin: Ha kesz, 10 mp mulva indul a 2. emelet.");
+        }
 
-    void StartFloor2(int32_t mapIndex)
+    void StartFloor2(entt::entity d)
     {
-        const entt::entity d = CDungeonManager::instance().FindByMapIndex(mapIndex);
+        if (!DungeonSystem::IsValid(d)) return;
+        const int32_t mapIndex = DungeonSystem::GetMapIndex(d);
+        const auto mapHandle = DungeonSystem::Find(d)->mapHandle;
         if (d == entt::null)
             return;
 
@@ -357,13 +334,15 @@ public:
             SpawnMobGlobal(d, kFloor2MobVnum, mobs[i][0], mobs[i][1]);
 
         // TASK INFO
-        ChatToMap(mapIndex, "Valentin: Feladat #2: Oljetek meg az osszes metint es szornyet.");
-        ChatToMap(mapIndex, "Valentin: A boss csak akkor jon, ha minden le van olve.");
-    }
+        ChatToMap(mapHandle, "Valentin: Feladat #2: Oljetek meg az osszes metint es szornyet.");
+        ChatToMap(mapHandle, "Valentin: A boss csak akkor jon, ha minden le van olve.");
+        }
 
-    void SpawnBoss(int32_t mapIndex)
+    void SpawnBoss(entt::entity d)
     {
-        const entt::entity d = CDungeonManager::instance().FindByMapIndex(mapIndex);
+        if (!DungeonSystem::IsValid(d)) return;
+        const int32_t mapIndex = DungeonSystem::GetMapIndex(d);
+        const auto mapHandle = DungeonSystem::Find(d)->mapHandle;
         if (d == entt::null)
             return;
 
@@ -381,12 +360,14 @@ public:
         const entt::entity boss = SpawnMobGlobal(d, kBossVnum, kBossX, kBossY);
         DungeonSystem::SetFlag(d, kFlagBossVid, (int32_t)ecs::PlayerRuntime::GetPacketVID(boss));
 
-        ChatToMap(mapIndex, "Valentin: A boss megjelent! Feladat #3: Oljtek meg a bosst.");
-    }
+        ChatToMap(mapHandle, "Valentin: A boss megjelent! Feladat #3: Oljtek meg a bosst.");
+        }
 
-    void Complete(int32_t mapIndex)
+    void Complete(entt::entity d)
     {
-        const entt::entity d = CDungeonManager::instance().FindByMapIndex(mapIndex);
+        if (!DungeonSystem::IsValid(d)) return;
+        const int32_t mapIndex = DungeonSystem::GetMapIndex(d);
+        const auto mapHandle = DungeonSystem::Find(d)->mapHandle;
         if (d == entt::null)
             return;
 
@@ -395,12 +376,12 @@ public:
 
         DungeonSystem::SetFlag(d, kFlagCompleted, 1);
 
-        CancelEvent(m_evCheck, mapIndex);
-        AurigaMissionPass::Events::Complete(mapIndex);
-        CancelEvent(m_evToF2, mapIndex);
+        ecs::CancelDungeonActivity(d, kActivityCheck);
+        if (ecs::DungeonMapCurrent(d, mapHandle)) ecs::CompleteDungeonRun(d);
+        ecs::CancelDungeonActivity(d, kActivityToF2);
 
         const time_t now = get_global_time();
-        ForEachPcOnMap(mapIndex, [&](entt::entity ch){
+        ForEachPcOnMap(mapHandle, [&](entt::entity ch){
                 if (!ecs::PlayerRuntime::IsValid(ch))
                     return;
 
@@ -416,7 +397,7 @@ public:
         const int32_t leaderPid = DungeonSystem::GetFlag(d, kFlagLeaderPid);
 
         const char* leaderName = nullptr;
-        ForEachPcOnMap(mapIndex, [&](entt::entity pc){
+        ForEachPcOnMap(mapHandle, [&](entt::entity pc){
                 if (leaderName)
                     return;
                 if (!ecs::PlayerRuntime::IsPC(pc))
@@ -441,72 +422,67 @@ public:
         SpawnMobGlobal(d, kEntryNpcVnum, kBossX, kBossY);
 
         // TASK INFO
-        ChatToMap(mapIndex, "Valentin: Kesz! 30 mp loot/potolas, utana kidob a rendszer.");
-        ChatToMap(mapIndex, "Valentin: Az NPC-n ujra tudod inditani (ha van belepo item es nincs cooldown).");
+        ChatToMap(mapHandle, "Valentin: Kesz! 30 mp loot/potolas, utana kidob a rendszer.");
+        ChatToMap(mapHandle, "Valentin: Az NPC-n ujra tudod inditani (ha van belepo item es nincs cooldown).");
 
         // Loot + "kipotolas" ido (30 mp), utana kidob mindenkit
-        ScheduleExit(mapIndex, 30);
-    }
+        ScheduleExit(d, 30);
+        }
 
-    void SchedulePrepare(int32_t mapIndex, int32_t seconds);
-    void ScheduleExit(int32_t mapIndex, int32_t seconds);
-    void ScheduleCheckFloor2(int32_t mapIndex, int32_t seconds);
-    void ScheduleToFloor2(int32_t mapIndex, int32_t seconds);
+    void SchedulePrepare(entt::entity d, int32_t seconds);
+
+    void ScheduleExit(entt::entity d, int32_t seconds);
+
+    void ScheduleCheckFloor2(entt::entity d, int32_t seconds);
+
+    void ScheduleToFloor2(entt::entity d, int32_t seconds);
 };
 
 static CValentineDungeonImpl s_val;
 
-EVENTFUNC(val_dungeon_prepare_event)
+int64_t val_dungeon_prepare_event(ecs::activity::Handle handle, const ecs::activity::Payload& task)
 {
-    auto* info = dynamic_cast<val_dungeon_event_info*>(event->info);
-    if (!info)
-        return 0;
-
-    const int32_t mapIndex = info->mapIndex;
-    s_val.m_evPrepare.erase(mapIndex);
-    s_val.StartFloor1(mapIndex);
-    g_dispatcher.trigger(ecs::EvDungeonPrepare { CDungeonManager::instance().FindByMapIndex(mapIndex) });
+    if (!ecs::IsDungeonActivityCurrent(handle, task)) return 0;
+    const auto d = task.owner;
+    const int32_t mapIndex = DungeonSystem::GetMapIndex(d);
+    const auto mapHandle = task.map;
+    s_val.StartFloor1(d);
+    if (DungeonSystem::IsValid(d)) g_dispatcher.trigger(ecs::EvDungeonPrepare { d });
     return 0;
 }
 
-EVENTFUNC(val_dungeon_exit_event)
+int64_t val_dungeon_exit_event(ecs::activity::Handle handle, const ecs::activity::Payload& task)
 {
-    auto* info = dynamic_cast<val_dungeon_event_info*>(event->info);
-    if (!info)
-        return 0;
-
-    const int32_t mapIndex = info->mapIndex;
-    s_val.m_evExit.erase(mapIndex);
-    s_val.ClearDungeon(mapIndex);
-    g_dispatcher.trigger(ecs::EvDungeonEnd { CDungeonManager::instance().FindByMapIndex(mapIndex) });
+    if (!ecs::IsDungeonActivityCurrent(handle, task)) return 0;
+    const auto d = task.owner;
+    const int32_t mapIndex = DungeonSystem::GetMapIndex(d);
+    const auto mapHandle = task.map;
+    s_val.ClearDungeon(d);
+    if (DungeonSystem::IsValid(d)) g_dispatcher.trigger(ecs::EvDungeonEnd { d });
     return 0;
 }
 
 // floor2 settle check event (retry, mert kill utani torles/spawn tickkel kesobb jonhet)
-EVENTFUNC(val_dungeon_check_event)
+int64_t val_dungeon_check_event(ecs::activity::Handle handle, const ecs::activity::Payload& task)
 {
-    auto* info = dynamic_cast<val_dungeon_event_info*>(event->info);
-    if (!info)
-        return 0;
-
-    const int32_t mapIndex = info->mapIndex;
-    s_val.m_evCheck.erase(mapIndex);
-
-    const entt::entity d = CDungeonManager::instance().FindByMapIndex(mapIndex);
+    if (!ecs::IsDungeonActivityCurrent(handle, task)) return 0;
+    const auto d = task.owner;
+    const int32_t mapIndex = DungeonSystem::GetMapIndex(d);
+    const auto mapHandle = task.map;
     if (d == entt::null)
         return 0;
 
     if (DungeonSystem::GetFlag(d, "val_floor") != 2)
         return 0;
 
-    const int metins = CountMobVnumOnMap(mapIndex, kFloor2MetinVnum);
-    const int mobs = CountMobVnumOnMap(mapIndex, kFloor2MobVnum);
+    const int metins = CountMobVnumOnMap(mapHandle, kFloor2MetinVnum);
+    const int mobs = CountMobVnumOnMap(mapHandle, kFloor2MobVnum);
 
     if (metins == 0 && mobs == 0)
     {
         DungeonSystem::SetFlag(d, "val_f2_retry", 0);
-        s_val.SpawnBoss(mapIndex);
-        g_dispatcher.trigger(ecs::EvDungeonPrepare { CDungeonManager::instance().FindByMapIndex(mapIndex) });
+        s_val.SpawnBoss(d);
+        if (DungeonSystem::IsValid(d)) g_dispatcher.trigger(ecs::EvDungeonPrepare { d });
         return 0;
     }
 
@@ -514,23 +490,19 @@ EVENTFUNC(val_dungeon_check_event)
     if (retry < 10)
     {
         DungeonSystem::SetFlag(d, "val_f2_retry", retry + 1);
-        s_val.ScheduleCheckFloor2(mapIndex, 1);
+        s_val.ScheduleCheckFloor2(d, 1);
     }
 
     return 0;
 }
 
 // floor1 -> floor2 delay event (10 mp)
-EVENTFUNC(val_dungeon_to_floor2_event)
+int64_t val_dungeon_to_floor2_event(ecs::activity::Handle handle, const ecs::activity::Payload& task)
 {
-    auto* info = dynamic_cast<val_dungeon_event_info*>(event->info);
-    if (!info)
-        return 0;
-
-    const int32_t mapIndex = info->mapIndex;
-    s_val.m_evToF2.erase(mapIndex);
-
-    const entt::entity d = CDungeonManager::instance().FindByMapIndex(mapIndex);
+    if (!ecs::IsDungeonActivityCurrent(handle, task)) return 0;
+    const auto d = task.owner;
+    const int32_t mapIndex = DungeonSystem::GetMapIndex(d);
+    const auto mapHandle = task.map;
     if (d == entt::null)
         return 0;
 
@@ -540,41 +512,29 @@ EVENTFUNC(val_dungeon_to_floor2_event)
     if (DungeonSystem::GetFlag(d, "val_floor") != 1)
         return 0;
 
-    s_val.StartFloor2(mapIndex);
-    g_dispatcher.trigger(ecs::EvDungeonPrepare { CDungeonManager::instance().FindByMapIndex(mapIndex) });
+    s_val.StartFloor2(d);
+    if (DungeonSystem::IsValid(d)) g_dispatcher.trigger(ecs::EvDungeonPrepare { d });
     return 0;
 }
 
-void CValentineDungeonImpl::SchedulePrepare(int32_t mapIndex, int32_t seconds)
+void CValentineDungeonImpl::SchedulePrepare(entt::entity d, int32_t seconds)
 {
-    CancelEvent(m_evPrepare, mapIndex);
-    auto* info = AllocEventInfo<val_dungeon_event_info>();
-    info->mapIndex = mapIndex;
-    m_evPrepare[mapIndex] = event_create(val_dungeon_prepare_event, info, PASSES_PER_SEC(seconds));
+    ecs::ScheduleDungeonActivity(d, kActivityPrepare, PASSES_PER_SEC(seconds), val_dungeon_prepare_event);
 }
 
-void CValentineDungeonImpl::ScheduleExit(int32_t mapIndex, int32_t seconds)
+void CValentineDungeonImpl::ScheduleExit(entt::entity d, int32_t seconds)
 {
-    CancelEvent(m_evExit, mapIndex);
-    auto* info = AllocEventInfo<val_dungeon_event_info>();
-    info->mapIndex = mapIndex;
-    m_evExit[mapIndex] = event_create(val_dungeon_exit_event, info, PASSES_PER_SEC(seconds));
+    ecs::ScheduleDungeonActivity(d, kActivityExit, PASSES_PER_SEC(seconds), val_dungeon_exit_event);
 }
 
-void CValentineDungeonImpl::ScheduleCheckFloor2(int32_t mapIndex, int32_t seconds)
+void CValentineDungeonImpl::ScheduleCheckFloor2(entt::entity d, int32_t seconds)
 {
-    CancelEvent(m_evCheck, mapIndex);
-    auto* info = AllocEventInfo<val_dungeon_event_info>();
-    info->mapIndex = mapIndex;
-    m_evCheck[mapIndex] = event_create(val_dungeon_check_event, info, PASSES_PER_SEC(seconds));
+    ecs::ScheduleDungeonActivity(d, kActivityCheck, PASSES_PER_SEC(seconds), val_dungeon_check_event);
 }
 
-void CValentineDungeonImpl::ScheduleToFloor2(int32_t mapIndex, int32_t seconds)
+void CValentineDungeonImpl::ScheduleToFloor2(entt::entity d, int32_t seconds)
 {
-    CancelEvent(m_evToF2, mapIndex);
-    auto* info = AllocEventInfo<val_dungeon_event_info>();
-    info->mapIndex = mapIndex;
-    m_evToF2[mapIndex] = event_create(val_dungeon_to_floor2_event, info, PASSES_PER_SEC(seconds));
+    ecs::ScheduleDungeonActivity(d, kActivityToF2, PASSES_PER_SEC(seconds), val_dungeon_to_floor2_event);
 }
 
 // ------------------ Public facade ------------------
@@ -647,7 +607,7 @@ void CValentineDungeon::OnPlayerLogin(entt::entity character)
     }
 
     if (DungeonSystem::GetFlag(d, kFlagFloor) == 0)
-        s_val.SchedulePrepare(idx, 1);
+        s_val.SchedulePrepare(d, 1);
 }
 
 void CValentineDungeon::OnMobKilled(entt::entity killer, entt::entity victim)
@@ -692,7 +652,7 @@ void CValentineDungeon::OnMobKilled(entt::entity killer, entt::entity victim)
             {
                 DungeonSystem::SetFlag(d, kFlagF1ToF2, 1);
                 ChatToMap(idx, "Valentin: Kesz! 10 mp mulva indul a 2. emelet.");
-                s_val.ScheduleToFloor2(idx, 10);
+                s_val.ScheduleToFloor2(d, 10);
             }
         }
         return;
@@ -708,14 +668,14 @@ void CValentineDungeon::OnMobKilled(entt::entity killer, entt::entity victim)
         //ChatToChar(killer, "Valentine: Metins left: %d, monsters left: %d", metins, mobs);
 
         DungeonSystem::SetFlag(d, kFlagF2Retry, 0);
-        s_val.ScheduleCheckFloor2(idx, 1);
+        s_val.ScheduleCheckFloor2(d, 1);
         return;
     }
 
     // ---------------- Boss ----------------
     if (vnum == kBossVnum && floor == 3)
     {
-        s_val.Complete(idx);
+        s_val.Complete(d);
         return;
     }
 }
@@ -889,39 +849,21 @@ if (!it.ok)
     DungeonSystem::SetFlag(d, kFlagF2Retry, 0);
     DungeonSystem::SetFlag(d, kFlagF1ToF2, 0);
 
-        TypedDungeonEntryPlan plan;plan.dungeon=d;plan.cancel=[d]{CancelTypedDungeonPreflight(d);};plan.publish=[=]{
-    // The entry transaction has already spent the tickets.
-    auto applyMember = [&](entt::entity m){
-            if (!ecs::PlayerRuntime::IsPC(m))
-                return;
-
-            ecs::QuestSystem::SetFlag(m, "valentine_dungeon.disconnect", 0);
-            ecs::QuestSystem::SetFlag(m, "valentine_dungeon.idx", DungeonSystem::GetMapIndex(d));
-            ecs::QuestSystem::SetFlag(m, "valentine_dungeon.ch", (int32_t)g_bChannel);
-            ecs::QuestSystem::SetFlag(m, "valentine_dungeon.enter_time", now);
+        const auto paidLeaderPid = ecs::PlayerRuntime::GetPlayerID(character);
+        TypedDungeonEntryPlan plan;
+        plan.dungeon = d;
+        plan.x = kEnterX;
+        plan.y = kEnterY;
+        plan.cancel = [d] { CancelTypedDungeonPreflight(d); };
+        plan.entered = [=](entt::entity member) {
+            ecs::QuestSystem::SetFlag(member, "valentine_dungeon.disconnect", 0);
+            ecs::QuestSystem::SetFlag(member, "valentine_dungeon.idx", DungeonSystem::GetMapIndex(d));
+            ecs::QuestSystem::SetFlag(member, "valentine_dungeon.ch", (int32_t)g_bChannel);
+            ecs::QuestSystem::SetFlag(member, "valentine_dungeon.enter_time", now);
+            if (ecs::PlayerRuntime::GetPlayerID(member) == paidLeaderPid)
+                ChatToChar(member, "Valentine: The dungeon is starting. Please wait 1 second...");
         };
-
-    if (party == entt::null)
-    {
-        applyMember(character);
-        DungeonSystem::Join_Coords(d, character, kEnterX, kEnterY, kValOriginalMap);
-    }
-    else
-    {
-        ForEachPcOnMap(ecs::PlayerRuntime::GetMapIndex(character), [&](entt::entity m){
-            if (!ecs::PlayerRuntime::IsPC(m) || ecs::SocialSystem::GetParty(m) != party)
-                return;
-            applyMember(m);
-        });
-        DungeonSystem::JoinParty_Coords(d, party, kEnterX, kEnterY, ecs::PlayerRuntime::GetMapIndex(character));
-    }
-
-    // Small hint right after enter
-    ChatToChar(character, "Valentine: The dungeon is starting. Please wait 1 second...");
-
-    // Start floor1 after short delay
-    // OnPlayerLogin starts preparation after the first member reaches GAME.
-        };return plan;
+        return plan;
     };
     if (!BeginTypedDungeonEntry(character,"dungeon.valentine.entry",kEntryTicketCode,1,[](entt::entity pc){const auto level=ecs::PointSystem::GetLevel(pc);return (kMinLevel==0 || level>=kMinLevel) && (kMaxLevel==0 || level<=kMaxLevel) && ecs::QuestSystem::GetFlag(pc,"valentine_dungeon.cooldown")<=get_global_time();},prepare))
         ecs::ChatSystem::Send(character,CHAT_TYPE_INFO,"A teljes csapatnak készen kell állnia, és a belépőnek a hátizsákban kell lennie.");

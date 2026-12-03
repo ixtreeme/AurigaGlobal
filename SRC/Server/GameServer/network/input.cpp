@@ -61,6 +61,7 @@ bool CInputProcessor::Process(LPDESC lpDesc, const void * c_pvOrig, int iBytes, 
 
 	for (m_iBufferLeft = iBytes; m_iBufferLeft > 0;)
 	{
+		if (lpDesc->DungeonInputPaused()) return true;
 		uint8_t bHeader = (uint8_t) *(c_pData);
 		const char * c_pszName = nullptr;
 

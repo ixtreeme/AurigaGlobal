@@ -64,14 +64,64 @@ def legacy_check(player):
             player + "' AND TABLE_NAME IN (" + names + ');')
 
 
-def local_grants(target, player, account=None):
-    """For an already verified, owned local SQL instance, using its admin client."""
+def dungeon_sql(db_folder, player):
+    database = identifier(player)
+    folder = db_folder / 'migrations' / 'dungeon'
+    return '\n'.join((folder / name).read_text(encoding='utf-8-sig').replace('player.', database + '.')
+                     for name in ('001_dungeon_ui.sql', '002_dungeon_mission_progress.sql'))
+
+
+def dungeon_roles(config):
+    """Resolve the actual gameplay connections, including per-core overrides."""
+    sections = [config.get('database', {}).get('sql', {})]
+    defaults = config.get('game_defaults', {}).get('sql', {})
+    for core in config.get('game_servers', {}).values():
+        sections.append({key: dict(defaults.get(key, {}), **core.get('sql', {}).get(key, {}))
+                         for key in ('mission', 'player')})
+    seen = set()
+    for section in sections:
+        target, player = connection({'common': config['common'], 'database': {'sql': section}})
+        for role, conn in [('mission', target), ('player', player)]:
+            identity = (role, conn['host'], conn.get('port') or 3306, conn['user'], player['database'])
+            if identity not in seen:
+                seen.add(identity)
+                yield role, conn, player['database']
+
+
+def dungeon_grants(role, database, username, host):
+    if not username or not host or '\x00' in username + host:
+        raise ValueError('Invalid dungeon SQL account')
+    literal = lambda value: "'" + value.replace("'", "''") + "'"
+    account = literal(username) + '@' + literal(host)
+    rights = [('run', 'SELECT'), ('member', 'SELECT, UPDATE (mission_delivered)')] if role == 'mission' else [
+        ('run', 'SELECT, INSERT, UPDATE (id)'), ('member', 'SELECT, INSERT, UPDATE (experience, yang_delta)'),
+        ('loot', 'SELECT, INSERT, UPDATE (count)')]
+    return "SET SESSION sql_mode='NO_BACKSLASH_ESCAPES';\n" + '\n'.join(
+        'GRANT ' + privileges + ' ON ' + identifier(database) + '.`dungeon_ui_' + table + '` TO ' + account + ';'
+        for table, privileges in rights)
+
+
+def check_dungeon_rights(role, database):
+    schema = identifier(database) + '.dungeon_ui_'
+    if role == 'mission':
+        return ('SELECT r.id, m.run_id, m.mission_mode FROM ' + schema + 'run r JOIN ' + schema
+                + 'member m ON r.id=m.run_id LIMIT 0;\nUPDATE ' + schema
+                + 'member SET mission_delivered=mission_delivered WHERE FALSE;')
+    return '\n'.join('INSERT INTO ' + schema + table + ' SELECT * FROM ' + schema + table
+                     + ' WHERE FALSE ON DUPLICATE KEY UPDATE ' + update + ';'
+                     for table, update in [('run', 'id=VALUES(id)'),
+                                           ('member', 'experience=VALUES(experience),yang_delta=VALUES(yang_delta)'),
+                                           ('loot', 'count=VALUES(count)')])
+
+
+def local_grants(target, player, account=None, host='127.0.0.1', create_user=True):
+    """Provision the mission writer through an administrative connection."""
     for value in (target.get('user'), target.get('password')):
         if not isinstance(value, str) or '\x00' in value:
             raise ValueError('Invalid Mission SQL credentials')
     account = account or dict(player, database='account')
     literal = lambda value: "'" + value.replace("'", "''") + "'"
-    user = literal(target['user']) + "@'127.0.0.1'"
+    user = literal(target['user']) + '@' + literal(host)
     account_grant = ''
     if (account.get('host'), account.get('port') or 3306) == (target.get('host'), target.get('port') or 3306):
         account_grant = 'GRANT SELECT ON ' + identifier(account['database']) + '.`account` TO ' + user + ';\n'
@@ -83,13 +133,19 @@ def local_grants(target, player, account=None):
     # never give CREATE just to make a grant against a missing table succeed.
     # Re-running this installer after the typed schema upgrade adds its rights.
     typed_grants = ''
-    for table in typed_tables:
-        grant = 'GRANT SELECT,INSERT,UPDATE,DELETE ON ' + identifier(player['database']) + '.`' + table + '` TO ' + user
+    grants = [(table, 'SELECT,INSERT,UPDATE,DELETE') for table in typed_tables]
+    # Guards() reads the release pin and requires visibility of both shape-checked event tables.
+    grants.extend((table, 'SELECT') for table in ('item_persistence_format','item_soul_strike_event','item_ammo_shot_event'))
+    for table, rights in grants:
+        grant = 'GRANT ' + rights + ' ON ' + identifier(player['database']) + '.`' + table + '` TO ' + user
         exists = 'SELECT 1 FROM information_schema.TABLES WHERE TABLE_SCHEMA=' + literal(player['database']) + ' AND TABLE_NAME=' + literal(table)
         typed_grants += 'SET @mission_typed_grant=IF(EXISTS(' + exists + '),' + literal(grant) + ",'DO 0');\n"
         typed_grants += 'PREPARE mission_typed_stmt FROM @mission_typed_grant; EXECUTE mission_typed_stmt; DEALLOCATE PREPARE mission_typed_stmt;\n'
     typed_grants += 'GRANT SELECT ON `protos`.* TO ' + user + ';\n'
-    return ("SET SESSION sql_mode='NO_BACKSLASH_ESCAPES';\nCREATE USER IF NOT EXISTS " + user +
-            ' IDENTIFIED BY ' + literal(target['password']) + ';\nGRANT ALL ON ' +
+    create = ('CREATE USER IF NOT EXISTS ' + user + ' IDENTIFIED BY ' + literal(target['password']) + ';\n'
+              if create_user else '')
+    return ("SET SESSION sql_mode='NO_BACKSLASH_ESCAPES';\n" + create +
+            'GRANT SELECT,INSERT,UPDATE,DELETE ON ' +
             identifier(target['database']) + '.* TO ' + user + ';\nGRANT SELECT,UPDATE ON ' +
-            identifier(player['database']) + '.`player` TO ' + user + ';\n' + account_grant + typed_grants)
+            identifier(player['database']) + '.`player` TO ' + user + ';\n' + account_grant + typed_grants +
+            dungeon_grants('mission', player['database'], target['user'], host))

@@ -3,6 +3,7 @@
 #include "MapRoutingRules.hpp"
 #include <Core/peer_auth.h>
 #include <string_view>
+#include <stdexcept>
 #ifndef _WIN32
 #include <ifaddrs.h>
 #endif
@@ -184,6 +185,17 @@ static void map_allow_add(int32_t index)
 	s_set_map_allows.insert(index);
 }
 
+namespace nexoria::benchmark {
+void AllowAISearchExperimentMaps()
+{
+    // The offline command runs before config_init. Never alter a configured
+    // live core's allow-list, even if this helper is called accidentally.
+    if (!s_set_map_allows.empty()) throw std::logic_error("AI experiment requires an unconfigured process");
+    map_allow_add(9001);
+    map_allow_add(9002);
+}
+}
+
 void map_allow_copy(int32_t* pl, int size)
 {
 	const auto copied=auriga::CopyMapAllow(pl,size,s_set_map_allows);
@@ -355,7 +367,7 @@ static void __ApplyConnectConfig(const GameConfig& cfg)
             { LOG_ERROR("TypedCraft: {}", crafting.error()); exit(1); }
             if (const auto missions = LoadTypedItemMissions(LocaleService_GetBasePath() + "/typed_item_missions.json"); !missions)
             { LOG_ERROR("TypedItemMissions: {}", missions.error()); exit(1); }
-            if (const auto missions = LoadTypedMissionRuntime(LocaleService_GetBasePath(), cfg.sql.mission); !missions)
+            if (const auto missions = LoadTypedMissionRuntime(LocaleService_GetBasePath(), cfg.sql.mission, cfg.sql.player.database); !missions)
             { LOG_ERROR("TypedMission: {}", missions.error()); exit(1); }
             if (const auto gathering = LoadTypedGathering(LocaleService_GetBasePath() + "/typed_gathering.json"); !gathering)
             { LOG_ERROR("TypedGathering: {}", gathering.error()); exit(1); }

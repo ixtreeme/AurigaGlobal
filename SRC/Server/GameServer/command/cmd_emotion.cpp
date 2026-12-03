@@ -66,7 +66,7 @@ std::set<std::pair<uint32_t, uint32_t> > s_emotion_set;
 ACMD(do_emotion_allow)
 {
 	if (!ecs::PlayerRuntime::IsPC(character)) return;
-	if ( ecs::PlayerRuntime::GetArena(character) )
+	if ( ecs::PlayerRuntime::GetArena(character) != entt::null)
 	{
 #ifdef TEXTS_IMPROVEMENT
 		ecs::ChatSystem::SendNew(character, CHAT_TYPE_INFO, 303, "");

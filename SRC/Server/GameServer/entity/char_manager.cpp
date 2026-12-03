@@ -1,5 +1,8 @@
 #include "../item/TypedSoulClock.hpp"
 #include "stdafx.h"
+#include "../ecs/SpatialHelpers.hpp"
+#include "../ecs/ai/AIRuntimeHooks.hpp"
+#include "../ecs/AIHelpers.hpp"
 #include "../ecs/systems/ViewSystem.hpp"
 #include "../ecs/systems/PointSystem.hpp"
 #include <Core/Logging.hpp>
@@ -25,7 +28,10 @@
 #include "questlua.h"
 #include "locale_service.h"
 #include "shutdown_manager.h"
-#include "sectree_manager.h"
+#include "../ecs/services/MapWorld.hpp"
+#ifdef ENABLE_EVENT_MANAGER
+#include "../ecs/services/MapWaveService.hpp"
+#endif
 #include "cmd.h"
 #include <common/CommonDefines.h>
 #include <common/service.h>
@@ -132,222 +138,11 @@ namespace
 	// vdelmek + utols llapot
 	static bool g_bPrevDungeonTicketActive = false;
 	static int  g_iPrevDungeonTicketExtraCount = -1;
-	// ------------------------------------------------------------
-	// Map1 Mass Spawn events (event_table.sql driven)
-	//  - TANAKA_EVENT: vnum 5000
-	//  - GOLDEN_FROG_EVENT: vnum 124
-	// New wave spawns ONLY when previous wave is fully cleared.
-	// Positions are based on the old Lua grid (tile coords).
-	// ------------------------------------------------------------
-// NOTE:
-// TANAKA_EVENT and GOLDEN_FROG_EVENT are part of the Event Manager enum (tables.h).
-// Do NOT define them as preprocessor macros here, otherwise the numeric indices can
-// drift and you'll end up triggering the wrong scheduled event from event_table.sql.
-
-	struct TMap1WaveEventState
-	{
-		uint8_t eventIndex;
-		uint32_t mobVnum;
-		const char* name;
-		int32_t mapIndex;
-		int32_t defaultWaveCount;
-
-		bool wasActive = false;
-		bool hadWave = false;
-		time_t nextRetryTime = 0;
-
-		std::unordered_set<uint32_t> aliveVIDs;
-	};
-
-	static TMap1WaveEventState s_TanakaWave{ TANAKA_EVENT, 5000u, "Tanaka", 1, 300 };
-	static TMap1WaveEventState s_GoldenFrogWave{ GOLDEN_FROG_EVENT, 124u, "Golden Frogs", 1, 300 };
-
-	// Lua tile grid
-	constexpr int32_t kWaveStartX = 81;
-	constexpr int32_t kWaveEndX = 450;
-	constexpr int32_t kWaveStartY = 66;
-	constexpr int32_t kWaveEndY = 450;
-	constexpr int32_t kWaveStep = 20;
-
-	// GM safe zone (do not spawn inside)
-	constexpr int32_t kGmX1 = 249;
-	constexpr int32_t kGmY1 = 233;
-	constexpr int32_t kGmX2 = 298;
-	constexpr int32_t kGmY2 = 278;
-
-	static void Map1Wave_Prune(CHARACTER_MANAGER& mgr, TMap1WaveEventState& st)
-	{
-		if (st.aliveVIDs.empty())
-			return;
-
-		std::vector<uint32_t> toErase;
-		toErase.reserve(st.aliveVIDs.size());
-
-		for (const uint32_t vid : st.aliveVIDs)
-		{
-			const entt::entity character = mgr.FindEntity(vid);
-			if (character == entt::null)
-			{
-				toErase.push_back(vid);
-				continue;
-			}
-
-			if (CombatSystem::IsDead(character) || ecs::PlayerRuntime::GetMapIndex(character) != st.mapIndex || ecs::PlayerRuntime::GetRaceNum(character) != st.mobVnum)
-			{
-				toErase.push_back(vid);
-				continue;
-			}
-		}
-
-		for (const uint32_t vid : toErase)
-			st.aliveVIDs.erase(vid);
-	}
-
-	static void Map1Wave_Cleanup(CHARACTER_MANAGER& mgr, TMap1WaveEventState& st)
-	{
-		const auto aliveVIDs = std::exchange(st.aliveVIDs, {});
-		for (const uint32_t vid : aliveVIDs)
-		{
-			const entt::entity character = mgr.FindEntity(vid);
-			if (character != entt::null && ecs::PlayerRuntime::GetRaceNum(character) == st.mobVnum
-				&& ecs::PlayerRuntime::GetMapIndex(character) == st.mapIndex)
-				mgr.DestroyCharacter(character);
-		}
-		st.hadWave = false;
-		st.nextRetryTime = 0;
-	}
-
-	static int32_t Map1Wave_GetWaveCount(const TMap1WaveEventState& st, const TEventManagerData* ev)
-	{
-		int32_t waveCount = st.defaultWaveCount;
-
-		// Optional: event_table value[0] can override wave size (0 -> default).
-		if (ev && ev->value[0] > 0)
-			waveCount = static_cast<int32_t>(ev->value[0]);
-
-		if (waveCount < 1) waveCount = 1;
-		if (waveCount > 1000) waveCount = 1000;
-		return waveCount;
-	}
-
-	static int32_t Map1Wave_SpawnWave(CHARACTER_MANAGER& mgr, TMap1WaveEventState& st, const TEventManagerData* ev)
-	{
-		PIXEL_POSITION base;
-		if (!SECTREE_MANAGER::instance().GetMapBasePositionByMapIndex(st.mapIndex, base))
-		{
-			LOG_ERROR("Map1Wave_SpawnWave: cannot find base position for map {}", st.mapIndex);
-			return 0;
-		}
-
-		st.aliveVIDs.clear();
-
-		const int32_t targetCount = Map1Wave_GetWaveCount(st, ev);
-		int32_t spawned = 0;
-
-		for (int32_t tx = kWaveStartX; tx <= kWaveEndX && spawned < targetCount; tx += kWaveStep)
-		{
-			for (int32_t ty = kWaveStartY; ty <= kWaveEndY && spawned < targetCount; ty += kWaveStep)
-			{
-				const bool inGmZone = (tx >= kGmX1 && tx <= kGmX2 && ty >= kGmY1 && ty <= kGmY2);
-				if (inGmZone)
-					continue;
-
-				const int32_t x = base.x + (tx * 100);
-				const int32_t y = base.y + (ty * 100);
-
-				if (const entt::entity mob = mgr.SpawnMobEntity(st.mobVnum, st.mapIndex, x, y, 0, true, -1, true);
-					ecs::PlayerRuntime::IsValid(mob))
-				{
-					st.aliveVIDs.insert(ecs::PlayerRuntime::GetPacketVID(mob));
-					++spawned;
-				}
-			}
-		}
-
-		if (spawned > 0)
-		{
-			char buf[256];
-			snprintf(buf, sizeof(buf), "[Event] %d %s have been spawned!", spawned, st.name);
-			SendNoticeMap(buf, st.mapIndex, true);
-			SendNoticeMap("No new spawns will occur until you kill the last one!", st.mapIndex, true);
-			BroadcastNotice("!! EVENT STARTED!! ENTER:MAP1-->URIEL!!", true);
-
-		}
-
-		return spawned;
-	}
-
-	static void Map1Wave_UpdateOne(CHARACTER_MANAGER& mgr, TMap1WaveEventState& st, int iPulse)
-	{
-		const TEventManagerData* ev = mgr.CheckEventIsActive(st.eventIndex, 0);
-		const bool active = (ev != nullptr);
-
-		if (!active)
-		{
-			if (st.wasActive)
-			{
-				// Event ended -> cleanup remaining spawned mobs
-				Map1Wave_Cleanup(mgr, st);
-			}
-
-			st.wasActive = false;
-			return;
-		}
-
-		st.wasActive = true;
-
-		// run once per second
-		if (0 != (iPulse % PASSES_PER_SEC(1)))
-			return;
-
-		const time_t now = get_global_time();
-		if (st.nextRetryTime != 0 && now < st.nextRetryTime)
-			return;
-
-		const size_t before = st.aliveVIDs.size();
-		Map1Wave_Prune(mgr, st);
-
-		// If previous wave just got cleared -> notice
-		if (st.hadWave && before > 0 && st.aliveVIDs.empty())
-		{
-			SendNoticeMap("[Event] Event map clear!", st.mapIndex, true);
-		}
-
-		// Spawn new wave only if there are no alive mobs from this event
-		if (st.aliveVIDs.empty())
-		{
-			const int32_t spawned = Map1Wave_SpawnWave(mgr, st, ev);
-			if (spawned > 0)
-			{
-				st.hadWave = true;
-				st.nextRetryTime = 0;
-			}
-			else
-			{
-				// If spawn was blocked everywhere, do not spam every second
-				st.nextRetryTime = now + 5;
-			}
-		}
-	}
-
-	static void Map1MassSpawnEvents_Update(CHARACTER_MANAGER& mgr, int iPulse)
-	{
-		Map1Wave_UpdateOne(mgr, s_TanakaWave, iPulse);
-		Map1Wave_UpdateOne(mgr, s_GoldenFrogWave, iPulse);
-	}
 
 #endif
 
 }
 
-#ifdef ENABLE_EVENT_MANAGER
-// Called from CHARACTER::Dead (char_battle.cpp) to decrement wave counters
-void Map1MassSpawnEvent_OnMobDead(uint32_t vid)
-{
-	s_TanakaWave.aliveVIDs.erase(vid);
-	s_GoldenFrogWave.aliveVIDs.erase(vid);
-}
-#endif
 
 
 CHARACTER_MANAGER::CHARACTER_MANAGER() :
@@ -355,6 +150,8 @@ m_iVIDCount(0), dummy1{},
 m_selectedStone(entt::null),
 m_bUsePendingDestroy(false)
 {
+    m_aiConstructConnection = g_registry.on_construct<ecs::AIState>().connect<&CHARACTER_MANAGER::OnAIScheduleChanged>(*this);
+    m_aiUpdateConnection = g_registry.on_update<ecs::AIState>().connect<&CHARACTER_MANAGER::OnAIScheduleChanged>(*this);
 	m_iMobItemRate = 100;
 	m_iMobDamageRate = 100;
 	m_iMobGoldAmountRate = 100;
@@ -380,6 +177,9 @@ void CHARACTER_MANAGER::Destroy()
 
 	// Shutdown must drain deferred requests before walking the live index.
 	FlushPendingDestroy();
+#ifdef ENABLE_EVENT_MANAGER
+    ecs::wave::Clear();
+#endif
 
 	if (CVIDRegistry::Instance().Snapshot().empty())
 		return;
@@ -627,8 +427,8 @@ entt::entity CHARACTER_MANAGER::SpawnMobRandomPosition(uint32_t dwVnum, int32_t 
 		return entt::null;
 	}
 
-	LPSECTREE_MAP pkSectreeMap = SECTREE_MANAGER::instance().GetMap(lMapIndex);
-	if (pkSectreeMap == nullptr) {
+	const ecs::map::Geometry* geometry = ecs::MapWorld::instance().MapRuntime().GeometryOf(lMapIndex);
+	if (geometry == nullptr) {
 		return entt::null;
 	}
 
@@ -636,15 +436,15 @@ entt::entity CHARACTER_MANAGER::SpawnMobRandomPosition(uint32_t dwVnum, int32_t 
 	int32_t x, y;
 	for (i = 0; i < 2000; i++)
 	{
-		x = number(1, pkSectreeMap->m_setting.iWidth / 100 - 1) * 100 + pkSectreeMap->m_setting.iBaseX;
-		y = number(1, pkSectreeMap->m_setting.iHeight / 100 - 1) * 100 + pkSectreeMap->m_setting.iBaseY;
-		//LPSECTREE tree = SECTREE_MANAGER::instance().Get(lMapIndex, x, y);
-		LPSECTREE tree = pkSectreeMap->Find(x, y);
+		x = number(1, geometry->width / 100 - 1) * 100 + geometry->baseX;
+		y = number(1, geometry->height / 100 - 1) * 100 + geometry->baseY;
 
-		if (!tree)
+		const auto sector = ecs::SectorHandleAt(lMapIndex, x, y);
+
+		if (!sector)
 			continue;
 
-		uint32_t dwAttr = tree->GetAttribute(x, y);
+		uint32_t dwAttr = ecs::MapWorld::instance().TerrainOps().Get(sector,x, y);
 
 		if (IS_SET(dwAttr, ATTR_BLOCK | ATTR_OBJECT))
 			continue;
@@ -661,11 +461,11 @@ entt::entity CHARACTER_MANAGER::SpawnMobRandomPosition(uint32_t dwVnum, int32_t 
 		return entt::null;
 	}
 
-	LPSECTREE sectree = SECTREE_MANAGER::instance().Get(lMapIndex, x, y);
+	const auto sector = ecs::SectorHandleAt(lMapIndex, x, y);
 
-	if (!sectree)
+	if (!sector)
 	{
-		LOG_INFO("SpawnMobRandomPosition: cannot create monster at non-exist sectree {} x {} (map {})", x, y, lMapIndex);
+		LOG_INFO("SpawnMobRandomPosition: missing sector at ({}, {}) on map {}", x, y, lMapIndex);
 		return entt::null;
 	}
 
@@ -688,7 +488,7 @@ entt::entity CHARACTER_MANAGER::SpawnMobRandomPosition(uint32_t dwVnum, int32_t 
 	// if mob is npc with no empire assigned, assign to empire of map
 	if (pkMob->m_table.bType == CHAR_TYPE_NPC)
 		if (ecs::PlayerRuntime::GetEmpire(character) == 0)
-			ecs::PlayerRuntime::SetEmpire(character, SECTREE_MANAGER::instance().GetEmpireFromMapIndex(lMapIndex));
+			ecs::PlayerRuntime::SetEmpire(character, ecs::MapWorld::instance().MapRuntime().Metadata().Empire(lMapIndex));
 
 	ecs::MovementSystem::SetRotation(character, number(0, 360));
 
@@ -714,16 +514,15 @@ entt::entity CHARACTER_MANAGER::SpawnMobEntity(uint32_t dwVnum, int32_t lMapInde
 
 	if (!(pkMob->m_table.bType == CHAR_TYPE_NPC || pkMob->m_table.bType == CHAR_TYPE_WARP || pkMob->m_table.bType == CHAR_TYPE_GOTO) || mining::IsVeinOfOre(dwVnum))
 	{
-		LPSECTREE tree = SECTREE_MANAGER::instance().Get(lMapIndex, x, y);
+		const auto sector = ecs::SectorHandleAt(lMapIndex, x, y);
 
-		if (!tree)
+		if (!sector)
 		{
-			LOG_INFO("no sectree for spawn at {} {} mobvnum {} mapindex {}", x, y, dwVnum, lMapIndex);
-			//"no sectree for spawn at %d %d mobvnum %d mapindex %d", x, y, dwVnum, lMapIndex);
+			LOG_INFO("missing sector at ({}, {}) for mob {} on map {}", x, y, dwVnum, lMapIndex);
 			return entt::null;
 		}
 
-		uint32_t dwAttr = tree->GetAttribute(x, y);
+		uint32_t dwAttr = ecs::MapWorld::instance().TerrainOps().Get(sector,x, y);
 
 		bool is_set = false;
 
@@ -767,12 +566,11 @@ entt::entity CHARACTER_MANAGER::SpawnMobEntity(uint32_t dwVnum, int32_t lMapInde
 		}
 	}
 
-	const LPSECTREE sectree = SECTREE_MANAGER::instance().Get(lMapIndex, x, y);
+	const auto sector = ecs::SectorHandleAt(lMapIndex, x, y);
 
-	if (!sectree)
+	if (!sector)
 	{
-		//"SpawnMob: cannot create monster at non-exist sectree %d x %d (map %d)", x, y, lMapIndex);
-		LOG_INFO("SpawnMob: cannot create monster at non-exist sectree {} x {} (map {})", x, y, lMapIndex);
+		LOG_INFO("SpawnMob: missing sector at ({}, {}) on map {}", x, y, lMapIndex);
 		return entt::null;
 	}
 
@@ -803,7 +601,7 @@ entt::entity CHARACTER_MANAGER::SpawnMobEntity(uint32_t dwVnum, int32_t lMapInde
 	// if mob is npc with no empire assigned, assign to empire of map
 	if (pkMob->m_table.bType == CHAR_TYPE_NPC)
 		if (ecs::PlayerRuntime::GetEmpire(character) == 0)
-			ecs::PlayerRuntime::SetEmpire(character, SECTREE_MANAGER::instance().GetEmpireFromMapIndex(lMapIndex));
+			ecs::PlayerRuntime::SetEmpire(character, ecs::MapWorld::instance().MapRuntime().Metadata().Empire(lMapIndex));
 
 #ifdef ENABLE_ANCIENT_PYRAMID
 	ecs::MovementSystem::SetRotation(character, iRot, true);
@@ -908,7 +706,7 @@ void CHARACTER_MANAGER::SelectStone(entt::entity stone)
 	m_selectedStone = stone;
 }
 
-bool CHARACTER_MANAGER::SpawnMoveGroup(uint32_t dwVnum, int32_t lMapIndex, int sx, int sy, int ex, int ey, int tx, int ty, LPREGEN pkRegen, bool bAggressive_)
+bool CHARACTER_MANAGER::SpawnMoveGroup(uint32_t dwVnum, int32_t lMapIndex, int sx, int sy, int ex, int ey, int tx, int ty, ecs::spawn::Handle pkRegen, bool bAggressive_)
 {
 
 	if (!dwVnum)
@@ -929,11 +727,13 @@ bool CHARACTER_MANAGER::SpawnMoveGroup(uint32_t dwVnum, int32_t lMapIndex, int s
 
 	bool bSpawnedByStone = false;
 	bool bAggressive = bAggressive_;
+	// Explicit regen ownership takes precedence over an ambient stone summon.
+	const auto selectedStone = pkRegen ? entt::null : m_selectedStone;
 
-	if (m_selectedStone != entt::null)
+	if (selectedStone != entt::null)
 	{
 		bSpawnedByStone = true;
-		if (ecs::SocialSystem::GetDungeon(m_selectedStone) != entt::null)
+		if (ecs::SocialSystem::GetDungeon(selectedStone) != entt::null)
 			bAggressive = true;
 	}
 
@@ -941,7 +741,7 @@ bool CHARACTER_MANAGER::SpawnMoveGroup(uint32_t dwVnum, int32_t lMapIndex, int s
 	{
 		const entt::entity spawned = SpawnMobRange(c_rdwMembers[i], lMapIndex, sx, sy, ex, ey, true, bSpawnedByStone);
 
-		if (spawned == entt::null)
+		if (spawned == entt::null || !g_registry.valid(spawned))
 		{
 			if (i == 0)
 				return false;
@@ -954,31 +754,35 @@ bool CHARACTER_MANAGER::SpawnMoveGroup(uint32_t dwVnum, int32_t lMapIndex, int s
 		ex = ecs::PlayerRuntime::GetX(spawned) + number(300, 500);
 		ey = ecs::PlayerRuntime::GetY(spawned) + number(300, 500);
 
-		if (m_selectedStone != entt::null)
-			CombatSystem::SetStone(spawned, m_selectedStone);
+		if (selectedStone != entt::null)
+			CombatSystem::SetStone(spawned, selectedStone);
 		else if (pkParty != entt::null)
 		{
 			PartySystem::Join(pkParty, ecs::PlayerRuntime::GetPacketVID(spawned));
-			PartySystem::Link(pkParty, spawned);
+			if (g_registry.valid(spawned))
+				PartySystem::Link(pkParty, spawned);
 		}
 		else if (master == entt::null)
 		{
 			master = spawned;
-			ecs::PlayerRuntime::SetRegen(master, pkRegen);
+			const bool linked = ecs::PlayerRuntime::SetRegen(master, pkRegen);
+			if (pkRegen && !linked) return false;
+			if (!g_registry.valid(master)) return linked;
 
 			pkParty = CPartyManager::instance().CreateParty(master);
 		}
+		if (!g_registry.valid(spawned)) continue;
 		if (bAggressive)
 			CombatSystem::SetAggressive(spawned);
 
-		if (ecs::MovementSystem::Goto(spawned, tx, ty))
+		if (g_registry.valid(spawned) && ecs::MovementSystem::Goto(spawned, tx, ty) && g_registry.valid(spawned))
 			ecs::MovementSystem::SendMovePacket(spawned, FUNC_WAIT, 0, 0, 0, 0);
 	}
 
 	return true;
 }
 
-bool CHARACTER_MANAGER::SpawnGroupGroup(uint32_t dwVnum, int32_t lMapIndex, int sx, int sy, int ex, int ey, LPREGEN pkRegen, bool bAggressive_, entt::entity pDungeon)
+bool CHARACTER_MANAGER::SpawnGroupGroup(uint32_t dwVnum, int32_t lMapIndex, int sx, int sy, int ex, int ey, ecs::spawn::Handle pkRegen, bool bAggressive_, entt::entity pDungeon)
 {
 	const uint32_t dwGroupID = CMobManager::Instance().GetGroupFromGroupGroup(dwVnum);
 
@@ -993,7 +797,7 @@ bool CHARACTER_MANAGER::SpawnGroupGroup(uint32_t dwVnum, int32_t lMapIndex, int 
 	}
 }
 
-entt::entity CHARACTER_MANAGER::SpawnGroup(uint32_t dwVnum, int32_t lMapIndex, int sx, int sy, int ex, int ey, LPREGEN pkRegen, bool bAggressive_, entt::entity pDungeon)
+entt::entity CHARACTER_MANAGER::SpawnGroup(uint32_t dwVnum, int32_t lMapIndex, int sx, int sy, int ex, int ey, ecs::spawn::Handle pkRegen, bool bAggressive_, entt::entity pDungeon)
 {
 
 	if (!dwVnum)
@@ -1014,12 +818,14 @@ entt::entity CHARACTER_MANAGER::SpawnGroup(uint32_t dwVnum, int32_t lMapIndex, i
 
 	bool bSpawnedByStone = false;
 	bool bAggressive = bAggressive_;
+	// Explicit regen ownership takes precedence over an ambient stone summon.
+	const auto selectedStone = pkRegen ? entt::null : m_selectedStone;
 
-	if (m_selectedStone != entt::null)
+	if (selectedStone != entt::null)
 	{
 		bSpawnedByStone = true;
 
-		if (ecs::SocialSystem::GetDungeon(m_selectedStone) != entt::null)
+		if (ecs::SocialSystem::GetDungeon(selectedStone) != entt::null)
 			bAggressive = true;
 	}
 
@@ -1029,7 +835,7 @@ entt::entity CHARACTER_MANAGER::SpawnGroup(uint32_t dwVnum, int32_t lMapIndex, i
 	{
 		const entt::entity spawned = SpawnMobRange(c_rdwMembers[i], lMapIndex, sx, sy, ex, ey, true, bSpawnedByStone);
 
-		if (spawned == entt::null)
+		if (spawned == entt::null || !g_registry.valid(spawned))
 		{
 			if (i == 0)
 				return entt::null;
@@ -1041,28 +847,35 @@ entt::entity CHARACTER_MANAGER::SpawnGroup(uint32_t dwVnum, int32_t lMapIndex, i
 			leader = spawned;
 
 		ecs::SocialSystem::SetDungeon(spawned, pDungeon);
+		if (!g_registry.valid(spawned)) {
+			if (i == 0) return entt::null;
+			continue;
+		}
 
 		sx = ecs::PlayerRuntime::GetX(spawned) - number(300, 500);
 		sy = ecs::PlayerRuntime::GetY(spawned) - number(300, 500);
 		ex = ecs::PlayerRuntime::GetX(spawned) + number(300, 500);
 		ey = ecs::PlayerRuntime::GetY(spawned) + number(300, 500);
 
-		if (m_selectedStone != entt::null)
-			CombatSystem::SetStone(spawned, m_selectedStone);
+		if (selectedStone != entt::null)
+			CombatSystem::SetStone(spawned, selectedStone);
 		else if (pkParty != entt::null)
 		{
 			PartySystem::Join(pkParty, ecs::PlayerRuntime::GetPacketVID(spawned));
-			PartySystem::Link(pkParty, spawned);
+			if (g_registry.valid(spawned))
+				PartySystem::Link(pkParty, spawned);
 		}
 		else if (master == entt::null)
 		{
 			master = spawned;
-			ecs::PlayerRuntime::SetRegen(master, pkRegen);
+			const bool linked = ecs::PlayerRuntime::SetRegen(master, pkRegen);
+			if (pkRegen && !linked) return entt::null;
+			if (!g_registry.valid(master)) return linked ? leader : entt::null;
 
 			pkParty = CPartyManager::instance().CreateParty(master);
 		}
 
-		if (bAggressive)
+		if (g_registry.valid(spawned) && bAggressive)
 			CombatSystem::SetAggressive(spawned);
 	}
 
@@ -1141,7 +954,7 @@ void CHARACTER_MANAGER::Update(int iPulse)
 		g_iPrevDungeonTicketExtraCount = nowExtraCount;
 	}
 	// Map1 mass spawn events (Tanaka / Golden Frog)
-	Map1MassSpawnEvents_Update(*this, iPulse);
+	ecs::wave::Update(iPulse);
 #endif
 
 	const bool resetChat = (iPulse % PASSES_PER_SEC(5)) == 0;
@@ -1155,19 +968,32 @@ void CHARACTER_MANAGER::Update(int iPulse)
 			AISystem::UpdateStateMachine(character);
 	}
 
-	{
-		if (!m_set_pkChrState.empty())
-		{
-			// Snapshot: the update can add to or remove from the set. An explicit
-			// loop rather than std::bind over a member - binding one whose
-			// parameter has been flipped produces errors inside <algorithm>
-			// with no line in our code, which cost a day in phase 18e.
-			const std::vector<entt::entity> v(m_set_pkChrState.begin(), m_set_pkChrState.end());
-			for (const entt::entity e : v)
-				if (g_registry.valid(e) && m_set_pkChrState.contains(e) && !m_set_pkChrPendingDestroy.contains(e))
-					AISystem::UpdateStateMachine(e);
-		}
-	}
+    const uint64_t framePulse=m_aiDue.Now()+uint32_t(uint32_t(iPulse)-uint32_t(m_aiDue.Now()));
+    if (ecs::ai_runtime::useDueQueue) {
+        m_aiDue.Collect(framePulse, m_aiReady);
+    } else {
+        // A/B reference path; keep queue entries until their owner finishes.
+        m_aiDue.SetNow(framePulse);
+        m_aiReady.assign(m_set_pkChrState.begin(), m_set_pkChrState.end());
+    }
+    {
+        ecs::ai_runtime::FrameScope frame(m_aiReady);
+        for (const auto e : m_aiReady)
+            if (g_registry.valid(e) && m_set_pkChrState.contains(e) && !m_set_pkChrPendingDestroy.contains(e))
+                AISystem::UpdateStateMachine(e);
+    }
+    for (const auto e : m_aiReady) {
+        if (!g_registry.valid(e) || !m_set_pkChrState.contains(e) || m_set_pkChrPendingDestroy.contains(e)) {
+            m_aiDue.Erase(e); continue;
+        }
+        // Early returns (dead/stunned/custom actors) must remain wakeable.
+        // One frame retry preserves the legacy behaviour without busy looping.
+        if (!m_aiDue.Contains(e)) {
+            const uint32_t deadline = AIHelpers::GetNextStatePulse(e);
+            const uint32_t now = static_cast<uint32_t>(m_aiDue.Now());
+            m_aiDue.Schedule(e, deadline > now ? deadline : now + 1);
+        }
+    }
 
 	if (0 == iPulse % PASSES_PER_SEC(3600))
 	{
@@ -1201,12 +1027,21 @@ bool CHARACTER_MANAGER::AddToStateList(entt::entity character)
 {
 	assert(character != entt::null);
 
-	return m_set_pkChrState.insert(character).second;
+    const bool inserted = m_set_pkChrState.insert(character).second;
+    if (inserted) m_aiDue.Schedule(character, AIHelpers::GetNextStatePulse(character));
+    return inserted;
 }
 
 void CHARACTER_MANAGER::RemoveFromStateList(entt::entity character)
 {
 	m_set_pkChrState.erase(character);
+    m_aiDue.Erase(character);
+}
+
+void CHARACTER_MANAGER::OnAIScheduleChanged(entt::registry&, entt::entity e)
+{
+    if (m_set_pkChrState.contains(e) && g_registry.valid(e))
+        m_aiDue.Schedule(e, AIHelpers::GetNextStatePulse(e));
 }
 
 void CHARACTER_MANAGER::DelayedSave(entt::entity character)
@@ -1418,9 +1253,9 @@ int CHARACTER_MANAGER::GetUserDamageRate(entt::entity character)
 
 void CHARACTER_MANAGER::SendScriptToMap(int32_t lMapIndex, std::string_view s)
 {
-	LPSECTREE_MAP pSecMap = SECTREE_MANAGER::instance().GetMap(lMapIndex);
+	const auto mapHandle = ecs::MapHandleForIndex(lMapIndex);
 
-	if (nullptr == pSecMap)
+	if (!mapHandle)
 		return;
 
 	packet_script p;
@@ -1434,7 +1269,7 @@ void CHARACTER_MANAGER::SendScriptToMap(int32_t lMapIndex, std::string_view s)
 	f.buf.write(&p, sizeof(packet_script));
 	f.buf.write(s.data(), s.size());
 
-	pSecMap->for_each(f);
+	ecs::ForEachInMap(g_registry, mapHandle, f);
 }
 
 bool CHARACTER_MANAGER::BeginPendingDestroy()
@@ -1697,108 +1532,3 @@ void CHARACTER_MANAGER::RefreshItemShop()
             SendTypedItemShopCatalog(character);
 }
 #endif
-
-
-// Deferred character retirement lives with the entity-native manager lifecycle.
-namespace {
-using DespawnSlot = LPEVENT ecs::LegacyCharEvents::*;
-
-LPEVENT* FindDespawnSlot(entt::entity e, DespawnSlot slot)
-{
-    if (!g_registry.valid(e)) return nullptr;
-    auto* events = g_registry.try_get<ecs::LegacyCharEvents>(e);
-    return events ? &(events->*slot) : nullptr;
-}
-
-bool OwnsDespawnEvent(entt::entity e, const LPEVENT& event, DespawnSlot slot)
-{
-    const auto* current = FindDespawnSlot(e, slot);
-    return ecs::Invariants::HasAnyTypeTag(g_registry, e) && current && *current == event && !event->is_force_to_end;
-}
-
-void ClearDespawnEvent(entt::entity e, const LPEVENT& event, DespawnSlot slot)
-{
-    // Removal/replacement must not create a new component or clear newer work.
-    if (auto* current = FindDespawnSlot(e, slot); current && *current == event)
-        *current = nullptr;
-}
-
-int ProcessDespawnEvent(const LPEVENT& event, bool idle)
-{
-    const auto* info = event ? dynamic_cast<char_event_info*>(event->info) : nullptr;
-    if (!info) return 0;
-    const auto character = info->ch;
-    const auto slot = idle ? &ecs::LegacyCharEvents::destroyWhenIdle : &ecs::LegacyCharEvents::mining;
-    struct FailureGuard {
-        entt::entity character;
-        const LPEVENT& event;
-        DespawnSlot slot;
-        int exceptions = std::uncaught_exceptions();
-        ~FailureGuard() {
-            if (std::uncaught_exceptions() > exceptions)
-                ClearDespawnEvent(character, event, slot);
-        }
-    } failure {character, event, slot};
-    if (!OwnsDespawnEvent(character, event, slot)) {
-        ClearDespawnEvent(character, event, slot);
-        return 0;
-    }
-    if (idle) {
-        const auto victim = CombatSystem::GetVictim(character);
-        if (!OwnsDespawnEvent(character, event, slot)) {
-            ClearDespawnEvent(character, event, slot);
-            return 0;
-        }
-        if (victim != entt::null) return PASSES_PER_SEC(300);
-        LOG_INFO("DESTROY_WHEN_IDLE: {}", ecs::PlayerRuntime::GetName(character));
-    } else if (!mining::IsVeinOfOre(ecs::PlayerRuntime::GetRaceNum(character))) {
-        ClearDespawnEvent(character, event, slot);
-        return 0;
-    }
-    if (!OwnsDespawnEvent(character, event, slot)) {
-        ClearDespawnEvent(character, event, slot);
-        return 0;
-    }
-    ClearDespawnEvent(character, event, slot);
-    CHARACTER_MANAGER::instance().DestroyCharacter(character);
-    return 0;
-}
-
-EVENTFUNC(destroy_when_idle_event) { return ProcessDespawnEvent(event, true); }
-EVENTFUNC(kill_ore_load_event) { return ProcessDespawnEvent(event, false); }
-
-void StartDespawnEvent(entt::entity character, DespawnSlot slot, TEVENTFUNC callback, int delay)
-{
-    if (!ecs::Invariants::HasAnyTypeTag(g_registry, character)) return;
-    if (const auto* current = FindDespawnSlot(character, slot); current && *current) return;
-    // Single-entity insert publishes construction without emplace's
-    // post-callback get, which would read a component an observer removed.
-    if (!g_registry.all_of<ecs::LegacyCharEvents>(character))
-        g_registry.insert<ecs::LegacyCharEvents>(&character, &character + 1);
-    // Construction observers may retire the entity, remove the component or
-    // start a timer. Reacquire the slot rather than trusting the insert.
-    if (!ecs::Invariants::HasAnyTypeTag(g_registry, character)) return;
-    auto* current = FindDespawnSlot(character, slot);
-    if (!current || *current) return;
-    auto* info = AllocEventInfo<char_event_info>();
-    info->ch = character;
-    *current = event_create(callback, info, delay);
-}
-}
-
-namespace ecs::PlayerRuntime {
-void StartDestroyWhenIdleEvent(entt::entity e)
-{
-    StartDespawnEvent(e, &ecs::LegacyCharEvents::destroyWhenIdle, destroy_when_idle_event, PASSES_PER_SEC(300));
-}
-
-void StartOreDespawnEvent(entt::entity e)
-{
-    if (!ecs::Invariants::HasAnyTypeTag(g_registry, e) || !mining::IsVeinOfOre(GetRaceNum(e)))
-        return;
-    if (const auto* current = FindDespawnSlot(e, &ecs::LegacyCharEvents::mining); current && *current)
-        return;
-    StartDespawnEvent(e, &ecs::LegacyCharEvents::mining, kill_ore_load_event,
-        PASSES_PER_SEC(number(7 * 60, 15 * 60)));
-}
-}

@@ -46,6 +46,10 @@ int main() {
         Check(auriga::config::Resolve(fixture, source, Role::Game, "ch1-core1", section, error), "valid central config rejected");
         GameConfig game;
         Check(game.Load(section, error), "typed game config rejected");
+        Check(game.server.aiScheduler && game.server.aiBatch && game.server.aiWorkers==2,"AI runtime defaults lost");
+        auto aiSection=section;aiSection.values["server"]["ai_scheduler"]=false;aiSection.values["server"]["ai_batch"]=false;aiSection.values["server"]["ai_workers"]=0;
+        GameConfig aiConfig;Check(aiConfig.Load(aiSection,error) && !aiConfig.server.aiScheduler && !aiConfig.server.aiBatch && aiConfig.server.aiWorkers==0,"AI reference configuration lost");
+        for(int count:{-1,33}) {aiSection.values["server"]["ai_workers"]=count;Check(!aiConfig.Load(aiSection,error),"invalid AI worker count accepted");}
         Check(game.socialHistoryKeyFile.empty(),"history must remain disabled without an explicit server key");
         auto historyFixture=fixture;historyFixture["game_defaults"]["social_history"]["key_file"]="history-test.key";
         auriga::config::Section historySection;GameConfig historyGame;

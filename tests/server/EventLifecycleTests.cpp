@@ -1,143 +1,178 @@
 #include "../../SRC/Server/GameServer/core/stdafx.h"
-#include "../../SRC/Server/GameServer/world/event_queue.h"
+#include "../../SRC/Server/GameServer/ecs/services/TimerService.hpp"
 #include "../../SRC/Server/GameServer/ecs/components/status_components.hpp"
-#include <Core/Logging.hpp>
-#include <entt/entt.hpp>
+#include <future>
+#include <cstdlib>
+#include <barrier>
 #include <functional>
 #include <iostream>
 #include <stdexcept>
-
+#include <vector>
 namespace {
-HEART testHeart{};
-int checks = 0;
-void Check(bool value, const char* why) {
-    ++checks;
-    if (!value) throw std::runtime_error(why);
-}
-struct CallbackInfo : event_info_data {
-    std::function<int32_t(LPEVENT, int32_t)> callback;
-};
-EVENTFUNC(TestCallback) {
-    return static_cast<CallbackInfo*>(event->info)->callback(event, processing_time);
-}
-LPEVENT Schedule(std::function<int32_t(LPEVENT, int32_t)> callback, int delay = 1) {
-    auto* info = AllocEventInfo<CallbackInfo>();
-    info->callback = std::move(callback);
-    return event_create(TestCallback, info, delay);
-}
-int Run(int pulse) {
-    testHeart.pulse = pulse;
-    return event_process(pulse);
-}
-void Reset() {
-    event_destroy();
-    testHeart.pulse = 0;
-}
-void SelfCancellationChecks() {
-    Reset();
-    LPEVENT owner;
-    owner = Schedule([&](LPEVENT running, int elapsed) {
-        Check(elapsed == 1, "processing delay is captured before queue deletion");
-        // The real scheduler has already deleted the queue entry here. This
-        // cancellation used to write through its stale q_el backlink.
-        event_cancel(&owner);
-        Check(!owner && running->is_force_to_end && !running->q_el,
-            "self-cancellation clears ownership without a freed queue access");
-        return 100;
-    });
-    auto retained = owner;
-    Check(Run(1) == 1 && event_count() == 0, "self-cancelled event is not rescheduled");
-    event_cancel(&retained);
-    Check(!retained, "retained finished event can be cancelled again");
-}
-void ComponentChecks() {
-    Reset();
+namespace timers=ecs::timers;
+// This fixture TU is linked before the core library. Its global registry is
+// constructed first and therefore destroys its owner components after the
+// timer service has retired its dynamic runtime. No stack capture survives main.
+bool lateTimerArmed{},lateDataDestroyed{},lateDefaultsVerified{};
+timers::Handle lateHandle;
+struct LateGlobalRegistry {
     entt::registry registry;
-    auto entity = registry.create();
-    auto timer = Schedule([&](LPEVENT running, int) {
-        registry.destroy(entity);
-        Check(running->is_force_to_end && !running->q_el,
-            "destroying an ECS owner during its timer cancels safely");
-        return 10;
+    ~LateGlobalRegistry() {
+        // Prove the intended host teardown order was actually exercised; the
+        // registry's ordinary member destructor then runs AffectTickState::~.
+        if(lateTimerArmed&&(!lateDataDestroyed||!lateDefaultsVerified||timers::Count()!=0))std::abort();
+    }
+} lateRegistry;
+struct RejectedLateData:timers::Data {};
+int32_t LateTick(timers::Context,int32_t){return 0;}
+struct LateData:timers::Data {
+    ~LateData()override{
+        lateDataDestroyed=true;
+        if(!lateTimerArmed)return;
+        auto copy=lateHandle;
+        timers::Context context{lateHandle,nullptr};
+        const bool quiet=!timers::Valid(lateHandle)&&!timers::Reschedule(lateHandle,1)&&
+            timers::Remaining(lateHandle)==0&&timers::Elapsed(lateHandle)==0&&
+            timers::Update(1)==0&&timers::Count()==0&&timers::Pulse()==0;
+        const bool cancelled=!timers::Cancel(copy)&&!copy&&!timers::Cancel(&context)&&!context.handle;
+        timers::Clear();
+        const auto rejected=timers::Schedule(LateTick,timers::MakeData<RejectedLateData>(),1);
+        lateDefaultsVerified=quiet&&cancelled&&!rejected;
+        if(!lateDefaultsVerified)std::abort();
+    }
+};
+HEART timerHeart{};int checks{};
+void Check(bool v,const char* why){++checks;if(!v)throw std::runtime_error(why);}
+struct Work:timers::Data {std::function<int32_t(timers::Context,int32_t)> run;std::function<void()> destroyed;~Work()override{if(destroyed)destroyed();}};
+int32_t Tick(timers::Context c,int32_t elapsed){return static_cast<Work*>(c.Info())->run(c,elapsed);}
+timers::Handle Schedule(std::function<int32_t(timers::Context,int32_t)> f,int64_t delay=1,std::function<void()> destroyed={}){
+    auto data=timers::MakeData<Work>();data->run=std::move(f);data->destroyed=std::move(destroyed);return timers::Schedule(Tick,std::move(data),delay);
+}
+int Run(int pulse){timerHeart.pulse=pulse;return timers::Update(pulse);}
+void Reset(){timers::Clear();timerHeart.pulse=0;}
+void LeaseAndCancellation(){
+    Check(std::async(std::launch::async,[]{try{(void)timers::Count();}catch(const std::logic_error&){return true;}return false;}).get(),"worker stole owner");
+    Reset();int freed{};timers::Handle owner;
+    owner=Schedule([&](timers::Context c,int elapsed){
+        Check(elapsed==1&&timers::Valid(c.handle),"dispatch elapsed/identity");timers::Cancel(owner);
+        Check(!owner&&!timers::Valid(c.handle)&&freed==0&&c.Info(),"cancel freed executing payload");return 100;
+    },1,[&]{++freed;});
+    auto retained=owner;Check(Run(1)==1&&timers::Count()==0&&freed==1,"self cancellation repeat/lease");
+    Check(!timers::Cancel(retained)&&!retained,"finished cancellation unsafe");
+    owner=Schedule([](auto,int){return 0;},100,[&]{++freed;});retained=owner;
+    Check(timers::Cancel(owner)&&freed==2&&!timers::Valid(retained)&&Run(200)==0,"queued cancellation");
+}
+void ComponentOwnership(){
+    Reset();entt::registry registry;auto actor=registry.create();
+    auto timer=Schedule([&](timers::Context c,int){registry.destroy(actor);Check(!timers::Valid(c.handle),"component destructor did not cancel");return 5;});
+    registry.emplace<ecs::AffectTickState>(actor).timer=timer;
+    Check(Run(1)==1&&!registry.valid(actor)&&timers::Count()==0,"RAII dispatch teardown");
+    actor=registry.create();auto other=registry.create();
+    registry.emplace<ecs::AffectTickState>(actor).timer=Schedule([](auto,int){return 0;},5);
+    const auto survivor=Schedule([](auto,int){return 0;},5);registry.emplace<ecs::AffectTickState>(other).timer=survivor;
+    registry.remove<ecs::AffectTickState>(actor);Check(timers::Valid(survivor),"component move cancelled survivor");
+    registry.clear<ecs::AffectTickState>();Check(!timers::Valid(survivor)&&timers::Count()==0,"component clear leaked work");
+}
+void Deadlines(){
+    Reset();int calls{};
+    auto timer=Schedule([&](auto,int elapsed){Check(elapsed==(calls?3:2),"repeat elapsed");return ++calls<2?3:0;},2);
+    Check(Run(1)==0&&Run(2)==1&&timers::Remaining(timer)==3,"repeat deadline");
+    Check(Run(5)==1&&calls==2&&!timers::Valid(timer),"repeat completion");
+    Reset();calls=0;timer=Schedule([&](auto,int elapsed){++calls;Check(elapsed==5,"reset elapsed");return 0;});
+    Check(timers::Reschedule(timer,5)&&Run(1)==0&&timers::Remaining(timer)==4,"reset stale entry");
+    Check(Run(5)==1&&calls==1&&!timers::Valid(timer),"reset duplicate dispatch");
+    Reset();std::vector<int> order;
+    for(int i=0;i<20;++i)Schedule([&,i](auto,int){order.push_back(i);return 0;},2);
+    Check(Run(2)==20,"tie dispatch count");for(int i=0;i<20;++i)Check(order[i]==i,"unstable equal deadlines");
+    Reset();calls=0;timer=Schedule([&](auto,int){++calls;return 3;});
+    Check(Run(100)==1&&calls==1&&timers::Remaining(timer)==3,"late tick caused catch-up burst");
+    Check(Run(99)==0&&timers::Pulse()==100,"backward clock");
+}
+void ReentryAndExceptions(){
+    Reset();timers::Handle successor;int freed{},calls{};
+    const auto old=Schedule([&](timers::Context c,int){
+        timers::Clear();Check(!timers::Valid(c.handle)&&freed==0,"Clear freed in-flight data");
+        successor=Schedule([&](auto,int){++calls;return 0;});return 10;
+    },1,[&]{++freed;});
+    Check(Run(1)==1&&freed==1&&!timers::Valid(old)&&timers::Valid(successor),"Clear lost successor");
+    Check(Run(2)==1&&calls==1,"new world dispatch");
+    Reset();auto timer=Schedule([](auto,int)->int32_t{throw std::runtime_error("expected");});
+    bool caught{};try{Run(1);}catch(const std::runtime_error&){caught=true;}
+    Check(caught&&!timers::Valid(timer)&&timers::Count()==0,"throw orphaned timer");
+    Reset();calls=0;timer=Schedule([&](timers::Context c,int){if(!calls++){Check(timers::Reschedule(c.handle,7),"explicit reset rejected");return 3;}return 0;});
+    Check(Run(1)==1&&timers::Remaining(timer)==7,"callback return overwrote explicit deadline metadata");
+    Check(Run(7)==0&&Run(8)==1&&calls==2,"explicit reset precedence");
+}
+void QueuedDestructorReentry(){
+    Reset();int destroyed{},calls{},obsoleteCalls{};bool retiredBeforeDestruction{};
+    timers::Handle retained,successor;
+    auto owner=Schedule([](auto,int){return 0;},100,[&]{
+        ++destroyed;
+        retiredBeforeDestruction=!timers::Valid(retained);
+        // Unlike an executing callback, queued cancellation has no callback
+        // stack lease unless the kernel retains the complete Handler first.
+        timers::Clear();
+        successor=Schedule([&](auto,int){++calls;return 0;},3);
     });
-    registry.emplace<ecs::AffectTickState>(entity).timer = timer;
-    Check(Run(1) == 1 && event_count() == 0 && !registry.valid(entity),
-        "RAII cancellation prevents another tick");
-
-    entity = registry.create();
-    const auto survivor = registry.create();
-    registry.emplace<ecs::AffectTickState>(entity).timer = Schedule([](LPEVENT, int) { return 0; }, 5);
-    auto survivingTimer = Schedule([](LPEVENT, int) { return 0; }, 5);
-    registry.emplace<ecs::AffectTickState>(survivor).timer = survivingTimer;
-    registry.remove<ecs::AffectTickState>(entity);
-    Check(survivingTimer->q_el && !survivingTimer->q_el->bCancel,
-        "EnTT relocation keeps the surviving real queue entry active");
-    registry.clear<ecs::AffectTickState>();
-    Check(survivingTimer->q_el->bCancel, "shutdown clear cancels queued entries");
-    event_destroy();
-    Check(!survivingTimer->q_el && !timer->q_el, "shutdown leaves no dangling queue backlinks");
+    retained=owner;
+    const auto sibling=Schedule([&](auto,int){++obsoleteCalls;return 0;},100);
+    Check(timers::Cancel(owner),"queued destructor reentry did not cancel its owner");
+    Check(!owner&&destroyed==1&&retiredBeforeDestruction&&!timers::Valid(retained)&&!timers::Valid(sibling),
+        "queued destructor observed a partially retired node or retained the cleared world");
+    Check(timers::Valid(successor)&&timers::Count()==1&&timers::Remaining(successor)==3,
+        "queued destructor Clear lost its replacement-world successor");
+    Check(Run(2)==0&&Run(3)==1&&calls==1&&obsoleteCalls==0&&timers::Count()==0,
+        "queued destructor successor dispatched incorrectly");
 }
-void RepeatAndResetChecks() {
-    Reset();
-    int calls = 0;
-    auto timer = Schedule([&](LPEVENT running, int elapsed) {
-        Check(!running->q_el, "running callback has no queued entry");
-        Check(elapsed == (calls ? 3 : 2), "repeat processing delay preserved");
-        return ++calls < 2 ? 3 : 0;
-    }, 2);
-    Check(Run(2) == 1 && event_count() == 1 && timer->q_el && !timer->is_processing,
-        "repeating event receives a new queue entry");
-    Check(event_time(timer) == 3 && Run(5) == 1 && calls == 2 && !timer->q_el,
-        "repeat terminates with cleared backlink");
-    event_cancel(&timer);
-
-    Reset(); calls = 0;
-    timer = Schedule([&](LPEVENT, int elapsed) { ++calls; Check(elapsed == 5, "reset elapsed delay"); return 0; }, 1);
-    event_reset_time(timer, 5);
-    const auto* replacement = timer->q_el;
-    Check(Run(1) == 0 && timer->q_el == replacement && event_time(timer) == 4,
-        "deleting cancelled old queue entry cannot clear replacement backlink");
-    Check(Run(5) == 1 && calls == 1 && !timer->q_el, "reset timer executes exactly once");
-}
-void ShutdownChecks() {
-    Reset();
-    auto timer = Schedule([](LPEVENT, int) { throw std::runtime_error("cancelled timer ran"); return 0; });
-    auto retained = timer;
-    event_cancel(&timer);
-    Check(Run(1) == 0 && !retained->q_el, "cancelled dequeue clears retained event backlink");
-    event_cancel(&retained);
-
-    timer = Schedule([](LPEVENT, int) { return 0; });
-    event_destroy();
-    Check(event_count() == 0 && !timer->q_el, "event_destroy clears retained event backlink");
-    event_cancel(&timer);
-    Check(!timer, "late owner cancellation after queue shutdown is safe");
-
-    LPEVENT localEvent(new event);
-    {
-        CEventQueue localQueue;
-        localEvent->q_el = localQueue.Enqueue(localEvent, 1, 0);
+void OwnerGuardDuringWorldReplacement(){
+    Reset();const auto stale=Schedule([](auto,int){return 0;},100);
+    constexpr int rounds=512;
+    std::barrier<> boundary(2);
+    auto worker=std::async(std::launch::async,[&]{
+        int rejected{},accepted{};
+        for(int i=0;i<rounds;++i){
+            // Launch read attempts alongside each owner Clear, rather than
+            // testing rejection only while the owner leaves tasks unchanged.
+            boundary.arrive_and_wait();
+            try{(void)timers::Count();++accepted;}catch(const std::logic_error&){++rejected;}
+            try{(void)timers::Pulse();++accepted;}catch(const std::logic_error&){++rejected;}
+            try{(void)timers::Valid(stale);++accepted;}catch(const std::logic_error&){++rejected;}
+            boundary.arrive_and_wait();
+        }
+        return std::pair{rejected,accepted};
+    });
+    for(int i=0;i<rounds;++i){
+        boundary.arrive_and_wait();
+        timers::Clear();
+        boundary.arrive_and_wait();
     }
-    Check(!localEvent->q_el, "queue destructor clears externally retained event backlink");
+    const auto [rejected,accepted]=worker.get();
+    Check(rejected==rounds*3&&accepted==0&&timers::Count()==0&&!timers::Valid(stale),
+        "worker touched a mutable timer runtime during Clear");
 }
-} // namespace
-
-// Only the clock and fatal-error/logging hooks are doubles. Allocation, queue
-// entries, scheduling, event callbacks and cancellation use production code.
-LPHEART thecore_heart = &testHeart;
-void ContinueOnFatalError() { throw std::runtime_error("unexpected fatal event error"); }
-void ShutdownOnFatalError() { throw std::runtime_error("unexpected shutdown"); }
-std::shared_ptr<spdlog::logger> logging::GetErrorLogger() { return spdlog::default_logger(); }
-
-int main() {
-    try {
-        SelfCancellationChecks(); ComponentChecks(); RepeatAndResetChecks(); ShutdownChecks();
-        event_destroy();
-        std::cout << "Event checks passed: " << checks << '\n';
-        return 0;
-    } catch (const std::exception& error) {
-        std::cerr << error.what() << '\n';
-        event_destroy();
-        return 1;
+void ArmLateGlobalOwner(){
+    const auto actor=lateRegistry.registry.create();
+    auto& owner=lateRegistry.registry.emplace<ecs::AffectTickState>(actor);
+    lateHandle=timers::Schedule(LateTick,timers::MakeData<LateData>(),1000);
+    owner.timer=lateHandle;
+    Check(timers::Valid(lateHandle)&&timers::Count()==1,"late global owner timer was not armed");
+    lateTimerArmed=true;
+}
+void Generations(){
+    Reset();const auto stale=Schedule([](auto,int){return 0;});auto cancelled=stale;timers::Cancel(cancelled);bool wrapped{};
+    for(int i=0;i<10000;++i){
+        auto current=Schedule([](auto,int){return 0;});Check(!timers::Valid(stale),"finite version revived stale handle");
+        if(current.task==stale.task){wrapped=true;auto attempted=stale;
+            Check(!timers::Cancel(attempted)&&timers::Valid(current),"stale cancel consumed fresh work");
+            Check(!timers::Reschedule(stale,50)&&timers::Remaining(current)==1,"stale reset modified fresh work");timers::Cancel(current);break;
+        }timers::Cancel(current);
     }
+    Check(wrapped&&timers::Count()==0,"fixture did not wrap task version");
+    const auto old=Schedule([](auto,int){return 0;});timers::Clear();auto fresh=Schedule([](auto,int){return 0;});cancelled=old;
+    Check(!timers::Cancel(cancelled)&&timers::Valid(fresh),"old runtime modified replacement");
+    int freed{};auto data=timers::MakeData<Work>();data->destroyed=[&]{++freed;};
+    Check(!timers::Schedule(nullptr,std::move(data),1)&&freed==1,"rejected data leaked");timers::Clear();
 }
+}
+LPHEART thecore_heart=&timerHeart;
+int main(){try{LeaseAndCancellation();ComponentOwnership();Deadlines();ReentryAndExceptions();QueuedDestructorReentry();OwnerGuardDuringWorldReplacement();Generations();timers::Clear();ArmLateGlobalOwner();std::cout<<"ECS timer lifecycle checks passed: "<<checks<<'\n';return 0;}catch(const std::exception& e){std::cerr<<e.what()<<'\n';timers::Clear();return 1;}}

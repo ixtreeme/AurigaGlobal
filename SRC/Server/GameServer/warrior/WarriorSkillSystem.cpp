@@ -2,6 +2,7 @@
 #include "WarriorProjectileRules.hpp"
 #include "../command/cmd.h"
 #include "../core/stdafx.h"
+#include "../ecs/services/MapLocationService.hpp"
 #include "../core/config.h"
 #include "../ecs/systems/ChatSystem.hpp"
 #ifndef ENABLE_WARRIOR_SKILL_EXPANSION
@@ -90,7 +91,7 @@ int64_t ReduceIncoming(entt::entity, entt::entity, int64_t damage, uint8_t) { re
 #include "../network/db.h"
 #include "../network/desc.h"
 #include "../quest/questmanager.h"
-#include "../world/event.h"
+#include "../ecs/services/TimerService.hpp"
 #include <cmath>
 #include <limits>
 #include <memory>
@@ -185,7 +186,7 @@ bool PointAllowed(entt::entity e, int32_t x, int32_t y, int range)
 {
     auto map = ecs::PlayerRuntime::GetMapIndex(e);
     return Distance(ecs::PlayerRuntime::GetX(e), ecs::PlayerRuntime::GetY(e), x, y) <= range &&
-           ecs::IsMovablePosition(map, x, y) && !ecs::IsAttrAt(map, x, y, ATTR_BANPK);
+           ecs::map_location::IsMovable(map, x, y) && !ecs::IsAttrAt(map, x, y, ATTR_BANPK);
 }
 bool TargetAllowed(entt::entity e, entt::entity target, int range)
 {
@@ -196,7 +197,7 @@ bool TargetAllowed(entt::entity e, entt::entity target, int range)
     gate.connected = ecs::PlayerRuntime::GetDesc(e) != nullptr;
     gate.sameMap = ecs::PlayerRuntime::GetMapIndex(e) == ecs::PlayerRuntime::GetMapIndex(target);
     gate.targetValid = battle_is_attackable(e, target) &&
-                       ecs::IsMovablePosition(ecs::PlayerRuntime::GetMapIndex(e), ecs::PlayerRuntime::GetX(target),
+                       ecs::map_location::IsMovable(ecs::PlayerRuntime::GetMapIndex(e), ecs::PlayerRuntime::GetX(target),
                                               ecs::PlayerRuntime::GetY(target)) &&
                        !ecs::IsAttrAt(ecs::PlayerRuntime::GetMapIndex(e), ecs::PlayerRuntime::GetX(target),
                                       ecs::PlayerRuntime::GetY(target), ATTR_BANPK);
@@ -254,7 +255,7 @@ std::vector<entt::entity> HopTargets(entt::entity e,int32_t x,int32_t y,int radi
 {
     std::vector<entt::entity> result;
     auto collect=[&](entt::entity target){if(TargetFrom(e,target,x,y,radius))result.push_back(target);};
-    if(auto *sector=ecs::SectorAt(ecs::PlayerRuntime::GetMapIndex(e),x,y))sector->ForEachAround(collect);
+    if(const auto sector=ecs::SectorHandleAt(ecs::PlayerRuntime::GetMapIndex(e),x,y))ecs::map::queries::ForEachAround(ecs::MapWorld::instance().MapRuntime(),g_registry,sector,collect);
     std::sort(result.begin(),result.end(),[&](entt::entity a,entt::entity b){
         auto da=Distance(x,y,ecs::PlayerRuntime::GetX(a),ecs::PlayerRuntime::GetY(a));
         auto db=Distance(x,y,ecs::PlayerRuntime::GetX(b),ecs::PlayerRuntime::GetY(b));
@@ -286,10 +287,10 @@ void Bolt(entt::entity e,uint32_t id,entt::entity target,int32_t x,int32_t y,int
             ecs::PlayerRuntime::GetX(target),ecs::PlayerRuntime::GetY(target),x,y,travel);
     };
     emit(e);
-    if(auto *sector=ecs::SectorAt(ecs::PlayerRuntime::GetMapIndex(e),x,y))sector->ForEachAround(emit);
+    if(const auto sector=ecs::SectorHandleAt(ecs::PlayerRuntime::GetMapIndex(e),x,y))ecs::map::queries::ForEachAround(ecs::MapWorld::instance().MapRuntime(),g_registry,sector,emit);
     ecs::ForEachAround(g_registry,target,emit);
 }
-EVENTINFO(CastEvent)
+struct CastEvent : ecs::timers::Data
 {
     entt::entity caster=entt::null,target=entt::null;
     uint32_t pid=0,skill=0;
@@ -305,9 +306,9 @@ void FieldMessage(const CastEvent &i,int milliseconds)
     CastMessage(i.caster,"wex_field",i.skill,0,ecs::PlayerRuntime::GetX(i.caster),ecs::PlayerRuntime::GetY(i.caster),
         Tuning(i.skill).radius,Tuning(i.skill).tickMs,milliseconds);
 }
-EVENTFUNC(VolleyImpact)
-{
-    auto *i=dynamic_cast<CastEvent*>(event->info); if(!i)return 0;
+int32_t VolleyImpact(ecs::timers::Context event, int32_t processing_time)
+{if(!ecs::timers::Valid(event.handle))return 0;if(!ecs::timers::Valid(event.handle))return 0;
+    auto *i=dynamic_cast<CastEvent*>(event.Info()); if(!i)return 0;
     auto e=i->caster;
     if(!g_registry.valid(e)||Pid(e)!=i->pid||!Alive(e)||Weapon(e)!=i->weapon||!IsChosen(e,i->skill)||ecs::PlayerRuntime::GetMapIndex(e)!=i->map)return 0;
     if(TargetFrom(e,i->target,i->x,i->y,i->range)) {
@@ -316,18 +317,18 @@ EVENTFUNC(VolleyImpact)
     }
     return 0;
 }
-EVENTFUNC(MeteorImpact)
-{
-    auto *i=dynamic_cast<CastEvent*>(event->info);if(!i)return 0;
+int32_t MeteorImpact(ecs::timers::Context event, int32_t processing_time)
+{if(!ecs::timers::Valid(event.handle))return 0;
+    auto *i=dynamic_cast<CastEvent*>(event.Info());if(!i)return 0;
     auto e=i->caster;
     if(!g_registry.valid(e)||Pid(e)!=i->pid||!Alive(e)||Weapon(e)!=i->weapon||!IsChosen(e,i->skill)||ecs::PlayerRuntime::GetMapIndex(e)!=i->map)return 0;
     for(auto target:Targets(e,i->x,i->y,180,Tuning(i->skill).range))
         HitTarget(e,i->skill,target,1.5/(i->pulses*3));
     return 0;
 }
-EVENTFUNC(Impact)
+int32_t Impact(ecs::timers::Context event, int32_t processing_time)
 {
-    auto *info=dynamic_cast<CastEvent*>(event->info); if(!info)return 0;
+    auto *info=dynamic_cast<CastEvent*>(event.Info()); if(!info)return 0;
     const auto e=info->caster; const auto id=info->skill;
     auto *state=g_registry.valid(e)?g_registry.try_get<Runtime>(e):nullptr;
     if(!state || !state->loaded || (state->serial!=info->serial&&!info->launched) || Pid(e)!=info->pid ||
@@ -370,7 +371,7 @@ EVENTFUNC(Impact)
         int reach=0;
         for(int d=50;d<=info->range;d+=50) {
             const int32_t x=int32_t(info->originX+ux*d),y=int32_t(info->originY+uy*d);
-            if(!ecs::IsMovablePosition(info->map,x,y)||ecs::IsAttrAt(info->map,x,y,ATTR_BANPK))break;
+            if(!ecs::map_location::IsMovable(info->map,x,y)||ecs::IsAttrAt(info->map,x,y,ATTR_BANPK))break;
             reach=d;
         }
         for(auto target:Targets(e,info->originX,info->originY,info->range,info->range))
@@ -410,12 +411,12 @@ EVENTFUNC(Impact)
         targets.erase(std::remove(targets.begin(),targets.end(),info->target),targets.end());targets.insert(targets.begin(),info->target);
         targets.resize(std::min<size_t>(targets.size(),TargetCount(id,SkillSystem::GetSkillLevel(e,id))));
         for(auto target:targets) {
-            auto *bolt=AllocEventInfo<CastEvent>();
+            auto bolt = ecs::timers::MakeData<CastEvent>();
             bolt->caster=e;bolt->target=target;bolt->pid=info->pid;bolt->skill=id;bolt->weapon=info->weapon;bolt->map=info->map;
             bolt->x=info->x;bolt->y=info->y;bolt->range=cfg.radius;
             int travel=ProjectileTravel(Distance(info->originX,info->originY,ecs::PlayerRuntime::GetX(target),ecs::PlayerRuntime::GetY(target)),cfg.speed);
             Bolt(e,id,target,info->originX,info->originY,travel);
-            event_create(VolleyImpact,bolt,std::max<int32_t>(1,PASSES_PER_SEC(travel/1000.0)));
+            ecs::timers::Schedule(VolleyImpact,std::move(bolt),std::max<int32_t>(1,PASSES_PER_SEC(travel/1000.0)));
         }
         return 0;
     }
@@ -438,12 +439,12 @@ EVENTFUNC(Impact)
                 const double angle=(info->pulse*2.399963+n*2.094395+info->serial*.3);
                 const double distance=n==0?0:cfg.radius*.64;
                 const int32_t x=int32_t(info->x+std::cos(angle)*distance),y=int32_t(info->y+std::sin(angle)*distance);
-                if(!ecs::IsMovablePosition(info->map,x,y)||ecs::IsAttrAt(info->map,x,y,ATTR_BANPK))continue;
-                auto *meteor=AllocEventInfo<CastEvent>();
+                if(!ecs::map_location::IsMovable(info->map,x,y)||ecs::IsAttrAt(info->map,x,y,ATTR_BANPK))continue;
+                auto meteor = ecs::timers::MakeData<CastEvent>();
                 meteor->caster=e;meteor->pid=info->pid;meteor->weapon=info->weapon;meteor->map=info->map;meteor->skill=id;
                 meteor->x=x;meteor->y=y;meteor->pulses=info->pulses;
                 CastMessage(e,"wex_meteor",id,0,x,y,180,500,0);
-                event_create(MeteorImpact,meteor,std::max<int32_t>(1,PASSES_PER_SEC(.5)));
+                ecs::timers::Schedule(MeteorImpact,std::move(meteor),std::max<int32_t>(1,PASSES_PER_SEC(.5)));
             }
         } else {
             for(auto target:Targets(e,info->x,info->y,cfg.radius,cfg.range))HitTarget(e,id,target,scale);
@@ -860,7 +861,7 @@ void AcceptedCast(entt::entity e, uint32_t id, entt::entity target)
     ++state->serial; state->castingUntil=get_dword_time()+cfg.windup+100;
     if(IsBuff(id) && (!CanShare(id) || target==entt::null)) target=e;
     if(IsSelfArea(id)) target=e;
-    auto *info=AllocEventInfo<CastEvent>();
+    auto info = ecs::timers::MakeData<CastEvent>();
     info->caster=e; info->target=target; info->pid=Pid(e); info->weapon=Weapon(e);
     info->skill=id; info->map=ecs::PlayerRuntime::GetMapIndex(e); info->serial=state->serial;
     info->originX=ecs::PlayerRuntime::GetX(e); info->originY=ecs::PlayerRuntime::GetY(e);
@@ -869,7 +870,7 @@ void AcceptedCast(entt::entity e, uint32_t id, entt::entity target)
     info->range=id==184?BeamRange(SkillSystem::GetSkillLevel(e,id)):cfg.range;
     info->travel=cfg.speed>0?int(Distance(info->originX,info->originY,info->x,info->y)/cfg.speed*1000):0;
     CastMessage(e,"wex_cast",id,ecs::IsCharacter(target)?ecs::PlayerRuntime::GetPacketVID(target):0,info->x,info->y,cfg.windup,info->travel,0);
-    event_create(Impact,info,std::max<int32_t>(1,PASSES_PER_SEC(cfg.windup/1000.0)));
+    ecs::timers::Schedule(Impact,std::move(info),std::max<int32_t>(1,PASSES_PER_SEC(cfg.windup/1000.0)));
 }
 
 void OnGroupChanged(entt::entity e)

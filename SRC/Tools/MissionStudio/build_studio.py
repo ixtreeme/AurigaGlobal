@@ -27,7 +27,8 @@ def main():
         index.write_text(json.dumps(make_index(json.loads(labels.read_bytes()), json.loads(args.catalog.read_bytes()), actors),
                                     ensure_ascii=False), encoding="utf-8")
         subprocess.run([sys.executable, "-m", "PyInstaller", "--windowed", "--onedir",
-                        "--name", "MissionStudio", "--distpath", str(output),
+                        "--name", "MissionStudio", "--icon", str(Path(__file__).with_name("art") / "nexoria.ico"),
+                        "--distpath", str(output),
                         "--workpath", str(Path(work)/"build"), "--specpath", work,
                         "--add-binary", f"{compiler}:.", "--add-binary", f"{crypto}:.", "--add-data", f"{index}:.",
                         "--add-data", f"{Path(__file__).with_name('art').resolve()}:art",

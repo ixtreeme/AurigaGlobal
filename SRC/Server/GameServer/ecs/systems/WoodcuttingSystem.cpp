@@ -28,7 +28,7 @@
 #include "../../core/utils.h"
 #include "../../entity/char_manager.h"
 #include "../../entity/mob_manager.h"
-#include "../../world/sectree_manager.h"
+#include "../SpatialHelpers.hpp"
 #include "../../command/cmd.h"
 #include <algorithm>
 #include <cmath>
@@ -92,9 +92,9 @@ void LoadSettings() {
 }
 
 bool AllowedMap(int32_t index) {
-    const auto* region = SECTREE_MANAGER::instance().GetMapRegion(index);
+    const auto* region = ecs::MapWorld::instance().MapRuntime().Metadata().Region(index);
     return index < 10000 && map_allow_find(index) && region &&
-        region->strMapName == "metin2_map_main_razor93";
+        region->name == "metin2_map_main_razor93";
 }
 
 bool InReach(entt::entity worker, entt::entity tree) {
@@ -132,8 +132,8 @@ void HitMotion(entt::entity tree, entt::entity worker) {
 }
 
 bool GoodLocation(int32_t map, int32_t x, int32_t y) {
-    auto* sector = SECTREE_MANAGER::instance().Get(map, x, y);
-    if (!sector || (sector->GetAttribute(x, y) & (ATTR_BLOCK | ATTR_OBJECT | ATTR_BANPK))) return false;
+    const auto sector = ecs::SectorHandleAt(map, x, y);
+    if (!sector || (ecs::MapWorld::instance().TerrainOps().Get(sector, x, y) & (ATTR_BLOCK | ATTR_OBJECT | ATTR_BANPK))) return false;
     bool clear = true;
     auto inspect = [&](entt::entity entity) {
         const auto* position = g_registry.try_get<ecs::Position>(entity);
@@ -143,7 +143,7 @@ bool GoodLocation(int32_t map, int32_t x, int32_t y) {
         const auto dy = static_cast<int64_t>(position->y) - y;
         if (dx * dx + dy * dy < 600LL * 600) clear = false;
     };
-    sector->ForEachAround(inspect);
+    ecs::map::queries::ForEachAround(ecs::MapWorld::instance().MapRuntime(), g_registry, sector, inspect);
     return clear;
 }
 
@@ -284,13 +284,13 @@ void Tick(uint32_t now) {
     for (auto tree : expired) CHARACTER_MANAGER::instance().DestroyCharacter(tree);
     if (!WoodcuttingRules::Due(now, nextSpawn)) return;
     nextSpawn = now + settings.respawnSeconds * 1000;
-    const auto* region = SECTREE_MANAGER::instance().FindRegionByExactName("metin2_map_main_razor93");
+    const auto* region = ecs::MapWorld::instance().MapRuntime().Metadata().FindExact("metin2_map_main_razor93");
     if (!region || !AllowedMap(region->index) || !CMobManager::instance().Get(WoodcuttingRules::TreeRace)) return;
     const int missing = settings.population - standing;
     for (int i = 0; i < missing; ++i) {
         for (int attempt = 0; attempt < 30; ++attempt) {
-            const int32_t x = number(region->sx / 100 + 1, region->ex / 100 - 1) * 100;
-            const int32_t y = number(region->sy / 100 + 1, region->ey / 100 - 1) * 100;
+            const int32_t x = number(region->MinX() / 100 + 1, region->MaxX() / 100 - 1) * 100;
+            const int32_t y = number(region->MinY() / 100 + 1, region->MaxY() / 100 - 1) * 100;
             if (Spawn(region->index, x, y) != entt::null) break;
         }
     }

@@ -8,17 +8,20 @@ import tkinter as tk
 from tkinter import filedialog, messagebox, simpledialog, ttk
 from uuid import uuid4
 
+from dungeon_objectives import DUNGEONS, MODES, dungeon_title, parse_dungeon_subject
+
 from mission_source import EVENTS, add_objective, build_draft, check_source, compile_source, new_mission, new_package
 from mission_source import completion_reward, objective_subject, read_json, save_draft, set_completion_reward
 from mission_source import edit_translation, source_digest
 from target_names import display, folded, target_names
 from campaign import check_board, crown_example, empty_board, place_missing, remove_mission
-from campaign_view import BG, PANEL, CampaignView, button
+from campaign_view import CampaignView
+import nexoria_theme as nx
 from quest_flow import example_flow, validate
-from quest_flow_view import QuestFlowView, details, title
+from quest_flow_view import QuestFlowView, details, native_title, title
 
 
-class TargetPicker(simpledialog.Dialog):
+class TargetPicker(nx.Dialog):
     def __init__(self, parent, event, current="", wildcard=True):
         self.event, self.current, self.wildcard = event, current, wildcard
         super().__init__(parent, "Célpont kiválasztása")
@@ -43,6 +46,8 @@ class TargetPicker(simpledialog.Dialog):
         if is_item:
             ttk.Label(frame, text="Fejlesztési szint").pack(anchor="w")
             ttk.Spinbox(frame, from_=0, to=255, textvariable=self.level).pack(anchor="w")
+        self.result_count = ttk.Label(frame, style="Muted.TLabel")
+        self.result_count.pack(anchor="w", pady=(4, 0))
         self.query.trace_add("write", self.filter)
         self.list.bind("<Double-1>", lambda _: self.ok())
         self.filter()
@@ -53,6 +58,7 @@ class TargetPicker(simpledialog.Dialog):
         self.matches = [(key, name) for key, name, text in self.choices if query in text or key == query]
         if self.wildcard and (not query or query == "*" or query in "barmelyik"):
             self.matches.insert(0, ("*", "Bármelyik"))
+        self.result_count.configure(text=f"{len(self.matches)} találat" if self.matches else "Nincs találat. Próbálj más nevet vagy azonosítót.")
         self.list.delete(0, "end")
         if self.matches:
             self.list.insert("end", *(name for _, name in self.matches))
@@ -76,7 +82,7 @@ class TargetPicker(simpledialog.Dialog):
             return False
 
 
-class ObjectiveDialog(simpledialog.Dialog):
+class ObjectiveDialog(nx.Dialog):
     def __init__(self, parent, values):
         self.values = values
         super().__init__(parent, "Küldetéscél")
@@ -87,18 +93,52 @@ class ObjectiveDialog(simpledialog.Dialog):
         self.event = tk.StringVar(value=EVENTS[event][0])
         self.target = tk.StringVar(value=subject)
         self.count = tk.StringVar(value=str(goal))
-        for row, label in enumerate(("Cél neve", "Esemény", "Célpont", "Darabszám")):
-            ttk.Label(frame, text=label).grid(row=row, column=0, padx=8, pady=5, sticky="w")
+        frame.columnconfigure(1, weight=1)
+        for row, label_ in enumerate(("Cél neve", "Esemény", "Célpont", "Darabszám")):
+            caption = ttk.Label(frame, text=label_)
+            caption.grid(row=row, column=0, padx=(0, 12), pady=6, sticky="w")
+            if row == 2:
+                self.target_caption = caption
         first = ttk.Entry(frame, textvariable=self.name, width=42)
-        first.grid(row=0, column=1)
+        first.grid(row=0, column=1, sticky="ew")
         combo = ttk.Combobox(frame, textvariable=self.event, values=[e[0] for e in EVENTS.values()],
                              state="readonly", width=39)
-        combo.grid(row=1, column=1)
+        combo.grid(row=1, column=1, sticky="ew")
         self.pick = ttk.Button(frame, text=display(subject) or "Kiválasztás…", command=self.choose)
         self.pick.grid(row=2, column=1, sticky="ew")
-        combo.bind("<<ComboboxSelected>>", lambda _: (self.target.set(""), self.pick.config(text="Kiválasztás…")))
+        self.dungeon_fields = ttk.Frame(frame)
+        self.dungeon_fields.grid(row=2, column=1, sticky="ew")
+        self.templates = sorted(DUNGEONS, key=lambda key: folded(DUNGEONS[key]))
+        self.dungeon = ttk.Combobox(self.dungeon_fields, state="readonly", width=39,
+                                    values=[DUNGEONS[key] for key in self.templates])
+        self.dungeon.pack(fill="x")
+        modes = ttk.Frame(self.dungeon_fields)
+        modes.pack(anchor="w", pady=4)
+        ttk.Label(modes, text="Teljesítési mód").pack(side="left", padx=(0, 8))
+        self.mode = tk.StringVar()
+        for key, label in MODES.items():
+            ttk.Radiobutton(modes, text=label, variable=self.mode, value=key).pack(side="left")
+        if event == "dungeon_completed" and subject:
+            template, mode = parse_dungeon_subject(subject)
+            self.dungeon.current(self.templates.index(template))
+            self.mode.set(mode)
+        self.show_target()
+        combo.bind("<<ComboboxSelected>>", self.show_target)
         ttk.Entry(frame, textvariable=self.count, width=42).grid(row=3, column=1)
         return first
+
+    def show_target(self, changed=None):
+        if changed:
+            self.target.set("")
+            self.pick.config(text="Kiválasztás…")
+        if self.event.get() == EVENTS["dungeon_completed"][0]:
+            self.target_caption.configure(text="Kazamata")
+            self.pick.grid_remove()
+            self.dungeon_fields.grid()
+        else:
+            self.target_caption.configure(text="Célpont")
+            self.dungeon_fields.grid_remove()
+            self.pick.grid()
 
     def choose(self):
         event = next(key for key, (label, _) in EVENTS.items() if label == self.event.get())
@@ -110,11 +150,20 @@ class ObjectiveDialog(simpledialog.Dialog):
     def validate(self):
         try:
             event = next(key for key, (label, _) in EVENTS.items() if label == self.event.get())
-            subject = objective_subject(event, self.target.get().strip())
+            target = self.target.get().strip()
+            name = self.name.get().strip()
+            if event == "dungeon_completed":
+                index = self.dungeon.current()
+                if index < 0 or self.mode.get() not in MODES:
+                    raise ValueError("Válassz kazamatát és teljesítési módot.")
+                target = f"dungeon.{self.templates[index]}.{self.mode.get()}"
+                if not name or name == "Feladat" or (self.values[1] == event and name == display(self.values[2])):
+                    name = dungeon_title(target)
+            subject = objective_subject(event, target)
             count = int(self.count.get())
-            if not self.name.get().strip() or not 1 <= count <= 1_000_000_000:
+            if not name or not 1 <= count <= 1_000_000_000:
                 raise ValueError("Adj meg célnevet és pozitív, legfeljebb egymilliárdos darabszámot.")
-            self.result = (self.name.get().strip(), event, subject, count)
+            self.result = (name, event, subject, count)
             return True
         except ValueError as error:
             messagebox.showerror(self.title(), str(error), parent=self)
@@ -128,71 +177,216 @@ class Studio:
         adjacent = Path(__file__).resolve().with_name("MissionCompiler.exe")
         self.compiler = os.environ.get("AURIGA_MISSION_COMPILER") or (
             str(adjacent) if adjacent.is_file() else shutil.which("MissionCompiler"))
-        self.root.title("Auriga · Mission Studio")
-        width = min(1330, root.winfo_screenwidth()-30)
-        height = min(860, root.winfo_screenheight()-90)
+        self.root.title("Nexoria · Mission Studio")
+        width = min(1440, root.winfo_screenwidth() - 32)
+        height = min(920, root.winfo_screenheight() - 88)
         self.root.geometry(f"{width}x{height}")
-        self.root.minsize(min(width, 900), min(height, 540))
-        self.root.configure(bg=BG)
-        toolbar = tk.Frame(root, bg=PANEL, padx=8, pady=4)
-        toolbar.pack(fill="x")
-        brand = tk.Label(toolbar, text="AURIGA   /   MISSION STUDIO", font=("Georgia", 12, "bold"),
-                         fg="#e5bf7d", bg=PANEL, padx=8)
-        brand.pack(side="left")
-        for label, command in (("Új csomag", self.blank), ("Megnyitás…", self.open_source),
-                               ("Mintaküldetés", self.flow_example), ("Korona mintaterv", self.example),
-                               ("Ellenőrzés és csomagolás…", self.build)):
-            button(toolbar, label, command).pack(side="left", padx=3)
-        workspace = tk.Frame(root, bg=BG)
-        workspace.pack(fill="both", expand=True, padx=8, pady=(5, 0))
-        self.dock = tk.Frame(workspace, bg="#17222c", width=215)
-        self.dock.pack(side="left", fill="y", padx=(0, 3))
-        self.dock.pack_propagate(False)
-        self.tabs = ttk.Notebook(workspace)
-        self.tabs.pack(side="left", fill="both", expand=True)
-        self.campaign = CampaignView(self.tabs, self)
-        style = ttk.Style(root)
-        style.theme_use("clam")
-        style.configure("TNotebook", background=BG, borderwidth=0)
-        style.configure("TNotebook.Tab", background=PANEL, foreground="#bdcbd0", padding=(9,4))
-        style.map("TNotebook.Tab", background=[("selected", "#304150")], foreground=[("selected", "#f1d69c")])
-        style.configure("Quest.Treeview", background=PANEL, fieldbackground=PANEL, foreground="#d9e5ea", rowheight=24,
-                        bordercolor=PANEL, lightcolor=PANEL, darkcolor=PANEL)
-        style.configure("Quest.Treeview.Heading", background="#2c3c45", foreground="#d2dfe3", relief="flat")
-        self.flow_view = QuestFlowView(self.tabs, self)
-        self.tabs.add(self.flow_view, text="  Küldetésgráf  ")
-        self.tabs.add(self.campaign, text="  Kampánygráf  ")
-        editor = self.editor = ttk.Frame(self.tabs)
-        self.tabs.add(editor, text="  Küldetés részletei  ")
-        panels = ttk.Panedwindow(editor, orient="horizontal")
-        panels.pack(fill="both", expand=True, padx=10)
-        left = ttk.Labelframe(panels, text="Küldetések", padding=6)
-        right = ttk.Frame(panels, padding=(8, 0))
-        panels.add(left, weight=1)
-        panels.add(right, weight=3)
-        self.missions = tk.Listbox(left, exportselection=False, width=28)
-        self.missions.pack(fill="both", expand=True)
-        self.missions.bind("<<ListboxSelect>>", self.list_selected)
-        self.heading = ttk.Label(right, font=("Segoe UI", 15, "bold"))
-        self.heading.pack(anchor="w", pady=4)
-        self.description = ttk.Label(right, wraplength=540)
-        self.description.pack(anchor="w", pady=4)
-        self.steps = ttk.Treeview(right, columns=("event", "target", "count"), height=10)
-        for key, label, width in (("#0", "Lépés", 185), ("event", "Esemény", 140),
-                                  ("target", "Célpont", 100), ("count", "Darab", 55)):
-            self.steps.heading(key, text=label)
-            self.steps.column(key, width=width)
-        self.steps.pack(fill="both", expand=True, pady=8)
-        self.steps.bind("<Double-1>", lambda _: self.edit_step())
-        actions = ttk.Frame(right)
-        actions.pack(fill="x")
-        ttk.Button(left, text="Új küldetés…", command=self.add_mission).pack(fill="x",pady=(5,0))
-        for label, command in (("Név és leírás…", self.edit_text), ("Küldetésadó…", self.admission), ("Új cél…", self.add_step),
-                               ("Cél szerkesztése…", self.edit_step), ("Zárójutalom…", self.reward)):
-            ttk.Button(actions, text=label, command=command).pack(side="left", padx=3)
+        self.root.minsize(min(width, 760), min(height, 510))
+        nx.install(root)
         self.status = tk.StringVar()
-        tk.Label(root, textvariable=self.status, anchor="w", fg="#abc0ca", bg=BG, padx=10, pady=5).pack(fill="x")
+        self.mission_count = tk.StringVar()
+        self.root.columnconfigure(0, weight=1)
+        self.root.rowconfigure(2, weight=1)
+        self.build_header()
+
+        workspace = tk.Frame(root, bg=nx.BG)
+        workspace.grid(row=2, column=0, sticky="nsew", padx=8, pady=(0, 6))
+        workspace.rowconfigure(0, weight=1)
+        workspace.columnconfigure(1, weight=1)
+        self.dock = tk.Frame(workspace, bg=nx.PANEL, width=230)
+        self.dock.grid(row=0, column=0, sticky="ns", padx=(0, 6))
+        self.dock.pack_propagate(False)
+        self.library_preferences = {}
+        # Navigation shares a row with editing actions; use the notebook for
+        # page ownership, selection events and keyboard traversal.
+        style = ttk.Style(root)
+        style.layout("Workspace.TNotebook.Tab", [])
+        style.configure("Workspace.TNotebook", padding=0, borderwidth=0, tabmargins=0)
+        self.tabs = ttk.Notebook(workspace, style="Workspace.TNotebook", takefocus=False)
+        self.tabs.grid(row=0, column=1, sticky="nsew")
+        self.campaign = CampaignView(self.tabs, self)
+        self.flow_view = QuestFlowView(self.tabs, self)
+        self.editor = ttk.Frame(self.tabs)
+        self.pages = ((self.flow_view, "Küldetésgráf"), (self.campaign, "Kampánygráf"), (self.editor, "Részletek"))
+        for page, title_ in self.pages:
+            self.tabs.add(page, text=title_)
+        self.build_navigation()
+        self.build_details()
+
+        footer = tk.Frame(root, bg=nx.PANEL, padx=14, pady=4)
+        footer.grid(row=3, column=0, sticky="ew")
+        footer.columnconfigure(0, weight=1)
+        tk.Label(footer, textvariable=self.status, width=1, anchor="w", bg=nx.PANEL,
+                 fg=nx.MUTED).grid(row=0, column=0, sticky="ew")
+        tk.Label(footer, textvariable=self.mission_count, anchor="e", bg=nx.PANEL,
+                 fg=nx.ACCENT).grid(row=0, column=1, padx=(12, 0))
+
+        for key, command in (("<Control-o>", self.open_source), ("<Control-s>", self.save_layout),
+                             ("<Control-n>", self.blank), ("<Control-Shift-N>", self.add_mission),
+                             ("<F4>", self.toggle_library)):
+            root.bind(key, lambda event, fn=command: self.shortcut(event, fn))
+        for index, (page, _) in enumerate(self.pages, 1):
+            root.bind(f"<Alt-Key-{index}>", lambda event, tab=page: self.shortcut(event, lambda: self.tabs.select(tab)))
+        self.tabs.bind("<<NotebookTabChanged>>", self.update_navigation)
+        self.root.bind("<Configure>", self.resize_shell, add=True)
         self.flow_example()
+
+    def build_header(self):
+        bar = tk.Frame(self.root, bg=nx.PANEL, padx=14, pady=7)
+        bar.grid(row=0, column=0, sticky="ew")
+        bar.columnconfigure(5, weight=1)
+        self.brand_image = nx.brand_logo(bar)
+        self.brand = tk.Label(bar, image=self.brand_image, bg=nx.PANEL)
+        self.brand.grid(row=0, column=0, padx=(0, 12))
+        self.brand_title = tk.Label(bar, text="Mission Studio", fg=nx.TITLE, bg=nx.PANEL,
+                                    font=(nx.FONT, 16, "bold"), anchor="w")
+        self.brand_title.grid(row=0, column=1, padx=(0, 16))
+
+        self.file_menu = ttk.Menubutton(bar, text="Fájl", width=-1, takefocus=True)
+        file_commands = tk.Menu(self.file_menu, tearoff=False)
+        self.file_menu.configure(menu=file_commands)
+        file_commands.add_command(label="Új csomag", accelerator="Ctrl+N", command=self.blank)
+        file_commands.add_command(label="Megnyitás…", accelerator="Ctrl+O", command=self.open_source)
+        file_commands.add_command(label="Mentés", accelerator="Ctrl+S", command=self.save_layout)
+        file_commands.add_separator()
+        file_commands.add_command(label="Új küldetés…", accelerator="Ctrl+Shift+N", command=self.add_mission)
+        samples = tk.Menu(file_commands, tearoff=False)
+        samples.add_command(label="Mintaküldetés", command=self.flow_example)
+        samples.add_command(label="Korona mintaterv", command=self.example)
+        file_commands.add_cascade(label="Mintatervek", menu=samples)
+        self.file_menu.grid(row=0, column=2, padx=(0, 4))
+        self.open_button = ttk.Button(bar, text="Megnyitás…", width=-1, style="Quiet.TButton", command=self.open_source)
+        self.open_button.grid(row=0, column=3, padx=(0, 4))
+        self.new_button = ttk.Button(bar, text="Új küldetés…", width=-1, command=self.add_mission)
+        self.new_button.grid(row=0, column=4)
+
+        self.export_button = ttk.Button(bar, text="Ellenőrzés és csomagolás…", width=-1, style="Primary.TButton", command=self.build)
+        self.export_button.grid(row=0, column=6)
+        self.header = bar
+
+    def build_navigation(self):
+        bar = tk.Frame(self.root, bg=nx.BG, padx=8, pady=5)
+        bar.grid(row=1, column=0, sticky="ew")
+        bar.columnconfigure(2, weight=1)
+        self.library_button = ttk.Button(bar, text="Könyvtár", width=-1, style="Quiet.TButton", command=self.toggle_library)
+        self.library_button.grid(row=0, column=0, padx=(0, 8))
+        tabs = tk.Frame(bar, bg=nx.BG)
+        tabs.grid(row=0, column=1, sticky="w")
+        self.page_controls = []
+        for index, (page, caption) in enumerate(self.pages):
+            tab = tk.Frame(tabs, bg=nx.BG)
+            tab.grid(row=0, column=index, padx=(0, 2))
+            control = tk.Button(tab, text=caption, anchor="center", padx=9, pady=4,
+                                font=(nx.FONT, 10), borderwidth=0, relief="flat", fg=nx.MUTED, bg=nx.BG,
+                                highlightthickness=1, highlightbackground=nx.BG, highlightcolor=nx.ACCENT,
+                                activebackground=nx.SELECT, activeforeground=nx.TITLE, cursor="hand2",
+                                command=lambda p=page: self.tabs.select(p))
+            control.pack(fill="x")
+            line = tk.Frame(tab, bg=nx.BG, height=2)
+            line.pack(fill="x")
+            self.page_controls.append((control, line))
+        self.navbar = bar
+
+    def shortcut(self, event, command):
+        if event.widget.winfo_toplevel() == self.root:
+            command()
+            return "break"
+
+    def update_navigation(self, _=None):
+        selected = self.tabs.select()
+        for (page, _), (control, line) in zip(self.pages, self.page_controls):
+            current = selected == str(page)
+            control.configure(fg=nx.TITLE if current else nx.MUTED, bg=nx.CARD if current else nx.BG,
+                              highlightbackground=nx.CARD if current else nx.BG)
+            line.configure(bg=nx.ACCENT if current else nx.BG)
+        self.layout_library()
+
+    def toggle_library(self):
+        self.library_preferences[self.tabs.select()] = not bool(self.dock.winfo_manager())
+        self.layout_library()
+
+    def layout_library(self):
+        page = self.tabs.select()
+        scaled_width = self.root.winfo_width() / self.root.tk.call("tk", "scaling") * (96 / 72)
+        show = self.library_preferences.get(page, page == str(self.flow_view) and scaled_width >= 990)
+        self.dock.configure(width=230 if scaled_width >= 1180 else 204)
+        if show:
+            self.dock.grid()
+        else:
+            self.dock.grid_remove()
+        self.library_button.state(["pressed"] if show else ["!pressed"])
+
+    def resize_shell(self, event):
+        if event.widget is not self.root:
+            return
+        scale = float(self.root.tk.call("tk", "scaling")) / (96 / 72)
+        logical = event.width / scale
+        for widget, visible in ((self.open_button, logical >= 800), (self.brand_title, logical >= 690)):
+            if visible:
+                widget.grid()
+            else:
+                widget.grid_remove()
+        self.brand_title.configure(font=(nx.FONT, 16 if logical >= 950 else 13, "bold"))
+        self.export_button.configure(text="Ellenőrzés és csomagolás…" if logical >= 950 else "Csomagolás…")
+        self.layout_library()
+
+    def build_details(self):
+        panels = ttk.Panedwindow(self.editor, orient="horizontal")
+        panels.pack(fill="both", expand=True)
+        left = ttk.Labelframe(panels, text="Küldetések", padding=8)
+        right = ttk.Frame(panels, padding=(12, 6))
+        panels.add(left, weight=1)
+        panels.add(right, weight=4)
+        left.columnconfigure(0, weight=1)
+        left.rowconfigure(0, weight=1)
+        self.missions = tk.Listbox(left, exportselection=False, width=20, height=5)
+        self.missions.grid(row=0, column=0, sticky="nsew")
+        scroll = ttk.Scrollbar(left, command=self.missions.yview)
+        scroll.grid(row=0, column=1, sticky="ns")
+        self.missions.configure(yscrollcommand=scroll.set)
+        self.missions.bind("<<ListboxSelect>>", self.list_selected)
+        right.columnconfigure(0, weight=1)
+        right.rowconfigure(4, weight=1)
+        self.heading = ttk.Label(right, style="Heading.TLabel", anchor="w")
+        self.heading.grid(row=0, column=0, sticky="ew")
+        self.description = ttk.Label(right, style="Muted.TLabel", wraplength=500, anchor="w", justify="left")
+        self.description.grid(row=1, column=0, sticky="ew", pady=(2, 8))
+        properties = ttk.Frame(right)
+        properties.grid(row=2, column=0, sticky="w", pady=(0, 12))
+        self.detail_actions = []
+        for label_, command in (("Név és leírás…", self.edit_text), ("Küldetésadó…", self.admission),
+                                ("Zárójutalom…", self.reward)):
+            btn = ttk.Button(properties, text=label_, width=-1, command=command, style="Quiet.TButton")
+            btn.pack(side="left", padx=(0, 4))
+            self.detail_actions.append(btn)
+        actionbar = ttk.Frame(right)
+        actionbar.grid(row=3, column=0, sticky="ew", pady=(0, 5))
+        ttk.Label(actionbar, text="Lépések", style="Section.TLabel").pack(side="left")
+        self.edit_button = ttk.Button(actionbar, text="Szerkesztés…", width=-1, command=self.edit_step)
+        self.edit_button.pack(side="right")
+        add = ttk.Button(actionbar, text="Új cél…", width=-1, command=self.add_step)
+        add.pack(side="right", padx=(0, 4))
+        self.detail_actions.append(add)
+        table = ttk.Frame(right)
+        table.grid(row=4, column=0, sticky="nsew")
+        table.rowconfigure(0, weight=1)
+        table.columnconfigure(0, weight=1)
+        self.steps = ttk.Treeview(table, columns=("event", "target", "count"), height=4, selectmode="browse")
+        for key, label_, width in (("#0", "Lépés", 170), ("event", "Esemény", 190),
+                                   ("target", "Célpont", 135), ("count", "Darab", 65)):
+            self.steps.heading(key, text=label_)
+            self.steps.column(key, width=width, minwidth=width // 2, anchor="e" if key == "count" else "w")
+        self.steps.grid(row=0, column=0, sticky="nsew")
+        for orient, row, col, setter, view in (("vertical", 0, 1, "yscrollcommand", self.steps.yview),
+                                               ("horizontal", 1, 0, "xscrollcommand", self.steps.xview)):
+            scroll = ttk.Scrollbar(table, orient=orient, command=view)
+            scroll.grid(row=row, column=col, sticky="ns" if col else "ew")
+            self.steps.configure(**{setter: scroll.set})
+        self.steps.bind("<Double-1>", lambda _: self.edit_step())
+        self.steps.bind("<Return>", lambda _: self.edit_step())
+        self.steps.bind("<<TreeviewSelect>>", lambda _: self.edit_button.state(
+            ["!disabled"] if self.steps.selection() else ["disabled"]))
+        right.bind("<Configure>", lambda e: self.description.configure(wraplength=max(140, e.width - 28)))
 
     def load(self, source, rules, imported=False, board=None):
         # A damaged local draft must leave the currently open work available.
@@ -341,6 +535,7 @@ class Studio:
             messagebox.showerror("A forrás megnyitása sikertelen", str(error), parent=self.root)
 
     def refresh(self, index=0):
+        self.mission_count.set(f"{len(self.source['missions'])} küldetés")
         self.missions.delete(0, "end")
         for graph in self.source["missions"]:
             binding, texts = self.presentation(graph)
@@ -363,9 +558,12 @@ class Studio:
     def show_mission(self):
         self.steps.delete(*self.steps.get_children())
         graph = self.current()
+        for control in self.detail_actions:
+            control.state(["!disabled"] if graph else ["disabled"])
+        self.edit_button.state(["disabled"])
         if not graph:
-            self.heading.config(text="")
-            self.description.config(text="")
+            self.heading.config(text="Nincs kiválasztott küldetés")
+            self.description.config(text="Az Új küldetés gombbal készíthetsz küldetést.")
             return
         binding, texts = self.presentation(graph)
         self.heading.config(text=texts[binding["title"]])
@@ -388,7 +586,7 @@ class Studio:
                 continue
             obj = n.get("objective", {})
             event = obj.get("event", "")
-            self.steps.insert("", "end", iid=key, text=labels.get(key, n["kind"]),
+            self.steps.insert("", "end", iid=key, text=labels.get(key, native_title(n["kind"])),
                               values=(EVENTS.get(event, (event, ""))[0], display(obj.get("subject", "")), obj.get("goal", "")))
 
     def changed(self, graph, affected=None):

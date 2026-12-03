@@ -10,8 +10,7 @@
 #include <common/tables.h>
 
 #include "../../entity/mob_manager.h"
-
-struct regen;
+#include "../map/SpawnHandle.hpp"
 
 namespace ecs {
 
@@ -76,14 +75,11 @@ struct SpawnInfo {
     uint32_t respawnTime;
 };
 
-// The regen that spawned a mob, and that regen's id at the time. Destroying
-// the mob gives the regen its count back. In a dungeon the regen must still
-// be on the dungeon's list with the same id: a dungeon frees its regens, and
-// a new one can take the old address. CHARACTER held these as m_pkRegen and
-// regen_id_.
+// The generation-bearing spawn record that owns this mob's population slot.
+// MapWorld releases the slot when this component is removed, including direct
+// registry destruction. A retired or foreign spawn handle cannot be reused.
 struct RegenOrigin {
-    ::regen* regen { nullptr };
-    std::size_t id { 0 };
+    spawn::Handle regen{};
 };
 
 struct MobDataRef {

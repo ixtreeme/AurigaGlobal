@@ -470,16 +470,17 @@ enum EAccountQID
 	QID_SPAM_DB,
 };
 
-static LPEVENT s_pkReloadSpamEvent = nullptr;
+static ecs::timers::Handle s_pkReloadSpamEvent = nullptr;
 
-EVENTINFO(reload_spam_event_info)
+struct reload_spam_event_info : ecs::timers::Data
 {
 	// used to send command
 	uint32_t empty;
 };
 
-EVENTFUNC(reload_spam_event)
+int32_t reload_spam_event(ecs::timers::Context event, int32_t processing_time)
 {
+    if (!ecs::timers::Valid(event.handle) || s_pkReloadSpamEvent != event.handle) return 0;
 	AccountDB::instance().ReturnQuery(QID_SPAM_DB, 0, nullptr, "SELECT word, score FROM spam_db WHERE type='SPAM'");
 	return PASSES_PER_SEC(g_uiSpamReloadCycle);
 }
@@ -489,16 +490,16 @@ void LoadSpamDB()
 {
 	AccountDB::instance().ReturnQuery(QID_SPAM_DB, 0, nullptr, "SELECT word, score FROM spam_db WHERE type='SPAM'");
 #ifdef ENABLE_SPAMDB_REFRESH
-	if (NULL == s_pkReloadSpamEvent)
+	if (!s_pkReloadSpamEvent)
 	{
-		reload_spam_event_info* info = AllocEventInfo<reload_spam_event_info>();
-		s_pkReloadSpamEvent = event_create(reload_spam_event, info, PASSES_PER_SEC(g_uiSpamReloadCycle));
+		auto info = ecs::timers::MakeData<reload_spam_event_info>();
+		s_pkReloadSpamEvent = ecs::timers::Schedule(reload_spam_event, std::move(info), PASSES_PER_SEC(g_uiSpamReloadCycle));
 	}
 #endif
 }
 
 void CancelReloadSpamEvent() {
-	s_pkReloadSpamEvent = nullptr;
+    ecs::timers::Cancel(s_pkReloadSpamEvent);
 }
 
 void AccountDB::AnalyzeReturnQuery(SQLMsg * pMsg)

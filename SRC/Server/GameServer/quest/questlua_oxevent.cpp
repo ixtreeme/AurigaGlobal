@@ -121,28 +121,11 @@ namespace quest
 		return 1;
 	}
 
-	EVENTINFO(end_oxevent_info)
-	{
-		int empty;
-
-		end_oxevent_info()
-		: empty( 0 )
-		{
-		}
-	};
-
-	EVENTFUNC(end_oxevent)
-	{
-		COXEventManager::instance().CloseEvent();
-		return 0;
-	}
-
 	ALUA(oxevent_end_event)
 	{
 		COXEventManager::instance().SetStatus(OXEVENT_FINISH);
 
-		end_oxevent_info* info = AllocEventInfo<end_oxevent_info>();
-		event_create(end_oxevent, info, PASSES_PER_SEC(5));
+		COXEventManager::instance().ScheduleClose(PASSES_PER_SEC(5));
 
 		return 0;
 	}

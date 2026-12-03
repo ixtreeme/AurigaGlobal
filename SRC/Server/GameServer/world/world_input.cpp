@@ -2,6 +2,7 @@
 #include "TypedShop.hpp"
 #include "TypedPrivateShops.hpp"
 #include "stdafx.h"
+#include "../network/DungeonArrival.hpp"
 #include <Core/Logging.hpp>
 #include "input.h"
 #include "../ecs/Registry.hpp"
@@ -24,8 +25,7 @@
 #include "protocol.h"
 #include "utils.h"
 #include "fishing.h"
-#include "map_location.h"
-#include "sectree_manager.h"
+#include "../ecs/services/MapWorld.hpp"
 #include "start_position.h"
 #include "regen.h"
 #include "arena.h"
@@ -43,10 +43,11 @@
 
 void CInputMain::Warp(entt::entity character, const char * pcData)
 {
-// migrated from CHARACTER handler
-// TODO Phase 8: migrate Warp handler ECS
-// DUAL-PATH: legacy only during migration window
-	ecs::MovementSystem::WarpEnd(character);
+	const auto warp = ecs::MovementSystem::GetWarpLocation(character);
+	if (!warp.x || !warp.y) return;
+	dungeon_arrival::Place(character, warp.mapIndex, [character] {
+		return ecs::MovementSystem::WarpEnd(character);
+	}, [] {});
 }
 
 #ifdef ENABLE_MAP_TELEPORTER

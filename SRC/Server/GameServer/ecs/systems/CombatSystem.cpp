@@ -10,6 +10,7 @@
 #include "../../mission/TypedMissionRuntime.hpp"
 #include "../../item/TypedSoulClock.hpp"
 #include "../../core/stdafx.h"
+#include "../services/MapLocationService.hpp"
 #include <item/PremiumAttack.hpp>
 #include "../../dungeon/DungeonUiEvents.hpp"
 #include "../../combat/DeathRecapEvents.hpp"
@@ -32,6 +33,7 @@
 #include "NetworkSyncSystem.hpp"
 
 #include "CombatSystem.hpp"
+#include "../services/CharacterTimerService.hpp"
 #include "../../item/TypedRecovery.hpp"
 #include "../../item/TypedEquipment.hpp"
 #include "../../item/TypedCompanions.hpp"
@@ -118,7 +120,7 @@
 #endif
 
 #ifdef ENABLE_EVENT_MANAGER
-extern void Map1MassSpawnEvent_OnMobDead(uint32_t vid);
+#include "../services/MapWaveService.hpp"
 #endif
 
 
@@ -127,8 +129,8 @@ static inline ecs::CharacterRuntimeFlagsComponent* RuntimeFlags(entt::entity cha
     return ecs::TryGetRuntimeFlags(character);
 }
 
-// Stun schedules this; the body is further down with the other event handlers.
-EVENTFUNC(StunEvent);
+// The ECS stun task keeps the existing three-second transition to death.
+namespace { int64_t StunTimerTick(const ecs::character_timers::Snapshot& timer); }
 
 static inline bool HasMoveState(entt::entity character)
 {
@@ -382,7 +384,7 @@ void CowardEscape(entt::entity e)
 
             bool blocked = false;
             for (int step = 1; step <= 100; ++step) {
-                if (!ecs::IsMovablePosition(mapIndex, x + static_cast<int>(fx) * step / 100,
+                if (!ecs::map_location::IsMovable(mapIndex, x + static_cast<int>(fx) * step / 100,
                         y + static_cast<int>(fy) * step / 100)) {
                     blocked = true;
                     break;
@@ -1526,56 +1528,78 @@ namespace CombatSystem {
 
 void Stun(entt::entity e)
 {
-	if (e == entt::null || !g_registry.valid(e))
-		return;
-
-	if (!ecs::Invariants::HasAnyTypeTag(g_registry, e))
-		return;
-
-	if (CombatSystem::IsStun(e))
-		return;
-
-	if (CombatSystem::IsDead(e))
-		return;
-
-	if (!ecs::PlayerRuntime::IsPC(e))
-	{
-		const entt::entity party = ecs::SocialSystem::GetParty(e);
-		if (party != entt::null)
-			PartySystem::SendMessage(party, e, PM_ATTACKED_BY, 0, 0);
-	}
-
-	LOG_INFO("{}: Stun {}", ecs::PlayerRuntime::GetName(e).data(), static_cast<uint32_t>(e));
-
-
-	ecs::SocialSystem::CloseMyShop(e);
-
-	ecs::PlayerRuntime::CancelCharEvent(e, ecs::PlayerRuntime::CharEvent::Recovery);
-
-	TPacketGCStun pack;
-	pack.header = HEADER_GC_STUN;
-	pack.vid = ecs::PlayerRuntime::GetPacketVID(e);
-	ecs::ViewSystem::PacketView(e, &pack, sizeof(pack));
-
-		if (auto* flags = RuntimeFlags(e))
-		SET_BIT(flags->instantFlag, INSTANT_FLAG_STUN);
-	if (g_registry.valid(e))
-	{
-		g_registry.emplace_or_replace<ecs::StunTag>(e);
-		if (auto* status = g_registry.try_get<ecs::StatusFlags>(e))
-			status->isStunned = true;
-		g_registry.emplace_or_replace<ecs::DirtyTag>(e);
-	}
-
-	if (ecs::PlayerRuntime::GetCharEvent(e, ecs::PlayerRuntime::CharEvent::Stun))
-		return;
-
-	char_event_info* info = AllocEventInfo<char_event_info>();
-
-	info->ch = e;
-
-	ecs::PlayerRuntime::SetCharEvent(e, ecs::PlayerRuntime::CharEvent::Stun,
-		event_create(StunEvent, info, PASSES_PER_SEC(3)));
+    // Read enforces the owner thread before inspecting the actor registry.
+    const auto pending = ecs::character_timers::Read(e, ecs::character_timers::Kind::Stun);
+    if (e == entt::null || !g_registry.valid(e) || pending ||
+        !ecs::Invariants::HasAnyTypeTag(g_registry, e) || IsStun(e) || IsDead(e)) return;
+    if (!ecs::character_timers::Schedule(e, ecs::character_timers::Kind::Stun,
+        PASSES_PER_SEC(3), StunTimerTick)) return;
+    const auto reserved = ecs::character_timers::Read(e, ecs::character_timers::Kind::Stun);
+    if (!reserved) return;
+    const auto timer = *reserved;
+    const auto current = [&] {
+        return ecs::character_timers::Current(timer) &&
+            ecs::Invariants::HasAnyTypeTag(g_registry, e) && !IsDead(e);
+    };
+    const auto unclaimed = [&] { return current() && !IsStun(e); };
+    bool published = false, wroteInstant = false, wroteStatus = false, insertedTag = false;
+    const auto rollback = [&] {
+        // A cancelled reservation still owns its partial flags. A newer task,
+        // even one subsequently cancelled, owns its own state instead.
+        if (published || !ecs::character_timers::Latest(timer)) return;
+        if (wroteInstant) if (auto* flags = RuntimeFlags(e))
+            REMOVE_BIT(flags->instantFlag, INSTANT_FLAG_STUN);
+        if (wroteStatus) if (auto* status = g_registry.try_get<ecs::StatusFlags>(e))
+            status->isStunned = false;
+        if (insertedTag && g_registry.all_of<ecs::StunTag>(e))
+            g_registry.remove<ecs::StunTag>(e);
+    };
+    const auto cancel = [&] {
+        if (!published && ecs::character_timers::Current(timer))
+            ecs::character_timers::Cancel(e, ecs::character_timers::Kind::Stun);
+    };
+    struct AdmissionGuard {
+        const decltype(rollback)& rollbackFn;
+        const decltype(cancel)& cancelFn;
+        ~AdmissionGuard() noexcept {
+            // Cleanup observers must not prevent the reserved task from being
+            // cancelled or replace the exception that is already unwinding.
+            try { rollbackFn(); } catch (...) {}
+            try { cancelFn(); } catch (...) {}
+        }
+    } guard {rollback, cancel};
+    if (!unclaimed()) return;
+    if (!ecs::PlayerRuntime::IsPC(e)) {
+        const auto party = ecs::SocialSystem::GetParty(e);
+        if (!unclaimed()) return;
+        if (party != entt::null) PartySystem::SendMessage(party, e, PM_ATTACKED_BY, 0, 0);
+        if (!unclaimed()) return;
+    }
+    LOG_INFO("{}: Stun {}", ecs::PlayerRuntime::GetName(e).data(), static_cast<uint32_t>(e));
+    ecs::SocialSystem::CloseMyShop(e);
+    if (!unclaimed()) return;
+    ecs::character_timers::Cancel(e, ecs::character_timers::Kind::Recovery);
+    if (!unclaimed()) return;
+    TPacketGCStun packet{};
+    packet.header = HEADER_GC_STUN;
+    packet.vid = ecs::PlayerRuntime::GetPacketVID(e);
+    ecs::ViewSystem::PacketView(e, &packet, sizeof(packet));
+    if (!unclaimed()) return;
+    if (auto* flags = RuntimeFlags(e)) {
+        wroteInstant = true;
+        SET_BIT(flags->instantFlag, INSTANT_FLAG_STUN);
+    }
+    insertedTag = !g_registry.all_of<ecs::StunTag>(e);
+    if (insertedTag) g_registry.insert<ecs::StunTag>(&e, &e + 1);
+    if (!current() || !g_registry.all_of<ecs::StunTag>(e)) return;
+    if (auto* status = g_registry.try_get<ecs::StatusFlags>(e)) {
+        wroteStatus = true;
+        status->isStunned = true;
+    }
+    // DirtyTag is an empty marker; prepare without a post-observer reference.
+    if (!g_registry.all_of<ecs::DirtyTag>(e)) g_registry.insert<ecs::DirtyTag>(&e, &e + 1);
+    if (!current() || !g_registry.all_of<ecs::StunTag>(e) || !IsStun(e)) return;
+    published = true;
 }
 
 } // namespace CombatSystem
@@ -2097,66 +2121,60 @@ entt::entity DistributeExp(entt::entity e)
 
 // char_battle.cpp slice BC5 moved into CombatSystem.cpp
 
-EVENTINFO(SCharDeadEventInfo)
+namespace {
+int64_t DeathTimerTick(const ecs::character_timers::Snapshot& timer)
 {
-	entt::entity entity;
+    const auto actor = timer.actor;
+    const auto current = [&] {
+        return ecs::character_timers::Current(timer) && ecs::IsCharacter(actor);
+    };
+    const auto dead = [&] { return current() && CombatSystem::IsDead(actor); };
+    if (!dead() || !ecs::character_timers::Consume(timer)) return 0;
 
-	SCharDeadEventInfo()
-		: entity(entt::null)
-	{
-	}
-};
-
-EVENTFUNC(dead_event)
-{
-	const SCharDeadEventInfo* info = dynamic_cast<SCharDeadEventInfo*>(event->info);
-	if (info == nullptr)
-	{
-		LOG_ERROR("dead_event> <Factor> Null pointer");
-		return 0;
-	}
-
-	const entt::entity chEntity = ecs::IsCharacter(info->entity) ? info->entity : entt::null;
-
-	if (chEntity == entt::null)
-	{
-		LOG_ERROR("DEAD_EVENT: cannot find char pointer with MOB entity({})", static_cast<uint32_t>(info->entity));
-		return 0;
-	}
-
-	ecs::PlayerRuntime::SetCharEvent(chEntity, ecs::PlayerRuntime::CharEvent::Dead, nullptr);
-	{
-		const entt::entity victimEntity = chEntity;
-		if (victimEntity != entt::null)
-			g_dispatcher.trigger(ecs::EvCharDead { entt::null, victimEntity });
-	}
-
-	if (!ecs::PlayerRuntime::IsPC(chEntity))
-	{
-		if (ecs::PlayerRuntime::GetCharType(chEntity) == CHAR_TYPE_MONSTER)
-		{
-			if (CombatSystem::IsRevive(chEntity) == false && ecs::SocialSystem::HasReviverInParty(chEntity) == true)
-			{
-				ecs::PlayerRuntime::SetPosition(chEntity, POS_STANDING);
-				ecs::PlayerRuntime::SetHP(chEntity, ecs::PointSystem::GetMaxHP(chEntity));
-
-				ecs::ViewSystem::ViewReencode(chEntity);
-
-				CombatSystem::SetAggressive(chEntity);
-				CombatSystem::SetRevive(chEntity, true);
-
-				return 0;
-			}
-		}
-
-		CHARACTER_MANAGER::instance().DestroyCharacter(chEntity);
-	}
-
-	return 0;
+    // Hide the armed slot before observers run, as the old callback did. A
+    // replacement task or a revive observer invalidates this terminal action.
+    g_dispatcher.trigger(ecs::EvCharDead {entt::null, actor});
+    if (!dead()) return 0;
+    const bool player = ecs::PlayerRuntime::IsPC(actor);
+    if (!dead() || player) return 0;
+    const auto type = ecs::PlayerRuntime::GetCharType(actor);
+    if (!dead()) return 0;
+    if (type == CHAR_TYPE_MONSTER && !CombatSystem::IsRevive(actor)) {
+        const bool reviver = ecs::SocialSystem::HasReviverInParty(actor);
+        if (!dead()) return 0;
+        if (reviver) {
+            ecs::PlayerRuntime::SetPosition(actor, POS_STANDING);
+            // This branch deliberately revives the same actor. Ordinary
+            // standing-state cancels see an already-consumed slot and no-op.
+            const auto reviving = [&] { return current() && !CombatSystem::IsDead(actor); };
+            if (!reviving()) return 0;
+            const auto hp = ecs::PointSystem::GetMaxHP(actor);
+            if (!reviving()) return 0;
+            ecs::PlayerRuntime::SetHP(actor, hp);
+            if (!reviving()) return 0;
+            ecs::ViewSystem::ViewReencode(actor);
+            if (!reviving()) return 0;
+            CombatSystem::SetAggressive(actor);
+            if (!reviving()) return 0;
+            CombatSystem::SetRevive(actor, true);
+            return 0;
+        }
+    }
+    if (dead()) CHARACTER_MANAGER::instance().DestroyCharacter(actor);
+    return 0;
 }
+} // namespace
 
 
 namespace CombatSystem {
+
+bool StartDeathTimer(entt::entity actor, bool immediate)
+{
+    (void)ecs::character_timers::Read(actor, ecs::character_timers::Kind::Death);
+    return ecs::IsCharacter(actor) && IsDead(actor) &&
+        ecs::character_timers::Schedule(actor, ecs::character_timers::Kind::Death,
+            immediate ? 1 : PASSES_PER_SEC(1), DeathTimerTick);
+}
 
 void Dead(entt::entity victim, entt::entity killer, bool immediate)
 {
@@ -2202,9 +2220,6 @@ void Dead(entt::entity victim, entt::entity killer, bool immediate)
 	//		REMOVE_BIT(flags->instantFlag, INSTANT_FLAG_STUN);
 
 
-	//	SCharDeadEventInfo* pEventInfo = AllocEventInfo<SCharDeadEventInfo>();
-	//	pEventInfo->vid = GetVID();
-	//	m_pkDeadEvent = event_create(dead_event, pEventInfo, immediate ? 1 : PASSES_PER_SEC(1));
 
 	if (ecs::PlayerRuntime::IsPC(victim))
 	{
@@ -2228,13 +2243,10 @@ void Dead(entt::entity victim, entt::entity killer, bool immediate)
 	}
 
 #ifdef ENABLE_EVENT_MANAGER
-	// Map1 mass-spawn wave tracking (Tanaka / Golden Frog)
-	if (ecs::PlayerRuntime::IsMonster(victim) && ecs::PlayerRuntime::GetMapIndex(victim) == 1)
-	{
-		const uint32_t vnum = ecs::PlayerRuntime::GetRaceNum(victim);
-		if (vnum == 5000u || vnum == 124u)
-			Map1MassSpawnEvent_OnMobDead(ecs::PlayerRuntime::GetPacketVID(victim));
-	}
+	// The captured ECS relation identifies the original monster wave. Stone
+	// population keeps its existing prune-time clear/notice behavior.
+	if (ecs::PlayerRuntime::IsMonster(victim))
+		ecs::wave::NotifyDeath(victim);
 #endif
 
 
@@ -2484,7 +2496,7 @@ void Dead(entt::entity victim, entt::entity killer, bool immediate)
 	NetworkSyncSystem::ClearSync(victim);
 
 	//LOG_INFO(1, "stun cancel %s[%d]", ecs::PlayerRuntime::GetName(victim).data(), (uint32_t)GetVID());
-	ecs::PlayerRuntime::CancelCharEvent(victim, ecs::PlayerRuntime::CharEvent::Stun);
+	ecs::character_timers::Cancel(victim, ecs::character_timers::Kind::Stun);
 
 	if (ecs::PlayerRuntime::IsPC(victim))
 	{
@@ -2575,12 +2587,12 @@ void Dead(entt::entity victim, entt::entity killer, bool immediate)
 	//
 	if (isDuel == false)
 	{
-		if (ecs::PlayerRuntime::GetCharEvent(victim, ecs::PlayerRuntime::CharEvent::Dead))
-		{
-			LOG_TRACE("DEAD_EVENT_CANCEL: {} {} {}", ecs::PlayerRuntime::GetName(victim).data(), static_cast<uint32_t>(victim), static_cast<const void*>(
-				ecs::PlayerRuntime::GetCharEvent(victim, ecs::PlayerRuntime::CharEvent::Dead).get()));
-			ecs::PlayerRuntime::CancelCharEvent(victim, ecs::PlayerRuntime::CharEvent::Dead);
-		}
+        if (const auto timer = ecs::character_timers::Read(victim, ecs::character_timers::Kind::Death)) {
+            LOG_TRACE("DEATH_TASK_CANCEL: {} {} task={} world={}", ecs::PlayerRuntime::GetName(victim).data(),
+                static_cast<uint32_t>(victim), entt::to_integral(timer->task.entity), timer->task.world);
+            ecs::character_timers::Cancel(victim, ecs::character_timers::Kind::Death);
+            if (!g_registry.valid(victim) || g_registry.all_of<ecs::SpatialRetiring>(victim)) return;
+        }
 
 		if (ecs::PlayerRuntime::IsStone(victim))
 		{
@@ -2603,29 +2615,13 @@ void Dead(entt::entity victim, entt::entity killer, bool immediate)
 
 		if (!ecs::PlayerRuntime::IsPC(victim))
 		{
-			SCharDeadEventInfo* pEventInfo = AllocEventInfo<SCharDeadEventInfo>();
-			pEventInfo->entity = victim;
-
-			if (CombatSystem::IsRevive(victim) == false && ecs::SocialSystem::HasReviverInParty(victim) == true)
-			{
-				ecs::PlayerRuntime::SetCharEvent(victim, ecs::PlayerRuntime::CharEvent::Dead,
-					event_create(dead_event, pEventInfo, immediate ? 1 : PASSES_PER_SEC(1)));
-			}
-#ifdef __DEFENSE_WAVE__
-			else if (ecs::PlayerRuntime::GetRaceNum(victim) >= 3950 && ecs::PlayerRuntime::GetRaceNum(victim) <= 3964)
-			{
-				ecs::PlayerRuntime::SetCharEvent(victim, ecs::PlayerRuntime::CharEvent::Dead,
-					event_create(dead_event, pEventInfo, immediate ? 1 : PASSES_PER_SEC(1)));
-			}
-#endif
-			else
-			{
-				ecs::PlayerRuntime::SetCharEvent(victim, ecs::PlayerRuntime::CharEvent::Dead,
-					event_create(dead_event, pEventInfo, immediate ? 1 : PASSES_PER_SEC(1)));
-			}
-
-			LOG_TRACE("DEAD_EVENT_CREATE: {} {} {}", ecs::PlayerRuntime::GetName(victim).data(), static_cast<uint32_t>(victim), static_cast<const void*>(
-				ecs::PlayerRuntime::GetCharEvent(victim, ecs::PlayerRuntime::CharEvent::Dead).get()));
+            // All former reviver/defense/ordinary creation branches used the
+            // same delay; the typed callback keeps their due-time decisions.
+            StartDeathTimer(victim, immediate);
+            if (!g_registry.valid(victim) || g_registry.all_of<ecs::SpatialRetiring>(victim)) return;
+            if (const auto timer = ecs::character_timers::Read(victim, ecs::character_timers::Kind::Death))
+                LOG_TRACE("DEATH_TASK_CREATE: {} {} task={} world={}", ecs::PlayerRuntime::GetName(victim).data(),
+                    static_cast<uint32_t>(victim), entt::to_integral(timer->task.entity), timer->task.world);
 		}
 	}
 
@@ -2689,10 +2685,10 @@ bool Attack(entt::entity attacker, entt::entity victim, uint8_t attackType)
         return false;
 
 #ifdef ENABLE_ANTICHEAT
-    if (LPSECTREE own = ecs::PlayerRuntime::GetSectree(attacker),
-        theirs = ecs::PlayerRuntime::GetSectree(victim); own && theirs) {
-        if (own->IsAttr(ecs::PlayerRuntime::GetX(attacker), ecs::PlayerRuntime::GetY(attacker), ATTR_BANPK) ||
-            theirs->IsAttr(ecs::PlayerRuntime::GetX(victim), ecs::PlayerRuntime::GetY(victim), ATTR_BANPK)) {
+    if (const auto own = ecs::SpatialService::Owner(g_registry, attacker),
+        theirs = ecs::SpatialService::Owner(g_registry, victim); own && theirs) {
+        if ((ecs::MapWorld::instance().TerrainOps().Get(own, ecs::PlayerRuntime::GetX(attacker), ecs::PlayerRuntime::GetY(attacker)) & ATTR_BANPK) ||
+            (ecs::MapWorld::instance().TerrainOps().Get(theirs, ecs::PlayerRuntime::GetX(victim), ecs::PlayerRuntime::GetY(victim)) & ATTR_BANPK)) {
             if (LPDESC desc = ecs::PlayerRuntime::GetDesc(attacker)) {
                 LogManager::instance().HackLog("ANTISAFEZONE", attacker);
                 desc->DelayedDisconnect(3);
@@ -3267,7 +3263,7 @@ void Reward(entt::entity e, bool bItemDrop)
 	PIXEL_POSITION pos { ecs::PlayerRuntime::GetX(e), ecs::PlayerRuntime::GetY(e),
 		ecs::PlayerRuntime::GetZ(e) };
 
-	if (!ecs::GetMovablePosition(ecs::PlayerRuntime::GetMapIndex(e), pos.x, pos.y, pos))
+	if (!ecs::map_location::FindMovable(ecs::PlayerRuntime::GetMapIndex(e), pos.x, pos.y, pos))
 		return;
 
 	//
@@ -3368,7 +3364,7 @@ void RewardGold(entt::entity e, entt::entity attacker)
 			PIXEL_POSITION pos;
 
 			if (!isAutoLoot)
-				if (!ecs::GetMovablePosition(ecs::PlayerRuntime::GetMapIndex(e), ecs::PlayerRuntime::GetX(e), ecs::PlayerRuntime::GetY(e), pos))
+				if (!ecs::map_location::FindMovable(ecs::PlayerRuntime::GetMapIndex(e), ecs::PlayerRuntime::GetX(e), ecs::PlayerRuntime::GetY(e), pos))
 					return;
 
 			int iTotalGold = 0;
@@ -4248,7 +4244,8 @@ bool Damage(entt::entity victim, entt::entity attacker, int64_t dam, uint8_t dam
 	}
 	//puAttr.Pop();
 
-	if (!ecs::PlayerRuntime::GetSectree(victim) || ecs::PlayerRuntime::GetSectree(victim)->IsAttr(ecs::PlayerRuntime::GetX(victim), ecs::PlayerRuntime::GetY(victim), ATTR_BANPK))
+	const auto victimSector = ecs::SpatialService::Owner(g_registry, victim);
+	if (!victimSector || (ecs::MapWorld::instance().TerrainOps().Get(victimSector, ecs::PlayerRuntime::GetX(victim), ecs::PlayerRuntime::GetY(victim)) & ATTR_BANPK))
 		return false;
 
 	if (!ecs::PlayerRuntime::IsPC(victim))
@@ -5221,19 +5218,6 @@ public:
 		}
 		break;
 #endif
-		/*case SKILL_BUDONG:
-		  {
-		  ecs::MovementSystem::OnMove(me, true);
-		  ecs::MovementSystem::OnMove(victim);
-
-		  uint32_t * pdw;
-		  uint32_t dwEI = AllocEventInfo(sizeof(uint32_t) * 2, &pdw);
-		  pdw[0] = ecs::PlayerRuntime::GetPacketVID(me);
-		  pdw[1] = ecs::PlayerRuntime::GetPacketVID(victim);
-
-		  event_create(budong_event_func, dwEI, PASSES_PER_SEC(1));
-		  }
-		  break;*/
 
 		default:
 			LOG_ERROR("CFuncShoot: I don't know this type [{}] of range attack.", (int)m_bType);
@@ -5328,33 +5312,34 @@ public:
 
 // char_battle.cpp slice BB1 moved into CombatSystem.cpp
 
-EVENTFUNC(StunEvent)
+namespace {
+int64_t StunTimerTick(const ecs::character_timers::Snapshot& timer)
 {
-	char_event_info* info = dynamic_cast<char_event_info*>(event->info);
-
-	if (info == nullptr)
-	{
-		LOG_ERROR("StunEvent> <Factor> Null pointer");
-		return 0;
-	}
-
-	if (!ecs::Invariants::HasAnyTypeTag(g_registry, info->ch))
-		return 0;
-
-	const entt::entity e = info->ch;
-	ecs::PlayerRuntime::SetCharEvent(e, ecs::PlayerRuntime::CharEvent::Stun, nullptr);
-	if (e != entt::null && g_registry.valid(e))
-	{
-		if (g_registry.all_of<ecs::StunTag>(e))
-			g_registry.remove<ecs::StunTag>(e);
-		if (auto* status = g_registry.try_get<ecs::StatusFlags>(e))
-			status->isStunned = false;
-		g_registry.emplace_or_replace<ecs::DirtyTag>(e);
-		g_dispatcher.trigger(ecs::EvStunBegin { e, 3000u });
-	}
-	CombatSystem::Dead(e);
-	return 0;
+    const auto actor = timer.actor;
+    const auto current = [&] {
+        return ecs::character_timers::Current(timer) &&
+            ecs::Invariants::HasAnyTypeTag(g_registry, actor) && !CombatSystem::IsDead(actor);
+    };
+    if (!current() || !CombatSystem::IsStun(actor) || !ecs::character_timers::Consume(timer)) return 0;
+    const auto* flags = RuntimeFlags(actor);
+    const bool hadInstantStun = flags && IS_SET(flags->instantFlag, INSTANT_FLAG_STUN);
+    const auto unchanged = [&] {
+        if (!current()) return false;
+        const auto* now = RuntimeFlags(actor);
+        return !hadInstantStun || (now && IS_SET(now->instantFlag, INSTANT_FLAG_STUN));
+    };
+    if (g_registry.all_of<ecs::StunTag>(actor)) g_registry.remove<ecs::StunTag>(actor);
+    if (!unchanged()) return 0;
+    if (auto* status = g_registry.try_get<ecs::StatusFlags>(actor)) status->isStunned = false;
+    if (!g_registry.all_of<ecs::DirtyTag>(actor)) g_registry.insert<ecs::DirtyTag>(&actor, &actor + 1);
+    if (!unchanged()) return 0;
+    g_dispatcher.trigger(ecs::EvStunBegin {actor, 3000u});
+    if (!unchanged()) return 0;
+    // Stun's terminal action is death, not simply clearing a visual flag.
+    CombatSystem::Dead(actor);
+    return 0;
 }
+} // namespace
 
 namespace CombatSystem {
 
@@ -5871,8 +5856,8 @@ void SendDamagePacket(entt::entity e, entt::entity attacker, int Damage, uint8_t
 			ecs::PlayerRuntime::GetDesc(attacker)->Packet(&damageInfo, sizeof(TPacketGCDamageInfo));
 		}
 
-		if (ecs::PlayerRuntime::IsArenaObserverMode(e) == false && ecs::PlayerRuntime::GetArena(e) != nullptr) {
-			ecs::PlayerRuntime::GetArena(e)->SendPacketToObserver(&damageInfo, sizeof(TPacketGCDamageInfo));
+		if (ecs::PlayerRuntime::IsArenaObserverMode(e) == false && ecs::PlayerRuntime::GetArena(e) != entt::null) {
+			ArenaSystem::SendPacketToObserver(ecs::PlayerRuntime::GetArena(e), &damageInfo, sizeof(TPacketGCDamageInfo));
 		}
 	}
 }
@@ -6379,11 +6364,11 @@ bool Follow(entt::entity self, entt::entity target, float minDistance)
             dx = x + static_cast<int>(fx);
             dy = y + static_cast<int>(fy);
 
-            LPSECTREE tree = ecs::SectorAt(ecs::PlayerRuntime::GetMapIndex(self), dx, dy);
-            if (nullptr == tree)
+            const auto sector = ecs::SectorHandleAt(ecs::PlayerRuntime::GetMapIndex(self), dx, dy);
+            if (!sector)
                 break;
 
-            if (0 == (tree->GetAttribute(dx, dy) & (ATTR_BLOCK | ATTR_OBJECT)))
+            if (0 == (ecs::MapWorld::instance().TerrainOps().Get(sector, dx, dy) & (ATTR_BLOCK | ATTR_OBJECT)))
                 break;
         }
 

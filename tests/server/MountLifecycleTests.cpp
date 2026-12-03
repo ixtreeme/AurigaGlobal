@@ -20,6 +20,9 @@
 #include "../../SRC/Server/GameServer/ecs/systems/PointSystem.hpp"
 #include "../../SRC/Server/GameServer/ecs/systems/SocialSystem.hpp"
 #include "../../SRC/Server/GameServer/ecs/systems/MountFlightSystem.hpp"
+#include "../../SRC/Server/GameServer/ecs/services/HorseCorpseTimer.hpp"
+#include "../../SRC/Server/GameServer/ecs/components/social_components.hpp"
+#include "TimerTestHarness.hpp"
 #include <iostream>
 #include <stdexcept>
 #include <functional>
@@ -46,6 +49,11 @@ int passes_per_sec = 25;
 const TApplyInfo aApplyInfo[MAX_APPLY_NUM] = {};
 
 namespace {
+namespace ct = ecs::character_timers;
+HEART corpseHeart {};
+int64_t corpsePulseBase{};
+bool corpseFixture = false;
+int corpseDismissals = 0;
 struct CharacterState {
     int32_t x = 1000, y = 1000, z = 0, map = 1;
     float rotation = 0;
@@ -71,13 +79,14 @@ struct ItemState {
     int64_t sockets[ITEM_SOCKET_MAX_NUM] {};
 };
 int checks = 0, destroyed = 0, spawned = 0, shown = 0, moves = 0, packets = 0;
-int affects = 0, cancels = 0, lastDuration = 0, liveEvents = 0;
+int affects = 0, cancels = 0, lastDuration = 0;
 uint32_t tick = 1000, nextVID = 1, spawnedVnum = 0;
 bool failSpawn = false, failShow = false;
 int computes = 0, modifications = 0, mobQueries = 0, clearCalls = 0, lastClearValue = 0;
 std::function<void()> onCompute;
-LPEVENT scheduled;
-std::vector<LPEVENT> retainedEvents;
+timer_test::Harness timerHarness;
+ecs::timers::Handle scheduled;
+std::vector<ecs::timers::Handle> retainedEvents;
 std::vector<std::string> databaseRow;
 std::vector<std::string> queries;
 SqlParams lastParams;
@@ -118,9 +127,13 @@ entt::entity Item(entt::entity owner)
 }
 void Reset()
 {
+    ct::Clear(); corpsePulseBase = ct::Pulse();
+    corpseHeart.pulse = static_cast<int>(corpsePulseBase); corpseHeart.passes_per_sec = 25;
+    corpseFixture = false; corpseDismissals = 0;
     scheduled.reset();
     retainedEvents.clear();
-    Check(liveEvents == 0, "event leaked");
+    Check(timerHarness.Count() == 0, "timer leaked");
+    timerHarness.Clear();
     Check(liveResults == 0, "SQL result leaked");
     g_registry.clear();
     bonusOwners.clear();
@@ -134,6 +147,8 @@ void Reset()
     databaseRow = {"grown pet","1","0","0","10","20","30","0","0","0","0","-1","0","-1","0","120","200","0","1","1000000"};
 }
 }
+LPHEART thecore_heart = &corpseHeart;
+int64_t thecore_pulse() { return corpseHeart.pulse; }
 
 // Database/SQL client doubles never connect or start worker threads.
 CSemaphore::CSemaphore() = default;
@@ -222,22 +237,21 @@ entt::entity CHARACTER_MANAGER::SpawnMobEntity(uint32_t vnum, int32_t map, int32
     state.map = map; state.x = x; state.y = y; state.z = z; state.rotation = rotation;
     return e;
 }
-void intrusive_ptr_add_ref(EVENT* e) { ++e->ref_count; }
-void intrusive_ptr_release(EVENT* e) { if (--e->ref_count == 0) { --liveEvents; delete e; } }
-LPEVENT event_create_ex(TEVENTFUNC func, event_info_data* info, int32_t)
+ecs::timers::Handle ecs::timers::Schedule(Callback func, std::unique_ptr<Data> info, int64_t delay)
 {
-    LPEVENT result(new EVENT);
-    ++liveEvents;
-    result->func = func; result->info = info;
+    auto result = timerHarness.Schedule(func, std::move(info), delay);
     scheduled = result;
     retainedEvents.push_back(result);
     return result;
 }
-void event_cancel(LPEVENT* event)
+bool ecs::timers::Valid(Handle timer) { return timerHarness.Valid(timer); }
+bool ecs::timers::Cancel(Handle& timer)
 {
-    if (*event) { ++cancels; (*event)->is_force_to_end = true; }
-    event->reset();
+    const bool cancelled = timerHarness.Cancel(timer);
+    if (cancelled) ++cancels;
+    return cancelled;
 }
+bool ecs::timers::Cancel(Handle* timer) { return timer && Cancel(*timer); }
 uint32_t get_dword_time() { return tick; }
 time_t get_global_time() { return nowSeconds; }
 int number_ex(int from, int, const char*, int) { return from; }
@@ -268,8 +282,25 @@ void DestroyCharacter(entt::entity e) { State(e); ++destroyed; g_registry.destro
 namespace MountSystem {
 bool IsHorseRiding(entt::entity e) { State(e); return false; }
 bool StopRiding(entt::entity) { throw std::runtime_error("unexpected horse riding"); }
-entt::entity GetSummonedHorse(entt::entity e) { State(e); return entt::null; }
-void SummonHorse(entt::entity, bool, bool, uint32_t, const char*) { throw std::runtime_error("unexpected horse summon"); }
+entt::entity GetSummonedHorse(entt::entity e) {
+    State(e);
+    const auto* value = g_registry.try_get<ecs::SummonedHorse>(e);
+    return value && g_registry.valid(value->horse) ? value->horse : entt::entity(entt::null);
+}
+entt::entity GetRider(entt::entity horse) {
+    if (!g_registry.valid(horse)) return entt::null;
+    const auto* value = g_registry.try_get<ecs::HorseRider>(horse);
+    return value && g_registry.valid(value->rider) ? value->rider : entt::entity(entt::null);
+}
+void SummonHorse(entt::entity rider, bool summon, bool, uint32_t, const char*) {
+    if (!corpseFixture || summon) throw std::runtime_error("unexpected horse summon");
+    const auto horse = GetSummonedHorse(rider);
+    Check(horse != entt::null && !ct::Read(horse, ct::Kind::Death), "corpse dismiss preceded deadline consumption");
+    ++corpseDismissals;
+    g_registry.get<ecs::SummonedHorse>(rider).horse = entt::null;
+    g_registry.get<ecs::HorseRider>(horse).rider = entt::null;
+    ecs::PlayerRuntime::DestroyCharacter(horse);
+}
 uint32_t GetMountVnum(entt::entity e) { return State(e).mount; }
 void SetMountVnum(entt::entity e, uint32_t vnum) { State(e).mount = vnum; }
 }
@@ -335,9 +366,8 @@ void ecs::PointSystem::ApplyPoint(entt::entity e, uint8_t, double value) {
     ++clearCalls;
     lastClearValue = value;
 }
-CWarMap* ecs::SocialSystem::GetWarMap(entt::entity e) {
-    static int marker;
-    return State(e).war ? reinterpret_cast<CWarMap*>(&marker) : nullptr;
+entt::entity ecs::SocialSystem::GetWarMap(entt::entity e) {
+    return State(e).war ? entt::entity{1} : entt::null;
 }
 entt::entity ecs::SocialSystem::GetDungeon(entt::entity e) {
     // A live stand-in handle; the pet code only compares it against null.
@@ -408,10 +438,10 @@ void TypedFollowerFailuresAndReplacement()
     const auto firstTimer = scheduled;
     PetSystem::DestroyRuntime(owner);
     PetSystem::DestroyRuntime(owner);
-    Check(!g_registry.valid(pet) && firstTimer->func(firstTimer, 0) == 0,
+    Check(!g_registry.valid(pet) && timerHarness.Invoke(firstTimer) == 0,
         "typed teardown was not idempotent");
     Check(PetSystem::SummonTyped(owner, 34002, seal + 1, false), "replacement typed runtime failed");
-    Check(firstTimer->func(firstTimer, 0) == 0 && scheduled->func(scheduled, 0) != 0,
+    Check(timerHarness.Invoke(firstTimer) == 0 && timerHarness.Invoke(scheduled) != 0,
         "old timer entered replacement typed runtime");
     PetSystem::DestroyRuntime(owner);
 }
@@ -446,7 +476,9 @@ void TypedFollowerFollowingAndDeath()
     State(pet).dead = true;
     Check(PetSystem::Update(owner, 0) && g_registry.valid(pet), "typed update period ignored");
     tick += 1000;
-    Check(PetSystem::Update(owner, 0) && !g_registry.valid(pet) && !PetSystem::LiveTypedSeal(owner),
+    const auto timer = scheduled;
+    Check(timerHarness.Invoke(timer) == 0 && !timerHarness.Valid(timer) &&
+        !g_registry.valid(pet) && !PetSystem::LiveTypedSeal(owner),
         "dead typed follower retained the creature or seal");
     Check(PetSystem::SummonTyped(owner, 34001, seal, false), "typed follower could not respawn");
     PetSystem::DestroyRuntime(owner);
@@ -473,7 +505,7 @@ void TypedFollowerStaleEntities()
     const auto newOwner = Character();
     Check(newOwner != owner && entt::to_entity(newOwner) == entt::to_entity(owner),
         "typed owner generation was not recycled");
-    Check(timer->func(timer, 0) == 0 && !g_registry.try_get<ecs::PetRuntime>(newOwner),
+    Check(timerHarness.Invoke(timer) == 0 && !g_registry.try_get<ecs::PetRuntime>(newOwner),
         "stale pet timer entered a recycled owner");
 }
 
@@ -541,12 +573,101 @@ void MountFlightChecks()
     Reset();typedFlightPermission.reset();tick=previousTick;
 }
 
+namespace {
+entt::entity Corpse(entt::entity rider) {
+    const auto horse = Character(); State(horse).dead = true;
+    g_registry.emplace<ecs::HorseRider>(horse, rider);
+    g_registry.emplace_or_replace<ecs::SummonedHorse>(rider, horse);
+    return horse;
+}
+void CorpseRun(int relativePulse) {
+    corpseHeart.pulse = static_cast<int>(corpsePulseBase + relativePulse);
+    ct::Update(corpsePulseBase + relativePulse);
+}
+void HorseCorpseDeadlines() {
+    // Execute the same shared scheduler/callback used by SummonHorse. The
+    // summon/dismiss leaf remains controlled; this is not full horse spawning.
+    Reset(); corpseFixture = true;
+    auto rider = Character(), horse = Corpse(rider);
+    Check(ecs::horse_corpse::Start(horse, rider), "dead horse deadline was not scheduled");
+    const auto timer = *ct::Read(horse, ct::Kind::Death);
+    Check(timer.context == rider && ct::Remaining(timer) == 1500 && !scheduled,
+        "horse corpse lost rider generation or used the old event engine");
+    CorpseRun(500);
+    Check(ecs::horse_corpse::Start(horse, rider) && ct::Read(horse, ct::Kind::Death) == timer && ct::Remaining(timer) == 1000,
+        "repeated corpse start reset or duplicated its original deadline");
+    CorpseRun(1499);
+    Check(g_registry.valid(horse) && corpseDismissals == 0, "dead horse disappeared before sixty seconds");
+    CorpseRun(1500);
+    Check(!g_registry.valid(horse) && g_registry.valid(rider) && MountSystem::GetSummonedHorse(rider) == entt::null &&
+        corpseDismissals == 1 && !ct::Current(timer) && ct::Size() == 0, "dead horse did not dismiss exactly once at sixty seconds");
+    CorpseRun(3000); Check(corpseDismissals == 1, "finished corpse task dismissed twice");
+
+    Reset(); corpseFixture = true; rider = Character(); horse = Corpse(rider);
+    Check(ecs::horse_corpse::Start(horse, rider), "replacement horse fixture failed");
+    const auto old = *ct::Read(horse, ct::Kind::Death);
+    const auto newHorse = Corpse(rider);
+    CorpseRun(1500);
+    Check(g_registry.valid(horse) && g_registry.valid(newHorse) && MountSystem::GetSummonedHorse(rider) == newHorse &&
+        corpseDismissals == 0 && !ct::Current(old), "old corpse deadline unsummoned the rider's replacement horse");
+    Check(ecs::horse_corpse::Start(newHorse, rider), "new horse could not own its own corpse deadline");
+    CorpseRun(3000);
+    Check(g_registry.valid(horse) && !g_registry.valid(newHorse) && corpseDismissals == 1,
+        "new corpse deadline acted on the old horse");
+
+    Reset(); corpseFixture = true; rider = Character(); horse = Corpse(rider);
+    Check(ecs::horse_corpse::Start(horse, rider), "transferred rider fixture failed");
+    const auto newOwner = Character();
+    g_registry.get<ecs::HorseRider>(horse).rider = newOwner;
+    g_registry.get<ecs::SummonedHorse>(rider).horse = entt::null;
+    g_registry.emplace<ecs::SummonedHorse>(newOwner, horse);
+    CorpseRun(1500);
+    Check(g_registry.valid(horse) && MountSystem::GetSummonedHorse(newOwner) == horse && corpseDismissals == 0,
+        "captured rider deadline acted on a horse reassigned to another owner");
+
+    Reset(); corpseFixture = true; rider = Character(); horse = Corpse(rider);
+    Check(ecs::horse_corpse::Start(horse, rider), "recycled rider fixture failed");
+    const auto staleRiderTask = *ct::Read(horse, ct::Kind::Death);
+    g_registry.destroy(rider); const auto newRider = Character(), newRiderHorse = Corpse(newRider);
+    Check(newRider != rider && entt::to_entity(newRider) == entt::to_entity(rider), "rider fixture did not recycle entity generation");
+    CorpseRun(1500);
+    Check(g_registry.valid(newRiderHorse) && MountSystem::GetSummonedHorse(newRider) == newRiderHorse && corpseDismissals == 0 &&
+        !ct::Current(staleRiderTask), "old corpse deadline reached a replacement rider");
+
+    for (const int action : {0, 1, 2}) {
+        Reset(); corpseFixture = true; rider = Character(); horse = Corpse(rider);
+        Check(ecs::horse_corpse::Start(horse, rider), "cancelled corpse fixture failed");
+        const auto cancelled = *ct::Read(horse, ct::Kind::Death);
+        if (action == 0) ct::Cancel(horse, ct::Kind::Death);
+        if (action == 1) g_registry.remove<ct::State>(horse);
+        if (action == 2) g_registry.destroy(horse);
+        Check(!ct::Current(cancelled) && ct::Size() == 0, "corpse teardown kept an armed task");
+        CorpseRun(1500);
+        Check(corpseDismissals == 0 && g_registry.valid(rider), "cancelled corpse deadline still ran");
+    }
+    Reset(); corpseFixture = true; rider = Character(); horse = Corpse(rider);
+    Check(ecs::horse_corpse::Start(horse, rider), "recycled horse fixture failed");
+    const auto staleHorseTask = *ct::Read(horse, ct::Kind::Death);
+    g_registry.destroy(horse); const auto recycledHorse = Corpse(rider);
+    Check(recycledHorse != horse && entt::to_entity(recycledHorse) == entt::to_entity(horse), "horse fixture did not recycle entity generation");
+    CorpseRun(1500);
+    Check(g_registry.valid(recycledHorse) && MountSystem::GetSummonedHorse(rider) == recycledHorse && corpseDismissals == 0 &&
+        !ct::Current(staleHorseTask), "old corpse deadline reached a recycled horse");
+    Reset(); corpseFixture = true; rider = Character(); horse = Corpse(rider);
+    const auto unrelatedRider = Character();
+    Check(!ecs::horse_corpse::Start(horse, unrelatedRider) && !ecs::horse_corpse::Start(entt::null, rider) && ct::Size() == 0,
+        "invalid corpse owner created a deadline");
+    Reset();
+}
+}
+
 int main()
 {
     try {
         CHARACTER_MANAGER factory;
         DBManager database;
         MountFlightChecks();
+        HorseCorpseDeadlines();
         Reset();
         const auto growthOwner = Character();
         Check(PetSystem::SummonTyped(growthOwner, 34041, UINT64_C(0x10000000051), false, "Growth", 41),

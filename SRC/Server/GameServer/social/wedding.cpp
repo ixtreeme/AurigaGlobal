@@ -1,4 +1,6 @@
 #include "stdafx.h"
+#include "../ecs/services/MapInstanceService.hpp"
+#include "../ecs/services/MapActivityService.hpp"
 #include "../item/TypedDrops.hpp"
 #include "../ecs/systems/PointSystem.hpp"
 #include "../ecs/systems/MovementSystem.hpp"
@@ -8,7 +10,7 @@
 #include "desc_client.h"
 #include "desc_manager.h"
 #include "char_manager.h"
-#include "sectree_manager.h"
+#include "../ecs/services/MapWorld.hpp"
 #include "config.h"
 #include "char_interface.hpp"
 #include "wedding.h"
@@ -24,18 +26,6 @@
 namespace marriage
 {
 	using namespace std;
-
-	EVENTINFO(wedding_map_info)
-	{
-		entt::entity weddingMap { entt::null };
-		int iStep;
-
-		wedding_map_info()
-		: weddingMap( entt::null )
-		, iStep( 0 )
-		{
-		}
-	};
 
 	namespace
 	{
@@ -61,25 +51,18 @@ namespace marriage
 		}
 	}
 
-	EVENTFUNC(wedding_end_event)
+	int64_t WeddingEnd(ecs::activity::Handle task, const ecs::activity::Payload& payload)
 	{
-		wedding_map_info* info = dynamic_cast<wedding_map_info*>( event->info );
-
-		if ( info == nullptr)
-		{
-			LOG_ERROR("wedding_end_event> <Factor> Null pointer");
-			return 0;
-		}
-
-		const entt::entity map = info->weddingMap;
+		const entt::entity map = payload.owner;
 		auto* state = FindState(map);
 		// A cancelled or replaced callback cannot act on the map's successor.
-		if (!state || state->endEvent != event)
+		if (!state || state->destroying || state->endEvent != task || state->mapHandle != payload.map)
 			return 0;
 
-		if (info->iStep == 0)
+		if (payload.values[0] == 0)
 		{
-			++info->iStep;
+			auto values = payload.values; values[0] = 1;
+			if (!ecs::MapWorld::instance().Activities().SetValues(task, values)) return 0;
 			WeddingSystem::WarpAll(map);
 			return PASSES_PER_SEC(15);
 		}
@@ -98,29 +81,28 @@ namespace marriage
 	void SetEnded(entt::entity map)
 	{
 		auto* state = FindState(map);
-		if (!state)
+		if (!state || state->destroying || !ecs::MapInstances().Current(state->mapHandle))
 			return;
 
-		if (state->endEvent)
+		if (state->endEvent && ecs::MapWorld::instance().Activities().Valid(state->endEvent))
 		{
-			LOG_ERROR("WeddingMap::SetEnded - ALREADY EndEvent(m_pEndEvent={:x})", reinterpret_cast<uintptr_t>(state->endEvent.get()));
+			LOG_ERROR("WeddingMap::SetEnded - end activity already scheduled");
 			return;
 		}
 
-		wedding_map_info* info = AllocEventInfo<wedding_map_info>();
-
-		info->weddingMap = map;
-
-		state->endEvent = event_create(wedding_end_event, info, PASSES_PER_SEC(5));
+		ecs::activity::Payload payload;
+		payload.map = state->mapHandle; payload.owner = map; payload.kind = 2;
+		state->endEvent = ecs::MapWorld::instance().Activities().Schedule(std::move(payload),
+			ecs::MapActivityDeadline(PASSES_PER_SEC(5)), WeddingEnd);
 
 		const uint32_t pid1 = state->pid1;
 		const uint32_t pid2 = state->pid2;
+		const std::vector<entt::entity> members(state->members.begin(), state->members.end());
 
 #ifdef TEXTS_IMPROVEMENT
 		Notice(map, CHAT_TYPE_NOTICE, 704, "");
 #endif
 
-		const std::vector<entt::entity> members(state->members.begin(), state->members.end());
 		for (const entt::entity chEntity : members)
 		{
 			auto* current = FindState(map);
@@ -138,23 +120,12 @@ namespace marriage
 	}
 
 #ifdef TEXTS_IMPROVEMENT
-	struct FNotice
-	{
-		uint8_t m_type;
-		uint32_t m_idx;
-		const char * m_format;
-		FNotice(uint8_t type, uint32_t idx, const char * format) : m_type(type), m_idx(idx), m_format(format) {}
-
-		void operator() (entt::entity character) {
-			ecs::ChatSystem::SendNew(character, m_type, m_idx, "%s", m_format);
-		}
-	};
 
 	void Notice(entt::entity map, uint8_t type, uint32_t idx, const char * format, ...)
 	{
 		const auto* state = FindState(map);
-		if (!state)
-			return;
+        if (!state || state->destroying || !ecs::MapInstances().Current(state->mapHandle)) return;
+        const auto captured=state->mapHandle;
 
 		char chatbuf[256];
 		va_list args;
@@ -163,8 +134,12 @@ namespace marriage
 		va_end(args);
 
 		const std::vector<entt::entity> members(state->members.begin(), state->members.end());
-		FNotice f(type, idx, chatbuf);
-		std::for_each(members.begin(), members.end(), f);
+        for(const auto character:members) {
+            const auto* current=FindState(map);
+            if(!current||current->destroying||current->mapHandle!=captured||!ecs::MapInstances().Current(captured)) break;
+            if(!current->members.contains(character)||!ecs::PlayerRuntime::IsPC(character))continue;
+            ecs::ChatSystem::SendNew(character,type,idx,"%s",chatbuf);
+        }
 	}
 #endif
 
@@ -177,6 +152,9 @@ namespace marriage
 		const std::vector<entt::entity> members(state->members.begin(), state->members.end());
 		for (const entt::entity chEntity : members)
 		{
+			const auto* current = FindState(map);
+			if (!current || current->destroying) break;
+			if (!current->members.contains(chEntity)) continue;
 			if (ecs::PlayerRuntime::IsPC(chEntity))
 			{
 				ecs::MovementSystem::ExitToSavedLocation(chEntity);
@@ -392,14 +370,15 @@ namespace marriage
 			return entt::null;
 
 		const auto* state = g_registry.valid(it->second) ? g_registry.try_get<ecs::WeddingMapState>(it->second) : nullptr;
-		return state && state->mapIndex == dwMapIndex ? it->second : entt::null;
+		return state && state->mapIndex == dwMapIndex && ecs::MapInstances().Current(state->mapHandle) ? it->second : entt::null;
 	}
 
 	uint32_t WeddingManager::__CreateWeddingMap(uint32_t dwPID1, uint32_t dwPID2)
 	{
-		SECTREE_MANAGER& rkSecTreeMgr = SECTREE_MANAGER::instance();
+		ecs::MapWorld& mapWorld = ecs::MapWorld::instance();
 
-		uint32_t dwMapIndex = rkSecTreeMgr.CreatePrivateMap(WEDDING_MAP_INDEX);
+		const auto instance = ecs::MapInstances().Create(mapWorld.MapRuntime().Find(WEDDING_MAP_INDEX));
+		const auto dwMapIndex = instance.index;
 
 		if (!dwMapIndex)
 		{
@@ -410,6 +389,7 @@ namespace marriage
 		const entt::entity mapEntity = g_registry.create();
 		auto& state = g_registry.emplace<ecs::WeddingMapState>(mapEntity);
 		state.mapIndex = dwMapIndex;
+		state.mapHandle = instance.map;
 		state.pid1 = dwPID1;
 		state.pid2 = dwPID2;
 
@@ -418,22 +398,23 @@ namespace marriage
 
 
 		// LOCALE_SERVICE
-		LPSECTREE_MAP pkSectreeMap = rkSecTreeMgr.GetMap(dwMapIndex);
-		if (pkSectreeMap == nullptr) {
+		const auto* geometry = mapWorld.MapRuntime().GeometryOf(instance.map);
+		if (!geometry) {
 			return 0;
 		}
+		const auto baseX = geometry->baseX, baseY = geometry->baseY;
 		string st_weddingMapRegenFileName;
 		st_weddingMapRegenFileName.reserve(64);
 		st_weddingMapRegenFileName  = LocaleService_GetMapPath();
 		st_weddingMapRegenFileName += "/metin2_map_wedding_01/npc.json";
 
-		if (!regen_do(st_weddingMapRegenFileName.c_str(), dwMapIndex, pkSectreeMap->m_setting.iBaseX, pkSectreeMap->m_setting.iBaseY, entt::null, true))
+		if (!regen_do(st_weddingMapRegenFileName.c_str(), dwMapIndex, baseX, baseY, entt::null, true))
 		{
-			LOG_ERROR("CreateWeddingMap(pid1={}, pid2={}) / regen_do(fileName={}, mapIndex={}, basePos=({}, {})) FAILED", dwPID1, dwPID2, st_weddingMapRegenFileName.c_str(), dwMapIndex, pkSectreeMap->m_setting.iBaseX, pkSectreeMap->m_setting.iBaseY);
+			LOG_ERROR("CreateWeddingMap(pid1={}, pid2={}) / regen_do(fileName={}, mapIndex={}, basePos=({}, {})) FAILED", dwPID1, dwPID2, st_weddingMapRegenFileName.c_str(), dwMapIndex, baseX, baseY);
 		}
 		else
 		{
-			LOG_INFO("CreateWeddingMap(pid1={}, pid2={}) / regen_do(fileName={}, mapIndex={}, basePos=({}, {})) ok", dwPID1, dwPID2, st_weddingMapRegenFileName.c_str(), dwMapIndex, pkSectreeMap->m_setting.iBaseX, pkSectreeMap->m_setting.iBaseY);
+			LOG_INFO("CreateWeddingMap(pid1={}, pid2={}) / regen_do(fileName={}, mapIndex={}, basePos=({}, {})) ok", dwPID1, dwPID2, st_weddingMapRegenFileName.c_str(), dwMapIndex, baseX, baseY);
 		}
 		// END_OF_LOCALE_SERVICE
 
@@ -442,18 +423,22 @@ namespace marriage
 
 	void WeddingManager::DestroyWeddingMap(entt::entity mapEntity)
 	{
-		const auto* state = g_registry.valid(mapEntity) ? g_registry.try_get<ecs::WeddingMapState>(mapEntity) : nullptr;
-		if (!state)
+		auto* state = g_registry.valid(mapEntity) ? g_registry.try_get<ecs::WeddingMapState>(mapEntity) : nullptr;
+		if (!state || state->destroying)
 			return;
 
 		const uint32_t dwMapIndex = state->mapIndex;
+		const auto mapHandle = state->mapHandle;
+		state->destroying = true;
+		state->endEvent = {};
+		ecs::MapWorld::instance().Activities().CancelOwner(mapEntity);
 		LOG_INFO("DestroyWeddingMap(index={})", dwMapIndex);
 
 		WeddingSystem::DestroyAll(mapEntity);
 		auto it = m_mapWedding.find(dwMapIndex);
 		if (it != m_mapWedding.end() && it->second == mapEntity)
 			m_mapWedding.erase(it);
-		SECTREE_MANAGER::instance().DestroyPrivateMap(dwMapIndex);
+		ecs::MapInstances().Retire(mapHandle);
 		if (g_registry.valid(mapEntity))
 			g_registry.destroy(mapEntity);
 	}

@@ -27,7 +27,7 @@
 #include "../../core/utils.h"
 #include "../../entity/char_manager.h"
 #include "../../entity/mob_manager.h"
-#include "../../world/sectree_manager.h"
+#include "../SpatialHelpers.hpp"
 #include <algorithm>
 #include <cmath>
 #include <filesystem>
@@ -88,8 +88,8 @@ void LoadSettings() {
     }
 }
 bool AllowedMap(int32_t map) {
-    const auto* region = SECTREE_MANAGER::instance().GetMapRegion(map);
-    return map < 10000 && map_allow_find(map) && region && region->strMapName == "metin2_map_main_razor93";
+    const auto* region = ecs::MapWorld::instance().MapRuntime().Metadata().Region(map);
+    return map < 10000 && map_allow_find(map) && region && region->name == "metin2_map_main_razor93";
 }
 bool InReach(entt::entity worker, entt::entity plant) {
     const int64_t x = static_cast<int64_t>(ecs::PlayerRuntime::GetX(worker)) - ecs::PlayerRuntime::GetX(plant);
@@ -114,8 +114,8 @@ void Swing(entt::entity plant, entt::entity worker) {
             ecs::PlayerRuntime::GetPacketVID(plant), ecs::PlayerRuntime::GetPacketVID(worker), settings.interval);
 }
 bool GoodLocation(int32_t map, int32_t x, int32_t y) {
-    auto* sector = SECTREE_MANAGER::instance().Get(map, x, y);
-    if (!sector || (sector->GetAttribute(x,y) & (ATTR_BLOCK|ATTR_OBJECT|ATTR_BANPK))) return false;
+    const auto sector = ecs::SectorHandleAt(map, x, y);
+    if (!sector || (ecs::MapWorld::instance().TerrainOps().Get(sector,x,y) & (ATTR_BLOCK|ATTR_OBJECT|ATTR_BANPK))) return false;
     bool clear = true;
     auto inspect = [&](entt::entity e) {
         const auto* p = g_registry.try_get<ecs::Position>(e);
@@ -124,7 +124,7 @@ bool GoodLocation(int32_t map, int32_t x, int32_t y) {
         const int64_t dx = static_cast<int64_t>(p->x)-x, dy = static_cast<int64_t>(p->y)-y;
         if (dx*dx+dy*dy < 400LL*400) clear = false;
     };
-    sector->ForEachAround(inspect);
+    ecs::map::queries::ForEachAround(ecs::MapWorld::instance().MapRuntime(), g_registry, sector, inspect);
     return clear;
 }
 entt::entity Spawn(uint32_t race, int32_t map, int32_t x, int32_t y) {
@@ -226,13 +226,13 @@ void Tick(uint32_t now) {
     }
     if (!settings.enabled || !HerbalismRules::Due(now,nextSpawn)) return;
     nextSpawn = now + 10000;
-    const auto* region = SECTREE_MANAGER::instance().FindRegionByExactName("metin2_map_main_razor93");
+    const auto* region = ecs::MapWorld::instance().MapRuntime().Metadata().FindExact("metin2_map_main_razor93");
     if (!region || !AllowedMap(region->index)) return;
     for (uint32_t species=0; species<counts.size(); ++species) {
         const int missing = settings.population-counts[species];
         for (int i=0; i<missing; ++i) for (int attempt=0; attempt<30; ++attempt) {
-            auto x = number(region->sx/100+1,region->ex/100-1)*100;
-            auto y = number(region->sy/100+1,region->ey/100-1)*100;
+            auto x = number(region->MinX()/100+1,region->MaxX()/100-1)*100;
+            auto y = number(region->MinY()/100+1,region->MaxY()/100-1)*100;
             if (Spawn(HerbalismRules::FirstPlant+species,region->index,x,y) != entt::null) break;
         }
     }

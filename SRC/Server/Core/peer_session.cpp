@@ -139,10 +139,13 @@ void PeerSession::OnTlsHandshake(const boost::system::error_code & ec)
 
 void PeerSession::ResetSession()
 {
+	assert(!HasPendingIoWork() && "retire old I/O before reusing a session");
 	++m_generation;
 	m_bSessionDestroyed = false;
-	m_writePending = false;
-	m_writeChunk.clear();
+	m_stagedOutputBytes = 0;
+	m_writeQueue.clear();
+	m_ioWritePending = false;
+	m_ioWriteStopped = false;
 	m_ioConnected = false;
 	m_socketHandle = static_cast<socket_t>(INVALID_SOCKET);
 	m_tlsReady = false;
@@ -175,6 +178,11 @@ void PeerSession::CloseSocket()
 
 void PeerSession::CloseTransport()
 {
+	// The caller either owns a close-operation token on the I/O thread,
+	// or there is no pending I/O at all. The active write owns its buffer
+	// through its handler; only writes which have not started are dropped.
+	m_ioWriteStopped = true;
+	DiscardQueuedWrites();
 	boost::system::error_code ec;
 
 	if (m_tls)
@@ -301,7 +309,7 @@ void PeerSession::QueueOutput(const void * data, int size)
 
 void PeerSession::StartWrite()
 {
-	if (m_writePending || m_bSessionDestroyed || m_deletePending || !m_ioConnected)
+	if (m_bSessionDestroyed || m_deletePending || !m_ioConnected)
 		return;
 
 	// Output queued before the TLS stream is up waits in the buffer; the
@@ -311,54 +319,119 @@ void PeerSession::StartWrite()
 
 	const int bytes = m_lpOutputBuffer ? static_cast<int>(buffer_size(m_lpOutputBuffer)) : 0;
 
-	if (bytes <= 0)
+	if (bytes <= 0 || static_cast<std::size_t>(bytes) <= m_stagedOutputBytes)
 		return;
 
-	// The staging chunk is prepared on the game thread; the io thread only
-	// reads it while the write is in flight (m_writePending guards reuse).
+	// Submit only the new suffix, even if earlier writes are still awaiting
+	// their game-thread completion. No I/O handler touches the game buffer.
 	const char * readPoint = static_cast<const char *>(buffer_read_peek(m_lpOutputBuffer));
-	m_writeChunk.assign(readPoint, readPoint + bytes);
+	std::vector<char> chunk(readPoint + m_stagedOutputBytes, readPoint + bytes);
+	m_stagedOutputBytes = static_cast<std::size_t>(bytes);
 
-	m_writePending = true;
 	const uint64_t generation = m_generation;
 	m_pendingAsyncOps.fetch_add(1, std::memory_order_acq_rel);
 
-	auriga::net::PostIo([this, generation]() { ArmWrite(generation); });
+	auriga::net::PostIo([this, generation, chunk = std::move(chunk)]() mutable {
+		EnqueueWrite(generation, std::move(chunk));
+	});
 }
 
-void PeerSession::ArmWrite(uint64_t generation)
+void PeerSession::EnqueueWrite(uint64_t generation, std::vector<char> bytes)
 {
-	auto handler = [this, generation](const boost::system::error_code & ec, std::size_t bytes_transferred)
+	if (m_ioWriteStopped)
+	{
+		// This post still owns a token, even if close/write failure won the
+		// race. Retire it without touching a closed stream or game buffers.
+		QueueGameCompletion(generation, []() {});
+		return;
+	}
+	m_writeQueue.push_back({generation, std::move(bytes)});
+	ArmWrite();
+}
+
+void PeerSession::DiscardQueuedWrites()
+{
+	while (!m_writeQueue.empty())
+	{
+		const auto generation = m_writeQueue.front().generation;
+		m_writeQueue.pop_front();
+		QueueGameCompletion(generation, []() {});
+	}
+}
+
+void PeerSession::ArmWrite()
+{
+	if (m_ioWriteStopped || m_ioWritePending || m_writeQueue.empty())
+		return;
+
+	auto batch = std::move(m_writeQueue.front());
+	m_writeQueue.pop_front();
+	// Coalesce the burst which accumulated behind the active write. This
+	// retains batching without waiting for another simulation tick or
+	// issuing a TLS write for each small application packet.
+	std::size_t total = batch.bytes.size();
+	std::size_t merged = 0;
+	for (const auto& next : m_writeQueue)
+	{
+		if (next.generation != batch.generation)
+			break;
+		total += next.bytes.size();
+		++merged;
+	}
+	if (merged)
+	{
+		batch.bytes.reserve(total);
+		for (std::size_t i = 0; i < merged; ++i)
 		{
+			const auto& bytes = m_writeQueue.front().bytes;
+			batch.bytes.insert(batch.bytes.end(), bytes.begin(), bytes.end());
+			m_writeQueue.pop_front();
+		}
+		// One token now covers this aggregate operation; it still keeps the
+		// session alive until its game completion has been queued.
+		m_pendingAsyncOps.fetch_sub(static_cast<int>(merged), std::memory_order_acq_rel);
+	}
+	auto bytes = std::make_shared<std::vector<char>>(std::move(batch.bytes));
+	m_ioWritePending = true;
+	auto handler = [this, generation = batch.generation, bytes](const boost::system::error_code & ec, std::size_t bytes_transferred)
+		{
+			m_ioWritePending = false;
+			if (ec)
+			{
+				m_ioWriteStopped = true;
+				DiscardQueuedWrites();
+			}
+			else
+				ArmWrite();
+
+			// All I/O-side work precedes this handoff: once the game thread
+			// consumes the final token, it may delete the session immediately.
 			QueueGameCompletion(generation,
 				[this, ec, bytes_transferred]()
 				{
-					m_writePending = false;
 					OnWrite(ec, bytes_transferred);
 				});
 		};
 
 	if (m_tls)
-		boost::asio::async_write(m_tls->stream, boost::asio::buffer(m_writeChunk), std::move(handler));
+		boost::asio::async_write(m_tls->stream, boost::asio::buffer(*bytes), std::move(handler));
 	else
-		boost::asio::async_write(m_socket, boost::asio::buffer(m_writeChunk), std::move(handler));
+		boost::asio::async_write(m_socket, boost::asio::buffer(*bytes), std::move(handler));
 }
 
 void PeerSession::OnWrite(const boost::system::error_code & ec, std::size_t bytes)
 {
 	if (ec)
 	{
-		m_writeChunk.clear();
-
 		if (ec != boost::asio::error::operation_aborted)
 			OnPeerGone();
 		return;
 	}
 
-	OnBytesWritten(bytes);
-
+	assert(bytes <= m_stagedOutputBytes);
+	m_stagedOutputBytes -= bytes;
 	buffer_read_proceed(m_lpOutputBuffer, static_cast<int>(bytes));
-	m_writeChunk.clear();
+	OnBytesWritten(bytes);
 
 	if (buffer_size(m_lpOutputBuffer) > 0)
 		StartWrite();

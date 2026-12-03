@@ -1,5 +1,7 @@
 #include "TypedUniqueAccessories.hpp"
 #include "stdafx.h"
+#include "../ecs/services/MapLocationService.hpp"
+#include "../ecs/services/ActorLifetimeService.hpp"
 #include "../ecs/systems/CombatSystem.hpp"
 #include <Core/Logging.hpp>
 #include "../ecs/systems/PlayerRuntimeSystem.hpp"
@@ -233,7 +235,7 @@ namespace PartySystem
 {
 	using namespace std;
 
-	EVENTINFO(party_update_info)
+	struct party_update_info : ecs::timers::Data
 	{
 		entt::entity party { entt::null };
 
@@ -242,9 +244,9 @@ namespace PartySystem
 		}
 	};
 
-	EVENTFUNC(party_update_event)
+	int32_t party_update_event(ecs::timers::Context event, int32_t processing_time)
 	{
-		party_update_info* info = dynamic_cast<party_update_info*>( event->info );
+		party_update_info* info = dynamic_cast<party_update_info*>( event.Info() );
 
 		if ( info == nullptr)
 		{
@@ -255,15 +257,15 @@ namespace PartySystem
 		ecs::PartyState* state = Find(info->party);
 
 		// A cancelled or replaced callback cannot act on a recycled party.
-		if (!state || state->updateEvent != event)
+		if (!ecs::timers::Valid(event.handle) || !state || state->updateEvent != event.handle)
 			return 0;
 
 		const entt::entity leader = GetLeader(info->party);
 
 		if (leader != entt::null && ecs::PlayerRuntime::GetDesc(leader))
 			Update(info->party);
-
-		return PASSES_PER_SEC(3);
+        state = Find(info->party);
+        return ecs::timers::Valid(event.handle) && state && state->updateEvent == event.handle ? PASSES_PER_SEC(3) : 0;
 	}
 
 	bool IsValid(entt::entity party)
@@ -398,7 +400,7 @@ namespace PartySystem
 				return;
 		}
 
-		event_cancel(&state->updateEvent);
+		ecs::timers::Cancel(&state->updateEvent);
 
 		RemoveBonus(*state, party);
 
@@ -440,7 +442,7 @@ namespace PartySystem
 				else
 				{
 					CombatSystem::SetLastAttacked(member, dwTime);
-					ecs::PlayerRuntime::StartDestroyWhenIdleEvent(member);
+					ecs::actor_lifetime::StartIdle(member);
 				}
 
 				ecs::SocialSystem::SetParty(member, entt::null);
@@ -699,9 +701,14 @@ namespace PartySystem
 
 		if (state->isPCParty && !state->updateEvent)
 		{
-			party_update_info* info = AllocEventInfo<party_update_info>();
+			auto info = ecs::timers::MakeData<party_update_info>();
 			info->party = party;
-			state->updateEvent = event_create(party_update_event, info, PASSES_PER_SEC(3));
+            auto task = ecs::timers::Schedule(party_update_event, std::move(info), PASSES_PER_SEC(3));
+            state = Find(party);
+            if (!state || state->updateEvent || !ecs::IsCharacter(character)) { ecs::timers::Cancel(task); return; }
+            state->updateEvent = task;
+            it = state->members.find(ecs::PlayerRuntime::IsPC(character) ? ecs::PlayerRuntime::GetPlayerID(character) : ecs::PlayerRuntime::GetPacketVID(character));
+            if (it == state->members.end()) return;
 		}
 
 		LOG_TRACE("PARTY[{}] {} linked to party", state->leaderPID, ecs::PlayerRuntime::GetName(character).data());
@@ -1280,7 +1287,6 @@ namespace PartySystem
 		int n = 0;
 		int x[12], y[12];
 
-		SECTREE_MANAGER & s = SECTREE_MANAGER::instance();
 		const entt::entity lEntity = GetLeader(party);
 
 
@@ -1317,7 +1323,7 @@ namespace PartySystem
 		{
 			PIXEL_POSITION p;
 
-			if (s.GetMovablePosition(ecs::PlayerRuntime::GetMapIndex(lEntity), ecs::PlayerRuntime::GetX(lEntity) + xy [i][0], ecs::PlayerRuntime::GetY(lEntity) + xy[i][1], p))
+			if (ecs::map_location::FindMovable(ecs::PlayerRuntime::GetMapIndex(lEntity), ecs::PlayerRuntime::GetX(lEntity) + xy [i][0], ecs::PlayerRuntime::GetY(lEntity) + xy[i][1], p))
 			{
 				x[n] = p.x;
 				y[n] = p.y;

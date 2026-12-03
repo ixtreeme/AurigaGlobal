@@ -1,5 +1,6 @@
 
 #include "stdafx.h"
+#include "../ecs/SpatialHelpers.hpp"
 #include "../item/TypedDungeonEntry.hpp"
 #include "../mission_pass/MissionPassEvents.hpp"
 #include "../ecs/systems/PointSystem.hpp"
@@ -22,11 +23,11 @@
 #include "config.h"
 #include "desc.h"
 #include "party.h"
-#include "sectree_manager.h"
+#include "../ecs/services/MapWorld.hpp"
 #include "dungeon.h"
 #include "questmanager.h"
 #include "log.h"
-#include "event.h"
+#include "../ecs/services/DungeonActivityService.hpp"
 #include "../ecs/CharacterAccessors.hpp"
 
 namespace
@@ -98,103 +99,46 @@ namespace
         return (mapIndex >= kPrivateMin && mapIndex < kPrivateMax);
     }
 
-    // Iterate PCs on a mapIndex (same pattern as ValentineDungeon.cpp)
-    struct FForEachPC
+    inline void ChatToDungeon(entt::entity d, const char* fmt, ...)
     {
-        const std::function<void(entt::entity)>& fn;
-        void operator()(entt::entity ch)
-        {
-            if (!ecs::IsCharacter(ch) || !ecs::PlayerRuntime::IsPC(ch))
-                return;
-            fn(ch);
-        }
-    };
-
-    inline void ForEachPcOnMap(int32_t mapIndex, const std::function<void(entt::entity)>& fn)
-    {
-        LPSECTREE_MAP map = SECTREE_MANAGER::instance().GetMap(mapIndex);
-        if (!map)
-            return;
-
-        FForEachPC f{ fn };
-        map->for_each(f);
+        char buffer[512]; va_list ap; va_start(ap, fmt);
+        vsnprintf(buffer, sizeof(buffer), fmt, ap); va_end(ap);
+        ecs::ForEachDungeonPC(d, [&](entt::entity actor) { ecs::ChatSystem::Send(actor, CHAT_TYPE_INFO, "%s", buffer); });
     }
-
-    inline void ChatToMap(int32_t mapIndex, const char* fmt, ...)
-    {
-        char buf[512];
-        va_list ap;
-        va_start(ap, fmt);
-        vsnprintf(buf, sizeof(buf), fmt, ap);
-        va_end(ap);
-
-        ForEachPcOnMap(mapIndex, [&](entt::entity ch){
-                ecs::ChatSystem::Send(ch, CHAT_TYPE_INFO, "%s", buf);
-            });
-    }
-
-    template <typename TMap>
-    inline void CancelEvent(TMap& m, int32_t mapIndex)
-    {
-        auto it = m.find(mapIndex);
-        if (it == m.end())
-            return;
-        if (it->second)
-            event_cancel(&it->second);
-        m.erase(it);
-    }
-
-    EVENTINFO(nightmare_event_info)
-    {
-        int32_t mapIndex;
-    };
-
-    EVENTFUNC(nm_prepare_event);
-    EVENTFUNC(nm_end_event);
+    constexpr uint32_t kPrepareActivity = 0x1600, kEndActivity = 0x1601;
+    int64_t nm_prepare_event(ecs::activity::Handle, const ecs::activity::Payload&);
+    int64_t nm_end_event(ecs::activity::Handle, const ecs::activity::Payload&);
 
     struct CNightmareImpl
     {
-        std::unordered_map<int32_t, LPEVENT> m_evPrepare;
-        std::unordered_map<int32_t, LPEVENT> m_evEnd;
-
-        void CancelAll(int32_t mapIndex)
+        void CancelAll(entt::entity d)
         {
-            CancelEvent(m_evPrepare, mapIndex);
-            CancelEvent(m_evEnd, mapIndex);
+            ecs::CancelDungeonActivity(d, kPrepareActivity);
+            ecs::CancelDungeonActivity(d, kEndActivity);
         }
 
-        void ClearDungeon(int32_t mapIndex, bool exitLobby)
+        void ClearDungeon(entt::entity d, bool exitLobby)
         {
-            const entt::entity d = CDungeonManager::instance().FindByMapIndex(mapIndex);
-            if (d != entt::null)
-            {
-                DungeonSystem::KillAll(d);
-                DungeonSystem::ClearRegen(d);
-                if (exitLobby)
-                    DungeonSystem::ExitAllLobby(d, 1);
-            }
-            CancelAll(mapIndex);
+            if (!DungeonSystem::IsValid(d)) return;
+            const auto map = DungeonSystem::Find(d)->mapHandle;
+            CancelAll(d);
+            DungeonSystem::KillAll(d);
+            if (!ecs::DungeonMapCurrent(d, map)) return;
+            DungeonSystem::ClearRegen(d);
+            if (exitLobby)
+                DungeonSystem::ExitAllLobby(d, 1);
         }
 
-        void SchedulePrepare(int32_t mapIndex, int32_t delaySec)
-        {
-            CancelEvent(m_evPrepare, mapIndex);
-            nightmare_event_info* info = AllocEventInfo<nightmare_event_info>();
-            info->mapIndex = mapIndex;
-            m_evPrepare[mapIndex] = event_create(nm_prepare_event, info, PASSES_PER_SEC(delaySec));
-        }
+        void SchedulePrepare(entt::entity d, int32_t delaySec)
+        { ecs::ScheduleDungeonActivity(d, kPrepareActivity, PASSES_PER_SEC(delaySec), nm_prepare_event); }
+        void ScheduleEnd(entt::entity d, int32_t delaySec)
+        { ecs::ScheduleDungeonActivity(d, kEndActivity, PASSES_PER_SEC(delaySec), nm_end_event); }
 
-        void ScheduleEnd(int32_t mapIndex, int32_t delaySec)
+        void StartWave1(entt::entity d)
         {
-            CancelEvent(m_evEnd, mapIndex);
-            nightmare_event_info* info = AllocEventInfo<nightmare_event_info>();
-            info->mapIndex = mapIndex;
-            m_evEnd[mapIndex] = event_create(nm_end_event, info, PASSES_PER_SEC(delaySec));
-        }
-
-        void StartWave1(int32_t mapIndex)
-        {
-            const entt::entity d = CDungeonManager::instance().FindByMapIndex(mapIndex);
+            if (!DungeonSystem::IsValid(d)) return;
+            const auto map = DungeonSystem::Find(d)->mapHandle;
+            const int32_t mapIndex = DungeonSystem::GetMapIndex(d);
             if (d == entt::null)
                 return;
 
@@ -202,51 +146,60 @@ namespace
             DungeonSystem::SetFlag(d, kFlagStep, 0);
             DungeonSystem::SetFlag(d, kFlagStep1, 0);
 
-            for (int i = 0; i < 6; ++i)
+            for (int i = 0; i < 6 && ecs::DungeonMapCurrent(d, map); ++i)
                 DungeonSystem::SpawnMob(d, kWave1Vnum, kWavePos[i].x, kWavePos[i].y);
 
-            ChatToMap(mapIndex, "[Nightmare] Wave 1 started.");
+            ChatToDungeon(d, "[Nightmare] Wave 1 started.");
         }
 
-        void SpawnWave2(int32_t mapIndex)
+        void SpawnWave2(entt::entity d)
         {
-            const entt::entity d = CDungeonManager::instance().FindByMapIndex(mapIndex);
+            if (!DungeonSystem::IsValid(d)) return;
+            const auto map = DungeonSystem::Find(d)->mapHandle;
+            const int32_t mapIndex = DungeonSystem::GetMapIndex(d);
             if (d == entt::null)
                 return;
 
             DungeonSystem::SetFlag(d, kFlagStep, 6);
-            for (int i = 0; i < 6; ++i)
+            for (int i = 0; i < 6 && ecs::DungeonMapCurrent(d, map); ++i)
                 DungeonSystem::SpawnMob(d, kWave2Vnum, kWavePos[i].x, kWavePos[i].y);
 
-            ChatToMap(mapIndex, "[Nightmare] Wave 2 started.");
+            ChatToDungeon(d, "[Nightmare] Wave 2 started.");
         }
 
-        void SpawnWave3(int32_t mapIndex)
+        void SpawnWave3(entt::entity d)
         {
-            const entt::entity d = CDungeonManager::instance().FindByMapIndex(mapIndex);
+            if (!DungeonSystem::IsValid(d)) return;
+            const auto map = DungeonSystem::Find(d)->mapHandle;
+            const int32_t mapIndex = DungeonSystem::GetMapIndex(d);
             if (d == entt::null)
                 return;
 
             DungeonSystem::SetFlag(d, kFlagStep1, 6);
-            for (int i = 0; i < 6; ++i)
+            for (int i = 0; i < 6 && ecs::DungeonMapCurrent(d, map); ++i)
                 DungeonSystem::SpawnMob(d, kWave3Vnum, kWavePos[i].x, kWavePos[i].y);
 
-            ChatToMap(mapIndex, "[Nightmare] Wave 3 started.");
+            ChatToDungeon(d, "[Nightmare] Wave 3 started.");
         }
 
-        void SpawnBoss(int32_t mapIndex)
+        void SpawnBoss(entt::entity d)
         {
-            const entt::entity d = CDungeonManager::instance().FindByMapIndex(mapIndex);
+            if (!DungeonSystem::IsValid(d)) return;
+            const auto map = DungeonSystem::Find(d)->mapHandle;
+            const int32_t mapIndex = DungeonSystem::GetMapIndex(d);
             if (d == entt::null)
                 return;
 
             DungeonSystem::SpawnMob(d, kBossVnum, kBossX, kBossY);
-            ChatToMap(mapIndex, "[Nightmare] The boss has appeared!");
+            if (!ecs::DungeonMapCurrent(d, map)) return;
+            ChatToDungeon(d, "[Nightmare] The boss has appeared!");
         }
 
-        void Complete(int32_t mapIndex)
+        void Complete(entt::entity d)
         {
-            const entt::entity d = CDungeonManager::instance().FindByMapIndex(mapIndex);
+            if (!DungeonSystem::IsValid(d)) return;
+            const auto map = DungeonSystem::Find(d)->mapHandle;
+            const int32_t mapIndex = DungeonSystem::GetMapIndex(d);
             if (d == entt::null)
                 return;
 
@@ -255,10 +208,11 @@ namespace
 
             DungeonSystem::SetFlag(d, kFlagWasCompleted, 1);
 
-            CancelAll(mapIndex);
-            AurigaMissionPass::Events::Complete(mapIndex);
+            CancelAll(d);
+            ecs::CompleteDungeonRun(d);
 
             DungeonSystem::KillAll(d);
+            if (!ecs::DungeonMapCurrent(d, map)) return;
             DungeonSystem::ClearRegen(d);
 
             DungeonSystem::SpawnMob(d, kEntryNpcVnum, kExitNpcX, kExitNpcY);
@@ -267,35 +221,23 @@ namespace
             if (number(1, 100) <= bonus)
                 DungeonSystem::SpawnMob(d, kBonusMobVnum, kExitNpcX, kExitNpcY);
 
-            ChatToMap(mapIndex, "[Nightmare] Completed!");
+            ChatToDungeon(d, "[Nightmare] Completed!");
         }
     };
 
     CNightmareImpl s_nm;
 
-    EVENTFUNC(nm_prepare_event)
+    int64_t nm_prepare_event(ecs::activity::Handle handle, const ecs::activity::Payload& task)
     {
-        nightmare_event_info* info = (nightmare_event_info*)event->info;
-        if (!info)
-            return 0;
-
-        const int32_t mapIndex = info->mapIndex;
-        s_nm.m_evPrepare.erase(mapIndex);
-        s_nm.StartWave1(mapIndex);
+        if (!ecs::IsDungeonActivityCurrent(handle, task)) return 0;
+        s_nm.StartWave1(task.owner);
         return 0;
     }
-
-    EVENTFUNC(nm_end_event)
+    int64_t nm_end_event(ecs::activity::Handle handle, const ecs::activity::Payload& task)
     {
-        nightmare_event_info* info = (nightmare_event_info*)event->info;
-        if (!info)
-            return 0;
-
-        const int32_t mapIndex = info->mapIndex;
-        s_nm.m_evEnd.erase(mapIndex);
-
-        ChatToMap(mapIndex, "[Nightmare] Time is over. Exiting...");
-        s_nm.ClearDungeon(mapIndex, true);
+        if (!ecs::IsDungeonActivityCurrent(handle, task)) return 0;
+        ChatToDungeon(task.owner, "[Nightmare] Time is over. Exiting...");
+        if (ecs::IsDungeonActivityCurrent(handle, task)) s_nm.ClearDungeon(task.owner, true);
         return 0;
     }
 
@@ -389,8 +331,8 @@ void CNightmareDungeonRazor93::OnPlayerLogin(entt::entity character)
         DungeonSystem::SetFlag(d, kFlagFloor, 2);
         DungeonSystem::SetFlag(d, kFlagWasCompleted, 0);
 
-        s_nm.SchedulePrepare(idx, 1);
-        s_nm.ScheduleEnd(idx, kTimeLimitSeconds);
+        s_nm.SchedulePrepare(d, 1);
+        s_nm.ScheduleEnd(d, kTimeLimitSeconds);
     }
 }
 
@@ -416,7 +358,7 @@ void CNightmareDungeonRazor93::OnMobKilled(entt::entity killer, entt::entity vic
 
     if (vnum == kBossVnum)
     {
-        s_nm.Complete(idx);
+        s_nm.Complete(d);
         return;
     }
 
@@ -427,7 +369,7 @@ void CNightmareDungeonRazor93::OnMobKilled(entt::entity killer, entt::entity vic
         {
             DungeonSystem::SetFlag(d, kFlagStep2, --s);
             if (s == 0)
-                s_nm.SpawnWave2(idx);
+                s_nm.SpawnWave2(d);
         }
         return;
     }
@@ -439,7 +381,7 @@ void CNightmareDungeonRazor93::OnMobKilled(entt::entity killer, entt::entity vic
         {
             DungeonSystem::SetFlag(d, kFlagStep, --s);
             if (s == 0)
-                s_nm.SpawnWave3(idx);
+                s_nm.SpawnWave3(d);
         }
         return;
     }
@@ -451,7 +393,7 @@ void CNightmareDungeonRazor93::OnMobKilled(entt::entity killer, entt::entity vic
         {
             DungeonSystem::SetFlag(d, kFlagStep1, --s);
             if (s == 0)
-                s_nm.SpawnBoss(idx);
+                s_nm.SpawnBoss(d);
         }
         return;
     }
@@ -608,36 +550,26 @@ bool CNightmareDungeonRazor93::OnClickNpc(entt::entity character)
     DungeonSystem::SetFlag(d, kFlagFloor, 0); // OnPlayerLogin will initialize to floor 2 and schedule waves/timer
     DungeonSystem::SetFlag(d, kFlagWasCompleted, 0);
 
-        TypedDungeonEntryPlan plan;plan.dungeon=d;plan.cancel=[d]{CancelTypedDungeonPreflight(d);};plan.publish=[=]{
-    // Set cooldown and return location after the ticket has been spent
-    auto applyMember = [&](entt::entity m){
-            if (!ecs::PlayerRuntime::IsPC(m))
-                return;
-
-            SetCooldown(m);
-
-            // Save current position as return point for ExitAllLobby.
-            // When restarting from inside a completed instance, keep the original return point.
+        const auto paidLeaderPid = ecs::PlayerRuntime::GetPlayerID(character);
+        TypedDungeonEntryPlan plan;
+        plan.dungeon = d;
+        plan.x = 2113;
+        plan.y = 1729;
+        plan.cancel = [d] { CancelTypedDungeonPreflight(d); };
+        plan.beforeWarp = [=](entt::entity member) {
             if (!fromCompletedInside)
-                ecs::MovementSystem::SetWarpLocation(m, ecs::PlayerRuntime::GetMapIndex(m), (int32_t)(ecs::PlayerRuntime::GetX(m) / 100), (int32_t)(ecs::PlayerRuntime::GetY(m) / 100));
+                ecs::MovementSystem::SetWarpLocation(member, ecs::PlayerRuntime::GetMapIndex(member),
+                    ecs::PlayerRuntime::GetX(member) / 100, ecs::PlayerRuntime::GetY(member) / 100);
         };
-
-    if (party == entt::null)
-    {
-        applyMember(character);
-        DungeonSystem::Join_Coords(d, character, 2113, 1729, kOriginalMap);
-    }
-    else
-    {
-        PartySystem::ForEachOnMapMember(party, applyMember, originMapForWarp);
-        DungeonSystem::JoinParty_Coords(d, party, 2113, 1729, originMapForWarp);
-    }
-
-    // Clear rejoin flags for the leader (members will be set on logout if needed)
-    ClearRejoinFlags(character);
-
-    ecs::ChatSystem::Send(character, CHAT_TYPE_INFO, "[Nightmare] Entering...");
-        };return plan;
+        plan.entered = [=](entt::entity member) {
+            SetCooldown(member);
+            if (ecs::PlayerRuntime::GetPlayerID(member) == paidLeaderPid)
+            {
+                ClearRejoinFlags(member);
+                ecs::ChatSystem::Send(member, CHAT_TYPE_INFO, "[Nightmare] Entering...");
+            }
+        };
+        return plan;
     };
     if (!BeginTypedDungeonEntry(character,"dungeon.nightmare.entry",kEntryTicketCode,kEntryItemCount,[](entt::entity pc){return CheckLevel(pc) && CooldownRemain(pc)==0;},prepare))
         ecs::ChatSystem::Send(character,CHAT_TYPE_INFO,"A teljes csapatnak készen kell állnia, és a belépőnek a hátizsákban kell lennie.");

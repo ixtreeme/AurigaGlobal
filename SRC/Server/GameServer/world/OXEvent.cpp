@@ -21,6 +21,8 @@
 #include "log.h"
 #include "char_interface.hpp"
 #include "OXEvent.h"
+#include "../ecs/services/MapWorld.hpp"
+#include "../ecs/services/MapActivityService.hpp"
 #include "desc.h"
 #include <charconv>
 #include <limits>
@@ -31,26 +33,46 @@ bool IsOXPlayer(entt::entity e)
 {
     return ecs::PlayerRuntime::IsPC(e) && ecs::PlayerRuntime::GetMapIndex(e) == OXEVENT_MAP_INDEX;
 }
-struct ScopedOXFlag {
-    bool& flag;
-    explicit ScopedOXFlag(bool& value) : flag(value) { flag = true; }
-    ~ScopedOXFlag() { flag = false; }
-};
+bool CurrentOX(entt::entity owner, uint64_t revision) {
+    const auto* state = g_registry.valid(owner) ? g_registry.try_get<ecs::OXState>(owner) : nullptr;
+    return state && state->roundRevision == revision;
 }
-
-COXEventManager::~COXEventManager()
-{
-    event_cancel(&m_timedEvent);
+struct ScopedOXFlag {
+    entt::entity owner; bool ecs::OXState::* field;
+    ScopedOXFlag(entt::entity value, bool ecs::OXState::* member) : owner(value), field(member) {
+        g_registry.get<ecs::OXState>(owner).*field = true;
+    }
+    ~ScopedOXFlag() {
+        if (g_registry.valid(owner)) if (auto* state = g_registry.try_get<ecs::OXState>(owner)) state->*field = false;
+    }
+};
+void CancelOX(ecs::activity::Handle& handle) {
+    const auto previous = std::exchange(handle, {});
+    if (auto* world = ecs::MapWorld::instance_ptr()) world->Activities().Cancel(previous);
+}
+}
+ecs::OXState& COXEventManager::State() {
+    if (!g_registry.valid(state_) || !g_registry.all_of<ecs::OXState>(state_)) {
+        state_ = g_registry.create(); g_registry.emplace<ecs::OXState>(state_);
+    }
+    return g_registry.get<ecs::OXState>(state_);
+}
+COXEventManager::~COXEventManager() {
+    if (g_registry.valid(state_) && g_registry.all_of<ecs::OXState>(state_)) {
+        if (auto* world = ecs::MapWorld::instance_ptr()) world->Activities().CancelOwner(state_);
+        g_registry.destroy(state_);
+    }
 }
 
 bool COXEventManager::Initialize()
 {
-	event_cancel(&m_timedEvent);
-    ++m_roundRevision;
-    m_missed.clear();
-	m_participants.clear();
-	m_attenders.clear();
-	m_vec_quiz.clear();
+	CancelOX(State().timedEvent);
+    CancelOX(State().delayedClose);
+    ++State().roundRevision;
+    State().missed.clear();
+	State().participants.clear();
+	State().attenders.clear();
+	State().quiz.clear();
 
 	SetStatus(OXEVENT_FINISH);
 
@@ -61,9 +83,9 @@ void COXEventManager::Destroy()
 {
 	CloseEvent();
 
-	m_participants.clear();
-	m_attenders.clear();
-	m_vec_quiz.clear();
+	State().participants.clear();
+	State().attenders.clear();
+	State().quiz.clear();
 
 	SetStatus(OXEVENT_FINISH);
 }
@@ -95,6 +117,7 @@ OXEventStatus COXEventManager::GetStatus()
 
 void COXEventManager::SetStatus(OXEventStatus status)
 {
+    if (status == OXEVENT_OPEN) CancelOX(State().delayedClose);
 	uint8_t val = 0;
 
 	switch (status)
@@ -122,7 +145,7 @@ void COXEventManager::SetStatus(OXEventStatus status)
 
 bool COXEventManager::Enter(entt::entity pkChar)
 {
-    if (m_closing || !IsOXPlayer(pkChar)) return false;
+    if (State().closing || !IsOXPlayer(pkChar)) return false;
 	if (GetStatus() == OXEVENT_FINISH)
 	{
 		LOG_INFO("OXEVENT : map finished. but char enter. {}", ecs::PlayerRuntime::GetName(pkChar).data());
@@ -153,24 +176,24 @@ bool COXEventManager::Enter(entt::entity pkChar)
 
 bool COXEventManager::EnterAttender(entt::entity character)
 {
-    if (m_closing || !IsOXPlayer(character)) return false;
-    m_participants.insert(character);
-    m_attenders.insert(character);
-    m_missed.erase(character);
+    if (State().closing || !IsOXPlayer(character)) return false;
+    State().participants.insert(character);
+    State().attenders.insert(character);
+    State().missed.erase(character);
     return true;
 }
 
 bool COXEventManager::EnterAudience(entt::entity character)
 {
-    if (m_closing || !IsOXPlayer(character)) return false;
-    m_participants.insert(character);
+    if (State().closing || !IsOXPlayer(character)) return false;
+    State().participants.insert(character);
     return true;
 }
 
 bool COXEventManager::AddQuiz(unsigned char level, const char* pszQuestion, bool answer)
 {
-	if (m_vec_quiz.size() < (size_t) level + 1)
-		m_vec_quiz.resize(level + 1);
+	if (State().quiz.size() < (size_t) level + 1)
+		State().quiz.resize(level + 1);
 
 	struct tag_Quiz tmpQuiz;
 
@@ -178,7 +201,7 @@ bool COXEventManager::AddQuiz(unsigned char level, const char* pszQuestion, bool
 	strlcpy(tmpQuiz.Quiz, pszQuestion, sizeof(tmpQuiz.Quiz));
 	tmpQuiz.answer = answer;
 
-	m_vec_quiz[level].push_back(tmpQuiz);
+	State().quiz[level].push_back(tmpQuiz);
 	return true;
 }
 
@@ -186,7 +209,7 @@ bool COXEventManager::ShowQuizList(entt::entity character)
 {
     if (!ecs::PlayerRuntime::IsPC(character)) return false;
 #ifdef TEXTS_IMPROVEMENT
-    const auto quizzes = m_vec_quiz;
+    const auto quizzes = State().quiz;
     int count = 0;
     for (const auto& level : quizzes) for (const auto& quiz : level) {
         if (!ecs::PlayerRuntime::IsPC(character)) return false;
@@ -201,89 +224,65 @@ bool COXEventManager::ShowQuizList(entt::entity character)
 
 void COXEventManager::ClearQuiz()
 {
-	for (unsigned int i = 0; i < m_vec_quiz.size(); ++i)
+	for (unsigned int i = 0; i < State().quiz.size(); ++i)
 	{
-		m_vec_quiz[i].clear();
+		State().quiz[i].clear();
 	}
 
-	m_vec_quiz.clear();
+	State().quiz.clear();
 }
 
-EVENTINFO(OXEventInfoData)
-{
-	bool answer;
-    uint8_t stage { 0 };
-
-	OXEventInfoData()
-	: answer( false )
-	{
-	}
-};
-
-EVENTFUNC(oxevent_timer)
-{
-	OXEventInfoData* info = dynamic_cast<OXEventInfoData*>(event->info);
-
-	if ( info == nullptr)
-	{
-		LOG_ERROR("oxevent_timer> <Factor> Null pointer");
-		return 0;
-	}
-
-	switch (info->stage)
-	{
-		case 0:
+int64_t oxevent_timer(ecs::activity::Handle token, const ecs::activity::Payload& payload) {
+    const auto* state = g_registry.valid(payload.owner) ? g_registry.try_get<ecs::OXState>(payload.owner) : nullptr;
+    if (!state || state->timedEvent != token) return 0;
+    const auto revision = state->roundRevision;
+    const auto current = [&] {
+        const auto& maps=ecs::MapWorld::instance().MapRuntime();
+        return CurrentOX(payload.owner, revision) && maps.Valid(payload.map) && !maps.IsDraining(payload.map) &&
+            maps.Find(OXEVENT_MAP_INDEX)==payload.map && ecs::MapWorld::instance().Activities().Valid(token);
+    };
+    if(!current())return 0;
+    auto values = payload.values;
+    switch (values[0]) {
+    case 0:
 #ifdef TEXTS_IMPROVEMENT
-			SendNoticeNew(CHAT_TYPE_BIG_NOTICE, 0, OXEVENT_MAP_INDEX, 579, "");
+        SendNoticeNew(CHAT_TYPE_BIG_NOTICE, 0, OXEVENT_MAP_INDEX, 579, "");
 #endif
-			++info->stage;
-			return PASSES_PER_SEC(10);
-
-		case 1:
-			if (info->answer == true)
-			{
-				COXEventManager::instance().CheckAnswer(true);
-                if (event->is_force_to_end) return 0;
+        if (!current()) return 0;
+        values[0] = 1; ecs::MapWorld::instance().Activities().SetValues(token, values);
+        return PASSES_PER_SEC(10);
+    case 1:
+        COXEventManager::instance().CheckAnswer(values[1] != 0);
+        if (!current()) return 0;
 #ifdef TEXTS_IMPROVEMENT
-				SendNoticeNew(CHAT_TYPE_BIG_NOTICE, 0, OXEVENT_MAP_INDEX, 580, "");
+        SendNoticeNew(CHAT_TYPE_BIG_NOTICE, 0, OXEVENT_MAP_INDEX, values[1] ? 580 : 581, "");
+        if (!current()) return 0;
+        SendNoticeNew(CHAT_TYPE_BIG_NOTICE, 0, OXEVENT_MAP_INDEX, 582, "");
 #endif
-			}
-			else
-			{
-				COXEventManager::instance().CheckAnswer(false);
-                if (event->is_force_to_end) return 0;
+        if (!current()) return 0;
+        values[0] = 2; ecs::MapWorld::instance().Activities().SetValues(token, values);
+        return PASSES_PER_SEC(5);
+    case 2:
+        COXEventManager::instance().WarpToAudience();
+        if (!current()) return 0;
+        COXEventManager::instance().SetStatus(OXEVENT_CLOSE);
+        if (!current()) return 0;
 #ifdef TEXTS_IMPROVEMENT
-				SendNoticeNew(CHAT_TYPE_BIG_NOTICE, 0, OXEVENT_MAP_INDEX, 581, "");
+        SendNoticeNew(CHAT_TYPE_BIG_NOTICE, 0, OXEVENT_MAP_INDEX, 583, "");
 #endif
-			}
-
-if (event->is_force_to_end) return 0;
-#ifdef TEXTS_IMPROVEMENT
-			SendNoticeNew(CHAT_TYPE_BIG_NOTICE, 0, OXEVENT_MAP_INDEX, 582, "");
-#endif
-			++info->stage;
-			return PASSES_PER_SEC(5);
-		case 2:
-			COXEventManager::instance().WarpToAudience();
-			if (event->is_force_to_end) return 0;
-            COXEventManager::instance().SetStatus(OXEVENT_CLOSE);
-            if (event->is_force_to_end) return 0;
-#ifdef TEXTS_IMPROVEMENT
-			SendNoticeNew(CHAT_TYPE_BIG_NOTICE, 0, OXEVENT_MAP_INDEX, 583, "");
-#endif
-			info->stage = 0;
-			break;
-	}
-	return 0;
+        break;
+    }
+    if (g_registry.valid(payload.owner)) if (auto* currentState = g_registry.try_get<ecs::OXState>(payload.owner); currentState && currentState->timedEvent == token) currentState->timedEvent = {};
+    return 0;
 }
 
 bool COXEventManager::Quiz(unsigned char level, int timelimit)
 {
-    if (m_closing || m_vec_quiz.empty()) return false;
-    if (level >= m_vec_quiz.size()) level = static_cast<unsigned char>(m_vec_quiz.size() - 1);
-    if (m_vec_quiz[level].empty()) return false;
-    const int index = number(0, static_cast<int>(m_vec_quiz[level].size() - 1));
-    const auto quiz = m_vec_quiz[level][index];
+    if (State().closing || State().quiz.empty()) return false;
+    if (level >= State().quiz.size()) level = static_cast<unsigned char>(State().quiz.size() - 1);
+    if (State().quiz[level].empty()) return false;
+    const int index = number(0, static_cast<int>(State().quiz[level].size() - 1));
+    const auto quiz = State().quiz[level][index];
 #ifdef TEXTS_IMPROVEMENT
     uint32_t textID = 0;
     const auto* end = quiz.Quiz + std::strlen(quiz.Quiz);
@@ -295,20 +294,31 @@ bool COXEventManager::Quiz(unsigned char level, int timelimit)
 #endif
     if (timelimit < 0) timelimit = 30;
     const int seconds = std::clamp(timelimit, 15, std::numeric_limits<int>::max() / std::max(1, passes_per_sec)) - 15;
-    event_cancel(&m_timedEvent);
-    ++m_roundRevision;
-    auto* info = AllocEventInfo<OXEventInfoData>();
-    info->answer = quiz.answer;
-    m_timedEvent = event_create(oxevent_timer, info, PASSES_PER_SEC(seconds));
-    const LPEVENT current = m_timedEvent;
-    m_vec_quiz[level].erase(m_vec_quiz[level].begin() + index);
+    CancelOX(State().timedEvent);
+    CancelOX(State().delayedClose);
+    ++State().roundRevision;
+    auto& activities = ecs::MapWorld::instance().Activities();
+    ecs::activity::Payload payload;
+    payload.owner = state_; payload.map = ecs::MapWorld::instance().MapRuntime().Find(OXEVENT_MAP_INDEX);
+    payload.kind = 4; payload.values[1] = quiz.answer;
+    if (!payload.map || ecs::MapWorld::instance().MapRuntime().IsDraining(payload.map)) return false;
+    const auto map=payload.map;
+    State().timedEvent = activities.Schedule(std::move(payload), ecs::MapActivityDeadline(PASSES_PER_SEC(seconds)), oxevent_timer);
+    const auto current = State().timedEvent;
+    const auto owner = state_;
+    State().quiz[level].erase(State().quiz[level].begin() + index);
+    const auto currentQuiz=[&] {
+        const auto* state=g_registry.valid(owner)?g_registry.try_get<ecs::OXState>(owner):nullptr;
+        const auto& maps=ecs::MapWorld::instance().MapRuntime();
+        return state&&state->timedEvent==current&&activities.Valid(current)&&maps.Valid(map)&&!maps.IsDraining(map);
+    };
     SetStatus(OXEVENT_QUIZ);
 #ifdef TEXTS_IMPROVEMENT
-    if (current != m_timedEvent || current->is_force_to_end) return true;
+    if (!currentQuiz()) return true;
     SendNoticeNew(CHAT_TYPE_BIG_NOTICE, 0, OXEVENT_MAP_INDEX, 584, "");
-    if (current != m_timedEvent || current->is_force_to_end) return true;
+    if (!currentQuiz()) return true;
     SendNoticeNew(CHAT_TYPE_BIG_NOTICE, 0, OXEVENT_MAP_INDEX, textID, "");
-    if (current != m_timedEvent || current->is_force_to_end) return true;
+    if (!currentQuiz()) return true;
     SendNoticeNew(CHAT_TYPE_BIG_NOTICE, 0, OXEVENT_MAP_INDEX, 585, "");
 #endif
     return true;
@@ -316,27 +326,28 @@ bool COXEventManager::Quiz(unsigned char level, int timelimit)
 
 bool COXEventManager::CheckAnswer(bool answer)
 {
-    if (m_checkingAnswer || m_closing || m_attenders.empty()) return true;
-    ScopedOXFlag checking(m_checkingAnswer);
-    const auto revision = m_roundRevision;
-    const auto attenders = m_attenders;
-    m_missed.clear();
+    if (State().checkingAnswer || State().closing || State().attenders.empty()) return true;
+    ScopedOXFlag checking(state_, &ecs::OXState::checkingAnswer);
+    const auto revision = State().roundRevision;
+    const auto owner = state_;
+    const auto attenders = State().attenders;
+    State().missed.clear();
     const int left = answer ? 896600 : 892600;
     const int right = answer ? 900300 : 896300;
     for (const auto character : attenders) {
-        if (revision != m_roundRevision) break;
-        if (!m_attenders.contains(character)) continue;
+        if (!CurrentOX(owner, revision)) break;
+        if (!State().attenders.contains(character)) continue;
         if (!IsOXPlayer(character)) {
-            m_attenders.erase(character);
-            m_participants.erase(character);
-            m_missed.erase(character);
+            State().attenders.erase(character);
+            State().participants.erase(character);
+            State().missed.erase(character);
             continue;
         }
         const auto x = ecs::PlayerRuntime::GetX(character), y = ecs::PlayerRuntime::GetY(character);
         if (x < left || x > right || y < 22900 || y > 26400) {
             // Commit elimination before publishing a callback-capable effect.
-            m_attenders.erase(character);
-            m_missed.insert(character);
+            State().attenders.erase(character);
+            State().missed.insert(character);
             NetworkSyncSystem::BroadcastEffect(g_registry, character, SE_FAIL);
             continue;
         }
@@ -354,7 +365,7 @@ bool COXEventManager::CheckAnswer(bool answer)
         buffer.write(&packet, sizeof(packet));
         buffer.write(chat, length);
         ecs::ViewSystem::PacketView(character, buffer.read_peek(), buffer.size());
-        if (revision == m_roundRevision && m_attenders.contains(character) && IsOXPlayer(character))
+        if (CurrentOX(owner, revision) && State().attenders.contains(character) && IsOXPlayer(character))
             NetworkSyncSystem::BroadcastEffect(g_registry, character, SE_SUCCESS);
     }
     return true;
@@ -362,27 +373,57 @@ bool COXEventManager::CheckAnswer(bool answer)
 
 void COXEventManager::WarpToAudience()
 {
-    const auto revision = m_roundRevision;
-    const auto missed = std::exchange(m_missed, {});
+    const auto revision = State().roundRevision;
+    const auto owner = state_;
+    const auto missed = std::exchange(State().missed, {});
     constexpr int32_t positions[4][2] = {{896300,28900},{890900,28100},{896600,20500},{902500,28100}};
     for (const auto character : missed) {
-        if (revision != m_roundRevision) break;
-        if (!m_participants.contains(character) || !IsOXPlayer(character)) continue;
+        if (!CurrentOX(owner, revision)) break;
+        if (!State().participants.contains(character) || !IsOXPlayer(character)) continue;
         const auto& position = positions[number(0, 3)];
         ecs::MovementSystem::Show(character, OXEVENT_MAP_INDEX, position[0], position[1]);
     }
 }
 
+bool COXEventManager::ScheduleClose(int64_t delay)
+{
+    const auto map = ecs::MapWorld::instance().MapRuntime().Find(OXEVENT_MAP_INDEX);
+    if (!map || ecs::MapWorld::instance().MapRuntime().IsDraining(map)) return false;
+    CancelOX(State().delayedClose);
+    ecs::activity::Payload payload;
+    payload.map = map; payload.owner = state_; payload.kind = 0x2101;
+    payload.values[0] = static_cast<int64_t>(State().roundRevision);
+    State().delayedClose = ecs::MapWorld::instance().Activities().Schedule(
+        payload, ecs::MapActivityDeadline(delay),
+        [](ecs::activity::Handle token, const ecs::activity::Payload& task) -> int64_t {
+            const auto* state = g_registry.valid(task.owner) ? g_registry.try_get<ecs::OXState>(task.owner) : nullptr;
+            const auto& maps = ecs::MapWorld::instance().MapRuntime();
+            if (!state || state->delayedClose != token || !CurrentOX(task.owner, static_cast<uint64_t>(task.values[0])) ||
+                !maps.Valid(task.map) || maps.IsDraining(task.map) || maps.Find(OXEVENT_MAP_INDEX) != task.map ||
+                COXEventManager::instance().StateEntity() != task.owner) return 0;
+            COXEventManager::instance().CloseEvent();
+            return 0;
+        },
+        [](ecs::activity::Handle token, const ecs::activity::Payload& task) {
+            if (g_registry.valid(task.owner)) if (auto* state = g_registry.try_get<ecs::OXState>(task.owner);
+                state && state->delayedClose == token) state->delayedClose = {};
+        });
+    return bool(State().delayedClose);
+}
+
 bool COXEventManager::CloseEvent()
 {
-    if (m_closing) return true;
-    ScopedOXFlag closing(m_closing);
-    event_cancel(&m_timedEvent);
-    ++m_roundRevision;
-    const auto participants = std::exchange(m_participants, {});
-    m_attenders.clear();
-    m_missed.clear();
+    if (State().closing) return true;
+    ScopedOXFlag closing(state_, &ecs::OXState::closing);
+    CancelOX(State().timedEvent);
+    CancelOX(State().delayedClose);
+    ++State().roundRevision;
+    const auto owner = state_; const auto revision = State().roundRevision;
+    const auto participants = std::exchange(State().participants, {});
+    State().attenders.clear();
+    State().missed.clear();
     for (const auto character : participants) {
+        if (!CurrentOX(owner, revision)) break;
         if (!IsOXPlayer(character)) continue;
         const auto empire = ecs::PlayerRuntime::GetEmpire(character);
         ecs::MovementSystem::WarpSet(character, EMPIRE_START_X(empire), EMPIRE_START_Y(empire));
@@ -392,11 +433,12 @@ bool COXEventManager::CloseEvent()
 
 bool COXEventManager::LogWinner()
 {
-    const auto revision = m_roundRevision;
-    const auto attenders = m_attenders;
+    const auto revision = State().roundRevision;
+    const auto owner = state_;
+    const auto attenders = State().attenders;
     for (const auto character : attenders) {
-        if (revision != m_roundRevision) break;
-        if (m_attenders.contains(character) && IsOXPlayer(character))
+        if (!CurrentOX(owner, revision)) break;
+        if (State().attenders.contains(character) && IsOXPlayer(character))
             LogManager::instance().CharLog(character, 0, "OXEVENT", "LastManStanding");
     }
     return true;
@@ -404,8 +446,8 @@ bool COXEventManager::LogWinner()
 
 uint32_t COXEventManager::GetAttenderCount()
 {
-    std::erase_if(m_attenders, [](entt::entity character) { return !IsOXPlayer(character); });
-    return static_cast<uint32_t>(m_attenders.size());
+    std::erase_if(State().attenders, [](entt::entity character) { return !IsOXPlayer(character); });
+    return static_cast<uint32_t>(State().attenders.size());
 }
 
 bool COXEventManager::QueueTypedReward(entt::entity issuer,std::string_view contentCode,std::uint16_t refinement,std::uint32_t count)
@@ -413,7 +455,7 @@ bool COXEventManager::QueueTypedReward(entt::entity issuer,std::string_view cont
     namespace item=auriga::item;
     namespace Player=ecs::PlayerRuntime;
     if (!IsOXPlayer(issuer) || Player::GetGMLevel(issuer)<GM_IMPLEMENTOR ||
-        GetStatus()!=OXEVENT_CLOSE || m_rewarding || m_closing || !count)
+        GetStatus()!=OXEVENT_CLOSE || State().rewarding || State().closing || !count)
         return false;
 
     const auto catalog=item::runtime::CurrentCatalog();
@@ -423,7 +465,7 @@ bool COXEventManager::QueueTypedReward(entt::entity issuer,std::string_view cont
     if (entry==entries.end() || entry->second.base.retired) return false;
 
     std::vector<std::uint32_t> recipients;
-    for (const auto character:m_attenders)
+    for (const auto character:State().attenders)
     {
         if (!IsOXPlayer(character)) continue;
 #ifdef ENABLE_BLOCK_MULTIFARM
@@ -436,15 +478,18 @@ bool COXEventManager::QueueTypedReward(entt::entity issuer,std::string_view cont
     if (RAND_bytes(request.data(),static_cast<int>(request.size()))!=1) return false;
 
     const auto key=entry->first;
-    m_rewarding=true;
+    State().rewarding=true;
+    const auto owner = state_;
     const bool submitted=item::runtime::ItemStore::Instance().Submit(
-        [this,issuer,key,refinement,count,request,recipients=std::move(recipients)](CAsyncSQL& sql,const item::ItemCatalog& current)
+        [owner,issuer,key,refinement,count,request,recipients=std::move(recipients)](CAsyncSQL& sql,const item::ItemCatalog& current)
             -> item::runtime::ItemStore::Completion
         {
             const auto result=item::persistence::EnqueueCharacterNativeAwards(sql,current,recipients,request,key,refinement,count);
-            return [this,issuer,result]
+            return [owner,issuer,result]
             {
-                m_rewarding=false;
+                auto* state = g_registry.valid(owner) ? g_registry.try_get<ecs::OXState>(owner) : nullptr;
+                if (!state) return;
+                state->rewarding=false;
                 if (result)
                 {
                     LOG_INFO("OX typed reward: {} account awards queued",*result);
@@ -459,7 +504,7 @@ bool COXEventManager::QueueTypedReward(entt::entity issuer,std::string_view cont
                 }
             };
         });
-    if (!submitted) m_rewarding=false;
+    if (!submitted && g_registry.valid(owner)) if (auto* state = g_registry.try_get<ecs::OXState>(owner)) state->rewarding=false;
     return submitted;
 }
 

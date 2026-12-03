@@ -29,7 +29,7 @@
 
 #include "config.h"
 #include "questmanager.h"
-#include "sectree_manager.h"
+#include "../ecs/services/MapWorld.hpp"
 #include "char_interface.hpp"
 #include "char_manager.h"
 #include "../ecs/CharacterAccessors.hpp"
@@ -205,7 +205,7 @@ namespace quest
             return 0;
         }
         int32_t lMapIndex = static_cast<int32_t>(lua_tonumber(L, 1));
-        const TMapRegion * region = SECTREE_MANAGER::instance().GetMapRegion(lMapIndex);
+        const ecs::map::Definition * region = ecs::MapWorld::instance().MapRuntime().Metadata().Region(lMapIndex);
         if (!region)
         {
             sys_err("invalid map index {}", lMapIndex);
@@ -213,14 +213,14 @@ namespace quest
         }
         int32_t x = static_cast<int32_t>(lua_tonumber(L, 2));
         int32_t y = static_cast<int32_t>(lua_tonumber(L, 3));
-        if (x > region->ex - region->sx)
+        if (x > region->MaxX() - region->MinX())
         {
-            sys_err("x coordinate overflow max: {} input: {}", region->ex - region->sx, x);
+            sys_err("x coordinate overflow max: {} input: {}", region->MaxX() - region->MinX(), x);
             return 0;
         }
-        if (y > region->ey - region->sy)
+        if (y > region->MaxY() - region->MinY())
         {
-            sys_err("y coordinate overflow max: {} input: {}", region->ey - region->sy, y);
+            sys_err("y coordinate overflow max: {} input: {}", region->MaxY() - region->MinY(), y);
             return 0;
         }
 		ecs::MovementSystem::SetWarpLocation(chEntity, lMapIndex, x, y);
@@ -301,7 +301,7 @@ namespace quest
             return 0;
         }
         int32_t lMapIndex = static_cast<int32_t>(lua_tonumber(L, 1));
-        const TMapRegion * region = SECTREE_MANAGER::instance().GetMapRegion(lMapIndex);
+        const ecs::map::Definition * region = ecs::MapWorld::instance().MapRuntime().Metadata().Region(lMapIndex);
         if (!region)
         {
             sys_err("invalid map index {}", lMapIndex);
@@ -309,18 +309,18 @@ namespace quest
         }
         int x = (int) lua_tonumber(L, 2);
         int y = (int) lua_tonumber(L, 3);
-        if (x > region->ex - region->sx)
+        if (x > region->MaxX() - region->MinX())
         {
-            sys_err("x coordinate overflow max: {} input: {}", region->ex - region->sx, x);
+            sys_err("x coordinate overflow max: {} input: {}", region->MaxX() - region->MinX(), x);
             return 0;
         }
-        if (y > region->ey - region->sy)
+        if (y > region->MaxY() - region->MinY())
         {
-            sys_err("y coordinate overflow max: {} input: {}", region->ey - region->sy, y);
+            sys_err("y coordinate overflow max: {} input: {}", region->MaxY() - region->MinY(), y);
             return 0;
         }
-        const int32_t warpX = region->sx + x;
-        const int32_t warpY = region->sy + y;
+        const int32_t warpX = region->MinX() + x;
+        const int32_t warpY = region->MinY() + y;
         entt::entity e = CQuestManager::instance().GetPCEntity(L);
         if (auto* warpPos = ECS_TryGet<ecs::WarpPosition>(e))
         {
@@ -549,14 +549,14 @@ namespace quest
 		if (const auto* pos = ECS_TryGet<ecs::Position>(e))
 		{
 			const auto* mapIndex = ECS_TryGet<ecs::MapIndex>(e);
-			LPSECTREE_MAP pMap = mapIndex ? SECTREE_MANAGER::instance().GetMap(mapIndex->value) : nullptr;
-			lua_pushnumber(L, pMap ? ((pos->x - pMap->m_setting.iBaseX) / 100) : (pos->x / 100));
+			const ecs::map::Geometry* pMap = mapIndex ? ecs::MapWorld::instance().MapRuntime().GeometryOf(mapIndex->value) : nullptr;
+			lua_pushnumber(L, pMap ? ((pos->x - pMap->baseX) / 100) : (pos->x / 100));
 			return 1;
 		}
 		const entt::entity character = CQuestManager::instance().GetCurrentPCEntity();
-		LPSECTREE_MAP pMap = SECTREE_MANAGER::instance().GetMap(ecs::PlayerRuntime::GetMapIndex(character));
+		const ecs::map::Geometry* pMap = ecs::MapWorld::instance().MapRuntime().GeometryOf(ecs::PlayerRuntime::GetMapIndex(character));
 		const int32_t x = ecs::PlayerRuntime::GetX(character);
-		lua_pushnumber(L, pMap ? ((x - pMap->m_setting.iBaseX) / 100) : (x / 100));
+		lua_pushnumber(L, pMap ? ((x - pMap->baseX) / 100) : (x / 100));
 		return 1;
 	}
 
@@ -567,14 +567,14 @@ namespace quest
 		if (const auto* pos = ECS_TryGet<ecs::Position>(e))
 		{
 			const auto* mapIndex = ECS_TryGet<ecs::MapIndex>(e);
-			LPSECTREE_MAP pMap = mapIndex ? SECTREE_MANAGER::instance().GetMap(mapIndex->value) : nullptr;
-			lua_pushnumber(L, pMap ? ((pos->y - pMap->m_setting.iBaseY) / 100) : (pos->y / 100));
+			const ecs::map::Geometry* pMap = mapIndex ? ecs::MapWorld::instance().MapRuntime().GeometryOf(mapIndex->value) : nullptr;
+			lua_pushnumber(L, pMap ? ((pos->y - pMap->baseY) / 100) : (pos->y / 100));
 			return 1;
 		}
 		const entt::entity character = CQuestManager::instance().GetCurrentPCEntity();
-		LPSECTREE_MAP pMap = SECTREE_MANAGER::instance().GetMap(ecs::PlayerRuntime::GetMapIndex(character));
+		const ecs::map::Geometry* pMap = ecs::MapWorld::instance().MapRuntime().GeometryOf(ecs::PlayerRuntime::GetMapIndex(character));
 		const int32_t y = ecs::PlayerRuntime::GetY(character);
-		lua_pushnumber(L, pMap ? ((y - pMap->m_setting.iBaseY) / 100) : (y / 100));
+		lua_pushnumber(L, pMap ? ((y - pMap->baseY) / 100) : (y / 100));
 		return 1;
 	}
 
@@ -1253,7 +1253,7 @@ namespace quest
         AffectSystem::RemoveAffect(chEntity, AFFECT_MOUNT);
         AffectSystem::RemoveAffect(chEntity, AFFECT_MOUNT_BONUS);
 #ifdef ENABLE_NEWSTUFF
-        if (g_NoMountAtGuildWar && ecs::SocialSystem::GetWarMap(chEntity))
+        if (g_NoMountAtGuildWar && ecs::SocialSystem::GetWarMap(chEntity) != entt::null)
         {
             if (MountSystem::IsRiding(chEntity))
                 MountSystem::StopRiding(chEntity);
@@ -1416,8 +1416,8 @@ namespace quest
 	{
 		// migrated from CHARACTER::GetWarMap
 		const entt::entity e = CQuestManager::instance().GetPCEntity(L);
-		CWarMap* pWarMap = ecs::SocialSystem::GetWarMap(e);
-		lua_pushnumber(L, pWarMap ? pWarMap->GetMapIndex() : 0);
+		const auto warMap = ecs::SocialSystem::GetWarMap(e);
+		lua_pushnumber(L, warMap != entt::null ? WarMapSystem::GetMapIndex(warMap) : 0);
 		return 1;
 	}
 
@@ -1719,7 +1719,7 @@ namespace quest
 
 						PIXEL_POSITION pos;
 
-						if (SECTREE_MANAGER::instance().GetCenterPositionOfMap(pkCCI->lMapIndex, pos)) {
+						if (ecs::MapWorld::instance().MapRuntime().Metadata().Center(pkCCI->lMapIndex, pos)) {
 #ifdef TEXTS_IMPROVEMENT
 						ecs::ChatSystem::SendNew(e, CHAT_TYPE_INFO, 737, "%d#%d", pos.x, pos.y);
 #endif
@@ -2659,7 +2659,7 @@ teleport_area:
 	{
 		// migrated from CHARACTER::GetArena
 		const entt::entity e = CQuestManager::instance().GetPCEntity(L);
-		lua_pushboolean(L, ecs::SocialSystem::GetWarMap(e) != nullptr ? 1 : 0);
+		lua_pushboolean(L, ecs::SocialSystem::GetWarMap(e) != entt::null ? 1 : 0);
 		return 1;
 	}
 

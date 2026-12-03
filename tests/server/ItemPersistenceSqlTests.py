@@ -19,6 +19,7 @@ def main():
     parser.add_argument("--mariadb-bin", type=Path, required=True)
     parser.add_argument("--test-executable", type=Path, required=True)
     parser.add_argument("--work-dir", type=Path, required=True)
+    parser.add_argument("--dungeon-arrivals", action="store_true")
     args = parser.parse_args()
     token = uuid.uuid4().hex
     sandbox = Sandbox((Path(os.environ['AURIGA_ITEM_SQL_TEST_ROOT']) / 'ItemPersistenceSqlTests' if os.environ.get('AURIGA_ITEM_SQL_TEST_ROOT') else args.work_dir) / token, args.mariadb_bin)
@@ -70,6 +71,7 @@ def main():
         paths.append(ROOT / "db/migrations/item_instance/041_native_runtime.sql")
         paths.append(ROOT / "db/migrations/item_instance/042_native_item_awards.sql")
         paths.append(ROOT / "db/migrations/item_instance/043_live_mob_drops.sql")
+        paths.append(ROOT / "db/migrations/item_instance/060_dungeon_entry_destination.sql")
         sandbox.client.query("CREATE TABLE player.player(id INT UNSIGNED PRIMARY KEY, name VARCHAR(24) NOT NULL DEFAULT '', exp INT UNSIGNED NOT NULL DEFAULT 0, skill_point SMALLINT NOT NULL DEFAULT 0, sub_skill_point SMALLINT NOT NULL DEFAULT 0, horse_skill_point SMALLINT NOT NULL DEFAULT 0, skill_level BLOB NULL) ENGINE=InnoDB")
         sandbox.client.query("CREATE TABLE player.player_deleted LIKE player.player")
         sandbox.client.query("ALTER TABLE player.player ADD gold BIGINT UNSIGNED NOT NULL DEFAULT 0, ADD account_id INT UNSIGNED NOT NULL DEFAULT 0, ADD alignment INT UNSIGNED NOT NULL DEFAULT 0, ADD level TINYINT UNSIGNED NOT NULL DEFAULT 1, ADD level_step TINYINT UNSIGNED NOT NULL DEFAULT 0, ADD stat_point SMALLINT NOT NULL DEFAULT 0, ADD random_hp SMALLINT NOT NULL DEFAULT 0, ADD random_sp SMALLINT NOT NULL DEFAULT 0")
@@ -114,11 +116,12 @@ def main():
         sandbox.client.query("GRANT INSERT,UPDATE,DELETE ON player.item_mission_event TO 'item_writer'@'localhost'")
         sandbox.client.query("GRANT INSERT,DELETE ON player.item_mission_watch TO 'item_writer'@'localhost'")
         sandbox.client.query("GRANT INSERT,UPDATE ON player.item_native_award TO 'item_writer'@'localhost'")
+        sandbox.client.query("GRANT INSERT,UPDATE ON player.item_dungeon_entry TO 'item_writer'@'localhost'")
         metadata = {"version": sandbox.client.query("SELECT VERSION()")[0][0],
                     "owned_datadir_verified": True, "catalog_select_only": True,
                     "catalog_drafts": sum(path.parent.name=='item_combat' for path in paths), "instance_schema": 1}
         (sandbox.work / "environment.json").write_text(json.dumps(metadata, indent=2) + "\n", encoding="utf-8")
-        result = subprocess.run([str(args.test_executable.resolve()), "--owned-sandbox"],
+        result = subprocess.run([str(args.test_executable.resolve()), "--owned-dungeon-arrivals" if args.dungeon_arrivals else "--owned-sandbox"],
                                 input=f"{sandbox.port}\n{sandbox.password}\n{token}\n",
                                 text=True, capture_output=True, timeout=120)
         output = (result.stdout + result.stderr).replace(sandbox.password, "[redacted]")

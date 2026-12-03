@@ -21,7 +21,7 @@
 #include "p2p.h"
 #include "war_map.h"
 #include "questmanager.h"
-#include "sectree_manager.h"
+#include "../ecs/services/MapWorld.hpp"
 #include "locale_service.h"
 #include "guild_manager.h"
 #include "../ecs/systems/SocialSystem.hpp"
@@ -203,10 +203,10 @@ void CGuild::SetWarScoreAgainstTo(uint32_t dwOppGID, int iScore)
 		if (it->second.type != GUILD_WAR_TYPE_FIELD)
 		{
 			CGuild * gOpp = CGuildManager::instance().TouchGuild(dwOppGID);
-			CWarMap * pMap = CWarMapManager::instance().Find(it->second.map_index);
+			const auto pMap = CWarMapManager::instance().Find(it->second.map_index);
 
-			if (pMap && gOpp)
-				pMap->UpdateScore(dwSelfGID, iScore, dwOppGID, gOpp->GetWarScoreAgainstTo(dwSelfGID));
+			if (pMap != entt::null && gOpp)
+				WarMapSystem::UpdateScore(pMap, dwSelfGID, iScore, dwOppGID, gOpp->GetWarScoreAgainstTo(dwSelfGID));
 		}
 		else
 		{
@@ -277,7 +277,7 @@ bool GuildWar_IsWarMap(unsigned type)
 
 	unsigned mapIndex = GuildWar_GetTypeMapIndex(type);
 
-	if (SECTREE_MANAGER::instance().GetMapRegion(mapIndex))
+	if (ecs::MapWorld::instance().MapRuntime().Metadata().Region(mapIndex))
 		return true;
 
 	return false;
@@ -607,10 +607,10 @@ void CGuild::EndWar(uint32_t dwOppGID)
 
 	if (it != m_EnemyGuild.end())
 	{
-		CWarMap * pMap = CWarMapManager::instance().Find(it->second.map_index);
+		const auto pMap = CWarMapManager::instance().Find(it->second.map_index);
 
-		if (pMap)
-			pMap->SetEnded();
+		if (pMap != entt::null)
+			WarMapSystem::SetEnded(pMap);
 
 		GuildWarPacket(dwOppGID, it->second.type, GUILD_WAR_END);
 		m_EnemyGuild.erase(it);

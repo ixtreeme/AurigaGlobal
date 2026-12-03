@@ -19,6 +19,7 @@
 #include <item/BookSaveFence.hpp>
 #include "CatalogSnapshotFixture.hpp"
 #include <ItemPersistenceSql.hpp>
+#include <DungeonEntrySql.hpp>
 #include <StoragePersistenceSql.hpp>
 #include <NativeAwardsSql.hpp>
 #include <item/OwnedGround.hpp>
@@ -1733,17 +1734,104 @@ void ExpansionBooksSql(CAsyncSQL& admin,CAsyncSQL& writer,const ItemCatalog& c)
     Check(Scalar(admin,"SELECT CONCAT(skill_level,':',successful_reads,':',next_read) FROM player.warrior_skill_choices WHERE player_id=880298")=="21:0:11","external canonical skill row matches native learning after reload");
 }
 }
+void DungeonTicketArrivalSql(CAsyncSQL& admin,CAsyncSQL& writer,const ItemCatalog& catalog)
+{
+    const std::array<ItemOwner,2> owners{{{ItemOwnerKind::Character,880201},{ItemOwnerKind::Character,880202}}};
+    std::vector<ItemOwnerFence> fences;
+    std::vector<PersistentItem> tickets;
+    unsigned serial = 0;
+    auto op = [&] { return std::array<std::uint8_t,16>{0xdc,0x60,static_cast<std::uint8_t>(++serial)}; };
+    for (auto owner : owners) {
+        const auto bag = f::Inventory(owner);
+        Check(p::ProvisionOwner(admin,catalog,owner,std::span(&bag,1),{}).value(),"provision paid entrant");
+        auto state = p::LoadCurrentItemOwner(writer,catalog,owner).value();
+        auto ticket = f::Leather(9900000+owner.id);
+        ticket.owner = owner;
+        ticket.count = owner == owners.front() ? 3 : 1;
+        auto grant = f::Grant(catalog,{ticket});
+        grant.operationId = op();
+        grant.owners = {state.fence};
+        grant.storages = {bag};
+        Check(p::CommitItems(writer,catalog,grant).has_value(),"grant concrete fixture ticket");
+        state = p::LoadCurrentItemOwner(writer,catalog,owner).value();
+        fences.push_back(state.fence);
+        tickets.push_back(state.items.front());
+    }
+    const auto reserve = MakeDungeonEntryReservation(catalog,op(),"dungeon.rune.entry",tickets[0].key,0,1,1000,fences,tickets).value();
+    Check(p::CommitItems(writer,catalog,reserve).has_value(),"reserve both tickets");
+    const DungeonEntryDestination target{reserve.operationId,2180000};
+    const DungeonEntryDestination reused{op(),target.mapIndex};
+    const DungeonEntryDestination wrongMap{reserve.operationId,target.mapIndex+1};
+    const auto& group = *reserve.dungeonEntry;
+    auto subset = group;
+    subset.tickets.pop_back();
+    Check(!p::BindDungeonEntry(writer,catalog,subset,target.mapIndex),"cannot redirect a partial reservation");
+    Check(!p::BindDungeonEntry(writer,catalog,group,218),"refuse a public destination");
+    Check(!p::BindDungeonEntry(writer,catalog,group,2170000),"refuse the wrong dungeon template");
+    Check(p::BindDungeonEntry(writer,catalog,group,target.mapIndex).has_value(),"bind target");
+    Check(p::BindDungeonEntry(writer,catalog,group,target.mapIndex).has_value(),"same binding may replay");
+    Check(!p::BindDungeonEntry(writer,catalog,group,wrongMap.mapIndex),"cannot replace a bound target");
+
+    for (unsigned i=0;i<owners.size();++i) {
+        const auto current = p::LoadCurrentItemOwner(writer,catalog,owners[i]).value();
+        Check(current.items == std::vector{tickets[i]},"no content, count or placement changed before arrival");
+    }
+    const auto owner = owners[0], absent=owners[1];
+    const auto session = p::ClaimOwnerSession(writer,catalog,owner).value();
+    const auto retained = p::RecoverDungeonEntryForLogin(writer,catalog,owner,session,target).value();
+    Check(retained.preserved && !retained.released,"exact target keeps the ticket reserved across reconnect");
+    Check(!p::SettleDungeonEntry(writer,catalog,owner,fences[0].sessionGeneration,target,true),"old session cannot charge");
+    Check(!p::SettleDungeonEntry(writer,catalog,owner,session,reused,true),"recycled map index cannot charge");
+    Check(!p::SettleDungeonEntry(writer,catalog,owner,session,wrongMap,true),"wrong destination cannot charge");
+    const auto reconnect = p::ClaimOwnerSession(writer,catalog,absent).value();
+    const auto returned = p::RecoverDungeonEntryForLogin(writer,catalog,absent,reconnect,reused).value();
+    Check(!returned.preserved && returned.released == 1 && returned.releasedMap==target.mapIndex,"wrong generation releases only absent member");
+    const auto lostReply = p::ClaimOwnerSession(writer,catalog,absent).value();
+    const auto retryLogin = p::RecoverDungeonEntryForLogin(writer,catalog,absent,lostReply,std::nullopt,target.mapIndex).value();
+    Check(!retryLogin.released && retryLogin.releasedMap==target.mapIndex,"repeated private login still sees refusal after lost reply");
+    Check(!p::RecoverDungeonEntryForLogin(writer,catalog,absent,reconnect,std::nullopt,41),"late public login cannot clear a newer session's refusal");
+    const auto publicLogin = p::RecoverDungeonEntryForLogin(writer,catalog,absent,lostReply,std::nullopt,41).value();
+    Check(!publicLogin.releasedMap,"persisted public return acknowledges abandoned transfer");
+    Check(!p::RecoverDungeonEntryForLogin(writer,catalog,absent,lostReply,std::nullopt,target.mapIndex)->releasedMap,"later legitimate visit is not permanently barred");
+    const auto unspent = p::SettleDungeonEntry(writer,catalog,absent,lostReply,target,false).value();
+    Check(unspent.items == std::vector{tickets[1]},"cancelled member retains exact single-unit instance and cell on replay");
+    Check(!p::SettleDungeonEntry(writer,catalog,absent,lostReply,target,true),"released participant cannot be charged later");
+
+    Execute(admin,"CREATE TRIGGER player.reject_paid_entry BEFORE UPDATE ON player.item_instance "
+                  "FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='forced fixture failure'");
+    Check(!p::SettleDungeonEntry(writer,catalog,owner,session,target,true),"failed charge rolls back");
+    Execute(admin,"DROP TRIGGER player.reject_paid_entry");
+    Check(p::LoadPendingDungeonEntries(writer,catalog,owner.id)->size()==1,"failed charge retains binding");
+    const auto paid = p::SettleDungeonEntry(writer,catalog,owner,session,target,true).value();
+    Check(paid.items.size()==1 && paid.items[0].id==tickets[0].id && paid.items[0].count==2,"arrived participant pays once");
+    const auto again = p::SettleDungeonEntry(writer,catalog,owner,session,target,true).value();
+    Check(again.items==paid.items && again.fence.revision==paid.fence.revision,"repeated arrival returns original settlement");
+    Check(!p::SettleDungeonEntry(writer,catalog,owner,session,target,false),"settled charge cannot turn into a refund");
+    const auto repeatLogin = p::RecoverDungeonEntryForLogin(writer,catalog,owner,session,target).value();
+    Check(repeatLogin.alreadyConsumed && !repeatLogin.preserved,"login can distinguish a settled admission");
+    std::cout << "DUNGEON_ARRIVAL_SQL=PASS" << std::endl;
+}
 int main(int argc,char** argv)
 {
     try
     {
         if(argc==3 && std::string_view(argv[1])=="--write-mission-golden"){TypedMissionGolden(argv[2]);return 0;}
         Completion();
-        if(argc==2 && std::string_view(argv[1])=="--owned-sandbox")
+        if(argc==2 && (std::string_view(argv[1])=="--owned-sandbox" || std::string_view(argv[1])=="--owned-dungeon-arrivals"))
         {
             std::string portText,pw,token;std::getline(std::cin,portText);std::getline(std::cin,pw);std::getline(std::cin,token);
             Check(token.size()==32,"owned token required");CAsyncSQL admin,writer;const auto port=std::stoul(portText);Setup(admin,port,pw,"root");
-            Check(Scalar(admin,"SELECT token FROM protos.ic_persistence_owner")==token,"owned sandbox identity");Setup(writer,port,pw,"item_writer");auto fixture=ActualSql(admin,writer,port,pw);
+            Check(Scalar(admin,"SELECT token FROM protos.ic_persistence_owner")==token,"owned sandbox identity");Setup(writer,port,pw,"item_writer");
+            if (std::string_view(argv[1])=="--owned-dungeon-arrivals") {
+                const auto source = f::Catalog();
+                const auto catalog = BuildItemCatalog(source).value();
+                Populate(admin,source);
+                Query(admin,"INSERT INTO player.item_persistence_format(singleton,schema_version,catalog_revision,catalog_sha256) VALUES(1,1,?,?)",{U::UInt(catalog->Revision()),U::Blob(Bytes(catalog->ContentHash()))});
+                DungeonTicketArrivalSql(admin,writer,*catalog);
+                return 0;
+            }
+            auto fixture=ActualSql(admin,writer,port,pw);
+            DungeonTicketArrivalSql(admin,writer,*fixture.catalog);
             const auto c=fixture.catalog;
             ExpansionBooksSql(admin,writer,*c);
             PermanentCompanionSql(admin,writer,*c,fixture.petSeal,fixture.mountSeal);

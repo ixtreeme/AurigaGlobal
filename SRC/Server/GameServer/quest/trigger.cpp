@@ -2,6 +2,8 @@
 #include "TypedShop.hpp"
 #include "TypedPrivateShops.hpp"
 #include "stdafx.h"
+#include "../ecs/SpatialHelpers.hpp"
+#include "../ecs/ai/AIRuntimeHooks.hpp"
 #include "../mission/TypedMissionRuntime.hpp"
 #include "../item/TypedStoneExchange.hpp"
 #include "../ecs/systems/AffectSystem.hpp"
@@ -24,7 +26,7 @@
 #include "questmanager.h"
 #include "target.h"
 #include "shop.h"
-#include "sectree_manager.h"
+#include "../ecs/services/MapWorld.hpp"
 #include "../ecs/services/SpatialService.hpp"
 #include "../ecs/AIHelpers.hpp"
 #include "battle.h"
@@ -143,7 +145,7 @@ void ecs::PlayerRuntime::OnClick(entt::entity target, entt::entity causer)
 #endif
     if (IsPC(target))
     {
-        if (!CTargetManager::instance().GetTargetInfo(GetPlayerID(causer), TARGET_TYPE_VID, GetPacketVID(target)))
+        if (!CTargetManager::instance().GetTargetInfo(causer, target))
         {
             if (ecs::SocialSystem::GetMyShop(target) != entt::null)
             {
@@ -409,7 +411,7 @@ int OnIdleDefault(TRIGGERPARAM)
 
 namespace {
 
-// Consume the sectree's generation-aware entity snapshot directly.
+// Consume the generation-aware sector query snapshot directly.
 class FindMobVictim
 {
 public:
@@ -518,19 +520,20 @@ private:
 
 namespace CombatSystem {
 
-// Lives here rather than in CombatSystem.cpp because the sectree scan and its
+// Lives here rather than in CombatSystem.cpp because the sector query and its
 // helpers are already set up in this translation unit.
 entt::entity FindVictim(entt::entity self, int maxDistance)
 {
+    entt::entity cached=entt::null;
+    if(ecs::ai_runtime::tryVictim && ecs::ai_runtime::tryVictim(self,maxDistance,cached))return cached;
     if (self == entt::null || !g_registry.valid(self) || maxDistance < 0)
         return entt::null;
 
-    LPSECTREE sectree = ecs::PlayerRuntime::GetSectree(self);
-    if (!sectree)
+    if (!ecs::SpatialService::Owner(g_registry, self))
         return entt::null;
 
     FindMobVictim finder(self, maxDistance);
-    sectree->ForEachAround(finder);
+    ecs::ForEachAround(g_registry, self, finder);
     return finder.Result();
 }
 

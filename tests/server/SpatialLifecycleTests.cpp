@@ -1,17 +1,24 @@
+#include "../../SRC/Server/GameServer/ecs/services/MapWorldHooks.hpp"
 #include "../../SRC/Server/GameServer/core/stdafx.h"
+#include "../../SRC/Server/GameServer/ecs/services/MapLocationService.hpp"
 #include "../../SRC/Server/GameServer/item/TypedEquipment.hpp"
 #include "../../SRC/Server/GameServer/story/CaravanQuestSystem.hpp"
-#include "../../SRC/Server/GameServer/world/sectree_manager.h"
+#include "../../SRC/Server/GameServer/story/SpyQuestState.hpp"
+#include "../../SRC/Server/GameServer/ecs/services/MapWorld.hpp"
+#include "../../SRC/Server/GameServer/ecs/services/CharacterTimerService.hpp"
+#include "../../SRC/Server/GameServer/ecs/map/SectorCoordinates.hpp"
 #include "../../SRC/Server/GameServer/entity/char_manager.h"
 #include "../../SRC/Server/GameServer/network/desc_manager.h"
 #include "../../SRC/Server/GameServer/ecs/SpatialHelpers.hpp"
 #include "../../SRC/Server/GameServer/ecs/EventDispatcher.hpp"
+#include "../../SRC/Server/GameServer/ecs/PositionSync.hpp"
 #include "../../SRC/Server/GameServer/ecs/events.hpp"
 #include "../../SRC/Server/GameServer/ecs/services/SpatialService.hpp"
 #include "../../SRC/Server/GameServer/ecs/services/VisibilityService.hpp"
 #include "../../SRC/Server/GameServer/ecs/services/EntityNetworkDispatch.hpp"
 #include "../../SRC/Server/GameServer/ecs/systems/VisibilitySystem.hpp"
 #include "../../SRC/Server/GameServer/ecs/systems/MovementSystem.hpp"
+#include "../../SRC/Server/GameServer/world/LocalWarp.hpp"
 #include "../../SRC/Server/GameServer/ecs/CharacterFrame.hpp"
 #include "../../SRC/Server/GameServer/ecs/systems/MountSystem.hpp"
 #include "../../SRC/Server/GameServer/ecs/AIHelpers.hpp"
@@ -36,7 +43,7 @@
 #include "../../SRC/Server/GameServer/ecs/systems/PlayerItemActions.hpp"
 #include "../../SRC/Server/GameServer/ecs/components/identity_components.hpp"
 #include "../../SRC/Server/GameServer/ecs/components/vital_components.hpp"
-#include "../../SRC/Server/GameServer/world/event_queue.h"
+#include "../../SRC/Server/GameServer/ecs/services/TimerService.hpp"
 #include "../../SRC/Server/GameServer/combat/affect.h"
 #include "../../SRC/Server/GameServer/ecs/CBuildingRegistry.hpp"
 #include <Base/attribute.h>
@@ -48,7 +55,7 @@
 #include <stdexcept>
 #include <limits>
 #include <random>
-#include "../../SRC/Server/GameServer/world/map_location.h"
+#include "../../SRC/Server/GameServer/ecs/services/MapRoutingService.hpp"
 #include "../../SRC/Server/GameServer/ecs/EcsDiagnostics.hpp"
 #include "../../SRC/Server/GameServer/network/desc.h"
 #include "../../SRC/Server/GameServer/core/log.h"
@@ -65,6 +72,8 @@ namespace {
 int checks = 0;
 uint32_t clockNow = 123456;
 HEART recoveryHeart {};
+int64_t recoveryPulseBase = 0;
+namespace ct = ecs::character_timers;
 struct RecoveryProbe {
     TMobTable mob {};
     entt::entity dungeon { entt::null };
@@ -90,7 +99,6 @@ void RecoveryCallback(entt::entity e, int stage) {
 void Recovered(const ecs::EvRecovery& ev) { ++recoveryNotices; RecoveryCallback(ev.entity, 3); }
 void Check(bool good, const char* why) { ++checks; if (!good) throw std::runtime_error(why); }
 [[noreturn]] void Unexpected() { throw std::runtime_error("unexpected legacy spatial service"); }
-std::map<std::tuple<int, int, int>, SECTREE*> sectors;
 std::unordered_set<entt::entity> awake;
 struct Packet { bool add; entt::entity source, viewer; };
 std::vector<Packet> packets;
@@ -108,6 +116,17 @@ struct MotionSettings {
 };
 std::unordered_map<entt::entity, MotionSettings> motionSettings;
 std::unordered_map<entt::entity, DESC*> inputDescriptors;
+struct DungeonWarpProbe {
+    entt::entity player;
+    int saves{}, packets{};
+};
+DungeonWarpProbe* dungeonWarp{};
+struct WarpArrivalProbe {
+    int allowedIndex{};
+    std::vector<int> lookups;
+    int announcements{}, closed{};
+};
+WarpArrivalProbe* warpArrival{};
 // Baked movement speeds (px/s) by (vnum, walking); a missing entry is unknown.
 std::map<std::pair<uint32_t, bool>, float> moveSpeeds;
 // Only entities a test places have a position; every other entity keeps the
@@ -117,24 +136,44 @@ std::map<entt::entity, Placement> placements;
 
 struct MapFixture {
     int index;
-    SECTREE_MAP map;
+    ecs::map::MapHandle handle;
     explicit MapFixture(int id = 1) : index(id) {
-        for (int x = 0; x < 4; ++x) for (int y = 0; y < 2; ++y) {
-            auto* tree = new SECTREE;
-            map.Add(uint32_t(x + y * 4), tree);
-            sectors[{id, x, y}] = tree;
-        }
-        map.Build();
+        auto& world = ecs::MapWorld::instance().MapRuntime();
+        const auto created = ecs::map::Bootstrap(world).Create(id, id,
+            {0, 0, 4 * ecs::map::SectorSize, 2 * ecs::map::SectorSize, ecs::map::CellSize});
+        Check(bool(created), "spatial fixture ECS bootstrap failed");
+        handle = created.map;
+    }
+    MapFixture(const MapFixture& source, int expectedIndex) : index(expectedIndex) {
+        auto& world = ecs::MapWorld::instance().MapRuntime();
+        const auto created = ecs::map::Bootstrap(world).Clone(source.handle);
+        Check(created && created.index == expectedIndex, "unexpected private instance slot");
+        handle = created.map;
     }
     ~MapFixture() {
-        // Drain while lookup and every neighbor are live. The map owns deletion.
+        // Drain while lookup and every neighbor are live. ECS owns deletion.
         auto drain = [&](entt::entity e) { ecs::SpatialService::RemoveEntity(g_registry, e); };
-        map.for_each(drain);
-        for (auto it = sectors.begin(); it != sectors.end();)
-            if (std::get<0>(it->first) == index) it = sectors.erase(it); else ++it;
+        auto& world = ecs::MapWorld::instance().MapRuntime();
+        if (world.Valid(handle)) ecs::map::queries::ForEachInMap(world, g_registry, handle, drain);
+        if (world.Valid(handle)) {
+            ecs::map::lifecycle::Drain(world, ecs::MapWorld::instance().MembershipOps(), handle);
+            world.Retire(handle);
+        }
     }
-    SECTREE* At(int x = 100, int y = 100) { return SECTREE_MANAGER::instance().Get(index, x, y); }
+    ecs::map::SectorHandle At(int x = 100, int y = 100) {
+        return ecs::SectorHandleAt(index, x, y);
+    }
 };
+bool Contains(ecs::map::SectorHandle sector, entt::entity entity) {
+    const auto* members = ecs::MapWorld::instance().MapRuntime().ReadMembers(sector);
+    return members && members->values.contains(entity);
+}
+bool Insert(ecs::map::SectorHandle sector, entt::entity entity) {
+    return ecs::MapWorld::instance().MembershipOps().Insert(sector, entity);
+}
+void Drain(ecs::map::SectorHandle sector) {
+    ecs::MapWorld::instance().MembershipOps().Drain(sector);
+}
 
 entt::entity Entity(ecs::SpatialKind kind = ecs::SpatialKind::TypedLoot, bool published = true) {
     const auto e = g_registry.create();
@@ -153,7 +192,7 @@ entt::entity Entity(ecs::SpatialKind kind = ecs::SpatialKind::TypedLoot, bool pu
 }
 bool Spawn(entt::entity e, int map = 1, int x = 100, int y = 100) {
     if (!ecs::SpatialService::InsertEntity(g_registry, e, map, x, y, 0)) return false;
-    ecs::SpatialService::UpdateSectree(g_registry, e);
+    ecs::VisibilitySystem::Refresh(g_registry, e);
     return true;
 }
 bool Visible(entt::entity source, entt::entity viewer) {
@@ -163,7 +202,8 @@ bool Visible(entt::entity source, entt::entity viewer) {
 void Reset() {
     clockNow = 123456;
     onRecovery = {}; recoveryChanges = recoveryNotices = 0;
-    event_destroy(); recoveryHeart.pulse = 0; recoveryHeart.passes_per_sec = 25;
+    ct::Clear(); ecs::timers::Clear(); recoveryPulseBase = ct::Pulse();
+    recoveryHeart.pulse = static_cast<int>(recoveryPulseBase); recoveryHeart.passes_per_sec = 25;
     onPacket = {}; packets.clear(); awake.clear();
     movementPackets.clear(); movementRecipients.clear(); animationPackets.clear(); onAnimation = {};
     transitions.clear(); motionSettings.clear();
@@ -177,35 +217,36 @@ struct Callback {
 }
 
 LPHEART thecore_heart = &recoveryHeart;
+int64_t thecore_pulse() { return recoveryHeart.pulse; }
 void ContinueOnFatalError() { Unexpected(); }
 
 // A private-map sector shares the origin sector's attribute; the shared
 // ownership must keep it alive when the origin map goes first.
 void AttributeSharing() {
-    constexpr auto side = SECTREE_SIZE / CELL_SIZE;
-    auto* origin = new SECTREE;
-    auto* clone = new SECTREE;
-    origin->BindAttribute(new CAttribute(side, side));
-    clone->CloneAttribute(origin);
-    CAttribute* shared = origin->GetAttributePtr();
-    Check(shared && clone->GetAttributePtr() == shared, "private-map clone did not share the attribute");
-    delete origin;
-    Check(clone->GetAttributePtr() == shared, "attribute died with the origin sector");
-    delete clone;
+    constexpr auto side = ecs::map::SectorSize / ecs::map::CellSize;
+    using ecs::map::Terrain;
+    auto origin = std::make_unique<ecs::map::SectorTerrain>();
+    ecs::map::SectorTerrain clone;
+    Terrain::Bind(*origin, std::vector<uint32_t>(side * side));
+    Terrain::Share(clone, *origin);
+    const auto* shared = origin->attributes.get();
+    Check(shared && clone.attributes.get() == shared, "private-map clone did not share the attribute");
+    origin.reset();
+    Check(clone.attributes.get() == shared, "attribute died with the origin sector");
 
-    SECTREE base, first, second;
-    base.BindAttribute(new CAttribute(side, side));
-    base.SetAttribute(2, 3, ATTR_WATER);
-    first.CloneAttribute(&base);
-    second.CloneAttribute(&base);
-    first.SetAttribute(2, 3, ATTR_BLOCK);
-    Check(first.GetAttribute(2 * CELL_SIZE, 3 * CELL_SIZE) == (ATTR_BLOCK | ATTR_WATER),
+    ecs::map::SectorTerrain base, first, second;
+    Terrain::Bind(base, std::vector<uint32_t>(side * side));
+    Terrain::Write(base, 2, 3, ATTR_WATER, false);
+    Terrain::Share(first, base);
+    Terrain::Share(second, base);
+    Terrain::Write(first, 2, 3, ATTR_BLOCK, false);
+    Check(Terrain::Get(first, 2 * ecs::map::CellSize, 3 * ecs::map::CellSize) == (ATTR_BLOCK | ATTR_WATER),
         "private sector keeps the base flags when locking a tile");
-    Check(second.GetAttribute(2 * CELL_SIZE, 3 * CELL_SIZE) == ATTR_WATER,
+    Check(Terrain::Get(second, 2 * ecs::map::CellSize, 3 * ecs::map::CellSize) == ATTR_WATER,
         "locking a tile must not change the other instance");
-    first.RemoveAttribute(2, 3, ATTR_BLOCK);
-    Check(base.GetAttribute(2 * CELL_SIZE, 3 * CELL_SIZE) == ATTR_WATER
-        && first.GetAttribute(2 * CELL_SIZE, 3 * CELL_SIZE) == ATTR_WATER,
+    Terrain::Write(first, 2, 3, ATTR_BLOCK, true);
+    Check(Terrain::Get(base, 2 * ecs::map::CellSize, 3 * ecs::map::CellSize) == ATTR_WATER
+        && Terrain::Get(first, 2 * ecs::map::CellSize, 3 * ecs::map::CellSize) == ATTR_WATER,
         "unlocking a private tile preserves the base flags");
 }
 
@@ -213,31 +254,10 @@ std::shared_ptr<spdlog::logger> logging::GetLogger() {
     static auto log = std::make_shared<spdlog::logger>("spatial-test"); return log;
 }
 std::shared_ptr<spdlog::logger> logging::GetErrorLogger() { return logging::GetLogger(); }
-SECTREE_MANAGER::SECTREE_MANAGER() {}
-SECTREE_MANAGER::~SECTREE_MANAGER() {}
-SECTREE* SECTREE_MANAGER::Get(int32_t map, int32_t x, int32_t y) {
-    if (x < 0 || y < 0) return nullptr;
-    auto it = sectors.find({map, x / SECTREE_SIZE, y / SECTREE_SIZE});
-    return it == sectors.end() ? nullptr : it->second;
-}
-bool SECTREE_MANAGER::IsMovablePosition(int32_t map, int32_t x, int32_t y) {
-    const auto tree = Get(map, x, y);
-    return tree && (!tree->GetAttributePtr() || !tree->IsAttr(x, y, ATTR_BLOCK | ATTR_OBJECT));
-}
-// Grid loading is a fixture, not a second production spatial implementation.
-SECTREE_MAP::SECTREE_MAP() { m_setting = {}; }
-SECTREE_MAP::~SECTREE_MAP() {
-    for (auto [id, tree] : map_) tree->Destroy();
-    for (auto [id, tree] : map_) delete tree;
-}
-void SECTREE_MAP::Build() {
-    for (auto [id, tree] : map_) {
-        tree->m_neighbor_list.clear();
-        for (auto [otherID, other] : map_)
-            if (std::abs(int(id % 4) - int(otherID % 4)) <= 1 &&
-                std::abs(int(id / 4) - int(otherID / 4)) <= 1)
-                tree->m_neighbor_list.push_back(other);
-    }
+ecs::MapWorld::MapWorld() { MembershipOps().Configure(ecs::MapGameplayHooks()); }
+ecs::MapWorld::~MapWorld() {}
+bool ecs::map_location::IsMovable(int32_t map, int32_t x, int32_t y) {
+    return ecs::MapWorld::instance().TerrainOps().Movable(map, x, y, ATTR_BLOCK | ATTR_OBJECT);
 }
 CHARACTER_MANAGER::CHARACTER_MANAGER() {}
 CHARACTER_MANAGER::~CHARACTER_MANAGER() {}
@@ -245,8 +265,11 @@ CHARACTER_MANAGER::~CHARACTER_MANAGER() {}
 // These service doubles are never connected to SQL or the live quest runtime.
 quest::CQuestManager::~CQuestManager() = default;
 quest::NPC::~NPC() = default;
+LogManager::LogManager() : m_bIsConnect(false) {}
 LogManager::~LogManager() = default;
+CAsyncSQL::CAsyncSQL() : m_queueLane(0) {}
 CAsyncSQL::~CAsyncSQL() = default;
+CSemaphore::CSemaphore() = default;
 CSemaphore::~CSemaphore() = default;
 bool CHARACTER_MANAGER::AddToStateList(entt::entity e) { Check(g_registry.valid(e), "wake stale NPC"); return awake.insert(e).second; }
 void CHARACTER_MANAGER::RemoveFromStateList(entt::entity e) { awake.erase(e); }
@@ -260,7 +283,7 @@ DESC* ecs::PlayerRuntime::GetDesc(entt::entity e) {
     return motionSettings[e].attached ? reinterpret_cast<DESC*>(uintptr_t(1)) : nullptr;
 }
 // Gameplay leaf services are isolated here; movement, packet encoding,
-// SetPosition, sectree relocation and visibility run their production code.
+// SetPosition, sector relocation and visibility run their production code.
 uint32_t get_dword_time() { return clockNow; }
 bool ecs::PlayerRuntime::IsPC(entt::entity e) { return g_registry.all_of<ecs::TagPC>(e); }
 bool CaravanQuest::Locked(entt::entity) { return false; }
@@ -310,17 +333,26 @@ void ReplayTypedCostumeAppearances(entt::entity){}
 
 bool AffectSystem::IsLoaded(entt::entity){return false;}
 bool ecs::PlayerRuntime::IsObserverMode(entt::entity e){const auto* flags=g_registry.try_get<ecs::StatusFlags>(e);return flags&&flags->isObserverMode;}
-bool map_allow_find(int) { Unexpected(); }
+bool map_allow_find(int index) {
+    if (!warpArrival) Unexpected();
+    warpArrival->lookups.push_back(index);
+    return warpArrival->allowedIndex == index;
+}
 int number_ex(int, int, const char*, int) { Unexpected(); }
 bool PlayerItemActions::CanHandleItems(entt::entity, bool, bool) { Unexpected(); }
 bool ecs::PlayerRuntime::IsHack(entt::entity, bool, bool, int) { Unexpected(); }
 bool ecs::PlayerRuntime::IsHack(entt::entity, bool, bool) { Unexpected(); }
-bool CMapLocation::Get(int, int, int&, uint32_t&, uint16_t&) { Unexpected(); }
-SECTREE_MAP* SECTREE_MANAGER::GetMap(int) { Unexpected(); }
-int SECTREE_MANAGER::GetMapIndex(int, int) { Unexpected(); }
+bool ecs::map_routing::ResolveAt(uint8_t, int32_t, int32_t, int32_t& map, uint32_t& address, uint16_t& port) {
+    if (!dungeonWarp) Unexpected();
+    map = 66; address = 0x0100007f; port = 50001;
+    return true;
+}
 
-
-void DESC::Packet(const void*, int) { Unexpected(); }
+void DESC::Packet(const void* packet, int size) {
+    if (!dungeonWarp || size != sizeof(TPacketGCWarp) ||
+        static_cast<const TPacketGCWarp*>(packet)->bHeader != HEADER_GC_WARP) Unexpected();
+    ++dungeonWarp->packets;
+}
 // Real descriptor/input objects for the packet-to-movement integration case.
 // Only their transport, dispatch and clock-sync services are replaced.
 CPacketInfo::CPacketInfo() = default;
@@ -339,7 +371,10 @@ int CInputDead::Analyze(LPDESC, uint8_t, const char*) { Unexpected(); }
 DESC::DESC() = default;
 DESC::~DESC() = default;
 void DESC::Destroy() { Unexpected(); }
-void DESC::SetPhase(int) { Unexpected(); }
+void DESC::SetPhase(int phase) {
+    if (!warpArrival || phase != PHASE_CLOSE) Unexpected();
+    ++warpArrival->closed;
+}
 void DESC::OnInput() { Unexpected(); }
 void DESC::OnPeerGone() { Unexpected(); }
 void DESC::OnBytesWritten(std::size_t) { Unexpected(); }
@@ -365,17 +400,31 @@ timeval* timediff(const timeval*, const timeval*) { Unexpected(); }
 #ifdef _WIN32
 void gettimeofday(timeval*, timezone*) { Unexpected(); }
 #endif
-void LogManager::CharLog(entt::entity, uint32_t, const char*, const char*) { Unexpected(); }
-void P2P_MANAGER::Send(const void*, int, LPDESC) { Unexpected(); }
-uint8_t ecs::PlayerRuntime::GetEmpire(entt::entity) { Unexpected(); }
-uint32_t ecs::PlayerRuntime::GetPlayerID(entt::entity) { Unexpected(); }
+void LogManager::CharLog(entt::entity e, uint32_t, const char*, const char*) {
+    if (!dungeonWarp || e != dungeonWarp->player) Unexpected();
+}
+P2P_MANAGER::P2P_MANAGER() = default;
+P2P_MANAGER::~P2P_MANAGER() = default;
+void P2P_MANAGER::Send(const void* packet, int size, LPDESC) {
+    if (!warpArrival || size != sizeof(TPacketGGLogin) ||
+        static_cast<const TPacketGGLogin*>(packet)->bHeader != HEADER_GG_LOGIN) Unexpected();
+    ++warpArrival->announcements;
+}
+uint8_t ecs::PlayerRuntime::GetEmpire(entt::entity e) {
+    if (warpArrival && g_registry.all_of<ShowProbe>(e)) return 1;
+    if (!dungeonWarp || e != dungeonWarp->player) Unexpected();
+    return 1;
+}
+uint32_t ecs::PlayerRuntime::GetPlayerID(entt::entity e) {
+    if (!warpArrival || !g_registry.all_of<ShowProbe>(e)) Unexpected();
+    return g_registry.get<ecs::PlayerID>(e).pid;
+}
 bool ecs::PlayerRuntime::IsGoto(entt::entity) { Unexpected(); }
 bool ecs::PlayerRuntime::IsWarp(entt::entity) { Unexpected(); }
 entt::entity ecs::SocialSystem::GetDungeon(entt::entity e) { return Recovery(e).dungeon; }
 // MovementSystem asks for the party on a sector change now that CHARACTER
 // has no getter of its own.
 entt::entity ecs::SocialSystem::GetParty(entt::entity) { Unexpected(); }
-SECTREE* ecs::PlayerRuntime::GetSectree(entt::entity e) { CheckShow(e); return ecs::SectorOf(g_registry, e); }
 float ecs::PlayerRuntime::GetRotation(entt::entity e) {
     const auto* runtime = g_registry.try_get<ecs::CharacterRuntimeFlagsComponent>(e);
     return runtime ? runtime->rotation : 0.0f;
@@ -444,7 +493,12 @@ bool CombatSystem::IsStun(entt::entity e) { return Recovery(e).stun; }
 bool CombatSystem::IsDead(entt::entity e) { return inputDescriptors.contains(e) ? false : Recovery(e).dead; }
 int CalculateDuration(int, int) { Unexpected(); }
 namespace ecs::SessionSystem {
-void Save(entt::entity) { Unexpected(); }
+void Save(entt::entity e) {
+    if (!dungeonWarp || e != dungeonWarp->player) Unexpected();
+    const auto exit = MovementSystem::GetExitLocation(e);
+    Check(exit.mapIndex == 410000 && exit.x == 700 && exit.y == 800, "persistence did not see the captured origin");
+    ++dungeonWarp->saves;
+}
 }
 void CombatSystem::DistributeSP(entt::entity e, entt::entity target, int) {
     Check(e == target, "recovery SP target mismatch"); RecoveryCallback(e, 2);
@@ -536,19 +590,19 @@ void MembershipAndSnapshots() {
     Reset(); MapFixture map, privateMap(10001);
     const auto a = Entity(), b = Entity();
     Check(Spawn(a) && Spawn(b, 1, 6500), "native item insertion failed");
-    Check(ecs::SpatialService::GetSectree(g_registry, a) == map.At(), "native sector lookup failed");
+    Check(ecs::SpatialService::Owner(g_registry, a) == map.At(), "ECS sector owner lookup failed");
     std::vector<entt::entity> nearby;
     auto collect = [&](entt::entity e) { nearby.push_back(e); };
-    map.At()->ForEachAround(collect);
+    ecs::ForEachAround(g_registry, a, collect);
     Check(nearby.size() == 2, "neighbor snapshot omitted typed ground loot");
-    const auto snapshot = map.At()->SnapshotAround();
+    const auto snapshot = ecs::map::queries::Around(ecs::MapWorld::instance().MapRuntime(), g_registry, map.At());
     ecs::SpatialService::RemoveEntity(g_registry, b);
     Check(Spawn(b, 10001, 6500), "private-map relocation failed");
-    nearby.clear(); auto saved = snapshot; saved.ForEach(collect);
+    nearby.clear(); auto saved = snapshot; saved.ForEach(ecs::MapWorld::instance().MapRuntime(), g_registry, collect);
     Check(nearby.size() == 1 && nearby[0] == a, "snapshot visited moved member");
     const auto stale = a; ecs::SpatialService::RemoveEntity(g_registry, a); g_registry.destroy(a);
     const auto recycled = Entity(); Check(Spawn(recycled), "recycled insertion failed");
-    nearby.clear(); saved.ForEach(collect);
+    nearby.clear(); saved.ForEach(ecs::MapWorld::instance().MapRuntime(), g_registry, collect);
     Check(nearby.empty() && stale != recycled, "snapshot visited recycled generation");
     Check(!Spawn(recycled) && !Spawn(Entity(), 99), "duplicate/missing-map insertion accepted");
 }
@@ -562,15 +616,15 @@ void VisibilityRoundTrip() {
     ecs::VisibilitySystem::Refresh(g_registry, player);
     Check(packets.size() == 1, "refresh resent unchanged item");
     g_registry.get<ecs::Position>(player).x = 15000;
-    Check(map.At(15000)->InsertEntity(player), "player sector move failed");
+    Check(Insert(map.At(15000), player), "player sector move failed");
     ecs::VisibilitySystem::Refresh(g_registry, player);
     Check(!Visible(item, player) && !packets.back().add && packets.back().source == item, "item leaving remove reversed/missed");
     g_registry.get<ecs::Position>(player).x = 100;
-    Check(map.At()->InsertEntity(player), "player return failed");
+    Check(Insert(map.At(), player), "player return failed");
     ecs::VisibilitySystem::Refresh(g_registry, player);
     Check(Visible(item, player), "returning player missed item");
     ecs::SpatialService::RemoveEntity(g_registry, item);
-    Check(!map.At()->Contains(item) && !Visible(item, player) &&
+    Check(!Contains(map.At(), item) && !Visible(item, player) &&
         !g_registry.any_of<ecs::SpatialEntity, ecs::SectorPlacement, ecs::ViewActiveTag>(item),
         "item removal left spatial state");
     Check(!packets.back().add && packets.back().source == item, "ground remove not broadcast");
@@ -594,6 +648,26 @@ void ViewCallbacks() {
         if (action == 1) Check(!Visible(item, player) && !Visible(item, other), "outer spawn republished relocated item");
         if (action == 2) Check(Visible(item, player) && Visible(item, other), "same-location respawn lost visibility");
     }
+}
+void ExistingVisibilityEdgeRepair() {
+    Reset(); MapFixture map;
+    const auto a = Entity(ecs::SpatialKind::Character), b = Entity(ecs::SpatialKind::Character);
+    Check(Spawn(a) && Spawn(b), "edge repair setup failed");
+    packets.clear();
+    g_registry.get<ecs::ViewerMap>(a).viewers.erase(b);
+    ecs::VisibilitySystem::Refresh(g_registry, a);
+    Check(Visible(a, b) && packets.empty(), "reverse edge repair resent an existing insert");
+    g_registry.get<ecs::ViewMap>(b).visible.erase(a);
+    ecs::VisibilitySystem::Refresh(g_registry, a);
+    Check(Visible(a, b) && packets.size() == 1 && packets[0].add &&
+        packets[0].source == a && packets[0].viewer == b, "missing forward edge was not republished");
+    packets.clear();
+    g_registry.remove<ecs::ViewerMap>(a);
+    ecs::VisibilitySystem::Refresh(g_registry, a);
+    Check(Visible(a, b) && packets.empty(), "missing edge component was not repaired");
+    g_registry.emplace<ecs::StatusFlags>(a).isObserverMode = true;
+    ecs::VisibilitySystem::Refresh(g_registry, a);
+    Check(!Visible(a, b) && Visible(b, a), "existing edge skipped an observer change");
 }
 void PreparationAndPCs() {
     Reset(); MapFixture map;
@@ -643,12 +717,12 @@ void LifetimeAndObservers() {
     g_registry.get<ecs::CharacterType>(npc).value = CHAR_TYPE_MONSTER;
     Check(Spawn(npc) && awake.contains(npc), "NPC did not wake");
     g_registry.destroy(a); g_registry.destroy(b);
-    Check(!map.At()->Contains(a) && !map.At()->Contains(b) && !awake.contains(npc),
+    Check(!Contains(map.At(), a) && !Contains(map.At(), b) && !awake.contains(npc),
         "registry destruction left membership/PC count");
     const auto replacement = Entity(ecs::SpatialKind::Character);
     Check(Spawn(replacement) && awake.contains(npc), "recycled PC failed to wake NPC");
     ecs::SpatialService::RemoveEntity(g_registry, replacement);
-    Check(map.At()->InsertEntity(replacement), "native character reinsert failed");
+    Check(Insert(map.At(), replacement), "native character reinsert failed");
     ecs::VisibilitySystem::Refresh(g_registry, replacement);
     Check(g_registry.all_of<ecs::SpatialEntity, ecs::ViewActiveTag>(replacement) &&
         Visible(item, replacement), "character reinsert did not restore visibility tags");
@@ -683,7 +757,7 @@ void NativeBuildingIdentityAndPlacement() {
     Check(ecs::CBuildingRegistry::FindByID(100) == entt::null &&
         ecs::CBuildingRegistry::FindByVID(200) == entt::null, "retiring building still resolves");
     ecs::SpatialService::RemoveEntity(g_registry, first);
-    Check(!Visible(first, viewer) && !map.At(12000)->Contains(first), "building removal left view or sector entry");
+    Check(!Visible(first, viewer) && !Contains(map.At(12000), first), "building removal left view or sector entry");
     g_registry.destroy(first);
     const auto replacement = BuildingIdentity(100, 200);
     Check(replacement != first && ecs::CBuildingRegistry::Register(100, 200, replacement),
@@ -721,12 +795,15 @@ void RemovalCallbacksAndTeardown() {
     onPacket = [&](Packet p) {
         if (p.add || p.source != item) return;
         onPacket = {};
-        Check(Spawn(item), "despawn packet callback cannot respawn");
+        Check(ecs::SpatialService::InsertEntity(g_registry, item, 1, 100, 100, -75),
+            "despawn packet callback cannot respawn");
+        ecs::VisibilitySystem::Refresh(g_registry, item);
     };
     ecs::SpatialService::RemoveEntity(g_registry, item);
-    Check(map.At()->Contains(item) && Visible(item, player) &&
-        g_registry.all_of<ecs::SpatialEntity, ecs::ViewActiveTag>(item),
-        "older despawn removed new spawn");
+    Check(Contains(map.At(), item) && Visible(item, player) &&
+        g_registry.all_of<ecs::SpatialEntity, ecs::ViewActiveTag>(item) &&
+        g_registry.get<ecs::Position>(item).z == -75,
+        "older despawn removed or overwrote the new spawn");
     connection.release();
     onPacket = {};
     const auto second = Entity();
@@ -734,14 +811,14 @@ void RemovalCallbacksAndTeardown() {
     onPacket = [&](Packet packet) {
         if (packet.add || (packet.source != item && packet.source != second)) return;
         Check(!Spawn(packet.source), "destroying sector accepted reinsert");
-        map.At()->Destroy(); // Reentrant region teardown is idempotent.
+        Drain(map.At()); // Reentrant region teardown is idempotent.
     };
-    map.At()->Destroy();
-    map.At()->Destroy();
+    Drain(map.At());
+    Drain(map.At());
     // The typed loot service owns durable escrow settlement. Sector teardown
     // detaches visibility/membership and must leave pending entries for its tick.
     Check(g_registry.valid(item) && g_registry.valid(second) &&
-        !ecs::SectorOf(g_registry,item) && !ecs::SectorOf(g_registry,second) &&
+        !ecs::SpatialService::Owner(g_registry,item) && !ecs::SpatialService::Owner(g_registry,second) &&
         !Visible(item,player) && !Visible(second,player),
         "sector teardown did not detach typed loot or destroyed pending escrow");
 
@@ -775,10 +852,10 @@ struct MovementProbe {
         movedConnection(g_dispatcher.sink<ecs::EvEntityMoved>().connect<&MovementProbe::Moved>(*this)) {}
     void Position(const ecs::PositionChangedEvent& event) {
         Check(g_registry.valid(event.entity), "position event has stale identity");
-        const auto* tree = ecs::SectorOf(g_registry, event.entity);
-        Check(tree && tree->Contains(event.entity) &&
-            tree == ecs::SectorAt(event.newMapIndex, event.newX, event.newY),
-            "position event preceded native sector commit");
+        const auto sector = ecs::SpatialService::Owner(g_registry, event.entity);
+        Check(sector &&
+            sector == ecs::SectorHandleAt(event.newMapIndex, event.newX, event.newY),
+            "position event preceded ECS sector commit");
         positions.push_back(event);
         if (onPosition) onPosition(event);
     }
@@ -809,32 +886,78 @@ entt::entity Moving(int x, int y, int targetX, int targetY, int speed = 200, boo
     return e;
 }
 void NativeMovement() {
-    Reset(); MapFixture map; MovementProbe probe;
-    const auto e = Moving(6300, 100, 6700, 100);
-    auto* oldTree = map.At(6300, 100);
-    const auto revision = g_registry.get<ecs::SpatialRevision>(e).value;
-    g_registry.get<ecs::Position>(e).z = 77;
-    g_registry.get<ecs::PositionZ>(e).z = 77;
-    g_registry.get<ecs::MovementState>(e).walkPreference = true;
-    g_registry.remove<ecs::VIDComponent>(e); // Tick has no VID-index dependency.
-    MovementSystem_Update(g_registry, 10);
-    Check(g_registry.get<ecs::Position>(e).x == 6500 && !oldTree->Contains(e) &&
-        map.At(6500, 100)->Contains(e), "native tick did not migrate sector");
-    Check(g_registry.get<ecs::SpatialRevision>(e).value == revision + 1, "sector revision not advanced");
-    Check(probe.positions.size() == 1 && probe.moved.size() == 1 &&
-        probe.positions[0].oldX == 6300 && probe.positions[0].newX == 6500,
-        "movement old/new event values or count wrong");
-    MovementSystem_Update(g_registry, 20);
-    const auto& state = g_registry.get<ecs::MovementState>(e);
-    Check(g_registry.get<ecs::Position>(e).x == 6700 && !g_registry.all_of<ecs::MovementDestination>(e) &&
-        state.lastMoveTime == 20 && state.stopTime == 20 && !state.isWalking &&
-        !state.isNowWalking && state.moveDuration == 0 && state.walkPreference, "arrival state incorrect");
-    Check(probe.positions.size() == 2 && probe.moved.size() == 2 && transitions.empty(),
-        "arrival duplicated publication or transitioned a PC");
-    Check(g_registry.get<ecs::Position>(e).z == 77 && g_registry.get<ecs::PositionZ>(e).z == 77,
-        "movement changed altitude");
-    MovementSystem_Update(g_registry, 30);
-    Check(probe.positions.size() == 2, "stopped entity moved again");
+    for (const int height : {77, -120}) {
+        Reset(); MapFixture map; MovementProbe probe;
+        const auto e = Moving(6300, 100, 6700, 100);
+        const auto oldTree = map.At(6300, 100);
+        const auto revision = g_registry.get<ecs::SpatialRevision>(e).value;
+        g_registry.get<ecs::Position>(e).z = height;
+        g_registry.get<ecs::MovementState>(e).walkPreference = true;
+        g_registry.remove<ecs::VIDComponent>(e); // Tick has no VID-index dependency.
+        MovementSystem_Update(g_registry, 10);
+        Check(g_registry.get<ecs::Position>(e).x == 6500 && !Contains(oldTree, e) &&
+            Contains(map.At(6500, 100), e), "native tick did not migrate sector");
+        Check(g_registry.get<ecs::SpatialRevision>(e).value == revision + 1, "sector revision not advanced");
+        Check(probe.positions.size() == 1 && probe.moved.size() == 1 &&
+            probe.positions[0].oldX == 6300 && probe.positions[0].newX == 6500 &&
+            probe.positions[0].oldZ == height && probe.positions[0].newZ == height,
+            "movement old/new event values or count wrong");
+        MovementSystem_Update(g_registry, 20);
+        const auto& state = g_registry.get<ecs::MovementState>(e);
+        Check(g_registry.get<ecs::Position>(e).x == 6700 && !g_registry.all_of<ecs::MovementDestination>(e) &&
+            state.lastMoveTime == 20 && state.stopTime == 20 && !state.isWalking &&
+            !state.isNowWalking && state.moveDuration == 0 && state.walkPreference, "arrival state incorrect");
+        Check(probe.positions.size() == 2 && probe.moved.size() == 2 && transitions.empty() &&
+            probe.positions[1].oldZ == height && probe.positions[1].newZ == height,
+            "arrival duplicated publication, changed height or transitioned a PC");
+        Check(g_registry.get<ecs::Position>(e).z == height, "movement changed authoritative altitude");
+        MovementSystem_Update(g_registry, 30);
+        Check(probe.positions.size() == 2, "stopped entity moved again");
+    }
+}
+void PositionHeightSynchronization() {
+    Reset(); MapFixture map;
+    const auto source = Entity(ecs::SpatialKind::Character), viewer = Entity(ecs::SpatialKind::Character);
+    Check(Spawn(source) && Spawn(viewer, 1, 200, 100) && Visible(source, viewer) && Visible(viewer, source),
+        "height synchronization fixture did not publish both characters");
+    const auto owner = ecs::SpatialService::Owner(g_registry, source);
+    const auto revision = g_registry.get<ecs::SpatialRevision>(source).value;
+    MovementProbe probe;
+    const auto committed = [&](const ecs::PositionChangedEvent& event) {
+        const auto& position = g_registry.get<ecs::Position>(event.entity);
+        Check(position.x == event.newX && position.y == event.newY && position.z == event.newZ &&
+            g_registry.get<ecs::MapIndex>(event.entity).value == event.newMapIndex &&
+            g_registry.all_of<ecs::DirtyTag>(event.entity), "position event preceded authoritative state/dirty commit");
+    };
+    probe.onPosition = committed;
+    packets.clear();
+    g_registry.remove<ecs::DirtyTag>(source);
+    ecs::SyncPositionComponents(g_registry, source, 1, 100, 100, -120);
+    Check(probe.positions.size() == 1 && probe.positions[0].oldX == 100 && probe.positions[0].newX == 100 &&
+        probe.positions[0].oldY == 100 && probe.positions[0].newY == 100 &&
+        probe.positions[0].oldZ == 0 && probe.positions[0].newZ == -120 &&
+        probe.positions[0].oldMapIndex == 1 && probe.positions[0].newMapIndex == 1 &&
+        g_registry.get<ecs::Position>(source).z == -120, "Z-only sync lost the old/new height or changed XY/map");
+    g_registry.remove<ecs::DirtyTag>(source);
+    ecs::SyncPositionComponents(g_registry, source, 1, 100, 100, -120);
+    Check(probe.positions.size() == 1 && g_registry.all_of<ecs::DirtyTag>(source),
+        "idempotent height sync emitted an event or omitted dirty state");
+    bool nested = false;
+    probe.onPosition = [&](const ecs::PositionChangedEvent& event) {
+        committed(event);
+        if (nested) return;
+        nested = true;
+        ecs::SyncPositionComponents(g_registry, source, 1, 100, 100, -240);
+    };
+    ecs::SyncPositionComponents(g_registry, source, 1, 100, 100, 77);
+    Check(nested && probe.positions.size() == 3 &&
+        probe.positions[1].oldZ == -120 && probe.positions[1].newZ == 77 &&
+        probe.positions[2].oldZ == 77 && probe.positions[2].newZ == -240 &&
+        g_registry.get<ecs::Position>(source).z == -240, "outer position sync overwrote a reentrant height update");
+    Check(ecs::SpatialService::Owner(g_registry, source) == owner &&
+        g_registry.get<ecs::SpatialRevision>(source).value == revision &&
+        Visible(source, viewer) && Visible(viewer, source) && packets.empty() && probe.moved.empty(),
+        "height-only synchronization changed sector ownership or view/movement publication");
 }
 void MovementPacketInitializesTheCommand() {
     Reset(); MapFixture map;
@@ -984,12 +1107,12 @@ void MovementVisibilityAndBounds() {
     MovementSystem_Update(g_registry, 60);
     Check(g_registry.get<ecs::Position>(edge).x == 25500 &&
         g_registry.get<ecs::MovementState>(edge).lastMoveTime == 0 &&
-        map.At(25500, 100)->Contains(edge), "out-of-map step partially committed");
+        Contains(map.At(25500, 100), edge), "out-of-map step partially committed");
     Check(g_registry.get<ecs::Position>(overflow).x == 99, "destination subtraction overflowed");
     Check(g_registry.get<ecs::Position>(diagonal).x == 560 &&
         g_registry.get<ecs::Position>(diagonal).y == 580, "diagonal interpolation changed");
     Check(g_registry.get<ecs::Position>(zeroSpeed).x == 101, "nonpositive speed did not clamp");
-    Check(g_registry.get<ecs::Position>(detached).x == 100 && !ecs::SectorOf(g_registry, detached),
+    Check(g_registry.get<ecs::Position>(detached).x == 100 && !ecs::SpatialService::Owner(g_registry, detached),
         "tick respawned detached entity");
     Check(g_registry.get<ecs::Position>(dead).x == 100 && g_registry.all_of<ecs::DeadTag>(dead),
         "tick moved or revived dead character");
@@ -1042,7 +1165,7 @@ void MovementCallbackRetarget() {
     g_registry.get<ecs::MovementDestination>(e).x = 500;
     ecs::MovementSystem::SyncTimingWrite(e, 100, 10);
     MovementSystem_Update(g_registry, 110);
-    Check(transitions.empty() && map.At(500, 100)->Contains(e), "old arrival transitioned new spawn");
+    Check(transitions.empty() && Contains(map.At(500, 100), e), "old arrival transitioned new spawn");
 
     probe.onMoved = {};
     std::vector<entt::entity> original;
@@ -1526,6 +1649,42 @@ void DungeonReturnLocationKeepsMembership() {
         "clearing the consumed warp removed dungeon membership");
 }
 
+void DungeonEntryPreservesExitOnRefusal() {
+    Reset();
+    MapFixture source(410000);
+    const auto player = Entity(ecs::SpatialKind::Character);
+    g_registry.emplace<ecs::TagCharacter>(player);
+    Check(Spawn(player, source.index, 700, 800), "dungeon entry fixture could not place player");
+    const auto dungeon = g_registry.create();
+    g_registry.emplace<ecs::DungeonState>(dungeon).mapIndex = source.index;
+    g_registry.emplace<ecs::DungeonMembership>(player).dungeon = dungeon;
+    g_registry.emplace<ecs::ExitPosition>(player, 300, 400, 41);
+    DungeonWarpProbe probe{player};
+    dungeonWarp = &probe;
+    DESC descriptor;
+    LogManager log;
+    const auto checkUnchanged = [&] {
+        const auto exit = ecs::MovementSystem::GetExitLocation(player);
+        Check(exit.mapIndex == 41 && exit.x == 300 && exit.y == 400 && Contains(source.At(700, 800), player) &&
+            g_registry.get<ecs::DungeonMembership>(player).dungeon == dungeon &&
+            ecs::MovementSystem::GetWarpLocation(player).mapIndex == 0 && !probe.saves && !probe.packets,
+            "rejected warp changed saved exit, placement, membership or pending destination");
+    };
+    Check(!ecs::MovementSystem::WarpSetWithSavedExit(player, 1000, 2000, 660000), "detached player warped");
+    checkUnchanged();
+    inputDescriptors[player] = &descriptor;
+    Check(!ecs::MovementSystem::WarpSetWithSavedExit(player, 1000, 2000, 670000), "wrong template accepted");
+    checkUnchanged();
+    Check(ecs::MovementSystem::WarpSetWithSavedExit(player, 1000, 2000, 660000), "valid dungeon entry failed");
+    const auto exit = ecs::MovementSystem::GetExitLocation(player);
+    const auto target = ecs::MovementSystem::GetWarpLocation(player);
+    Check(exit.mapIndex == source.index && exit.x == 700 && exit.y == 800 &&
+        target.mapIndex == 660000 && target.x == 1000 && target.y == 2000 &&
+        !Contains(source.At(700, 800), player) && g_registry.get<ecs::DungeonMembership>(player).dungeon == entt::null &&
+        probe.saves == 1 && probe.packets == 1, "accepted entry lost origin, pending warp or departure");
+    dungeonWarp = nullptr;
+}
+
 // Show's height sentinel. The wrapper resolved LONG_MAX for its own
 // SyncPositionComponents call and then handed the raw value to CHARACTER::Show,
 // which synced a second time - so every caller that let z default wrote
@@ -1544,61 +1703,96 @@ void ShowHeightSentinel() {
     static_assert(ecs::MovementSystem::ResolveShowHeight(INT32_MAX, 7) == 7);
 }
 
+entt::entity MakeShowCharacter(bool pc, int mapIndex, int x, int height) {
+    const auto e = Entity(ecs::SpatialKind::Character);
+    g_registry.emplace<ShowProbe>(e);
+    g_registry.emplace<ecs::TagCharacter>(e);
+    g_registry.emplace<ecs::PlayerName>(e, pc ? "viewer" : "owner's Mount");
+    g_registry.emplace<ecs::RaceComponent>(e, uint16_t(pc ? 0 : 20110));
+    g_registry.emplace<ecs::RaceState>(e, pc ? 0u : 20110u, 0u);
+    g_registry.emplace<ecs::SpatialEntity>(e);
+    // Match the factory: position exists before Show, but membership does not.
+    g_registry.emplace<ecs::Position>(e, x, 100, height);
+    g_registry.emplace<ecs::MapIndex>(e, mapIndex);
+    g_registry.emplace<ecs::ViewMap>(e);
+    g_registry.emplace<ecs::ViewerMap>(e);
+    g_registry.emplace<ecs::ViewAgeMap>(e);
+    g_registry.emplace<ecs::MovementState>(e);
+    g_registry.emplace<ecs::MovementSpeed>(e, 100, 200);
+    g_registry.emplace<ecs::CharacterRuntimeFlagsComponent>(e);
+    g_registry.emplace<ecs::LegacyCharEvents>(e);
+    auto& status = g_registry.emplace<ecs::StatusFlags>(e);
+    status.isMount = !pc;
+    motionSettings[e].attached = pc;
+    motionSettings[e].race = pc ? 0 : 20110;
+    if (pc) {
+        g_registry.emplace<ecs::PlayerID>(e, uint32_t(entt::to_integral(e) + 1));
+        g_registry.emplace<ecs::AccountID>(e);
+        g_registry.emplace<ecs::EmpireComponent>(e);
+        g_registry.emplace<ecs::GMLevel>(e);
+    } else {
+        g_registry.remove<ecs::TagPC>(e);
+        g_registry.emplace<ecs::TagNPC>(e);
+        g_registry.get<ecs::CharacterType>(e).value = CHAR_TYPE_NPC;
+        g_registry.emplace<RecoveryProbe>(e);
+        g_registry.emplace<ecs::MobInstanceState>(e);
+    }
+    Check(!g_registry.all_of<ecs::SectorPlacement>(e), "factory fixture already placed");
+    return e;
+}
+
+void WarpArrivalUsesTemplateMap() {
+    Reset();
+    MapFixture templateMap(1), lastPublicMap(9999);
+    MapFixture firstInstance(templateMap, 10000), secondInstance(templateMap, 10001);
+    P2P_MANAGER peers;
+    DESC descriptor;
+    descriptor.GetAccountTable() = {};
+    const auto player = MakeShowCharacter(true, templateMap.index, 500, 0);
+    inputDescriptors[player] = &descriptor;
+    WarpArrivalProbe probe;
+    warpArrival = &probe;
+    auto arrive = [&](MapFixture& target, int allowedIndex) {
+        probe = {};
+        probe.allowedIndex = allowedIndex;
+        ecs::MovementSystem::SetWarpLocationRaw(player, target.index, 200, 300);
+        ecs::MovementSystem::WarpEnd(player);
+        Check(probe.lookups == std::vector{allowedIndex}, "arrival validated the wrong public map");
+        Check(ecs::SpatialService::Owner(g_registry, player) == target.At(200, 300) &&
+            g_registry.get<ecs::MapIndex>(player).value == target.index, "arrival lost the instance index");
+        Check(ecs::MovementSystem::GetWarpLocation(player).mapIndex == 0 &&
+            probe.announcements == 1 && probe.closed == 0, "arrival did not complete");
+    };
+    arrive(lastPublicMap, 9999);
+    arrive(firstInstance, 1);
+    arrive(secondInstance, 1);
+    warpArrival = nullptr;
+}
+
 void ShownMountFollowAndRemoval() {
     Reset(); MapFixture map(3); // Avoid the unrelated map-1 HWID admission rule.
-    const auto character = [&](bool pc, int x) {
-        const auto e = Entity(ecs::SpatialKind::Character);
-        g_registry.emplace<ShowProbe>(e);
-        g_registry.emplace<ecs::TagCharacter>(e);
-        g_registry.emplace<ecs::PlayerName>(e, pc ? "viewer" : "owner's Mount");
-        g_registry.emplace<ecs::RaceComponent>(e, uint16_t(pc ? 0 : 20110));
-        g_registry.emplace<ecs::RaceState>(e, pc ? 0u : 20110u, 0u);
-        g_registry.emplace<ecs::SpatialEntity>(e);
-        // Match the factory: position exists before Show, but membership does not.
-        g_registry.emplace<ecs::Position>(e, x, 100, 0);
-        g_registry.emplace<ecs::PositionZ>(e, 0);
-        g_registry.emplace<ecs::MapIndex>(e, 3);
-        g_registry.emplace<ecs::ViewMap>(e);
-        g_registry.emplace<ecs::ViewerMap>(e);
-        g_registry.emplace<ecs::ViewAgeMap>(e);
-        g_registry.emplace<ecs::MovementState>(e);
-        g_registry.emplace<ecs::MovementSpeed>(e, 100, 200);
-        g_registry.emplace<ecs::CharacterRuntimeFlagsComponent>(e);
-        g_registry.emplace<ecs::LegacyCharEvents>(e);
-        auto& status = g_registry.emplace<ecs::StatusFlags>(e);
-        status.isMount = !pc;
-        motionSettings[e].attached = pc;
-        motionSettings[e].race = pc ? 0 : 20110;
-        if (pc) {
-            g_registry.emplace<ecs::PlayerID>(e, uint32_t(entt::to_integral(e) + 1));
-            g_registry.emplace<ecs::AccountID>(e);
-            g_registry.emplace<ecs::EmpireComponent>(e);
-            g_registry.emplace<ecs::GMLevel>(e);
-        } else {
-            g_registry.remove<ecs::TagPC>(e);
-            g_registry.emplace<ecs::TagNPC>(e);
-            g_registry.get<ecs::CharacterType>(e).value = CHAR_TYPE_NPC;
-            g_registry.emplace<RecoveryProbe>(e);
-            g_registry.emplace<ecs::MobInstanceState>(e);
-        }
-        Check(!g_registry.all_of<ecs::SectorPlacement>(e), "factory fixture already placed");
-        Check(ecs::MovementSystem::Show(e, 3, x, 100, 0), "real Show rejected factory-shaped actor");
-        Check(SectreeMember(e, map.At(x, 100)), "Show did not commit native membership");
+    const auto character = [&](bool pc, int x, int height) {
+        const auto e = MakeShowCharacter(pc, map.index, x, height);
+        Check(ecs::MovementSystem::Show(e, 3, x, 100, INT32_MAX), "real Show rejected factory-shaped actor");
+        Check(ecs::SpatialService::Owner(g_registry, e) == ecs::SectorHandleAt(3, x, 100) &&
+            g_registry.get<ecs::Position>(e).z == height, "Show did not commit membership or preserve authoritative height");
         return e;
     };
-    const auto owner = character(true, 7000), observer = character(true, 6800);
+    const auto owner = character(true, 7000, 175), observer = character(true, 6800, -80);
     const auto dungeon = g_registry.create();
     g_registry.emplace<ecs::DungeonState>(dungeon).mapIndex = 3;
     g_registry.emplace<ecs::DungeonMembership>(owner).dungeon = dungeon;
-    Check(ecs::MovementSystem::Show(owner, 3, 7000, 100, 0) &&
+    Check(ecs::MovementSystem::Show(owner, 3, 7000, 100, INT32_MAX) &&
+        g_registry.get<ecs::Position>(owner).z == 175 &&
         g_registry.get<ecs::DungeonMembership>(owner).dungeon == dungeon,
         "same-map Show detached a dungeon member");
     Check(!ecs::MovementSystem::Show(owner, 4, 7000, 100, 0) &&
+        g_registry.get<ecs::Position>(owner).z == 175 &&
         g_registry.get<ecs::DungeonMembership>(owner).dungeon == dungeon,
         "rejected Show detached a dungeon member");
     entt::entity previous = entt::null;
     for (int cycle = 0; cycle < 2; ++cycle) {
-        const auto follower = character(false, 6200);
+        const auto follower = character(false, 6200, -120);
         Check(previous == entt::null || follower != previous, "follow cycle reused entity generation");
         Check(awake.contains(follower), "shown follower did not join native state list");
         const auto viewers = ecs::VisibilityService::GetViewersOf(g_registry, follower);
@@ -1616,11 +1810,11 @@ void ShownMountFollowAndRemoval() {
             "follow move lost destination or duration");
         MovementSystem_Update(g_registry, 124123);
         Check(g_registry.get<ecs::Position>(follower).x == 6400 &&
-            SectreeMember(follower, map.At(6400, 100)), "shown follower did not advance across sector");
+            ecs::SpatialService::Owner(g_registry, follower) == ecs::SectorHandleAt(3, 6400, 100), "shown follower did not advance across sector");
         MovementSystem_Update(g_registry, 124790);
         MovementSystem_Update(g_registry, 125456);
-        Check(g_registry.get<ecs::Position>(follower).x == 6800 &&
-            !g_registry.all_of<ecs::MovementDestination>(follower), "shown follower did not arrive");
+        Check(g_registry.get<ecs::Position>(follower).x == 6800 && g_registry.get<ecs::Position>(follower).z == -120 &&
+            !g_registry.all_of<ecs::MovementDestination>(follower), "shown follower did not arrive or changed altitude");
         packets.clear();
         ecs::ViewSystem::ViewCleanup(follower);
         for (const auto viewer : {owner, observer}) {
@@ -1630,11 +1824,11 @@ void ShownMountFollowAndRemoval() {
             Check(!Visible(follower, viewer), "mount teardown left ghost visibility edge");
         }
         g_registry.destroy(follower);
-        Check(!map.At(6800, 100)->Contains(follower), "retired mount retained sector membership");
+        Check(!Contains(map.At(6800, 100), follower), "retired mount retained sector membership");
         previous = follower;
     }
     MapFixture lobby(4);
-    Check(ecs::MovementSystem::Show(owner, 4, 100, 100, 0) &&
+    Check(ecs::MovementSystem::Show(owner, 4, 100, 100, 0) && g_registry.get<ecs::Position>(owner).z == 0 &&
         g_registry.get<ecs::DungeonMembership>(owner).dungeon == entt::null,
         "actual map departure kept dungeon membership");
 }
@@ -1694,44 +1888,57 @@ entt::entity RecoveryActor(bool player = false, uint8_t type = CHAR_TYPE_MONSTER
     g_registry.emplace<ecs::MovementState>(e).lastMoveTime = get_dword_time();
     return e;
 }
-LPEVENT RecoveryTimer(entt::entity e) {
-    const auto* events = g_registry.try_get<ecs::LegacyCharEvents>(e);
-    return events ? events->recovery : nullptr;
+using RecoveryTimerRef = std::optional<ct::Snapshot>;
+RecoveryTimerRef RecoveryTimer(entt::entity e) {
+    return ct::Read(e, ct::Kind::Recovery);
 }
-int RecoveryRun(int pulse) { recoveryHeart.pulse = pulse; return event_process(pulse); }
+bool RecoveryCurrent(entt::entity e, const RecoveryTimerRef& timer) {
+    return timer && timer->actor == e && ct::Current(*timer);
+}
+int64_t RecoveryRemaining(entt::entity e, const RecoveryTimerRef& timer) {
+    return timer && timer->actor == e ? ct::Remaining(*timer).value_or(-1) : -1;
+}
+void RecoveryRun(int pulse) {
+    recoveryHeart.pulse = static_cast<int>(recoveryPulseBase + pulse);
+    ct::Update(recoveryPulseBase + pulse);
+}
 
 void NativeRecoveryTimers() {
     Reset(); auto e = RecoveryActor();
     ecs::PlayerRuntime::StartRecoveryEvent(e); auto timer = RecoveryTimer(e);
-    Check(timer && event_time(timer) == 50, "native NPC recovery was not scheduled");
+    Check(timer && RecoveryRemaining(e, timer) == 50 && ecs::timers::Count() == 0, "native NPC recovery was not ECS scheduled");
     ecs::PlayerRuntime::StartRecoveryEvent(e);
-    Check(RecoveryTimer(e) == timer && event_count() == 1, "recovery start duplicated a timer");
-    Check(RecoveryRun(50) == 1 && g_registry.get<ecs::Health>(e).current == 600 &&
-        recoveryChanges == 1 && recoveryNotices == 1 && event_time(timer) == 50, "NPC recovery tick failed");
+    Check(RecoveryTimer(e) == timer && ct::Size() == 1 && ecs::timers::Count() == 0, "recovery start duplicated an ECS timer");
+    RecoveryRun(49);
+    Check(g_registry.get<ecs::Health>(e).current == 500 && recoveryChanges == 0 && RecoveryRemaining(e, timer) == 1,
+        "NPC recovery ran before its exact deadline");
+    RecoveryRun(50);
+    Check(g_registry.get<ecs::Health>(e).current == 600 &&
+        recoveryChanges == 1 && recoveryNotices == 1 && RecoveryRemaining(e, timer) == 50, "NPC recovery tick failed");
     g_registry.get<ecs::Health>(e).current = 999;
     RecoveryRun(100);
-    Check(g_registry.get<ecs::Health>(e).current == 1000 && !RecoveryTimer(e) && !timer->q_el,
+    Check(g_registry.get<ecs::Health>(e).current == 1000 && !RecoveryTimer(e) && !RecoveryCurrent(e, timer),
         "full NPC did not release recovery slot");
 
     Reset(); e = RecoveryActor(true); ecs::PlayerRuntime::StartRecoveryEvent(e); timer = RecoveryTimer(e);
-    Check(event_time(timer) == 75, "player initial cadence changed");
+    Check(RecoveryRemaining(e, timer) == 75, "player initial cadence changed");
     RecoveryRun(75);
     Check(g_registry.get<ecs::Health>(e).current == 525 && RecoveryTimer(e), "moving player recovery changed");
     g_registry.get<ecs::MovementState>(e).lastMoveTime = 0; Recovery(e).bonus = 50;
     RecoveryRun(150);
     Check(g_registry.get<ecs::Health>(e).current == 622, "idle regen bonus truncation changed");
     Recovery(e).poison = true; RecoveryRun(225);
-    Check(event_time(timer) == 3 && recoveryChanges == 2, "player poison cadence/heal changed");
+    Check(RecoveryRemaining(e, timer) == 3 && recoveryChanges == 2, "player poison cadence/heal changed");
     Recovery(e).poison = false; g_registry.get<ecs::Health>(e).current = 1000; RecoveryRun(228);
-    Check(RecoveryTimer(e) && event_time(timer) == 75, "full player lost periodic maintenance");
+    Check(RecoveryTimer(e) && RecoveryRemaining(e, timer) == 75, "full player lost periodic maintenance");
 
     Reset(); e = RecoveryActor(); Recovery(e).poison = true;
     ecs::PlayerRuntime::StartRecoveryEvent(e); timer = RecoveryTimer(e); RecoveryRun(50);
-    Check(recoveryChanges == 0 && event_time(timer) == 50, "poisoned NPC healed/changed cadence");
+    Check(recoveryChanges == 0 && RecoveryRemaining(e, timer) == 50, "poisoned NPC healed/changed cadence");
     Recovery(e).missingMob = true; RecoveryRun(100);
-    Check(!RecoveryTimer(e) && !timer->q_el, "missing prototype stranded timer");
+    Check(!RecoveryTimer(e) && !RecoveryCurrent(e, timer), "missing prototype stranded timer");
     ecs::PlayerRuntime::StartRecoveryEvent(e); timer = RecoveryTimer(e);
-    Check(event_time(timer) == 25, "missing prototype initial fallback changed");
+    Check(RecoveryRemaining(e, timer) == 25, "missing prototype initial fallback changed");
     RecoveryRun(125); Check(!RecoveryTimer(e), "missing prototype fallback did not stop");
 
     Reset(); e = RecoveryActor(false, CHAR_TYPE_DOOR);
@@ -1744,41 +1951,41 @@ void NativeRecoveryTimers() {
         ecs::PlayerRuntime::StartRecoveryEvent(e); Check(!RecoveryTimer(e), "dead/stunned actor started recovery");
         Recovery(e).stun = Recovery(e).dead = false; ecs::PlayerRuntime::StartRecoveryEvent(e);
         (stun ? Recovery(e).stun : Recovery(e).dead) = true; timer = RecoveryTimer(e); RecoveryRun(50);
-        Check(!RecoveryTimer(e) && !timer->q_el && recoveryChanges == 0, "dead/stunned timer did not stop");
+        Check(!RecoveryTimer(e) && !RecoveryCurrent(e, timer) && recoveryChanges == 0, "dead/stunned timer did not stop");
     }
     for (int action = 0; action < 3; ++action) {
         Reset(); e = RecoveryActor(); ecs::PlayerRuntime::StartRecoveryEvent(e); timer = RecoveryTimer(e);
         if (action == 0) g_registry.remove<ecs::Health>(e);
         if (action == 1) g_registry.remove<ecs::CharacterType>(e);
-        if (action == 2) g_registry.remove<ecs::LegacyCharEvents>(e);
+        if (action == 2) g_registry.remove<ct::State>(e);
         RecoveryRun(50);
-        Check(!RecoveryTimer(e) && !timer->q_el && recoveryChanges == 0, "removed recovery component was recreated/used");
+        Check(!RecoveryTimer(e) && !RecoveryCurrent(e, timer) && recoveryChanges == 0, "removed recovery component was recreated/used");
     }
     Reset(); e = RecoveryActor(); ecs::PlayerRuntime::StartRecoveryEvent(e); timer = RecoveryTimer(e);
     g_registry.destroy(e); const auto recycled = RecoveryActor();
     Check(recycled != e && entt::to_entity(recycled) == entt::to_entity(e), "fixture did not recycle generation");
     RecoveryRun(50);
-    Check(!timer->q_el && !RecoveryTimer(recycled) && recoveryChanges == 0, "retired timer reached recycled entity");
+    Check(!RecoveryCurrent(e, timer) && !RecoveryTimer(recycled) && recoveryChanges == 0, "retired timer reached recycled entity");
 
     // Real event callbacks may retire the owner at any outward call boundary.
     for (int stage = 0; stage <= 5; ++stage) {
         Reset(); e = RecoveryActor(stage != 5); ecs::PlayerRuntime::StartRecoveryEvent(e); timer = RecoveryTimer(e);
         onRecovery = [=](entt::entity current, int at) { if (at == stage) g_registry.destroy(current); };
         RecoveryRun(stage == 5 ? 50 : 75);
-        Check(!g_registry.valid(e) && !timer->q_el && recoveryChanges == (stage == 4 ? 1 : 0),
+        Check(!g_registry.valid(e) && !RecoveryCurrent(e, timer) && recoveryChanges == (stage == 4 ? 1 : 0),
             "callback retirement left a stale recovery operation");
     }
     for (int stage : {0, 1, 2, 3, 4}) {
         Reset(); e = RecoveryActor(true); ecs::PlayerRuntime::StartRecoveryEvent(e); timer = RecoveryTimer(e);
-        LPEVENT replacement;
+        RecoveryTimerRef replacement;
         onRecovery = [&](entt::entity current, int at) {
             if (at != stage) return;
             onRecovery = {};
-            event_cancel(&g_registry.get<ecs::LegacyCharEvents>(current).recovery);
+            ct::Cancel(current, ct::Kind::Recovery);
             ecs::PlayerRuntime::StartRecoveryEvent(current); replacement = RecoveryTimer(current);
         };
         RecoveryRun(75);
-        Check(replacement && replacement != timer && RecoveryTimer(e) == replacement && !timer->q_el &&
+        Check(replacement && replacement != timer && RecoveryTimer(e) == replacement && !RecoveryCurrent(e, timer) &&
             recoveryChanges == (stage == 4 ? 1 : 0), "old callback cleared/continued a replacement timer");
     }
 
@@ -1788,16 +1995,16 @@ void NativeRecoveryTimers() {
         g_registry.emplace<ecs::DungeonState>(dungeon).flags["floor"] = (race == 3996 ? 5 : 1);
         e = RecoveryActor(); Recovery(e).mob.dwVnum = race; Recovery(e).dungeon = dungeon;
         ecs::PlayerRuntime::StartRecoveryEvent(e); timer = RecoveryTimer(e); RecoveryRun(50);
-        Check(g_registry.get<ecs::Health>(e).current == 535 && event_time(timer) == 250,
+        Check(g_registry.get<ecs::Health>(e).current == 535 && RecoveryRemaining(e, timer) == 250,
             "special dungeon HP/cadence changed");
         g_registry.get<ecs::Health>(e).current = 1000; RecoveryRun(300);
-        Check(RecoveryTimer(e) == timer && event_time(timer) == 75, "full special dungeon maintenance changed");
+        Check(RecoveryTimer(e) == timer && RecoveryRemaining(e, timer) == 75, "full special dungeon maintenance changed");
         g_registry.get<ecs::Health>(e).current = 500; g_registry.get<ecs::DungeonState>(dungeon).flags["floor"] = 99; RecoveryRun(375);
-        Check(g_registry.get<ecs::Health>(e).current == 600 && event_time(timer) == 50,
+        Check(g_registry.get<ecs::Health>(e).current == 600 && RecoveryRemaining(e, timer) == 50,
             "wrong dungeon floor did not use normal NPC recovery");
         g_registry.get<ecs::DungeonState>(dungeon).flags["floor"] = (race == 3996 ? 5 : 1);
         onRecovery = [&](entt::entity current, int stage) { if (stage == 2) g_registry.destroy(current); };
-        RecoveryRun(425); Check(!g_registry.valid(e) && !timer->q_el, "special dungeon used retired SP recipient");
+        RecoveryRun(425); Check(!g_registry.valid(e) && !RecoveryCurrent(e, timer), "special dungeon used retired SP recipient");
     }
     // An unwinding callback must not leave a completed slot blocking restart.
     for (int stage : {0, 1, 2, 3, 4}) {
@@ -1805,15 +2012,15 @@ void NativeRecoveryTimers() {
         onRecovery = [=](entt::entity, int at) { if (stage == at) throw std::runtime_error("injected recovery failure"); };
         bool caught = false;
         try { RecoveryRun(75); } catch (const std::runtime_error&) { caught = true; }
-        Check(caught && !RecoveryTimer(e) && !timer->q_el, "throwing callback stranded recovery slot");
+        Check(caught && !RecoveryTimer(e) && !RecoveryCurrent(e, timer), "throwing callback stranded recovery slot");
         onRecovery = {}; ecs::PlayerRuntime::StartRecoveryEvent(e);
         Check(RecoveryTimer(e) && RecoveryTimer(e) != timer, "recovery could not restart after exception");
     }
     Reset(); e = RecoveryActor(true); ecs::PlayerRuntime::StartRecoveryEvent(e); timer = RecoveryTimer(e);
-    LPEVENT afterException;
+    RecoveryTimerRef afterException;
     onRecovery = [&](entt::entity current, int stage) {
         if (stage != 3) return;
-        event_cancel(&g_registry.get<ecs::LegacyCharEvents>(current).recovery);
+        ct::Cancel(current, ct::Kind::Recovery);
         ecs::PlayerRuntime::StartRecoveryEvent(current); afterException = RecoveryTimer(current);
         throw std::runtime_error("failure after timer replacement");
     };
@@ -1821,16 +2028,18 @@ void NativeRecoveryTimers() {
     Check(afterException && RecoveryTimer(e) == afterException, "unwinding cleared a replacement timer");
 
     // Component construction is also an external callback boundary.
-    for (int action = 0; action < 3; ++action) {
+    for (int action = 0; action < 5; ++action) {
         Reset(); e = RecoveryActor();
         Callback observer {[&](entt::registry& reg, entt::entity current) {
             if (action == 0) reg.destroy(current);
-            if (action == 1) reg.remove<ecs::LegacyCharEvents>(current);
+            if (action == 1) reg.remove<ct::State>(current);
             if (action == 2) ecs::PlayerRuntime::StartRecoveryEvent(current);
+            if (action == 3) Recovery(current).dead = true;
+            if (action == 4) Recovery(current).stun = true;
         }};
-        auto connection = entt::scoped_connection(g_registry.on_construct<ecs::LegacyCharEvents>().connect<&Callback::Run>(observer));
+        auto connection = entt::scoped_connection(g_registry.on_construct<ct::State>().connect<&Callback::Run>(observer));
         ecs::PlayerRuntime::StartRecoveryEvent(e);
-        Check(event_count() == (action == 2 ? 1 : 0), "construction callback stranded/duplicated a timer");
+        Check(ct::Size() == (action == 2 ? 1 : 0) && ecs::timers::Count() == 0, "construction callback stranded/duplicated an ECS timer");
     }
 
     Reset(); e = RecoveryActor(); g_registry.get<ecs::Health>(e).max = INT32_MAX;
@@ -1844,7 +2053,7 @@ void NativeRecoveryTimers() {
     }
     Reset(); e = g_registry.create(); ecs::PlayerRuntime::StartRecoveryEvent(e);
     ecs::PlayerRuntime::StartRecoveryEvent(entt::null);
-    Check(event_count() == 0, "non-character/null entity started recovery");
+    Check(ct::Size() == 0 && ecs::timers::Count() == 0, "non-character/null entity started recovery");
 }
 
 // CHARACTER_MANAGER::Destroy retires every character's view state in one pass
@@ -1865,7 +2074,7 @@ void BulkCharacterRetirement() {
     for (const auto e : {pc, npc, item})
         Check(!g_registry.any_of<ecs::ViewMap, ecs::ViewerMap, ecs::ViewAgeMap>(e), "bulk retirement left a view edge");
     for (const auto e : {pc, npc})
-        Check(!g_registry.any_of<ecs::SpatialEntity, ecs::ViewActiveTag, ecs::VisibilityDirty>(e) && map.At()->Contains(e),
+        Check(!g_registry.any_of<ecs::SpatialEntity, ecs::ViewActiveTag, ecs::VisibilityDirty>(e) && Contains(map.At(), e),
             "character kept view activity or left its sector early");
     Check(g_registry.all_of<ecs::SpatialEntity>(item), "item lost its spatial identity");
     ecs::ViewSystem::ViewCleanup(npc);
@@ -1874,17 +2083,17 @@ void BulkCharacterRetirement() {
     const auto late = Entity();
     Check(Spawn(late) && packets.empty() && !Visible(late, pc), "late item published to a retired character");
     ecs::SpatialService::RemoveEntity(g_registry, npc);
-    Check(!map.At()->Contains(npc) && packets.empty(), "retired character sector removal sent REMOVE");
+    Check(!Contains(map.At(), npc) && packets.empty(), "retired character sector removal sent REMOVE");
 }
 
-// The range query as it was before SECTREE::VisitAround: snapshot copy,
+// The previous range query: snapshot copy,
 // per-member revalidation and linear de-duplication. Kept as the oracle.
 std::vector<entt::entity> SnapshotEntitiesInRange(entt::entity source, int32_t range) {
     std::vector<entt::entity> result;
     const auto* sourcePos = g_registry.try_get<ecs::Position>(source);
     const auto* sourceMap = g_registry.try_get<ecs::MapIndex>(source);
-    auto* tree = sourcePos && sourceMap ? ecs::SectorAt(sourceMap->value, sourcePos->x, sourcePos->y) : nullptr;
-    if (!tree) return result;
+    const auto sector = sourcePos && sourceMap ? ecs::SectorHandleAt(sourceMap->value, sourcePos->x, sourcePos->y) : ecs::map::SectorHandle{};
+    if (!sector) return result;
     auto collect = [&](entt::entity e) {
         const auto* kind = g_registry.try_get<ecs::SpatialKindTag>(e);
         const auto* pos = g_registry.try_get<ecs::Position>(e);
@@ -1894,7 +2103,7 @@ std::vector<entt::entity> SnapshotEntitiesInRange(entt::entity source, int32_t r
         if (e != source && std::max(dx, dy) + std::min(dx, dy) / 2 > range) return;
         if (SpyQuest::CanView(g_registry, source, e)) ecs::VisibilityService::PushUnique(result, e);
     };
-    tree->ForEachAround(collect);
+    ecs::map::queries::ForEachAround(ecs::MapWorld::instance().MapRuntime(), g_registry, sector, collect);
     ecs::VisibilityService::PushUnique(result, source);
     return result;
 }
@@ -1904,7 +2113,7 @@ std::vector<entt::entity> SnapshotEntitiesInRange(entt::entity source, int32_t r
 void RangeQueryMatchesTheSnapshotScan() {
     Reset(); MapFixture map; MapFixture other(2);
     std::mt19937 rng(11);
-    std::uniform_int_distribution<int> anyX(0, 4 * SECTREE_SIZE - 1), anyY(0, 2 * SECTREE_SIZE - 1);
+    std::uniform_int_distribution<int> anyX(0, 4 * ecs::map::SectorSize - 1), anyY(0, 2 * ecs::map::SectorSize - 1);
     std::vector<entt::entity> sources;
     for (int i = 0; i < 160; ++i) {
         const auto e = Entity(ecs::SpatialKind::Character);
@@ -1919,7 +2128,10 @@ void RangeQueryMatchesTheSnapshotScan() {
         "story fixture spawn");
     // Added after spawning: the fixture's Refresh cannot resolve an actor's owner.
     g_registry.emplace<ecs::PlayerID>(owner, 4242u);
-    g_registry.emplace<SpyQuest::Actor>(actor).owner = 4242;
+    const auto controller = g_registry.create();
+    SpyQuest::State::Run run; run.owner=controller; run.pid=4242; run.map=map.index; run.mapHandle=map.handle;
+    g_registry.emplace<SpyQuest::State::Run>(controller,std::move(run));
+    g_registry.emplace<SpyQuest::Actor>(actor,SpyQuest::Actor{4242,0,false,{},controller});
     const auto detached = Entity(ecs::SpatialKind::Character);
     g_registry.emplace<ecs::Position>(detached, 9050, 3000, 0);
     g_registry.emplace<ecs::MapIndex>(detached, 1);
@@ -1938,11 +2150,11 @@ void RangeQueryMatchesTheSnapshotScan() {
         "a source outside every sector lost its neighbours");
 
     for (int x = 0; x < 4; ++x) for (int y = 0; y < 2; ++y) {
-        auto* tree = map.At(x * SECTREE_SIZE + 1, y * SECTREE_SIZE + 1);
+        const auto sector = map.At(x * ecs::map::SectorSize + 1, y * ecs::map::SectorSize + 1);
         std::vector<entt::entity> walked, snapshot;
-        tree->VisitAround([&](entt::entity e) { walked.push_back(e); });
+        ecs::map::queries::VisitAround(ecs::MapWorld::instance().MapRuntime(), g_registry, sector, [&](entt::entity e) { walked.push_back(e); });
         auto record = [&](entt::entity e) { snapshot.push_back(e); };
-        tree->ForEachAround(record);
+        ecs::map::queries::ForEachAround(ecs::MapWorld::instance().MapRuntime(), g_registry, sector, record);
         Check(!walked.empty() && walked == snapshot, "sector walk differs from the snapshot");
     }
     for (const auto e : sources) {
@@ -1953,6 +2165,56 @@ void RangeQueryMatchesTheSnapshotScan() {
         Check(std::adjacent_find(native.begin(), native.end()) == native.end(), "native viewer list repeated an entity");
     }
     g_registry.remove<SpyQuest::Actor>(actor);
+    g_registry.destroy(controller);
+}
+
+// CanView is also PacketView's final per-recipient story guard. Exercise it
+// with real map retirement/reuse and controller generations, while range
+// gathering proves that physically nearby same-PID actors are not admitted.
+// This does not claim coverage of the fixture's movement PacketView double.
+void SpyOwnerGenerationsFilterRecipients() {
+    Reset(); MapFixture map(3);
+    const auto owner=Entity(ecs::SpatialKind::Character),actor=Entity(ecs::SpatialKind::Character),
+        bystander=Entity(ecs::SpatialKind::Character);
+    Check(Spawn(owner,3,100,100)&&Spawn(actor,3,200,100)&&Spawn(bystander,3,300,100),"generation story fixture spawn");
+    g_registry.emplace<ecs::PlayerID>(owner,4242u);
+    const auto controller=g_registry.create();
+    SpyQuest::State::Run run;run.owner=controller;run.pid=4242;run.map=3;run.mapHandle=map.handle;
+    g_registry.emplace<SpyQuest::State::Run>(controller,std::move(run));
+    const SpyQuest::Actor relation{4242,0,false,{},controller};
+    g_registry.emplace<SpyQuest::Actor>(actor,relation);
+    auto reachesOwner=[&]{const auto recipients=ecs::VisibilityService::GetViewersOf(g_registry,actor);
+        return std::find(recipients.begin(),recipients.end(),owner)!=recipients.end();};
+    Check(SpyQuest::CanView(g_registry,actor,owner)&&reachesOwner()&&!SpyQuest::CanView(g_registry,actor,bystander),
+        "live generation lost owner or admitted bystander");
+
+    // Detach before retiring a populated Bootstrap-owned map. Keeping the same
+    // character entities lets the test reinsert them into the same-index map.
+    for(auto entity:{owner,actor,bystander})ecs::SpatialService::RemoveEntity(g_registry,entity);
+    auto& runtime=ecs::MapWorld::instance().MapRuntime();const auto original=map.handle;
+    Check(runtime.BeginDrain(original),"story map drain failed");
+    Check(!SpyQuest::CanView(g_registry,actor,owner),"draining story map kept PacketView recipient authority");
+    Check(runtime.Retire(original),"story map retirement failed");
+    const auto replacement=ecs::map::Bootstrap(runtime).Create(3,3,{0,0,4*ecs::map::SectorSize,2*ecs::map::SectorSize,ecs::map::CellSize});
+    Check(replacement&&replacement.map!=original,"story map did not change generation");map.handle=replacement.map;
+    // As in the range fixture above, attach the story relation after Show; its
+    // native movement leaf is deliberately not a PlayerID lookup integration.
+    g_registry.remove<SpyQuest::Actor>(actor);
+    Check(Spawn(owner,3,100,100)&&Spawn(actor,3,200,100)&&Spawn(bystander,3,300,100),"story replacement placement failed");
+    g_registry.emplace<SpyQuest::Actor>(actor,relation);
+    Check(!SpyQuest::CanView(g_registry,actor,owner)&&!reachesOwner(),"same-index map revived stale story recipient");
+    g_registry.get<SpyQuest::State::Run>(controller).mapHandle=replacement.map;
+    Check(SpyQuest::CanView(g_registry,actor,owner)&&reachesOwner(),"fresh story map authority did not admit its nearby owner");
+
+    g_registry.destroy(controller);
+    const auto successor=g_registry.create();
+    SpyQuest::State::Run fresh;fresh.owner=successor;fresh.pid=4242;fresh.map=3;fresh.mapHandle=replacement.map;
+    g_registry.emplace<SpyQuest::State::Run>(successor,std::move(fresh));
+    Check(successor!=controller&&!SpyQuest::CanView(g_registry,actor,owner)&&!reachesOwner(),
+        "same-PID controller reuse revived old NPC recipient relation");
+    g_registry.get<SpyQuest::Actor>(actor).controller=successor;
+    Check(SpyQuest::CanView(g_registry,actor,owner)&&reachesOwner(),"current NPC/controller relation rejected owner");
+    g_registry.remove<SpyQuest::Actor>(actor);g_registry.destroy(successor);
 }
 // Refresh leaves out the pairs beyond every view distance. Every pair must
 // still end where the visibility rule puts it, and an edge left half in place
@@ -1960,9 +2222,9 @@ void RangeQueryMatchesTheSnapshotScan() {
 // The way movement commits a step: position first, then the sector change.
 void Place(entt::entity e, int x, int y) {
     g_registry.get<ecs::Position>(e) = {x, y, 0};
-    auto* target = ecs::SectorAt(1, x, y);
-    if (ecs::SectorOf(g_registry, e) != target) Check(target->InsertEntity(e), "refresh fixture move");
-    ecs::SpatialService::UpdateSectree(g_registry, e);
+    const auto target = ecs::SectorHandleAt(1, x, y);
+    if (ecs::SpatialService::Owner(g_registry, e) != target) Check(ecs::MapWorld::instance().MembershipOps().Insert(target, e), "refresh fixture move");
+    ecs::VisibilitySystem::Refresh(g_registry, e);
 }
 void ReservedTypedLootPublication() {
     Reset(); MapFixture map;
@@ -1984,7 +2246,7 @@ void ReservedTypedLootPublication() {
 void RefreshKeepsEveryPairExact() {
     Reset(); MapFixture map;
     std::mt19937 rng(13);
-    std::uniform_int_distribution<int> anyX(0, 4 * SECTREE_SIZE - 1), anyY(0, 2 * SECTREE_SIZE - 1);
+    std::uniform_int_distribution<int> anyX(0, 4 * ecs::map::SectorSize - 1), anyY(0, 2 * ecs::map::SectorSize - 1);
     std::vector<entt::entity> characters, all;
     for (int i = 0; i < 120; ++i) {
         const auto e = Entity(ecs::SpatialKind::Character);
@@ -2023,30 +2285,52 @@ void RefreshKeepsEveryPairExact() {
         "the half edge came down without its REMOVE");
 }
 }
+#include "SectorMembershipBenchmark.inc"
+#include "SectorTerrainBenchmark.inc"
+#include "DenseMapBenchmark.inc"
+#include "VisibilityLoadBenchmark.inc"
 int main(int argc, char** argv) {
     try {
         if (argc == 2 && std::string_view(argv[1]) == "--attribute-sharing") {
             AttributeSharing();
             return 0;
         }
-        SECTREE_MANAGER maps; CHARACTER_MANAGER characters; DESC_MANAGER descriptors; CMotionManager motionManager;
+        ecs::MapWorld maps; CHARACTER_MANAGER characters; DESC_MANAGER descriptors; CMotionManager motionManager;
+        SpyQuest::Hooks::mapRuntime=[]{const auto* world=ecs::MapWorld::instance_ptr();return world?&world->MapRuntime():nullptr;};
         ecs::VisibilitySystem::Init(g_registry);
         auto recoveryConnection = entt::scoped_connection(g_dispatcher.sink<ecs::EvRecovery>().connect<&Recovered>());
+        if (argc == 2 && (std::string_view(argv[1]) == "--benchmark-visibility-load" || std::string_view(argv[1]) == "--verify-visibility-load" || std::string_view(argv[1]) == "--profile-visibility")) {
+            BenchmarkVisibilityLoad(std::string_view(argv[1]) != "--verify-visibility-load", std::string_view(argv[1]) == "--profile-visibility");
+            ecs::VisibilitySystem::Shutdown(g_registry); return 0;
+        }
+        if (argc == 2 && (std::string_view(argv[1]) == "--benchmark-dense-map" || std::string_view(argv[1]) == "--verify-dense-map")) {
+            BenchmarkDenseMap(std::string_view(argv[1]) == "--benchmark-dense-map");
+            ecs::VisibilitySystem::Shutdown(g_registry); return 0;
+        }
+        if (argc == 2 && (std::string_view(argv[1]) == "--benchmark-terrain" || std::string_view(argv[1]) == "--verify-terrain")) {
+            BenchmarkSectorTerrain(std::string_view(argv[1]) == "--benchmark-terrain");
+            ecs::VisibilitySystem::Shutdown(g_registry); return 0;
+        }
+        if (argc == 2 && (std::string_view(argv[1]) == "--benchmark-membership" || std::string_view(argv[1]) == "--verify-membership")) {
+            BenchmarkSectorMembership(std::string_view(argv[1]) == "--benchmark-membership");
+            ecs::VisibilitySystem::Shutdown(g_registry); return 0;
+        }
         AttributeSharing();
 
-        MembershipAndSnapshots(); VisibilityRoundTrip(); ViewCallbacks(); PreparationAndPCs();
+        MembershipAndSnapshots(); VisibilityRoundTrip(); ViewCallbacks(); ExistingVisibilityEdgeRepair(); PreparationAndPCs();
         LifetimeAndObservers(); RemovalCallbacksAndTeardown(); PreparationMutationAndIteration();
         NativeBuildingIdentityAndPlacement();
-        NativeMovement(); MovementPacketInitializesTheCommand(); ElapsedMovementTiming(); WalkModeOwnership(); MovementVisibilityAndBounds(); MovementCallbackLifetime();
+        NativeMovement(); PositionHeightSynchronization(); MovementPacketInitializesTheCommand(); ElapsedMovementTiming(); WalkModeOwnership(); MovementVisibilityAndBounds(); MovementCallbackLifetime();
         MovementCallbackRetarget(); MovementArrivalAndPackets();
         NativeAnimationPackets(); NativeMovementDurationReads(); NativeMovementCommands();
         RetargetingCannotStarveTheCharacterFrame(); NativeAttackMovementStop();
         NativeMotionSelection(); MovementCommandReentry(); NativeAIScheduleStorage(); NativeWarpLocations();
-        DungeonReturnLocationKeepsMembership(); ShowHeightSentinel();
-        ShownMountFollowAndRemoval();
+        DungeonReturnLocationKeepsMembership(); DungeonEntryPreservesExitOnRefusal(); ShowHeightSentinel();
+        WarpArrivalUsesTemplateMap(); ShownMountFollowAndRemoval();
         NativeRecoveryTimers();
         BulkCharacterRetirement();
         RangeQueryMatchesTheSnapshotScan();
+        SpyOwnerGenerationsFilterRecipients();
         ReservedTypedLootPublication();
         RefreshKeepsEveryPairExact();
         Reset(); ecs::VisibilitySystem::Shutdown(g_registry);
@@ -2054,5 +2338,5 @@ int main(int argc, char** argv) {
     } catch (const std::exception& error) { std::cerr << error.what() << '\n'; return 1; }
 }
 
-LPEVENT ecs::PlayerRuntime::GetCharEvent(entt::entity, CharEvent) { Unexpected(); }
-void ecs::PlayerRuntime::SetCharEvent(entt::entity, CharEvent, LPEVENT) { Unexpected(); }
+ecs::timers::Handle ecs::PlayerRuntime::GetCharEvent(entt::entity, CharEvent) { Unexpected(); }
+void ecs::PlayerRuntime::SetCharEvent(entt::entity, CharEvent, ecs::timers::Handle) { Unexpected(); }

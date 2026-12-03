@@ -3,7 +3,9 @@
 import tkinter as tk
 from dataclasses import replace
 from functools import lru_cache
-from tkinter import simpledialog, ttk
+from tkinter import ttk
+
+from nexoria_theme import ACCENT, BORDER, DANGER, Dialog, FIELD, FONT, MUTED, PANEL, SELECT, TEXT, TITLE
 
 from quest_assets import Asset
 from quest_flow import TYPES
@@ -29,7 +31,9 @@ def catalog_rows(kind):
     )
 
 
-class TextDialog(simpledialog.Dialog):
+class TextDialog(Dialog):
+    accept_text = "Szöveg hozzáadása"
+
     def body(self, frame):
         ttk.Label(frame, text="Név a könyvtárban").pack(anchor="w")
         self.name_field = ttk.Entry(frame, width=48)
@@ -41,6 +45,7 @@ class TextDialog(simpledialog.Dialog):
         ttk.Label(frame, text="A játékosnak megjelenő szöveg").pack(anchor="w")
         self.line = tk.Text(frame, width=48, height=5, wrap="word")
         self.line.pack(fill="x")
+        self.problem = ttk.Label(frame, foreground=DANGER)
         return self.name_field
 
     def validate(self):
@@ -49,9 +54,14 @@ class TextDialog(simpledialog.Dialog):
             self.speaker.get().strip(),
             self.line.get("1.0", "end-1c").strip(),
         )
-        if not all((name, speaker, line)):
-            self.bell()
-            return False
+        for value, field, message in ((name, self.name_field, "Adj nevet a könyvtárbejegyzésnek."),
+                                      (speaker, self.speaker, "Add meg a beszélőt."),
+                                      (line, self.line, "Írd be a játékosnak megjelenő szöveget.")):
+            if not value:
+                self.problem.configure(text=message)
+                self.problem.pack(anchor="w", pady=(5, 0))
+                self.initial_focus = field
+                return False
         self.result = {"name": name, "speaker": speaker, "line": line}
         return True
 
@@ -87,8 +97,8 @@ class PointerDrag:
                     text=asset.name,
                     padx=7,
                     pady=3,
-                    fg="white",
-                    bg="#355264",
+                    fg=TITLE,
+                    bg=SELECT,
                     borderwidth=1,
                     relief="solid",
                 )
@@ -123,59 +133,70 @@ class PointerDrag:
 
 class AssetShelf(tk.Frame):
     def __init__(self, parent, view):
-        super().__init__(parent, bg="#17222c")
+        super().__init__(parent, bg=PANEL)
         self.view = view
         self.group = tk.StringVar(value="Lépések")
         self.query = tk.StringVar()
         self.count = tk.StringVar(value="1")
         self.level = tk.StringVar(value="0")
         self.matches = []
-        title = tk.Label(
-            self, text="Tartalomkönyvtár", anchor="w", bg=self["bg"], fg="#e5bf7d", font=("Segoe UI", 12)
-        )
-        title.pack(fill="x", pady=(6, 2))
+        self.columnconfigure(0, weight=1)
+        self.rowconfigure(3, weight=1)
+        ttk.Label(self, text="Tartalomkönyvtár", style="Section.TLabel").grid(row=0, sticky="w", pady=(3, 5))
         groups = ttk.Combobox(self, textvariable=self.group, values=list(GROUPS), state="readonly")
-        groups.pack(fill="x")
+        groups.grid(row=1, sticky="ew")
         groups.bind("<<ComboboxSelected>>", lambda _: self.refresh())
-        self.search = ttk.Entry(self, textvariable=self.query)
-        self.search.pack(fill="x", pady=(4, 2))
+        searchbar = ttk.Frame(self)
+        searchbar.grid(row=2, sticky="ew", pady=(5, 5))
+        ttk.Label(searchbar, text="Keresés", style="Muted.TLabel").pack(side="left", padx=(0, 5))
+        self.search = ttk.Entry(searchbar, textvariable=self.query, width=8)
+        self.search.pack(side="left", fill="x", expand=True)
         self.query.trace_add("write", lambda *_: self.refresh())
-        area = tk.Frame(self)
-        area.pack(fill="both", expand=True)
+        area = ttk.Frame(self)
+        area.grid(row=3, sticky="nsew")
         self.list = tk.Listbox(
             area,
-            bg="#101820",
-            fg="#e0ebf0",
-            selectbackground="#335466",
-            activestyle="none",
-            highlightthickness=0,
+            bg=FIELD,
+            fg=TEXT,
+            selectbackground=SELECT,
+            selectforeground=TITLE,
+            activestyle="dotbox",
+            highlightthickness=1,
+            highlightbackground=BORDER,
+            highlightcolor=ACCENT,
             exportselection=False,
             height=8,
             borderwidth=0,
-            font=("Segoe UI", 10),
+            font=(FONT, 10),
         )
         scroll = ttk.Scrollbar(area, command=self.list.yview)
         self.list.configure(yscrollcommand=scroll.set)
         scroll.pack(side="right", fill="y")
         self.list.pack(fill="both", expand=True)
+        self.empty = tk.Label(area, bg=FIELD, fg=MUTED, wraplength=140)
         self.list.bind("<<ListboxSelect>>", self.identify_unnamed)
-        self.options = tk.Frame(self, bg=self["bg"])
-        for caption, var, high in (("Db", self.count, 50000), ("+Szint", self.level, 255)):
-            tk.Label(self.options, text=caption, bg=self["bg"], fg="#b5c6d0").pack(side="left")
-            ttk.Spinbox(
-                self.options, from_=1 if var is self.count else 0, to=high, textvariable=var, width=5
-            ).pack(side="left", padx=2)
-        self.new = ttk.Button(self, text="+ Szöveg a könyvtárba…", command=self.new_text)
+        self.options = ttk.Frame(self)
+        for col, (caption, var, high) in enumerate((("Darab", self.count, 50000), ("Szint", self.level, 255))):
+            self.options.columnconfigure(col, weight=1, uniform="amount")
+            ttk.Label(self.options, text=caption, style="Muted.TLabel").grid(row=0, column=col, sticky="w")
+            ttk.Spinbox(self.options, from_=1 if var is self.count else 0, to=high, textvariable=var,
+                        width=4).grid(row=1, column=col, sticky="ew", padx=(0, 4) if not col else 0)
+        self.new = ttk.Button(self, text="Új szöveg…", style="Quiet.TButton", command=self.new_text)
+        self.add = ttk.Button(self, text="Hozzáadás a gráfhoz", command=self.use_selected)
+        self.add.grid(row=5, sticky="ew", pady=(4, 0))
         self.bin = tk.Label(
-            self, text="Eltávolítás · húzd ide az elemet", wraplength=185, pady=5, fg="#d9b49c", bg="#2c2829"
+            self, text="Húzd ide a törléshez", wraplength=150, pady=3, fg=DANGER, bg="#312333",
+            highlightthickness=1, highlightbackground="#694454"
         )
-        self.bin.pack(fill="x", side="bottom", pady=(4, 0))
+        self.bin.grid(row=6, sticky="ew", pady=(5, 0))
         view.dragger.bind(self.list, self.grab_row)
         self.list.bind("<Return>", self.use_selected)
+        self.list.bind("<Double-Button-1>", self.use_selected)
         self.refresh()
 
     def identify_unnamed(self, _):
         selected = self.list.curselection()
+        self.add.state(["!disabled"] if selected else ["disabled"])
         if selected and selected[0] < len(self.matches):
             asset = self.matches[selected[0]]
             if asset.kind == "item" and asset.name == "Névtelen tárgy":
@@ -192,13 +213,14 @@ class AssetShelf(tk.Frame):
             self.view.studio.save_layout()
 
     def refresh(self):
-        self.options.pack_forget()
-        self.new.pack_forget()
+        self.options.grid_remove()
+        self.new.grid_remove()
+        self.add.state(["disabled"])
         kind = GROUPS[self.group.get()]
         if kind == "step":
             rows = [(folded(TYPES[k]), Asset("step", TYPES[k], k)) for k in STEPS]
         elif kind == "phrase":
-            self.new.pack(fill="x")
+            self.new.grid(row=4, sticky="ew", pady=(4, 0))
             entries = {}
             board = getattr(self.view.studio, "board", {})
 
@@ -217,18 +239,25 @@ class AssetShelf(tk.Frame):
         else:
             rows = catalog_rows(kind)
             if kind == "item":
-                self.options.pack(fill="x", pady=3)
+                self.options.grid(row=4, sticky="ew", pady=3)
         query = folded(self.query.get().strip())
         self.matches = [asset for match, asset in rows if query in match]
         self.list.delete(0, "end")
         if self.matches:
+            self.empty.place_forget()
             self.list.insert("end", *(a.name for a in self.matches))
+        else:
+            self.empty.configure(text="Nincs találat." if query else "A könyvtár üres.")
+            self.empty.place(in_=self.list, relx=.5, y=8, anchor="n", relwidth=.92)
 
     def grab_row(self, e):
         row = self.list.nearest(e.y)
         bbox = self.list.bbox(row) if row >= 0 else None
         if not bbox or not bbox[1] <= e.y < bbox[1] + bbox[3] + 1:
             return None
+        return self.row_asset(row)
+
+    def row_asset(self, row):
         asset = self.matches[row]
         if asset.kind == "item":
             try:
@@ -245,17 +274,16 @@ class AssetShelf(tk.Frame):
             asset = replace(asset, count=amount, subject=asset.subject.rsplit(".", 1)[0] + "." + str(level))
         return asset
 
-    def use_selected(self, e):
+    def use_selected(self, _event=None):
         try:
             selected = self.list.curselection()
             if not selected:
                 return
-            bbox = self.list.bbox(selected[0])
-            if not bbox:
-                return
-            e.y = bbox[1] + bbox[3] // 2
-            asset = self.grab_row(e)
-            if asset and self.view.code:
+            asset = self.row_asset(selected[0])
+            if self.view.code:
                 self.view.drop_on(self.view.code, asset, self.view.selected if asset.kind != "step" else None)
+            else:
+                self.view.studio.status.set("Először válassz vagy hozz létre egy küldetést.")
         except ValueError as error:
             self.view.studio.status.set(str(error))
+        return "break"

@@ -1,6 +1,7 @@
 #include "stdafx.h"
 
 #include "heart.h"
+#include "HeartTiming.hpp"
 
 #include <chrono>
 #include <thread>
@@ -11,9 +12,9 @@ LPHEART heart_new(int opt_usec, HEARTFUNC func)
 {
 	LPHEART ht;
 
-	if (!func)
+	if (!func || opt_usec <= 0 || opt_usec > 1000000)
 	{
-		LOG_ERROR("no function defined");
+		LOG_ERROR("invalid heartbeat callback or interval ({})", opt_usec);
 		return nullptr;
 	}
 
@@ -32,49 +33,16 @@ LPHEART heart_new(int opt_usec, HEARTFUNC func)
 
 int heart_idle(LPHEART ht)
 {
-	const auto now = std::chrono::steady_clock::now();
-
-	ht->before_sleep = now;
-
-	const auto process_time = now - ht->last_time;
-
-	int missed_pulse;
-
-	if (process_time < ht->opt_time)
-	{
-		missed_pulse = 0;
-	}
-	else
-	{
-		missed_pulse = static_cast<int>(process_time / ht->opt_time);
-	}
-
-	if (missed_pulse > 0)
-	{
-		ht->last_time = now;
-	}
-	else
-	{
-		ht->last_time = ht->before_sleep + ht->opt_time;
-
-		const auto timeout = ht->last_time - now;
-
-		std::this_thread::sleep_for(timeout);
-	}
-
-	++missed_pulse;
-
-	if (missed_pulse <= 0)
-	{
-		LOG_ERROR("missed_pulse is not positive! ({})", missed_pulse);
-		missed_pulse = 1;
-	}
-
-	if (missed_pulse > (30 * ht->passes_per_sec))
-	{
-		LOG_ERROR("losing {} seconds. (lag occured)", missed_pulse / ht->passes_per_sec);
-		missed_pulse = 30 * ht->passes_per_sec;
-	}
-
-	return missed_pulse;
+    auto now=auriga::heart_timing::Clock::now();
+    ht->before_sleep=now;
+    auto plan=auriga::heart_timing::Advance(ht->last_time,now,ht->opt_time,30*ht->passes_per_sec);
+    while(!plan.pulses) {
+        std::this_thread::sleep_until(ht->last_time+ht->opt_time);
+        now=auriga::heart_timing::Clock::now();
+        plan=auriga::heart_timing::Advance(ht->last_time,now,ht->opt_time,30*ht->passes_per_sec);
+    }
+    ht->last_time=plan.boundary;
+    if(plan.dropped)
+        LOG_ERROR("losing {} seconds. (lag occured)",plan.dropped/ht->passes_per_sec);
+    return plan.pulses;
 }

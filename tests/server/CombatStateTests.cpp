@@ -1,4 +1,5 @@
 #include "../../SRC/Server/GameServer/core/stdafx.h"
+#include "../../SRC/Server/GameServer/ecs/services/MapLocationService.hpp"
 #include "../../SRC/Server/GameServer/entity/char.h"
 #include "../../SRC/Server/GameServer/core/config.h"
 #include "../../SRC/Server/GameServer/ecs/Registry.hpp"
@@ -6,6 +7,7 @@
 #include "../../SRC/Server/GameServer/ecs/components/identity_components.hpp"
 #include "../../SRC/Server/GameServer/ecs/components/status_components.hpp"
 #include "../../SRC/Server/GameServer/ecs/systems/CombatSystem.hpp"
+#include "../../SRC/Server/GameServer/ecs/services/CharacterTimerService.hpp"
 #include "../../SRC/Server/GameServer/ecs/systems/SkillSystem.hpp"
 #include "../../SRC/Server/GameServer/ecs/systems/PointSystem.hpp"
 #include "../../SRC/Server/GameServer/ecs/systems/PlayerRuntimeSystem.hpp"
@@ -17,13 +19,13 @@
 #include <limits>
 #include "../../SRC/Server/GameServer/ecs/components/character_runtime_components.hpp"
 #include "../../SRC/Server/GameServer/ecs/systems/MovementSystem.hpp"
-#include "../../SRC/Server/GameServer/world/sectree.h"
 #include <stdexcept>
 #include "../../SRC/Server/GameServer/ecs/systems/ViewSystem.hpp"
 #include "../../SRC/Server/GameServer/ecs/systems/AffectSystem.hpp"
 #include "../../SRC/Server/GameServer/ecs/systems/QuestSystem.hpp"
 #include "../../SRC/Server/GameServer/ecs/systems/MountSystem.hpp"
 #include "../../SRC/Server/GameServer/ecs/systems/SessionSystem.hpp"
+#include "../../SRC/Server/GameServer/ecs/services/MapWaveService.hpp"
 #include "../../SRC/Server/GameServer/ecs/components/dirty_components.hpp"
 #include "../../SRC/Server/GameServer/ecs/components/movement_components.hpp"
 #include "../../SRC/Server/GameServer/ecs/components/vital_components.hpp"
@@ -100,7 +102,7 @@ void CaravanQuest::OnDeath(entt::entity, entt::entity) {}
 // None of these services is constructed or connected by this fixture.
 CMobManager::CMobManager() = default;
 CMobManager::~CMobManager() = default;
-SECTREE_MANAGER::~SECTREE_MANAGER() = default;
+ecs::MapWorld::~MapWorld() = default;
 marriage::CManager::~CManager() = default;
 DBManager::~DBManager() = default;
 CPVPManager::~CPVPManager() = default;
@@ -121,7 +123,15 @@ uint8_t g_bChannel = 1;
 bool g_bSkillDisable = false;
 int passes_per_sec = 25;
 namespace C = CombatSystem;
+namespace ct = ecs::character_timers;
 namespace {
+HEART timerHeart {};
+int64_t timerPulseBase{};
+struct TimerProbe {};
+bool timerContext = false, timerReviver = false;
+int timerDestroys = 0, timerReencodes = 0, timerDeathNotices = 0, timerStunNotices = 0, timerStunPackets = 0;
+std::function<void(entt::entity)> onTimerDeath, onTimerStun;
+std::function<void(entt::entity, int)> onTimerStage;
 struct BattleFixture {
     std::array<int64_t, 256> points {};
     int level {90}, x {0}, y {0}, map {2};
@@ -169,6 +179,10 @@ entt::entity Actor() {
     return e;
 }
 void Reset() {
+    onTimerDeath = onTimerStun = {}; onTimerStage = {};
+    ct::Clear(); timerPulseBase = ct::Pulse(); timerHeart.pulse = static_cast<int>(timerPulseBase);
+    timerHeart.passes_per_sec = 25; timerContext = timerReviver = false;
+    timerDestroys = timerReencodes = timerDeathNotices = timerStunNotices = timerStunPackets = 0;
     g_registry.clear(); computes = packets = 0; tick = 1000; guild = false;
     onCompute = onPacket = {}; passes_per_sec = 25;
     onPoison = onAffect = {}; poisonCalls = bleedingCalls = affectCalls = 0;
@@ -178,8 +192,13 @@ void Reset() {
 void AssertActor(entt::entity e) {
     Check(g_registry.valid(e) && g_registry.any_of<ecs::TagPC, ecs::TagNPC, ecs::TagMonster, ecs::TagStone>(e), "stale/non-character service call");
 }
+void TimerStage(entt::entity e, int stage) {
+    AssertActor(e); Check(timerContext && g_registry.all_of<TimerProbe>(e), "timer callback reached an unrelated combat actor");
+    if (onTimerStage) { const auto callback = onTimerStage; callback(e, stage); }
 }
-int64_t thecore_pulse() { return static_cast<int>(tick); }
+}
+LPHEART thecore_heart = &timerHeart;
+int64_t thecore_pulse() { return timerContext ? timerHeart.pulse : static_cast<int>(tick); }
 std::shared_ptr<spdlog::logger> logging::GetLogger() {
     static auto logger = std::make_shared<spdlog::logger>("combat-state"); return logger;
 }
@@ -334,27 +353,32 @@ void MultiplierAndValidityChecks() {
 // exercises the real native index and callback dispatch.
 
 uint8_t SkillSystem::GetSkillGroup(entt::entity e) { AssertActor(e); return g_registry.get<BattleFixture>(e).skillGroup; }
-bool SectreeMember(entt::entity, const SECTREE*) { UnexpectedService(__func__); }
-FCollectEntity SECTREE::SnapshotAround(int) const { UnexpectedService(__func__); }
 int MAX(int a,int b) { return std::max(a,b); }
 int MIN(int a,int b) { return std::min(a,b); }
 int MINMAX(int a,int b,int c) { return std::clamp(b,a,c); }
 int number_ex(int a,int b,char const *,int) { Check(a <= b, "reversed random range"); return a; }
 unsigned int get_dword_time(void) { return tick; }
-void intrusive_ptr_add_ref(event *) { UnexpectedService(__func__); }
-void intrusive_ptr_release(event *) { UnexpectedService(__func__); }
-boost::intrusive_ptr<event> event_create_ex(int (*)(boost::intrusive_ptr<event>,int),event_info_data *,int) { UnexpectedService(__func__); }
+ecs::timers::Handle ecs::timers::Schedule(Callback,std::unique_ptr<Data>,int64_t) { UnexpectedService(__func__); }
 void ecs::ChatSystem::Send(entt::entity,unsigned char,char const *,...) { UnexpectedService(__func__); }
 void ecs::ChatSystem::SendNew(entt::entity,unsigned char,unsigned int,char const *,...) { UnexpectedService(__func__); }
-void ecs::ViewSystem::ViewReencode(entt::entity) { UnexpectedService(__func__); }
+void ecs::ViewSystem::ViewReencode(entt::entity e) {
+    if (!timerContext) UnexpectedService(__func__);
+    ++timerReencodes; TimerStage(e, 6);
+}
 void ecs::ViewSystem::PacketView(entt::entity e,void const* data,int size,entt::entity) {
     ++viewPackets;
+    if (timerContext && size == sizeof(TPacketGCStun) && *static_cast<const uint8_t*>(data) == HEADER_GC_STUN) {
+        ++timerStunPackets; TimerStage(e, 2);
+    }
     if (size == sizeof(TPacketGCCreateFly) && *static_cast<const uint8_t*>(data) == HEADER_GC_CREATE_FLY) {
         AssertActor(e); lastFlyType = static_cast<const TPacketGCCreateFly*>(data)->bType;
         if (onFly) { auto fn = onFly; fn(); }
     }
 }
-DESC * ecs::PlayerRuntime::GetDesc(entt::entity) { UnexpectedService(__func__); }
+DESC * ecs::PlayerRuntime::GetDesc(entt::entity e) {
+    if (!timerContext) UnexpectedService(__func__);
+    AssertActor(e); return nullptr;
+}
 unsigned char ecs::PlayerRuntime::GetEmpire(entt::entity) { UnexpectedService(__func__); }
 unsigned int ecs::PlayerRuntime::GetPacketVID(entt::entity e) {
     for (const auto& [vid, entity] : vids) if (entity == e) return vid;
@@ -377,14 +401,29 @@ bool ecs::PlayerRuntime::IsPC(entt::entity e) { return IsValid(e) && g_registry.
 // Anything but a player, as the production answer is now.
 bool ecs::PlayerRuntime::IsNPC(entt::entity e) { return IsValid(e) && g_registry.any_of<ecs::TagNPC, ecs::TagMonster, ecs::TagStone>(e); }
 bool ecs::PlayerRuntime::IsGuardNPC(entt::entity) { UnexpectedService(__func__); }
-boost::intrusive_ptr<event> ecs::PlayerRuntime::GetCharEvent(entt::entity,ecs::PlayerRuntime::CharEvent) { UnexpectedService(__func__); }
-void ecs::PlayerRuntime::SetCharEvent(entt::entity,ecs::PlayerRuntime::CharEvent,boost::intrusive_ptr<event>) { UnexpectedService(__func__); }
+ecs::timers::Handle ecs::PlayerRuntime::GetCharEvent(entt::entity,ecs::PlayerRuntime::CharEvent) { UnexpectedService(__func__); }
+void ecs::PlayerRuntime::SetCharEvent(entt::entity,ecs::PlayerRuntime::CharEvent,ecs::timers::Handle) { UnexpectedService(__func__); }
 void ecs::PlayerRuntime::CancelCharEvent(entt::entity,ecs::PlayerRuntime::CharEvent) { UnexpectedService(__func__); }
-void ecs::PlayerRuntime::SetPosition(entt::entity e,int p) { AssertActor(e); g_registry.get<ecs::CharacterRuntimeFlagsComponent>(e).position = p; }
+void ecs::PlayerRuntime::SetPosition(entt::entity e,int p) {
+    AssertActor(e);
+    if (timerContext && p == POS_STANDING) {
+        // Model the standing cleanup leaf, including its ordinary timer
+        // cancellation. A consumed death callback must remain current here.
+        g_registry.remove<ecs::DeadTag, ecs::StunTag>(e);
+        if (auto* status = g_registry.try_get<ecs::StatusFlags>(e)) status->isDead = status->isStunned = false;
+        g_registry.get<ecs::CharacterRuntimeFlagsComponent>(e).instantFlag &= ~INSTANT_FLAG_STUN;
+        ct::Cancel(e, ct::Kind::Death); ct::Cancel(e, ct::Kind::Stun);
+    }
+    g_registry.get<ecs::CharacterRuntimeFlagsComponent>(e).position = p;
+    if (timerContext) TimerStage(e, 4);
+}
 void ecs::PlayerRuntime::StartRecoveryEvent(entt::entity) { UnexpectedService(__func__); }
 bool ecs::PlayerRuntime::IsStone(entt::entity) { UnexpectedService(__func__); }
 bool ecs::PlayerRuntime::IsMonster(entt::entity e) { return IsValid(e) && g_registry.all_of<ecs::TagMonster>(e); }
-unsigned char ecs::PlayerRuntime::GetCharType(entt::entity) { UnexpectedService(__func__); }
+unsigned char ecs::PlayerRuntime::GetCharType(entt::entity e) {
+    if (!timerContext) UnexpectedService(__func__);
+    AssertActor(e); return g_registry.get<ecs::CharacterType>(e).value;
+}
 unsigned char ecs::PlayerRuntime::GetMobRank(entt::entity) { UnexpectedService(__func__); }
 bool ecs::PlayerRuntime::SetQuestNPC(entt::entity,entt::entity) { UnexpectedService(__func__); }
 int64_t ecs::PlayerRuntime::GetRankPoints(entt::entity,int) { UnexpectedService(__func__); }
@@ -433,7 +472,10 @@ unsigned char ecs::PlayerRuntime::GetGMLevel(entt::entity) { UnexpectedService(_
 unsigned int ecs::PlayerRuntime::GetNextExp(entt::entity) { UnexpectedService(__func__); }
 bool ecs::PointSystem::Set(entt::entity,unsigned char,int64_t) { UnexpectedService(__func__); }
 double ecs::PointSystem::GetLimitPoint(entt::entity, unsigned char) { UnexpectedService(__func__); }
-bool ecs::SocialSystem::HasReviverInParty(entt::entity) { UnexpectedService(__func__); }
+bool ecs::SocialSystem::HasReviverInParty(entt::entity e) {
+    if (!timerContext) UnexpectedService(__func__);
+    TimerStage(e, 3); return timerReviver;
+}
 bool MountSystem::IsHorseRiding(entt::entity) { UnexpectedService(__func__); }
 bool MountSystem::StopRiding(entt::entity) { UnexpectedService(__func__); }
 uint32_t MountSystem::GetMountVnum(entt::entity) { UnexpectedService(__func__); }
@@ -474,7 +516,9 @@ int ecs::PlayerRuntime::GetPosition(entt::entity e) {
     return runtime ? runtime->position : POS_STANDING;
 }
 uint64_t ecs::PlayerRuntime::GetSP(entt::entity e) { AssertActor(e); return g_registry.get<BattleFixture>(e).sp; }
-void ecs::PlayerRuntime::SetHP(entt::entity, uint64_t) {}
+void ecs::PlayerRuntime::SetHP(entt::entity e, uint64_t value) {
+    if (timerContext) { AssertActor(e); g_registry.get<BattleFixture>(e).hp = static_cast<int>(value); TimerStage(e, 5); }
+}
 entt::entity ecs::SocialSystem::GetDungeon(entt::entity) { return entt::null; }
 int SkillSystem::GetSkillPower(entt::entity, uint32_t, uint8_t) { return 0; }
 uint32_t SkillSystem::GetLastSkillTime(entt::entity) { return 0; }
@@ -492,7 +536,10 @@ void ecs::SocialSystem::SetDungeon(entt::entity, entt::entity) { UnexpectedServi
 
 
 
-void ecs::SocialSystem::CloseMyShop(entt::entity) { UnexpectedService(__func__); }
+void ecs::SocialSystem::CloseMyShop(entt::entity e) {
+    if (!timerContext) UnexpectedService(__func__);
+    TimerStage(e, 1);
+}
 entt::entity ecs::SocialSystem::GetMarryPartner(entt::entity) { UnexpectedService(__func__); }
 void ecs::PlayerRuntime::SetQuestDamage(entt::entity,int,int) { UnexpectedService(__func__); }
 int SkillSystem::ComputeSkill(entt::entity,uint32_t,entt::entity,uint8_t) { UnexpectedService(__func__); }
@@ -506,12 +553,9 @@ void PartySystem::SendMessage(entt::entity, entt::entity, unsigned char, unsigne
 int PartySystem::GetExpBonusPercent(entt::entity) { UnexpectedService(__func__); }
 entt::entity PartySystem::GetNextOwnership(entt::entity, entt::entity, int, int) { UnexpectedService(__func__); }
 int PartySystem::GetExpDistributionMode(entt::entity) { UnexpectedService(__func__); }
-unsigned int SECTREE::GetAttribute(int,int) { UnexpectedService(__func__); }
-bool SECTREE::IsAttr(int,int,unsigned int) { UnexpectedService(__func__); }
-SECTREE * SECTREE_MANAGER::Get(int,int,int) { UnexpectedService(__func__); }
-bool SECTREE_MANAGER::GetMovablePosition(int,int,int,pixel_position_s &) { UnexpectedService(__func__); }
-bool SECTREE_MANAGER::IsMovablePosition(int,int,int) { UnexpectedService(__func__); }
-unsigned char SECTREE_MANAGER::GetEmpireFromMapIndex(int) { UnexpectedService(__func__); }
+bool ecs::map_location::FindMovable(int,int,int,pixel_position_s &) { UnexpectedService(__func__); }
+bool ecs::map_location::IsMovable(int,int,int) { UnexpectedService(__func__); }
+
 void DungeonSystem::Notice(entt::entity, unsigned int,char const *,bool) { UnexpectedService(__func__); }
 void DungeonSystem::KillAll(entt::entity) { UnexpectedService(__func__); }
 void DungeonSystem::KillAllMonsters(entt::entity) { UnexpectedService(__func__); }
@@ -564,9 +608,13 @@ char const * get_table_postfix(void) { UnexpectedService(__func__); }
 
 CPIDRegistry & CPIDRegistry::Instance(void) { UnexpectedService(__func__); }
 std::vector<entt::entity,std::allocator<entt::entity> > CPIDRegistry::Snapshot(void)const { UnexpectedService(__func__); }
-void CHARACTER_MANAGER::DestroyCharacter(entt::entity) { UnexpectedService(__func__); }
+void CHARACTER_MANAGER::DestroyCharacter(entt::entity e) {
+    if (!timerContext) UnexpectedService(__func__);
+    AssertActor(e); Check(g_registry.all_of<TimerProbe>(e), "timer retired an unrelated actor");
+    ++timerDestroys; g_registry.destroy(e);
+}
 entt::entity CHARACTER_MANAGER::SpawnMobEntity(unsigned int,int,int,int,int,bool,int,bool) { UnexpectedService(__func__); }
-entt::entity CHARACTER_MANAGER::SpawnGroup(unsigned int,int,int,int,int,int,regen *,bool,entt::entity) { UnexpectedService(__func__); }
+entt::entity CHARACTER_MANAGER::SpawnGroup(unsigned int,int,int,int,int,int,ecs::spawn::Handle,bool,entt::entity) { UnexpectedService(__func__); }
 void CHARACTER_MANAGER::SelectStone(entt::entity) { UnexpectedService(__func__); }
 entt::entity CHARACTER_MANAGER::FindEntityByPID(uint32_t) { UnexpectedService(__func__); }
 entt::entity CHARACTER_MANAGER::FindEntity(unsigned int vid) {
@@ -595,8 +643,8 @@ void DBManager::SendMoneyLog(unsigned char,unsigned int,int64_t) { UnexpectedSer
 unsigned int DBManager::EscapeString(char *,uint64_t,char const *,unsigned int) { UnexpectedService(__func__); }
 void CAsyncSQL::ReturnQuery(char const *,void *) { UnexpectedService(__func__); }
 bool ecs::PlayerRuntime::IsArenaObserverMode(entt::entity) { UnexpectedService(__func__); }
-CArena* ecs::PlayerRuntime::GetArena(entt::entity) { UnexpectedService(__func__); }
-void CArena::SendPacketToObserver(const void*,int) { UnexpectedService(__func__); }
+entt::entity ecs::PlayerRuntime::GetArena(entt::entity) { UnexpectedService(__func__); }
+void ArenaSystem::SendPacketToObserver(entt::entity,const void*,int) { UnexpectedService(__func__); }
 float GetDegreeFromPositionXY(int,int,int,int) { UnexpectedService(__func__); }
 void GetDeltaByDegree(float,float distance,float* x,float* y) {
     if (!followGeometry) UnexpectedService(__func__);
@@ -634,7 +682,9 @@ CVikingDungeon & CVikingDungeon::instance(void) { UnexpectedService(__func__); }
 void CVikingDungeon::OnMobKilled(entt::entity,entt::entity) { UnexpectedService(__func__); }
 CEasterDungeon & CEasterDungeon::instance(void) { UnexpectedService(__func__); }
 void CEasterDungeon::OnMobKilled(entt::entity,entt::entity) { UnexpectedService(__func__); }
-void Map1MassSpawnEvent_OnMobDead(unsigned int) { UnexpectedService(__func__); }
+// Wave population has its own lifecycle fixture; combat state tests must not
+// silently manufacture a successful encounter transition.
+void ecs::wave::NotifyDeath(entt::entity) { UnexpectedService(__func__); }
 
 
 double ecs::PointSystem::GetPolymorphPoint(entt::entity e, uint8_t p) { return static_cast<int>(Get(e,p)); }
@@ -649,7 +699,7 @@ void AffectSystem::ApplyBleeding(entt::entity e,entt::entity a) { AssertActor(e)
 bool MountSystem::IsRiding(entt::entity e) { AssertActor(e); return g_registry.get<BattleFixture>(e).riding; }
 
 entt::entity ecs::SocialSystem::GetMyShop(entt::entity e) { AssertActor(e); return entt::null; }
-SECTREE* ecs::PlayerRuntime::GetSectree(entt::entity e) { AssertActor(e); return nullptr; }
+ecs::map::SectorHandle ecs::SpatialService::Owner(const entt::registry&, entt::entity e) { AssertActor(e); return {}; }
 void ecs::PlayerRuntime::SetMaxSP(entt::entity, uint64_t) {}
 void ecs::MovementSystem::SetRotation(entt::entity e,float
 #ifdef ENABLE_ANCIENT_PYRAMID
@@ -1250,6 +1300,182 @@ void FollowingAnExistingDestinationDoesNotAlternateStandOffPoints() {
         "a changed victim position could not retarget the chase");
 }
 
+namespace {
+entt::entity TimerActor(bool player = false, bool dead = true) {
+    timerContext = true;
+    const auto actor = Actor();
+    if (!player) { g_registry.remove<ecs::TagPC>(actor); g_registry.emplace<ecs::TagMonster>(actor); }
+    g_registry.emplace<ecs::TagCharacter>(actor);
+    g_registry.emplace<ecs::CharacterType>(actor, uint8_t(player ? CHAR_TYPE_PC : CHAR_TYPE_MONSTER));
+    g_registry.emplace<TimerProbe>(actor);
+    g_registry.emplace<ecs::MobInstanceState>(actor);
+    g_registry.emplace<ecs::AIFlags>(actor);
+    auto& status = g_registry.emplace<ecs::StatusFlags>(actor);
+    status.isDead = dead;
+    if (dead) g_registry.emplace<ecs::DeadTag>(actor);
+    g_registry.get<ecs::CharacterRuntimeFlagsComponent>(actor).position = dead ? POS_DEAD : POS_STANDING;
+    g_registry.get<BattleFixture>(actor).hp = dead ? 0 : 500;
+    vids[2500u + entt::to_entity(actor)] = actor;
+    return actor;
+}
+void TimerRun(int relativePulse) {
+    timerHeart.pulse = static_cast<int>(timerPulseBase + relativePulse);
+    ct::Update(timerPulseBase + relativePulse);
+}
+struct TimerEvents {
+    entt::scoped_connection deathConnection{g_dispatcher.sink<ecs::EvCharDead>().connect<&TimerEvents::Death>(*this)};
+    entt::scoped_connection stunConnection{g_dispatcher.sink<ecs::EvStunBegin>().connect<&TimerEvents::Stun>(*this)};
+    void Death(const ecs::EvCharDead& event) {
+        AssertActor(event.victim);
+        Check(event.killer == entt::null && !ct::Read(event.victim, ct::Kind::Death),
+            "death notice preceded consumption of its armed task");
+        ++timerDeathNotices;
+        if (onTimerDeath) { const auto callback = onTimerDeath; callback(event.victim); }
+    }
+    void Stun(const ecs::EvStunBegin& event) {
+        AssertActor(event.entity);
+        Check(event.durationMs == 3000 && !ct::Read(event.entity, ct::Kind::Stun) &&
+            !g_registry.all_of<ecs::StunTag>(event.entity) && !g_registry.get<ecs::StatusFlags>(event.entity).isStunned,
+            "stun notice preceded task consumption or stun-state clear");
+        ++timerStunNotices;
+        if (onTimerStun) { const auto callback = onTimerStun; callback(event.entity); }
+    }
+};
+void NativeDeathTimers() {
+    TimerEvents events;
+    for (const bool immediate : {false, true}) {
+        Reset(); const auto actor = TimerActor();
+        Check(C::StartDeathTimer(actor, immediate), "actual death timer helper refused a committed corpse");
+        const auto timer = *ct::Read(actor, ct::Kind::Death);
+        const int delay = immediate ? 1 : 25;
+        Check(ct::Remaining(timer) == delay && ct::Size() == 1, "death cleanup deadline changed");
+        TimerRun(delay - 1);
+        Check(g_registry.valid(actor) && timerDeathNotices == 0 && timerDestroys == 0,
+            "death cleanup ran before its exact deadline");
+        TimerRun(delay);
+        Check(!g_registry.valid(actor) && timerDeathNotices == 1 && timerDestroys == 1 && !ct::Current(timer) && ct::Size() == 0,
+            "death cleanup did not publish once and retire the NPC");
+    }
+    Reset(); auto actor = TimerActor(true);
+    Check(C::StartDeathTimer(actor, false), "player death timer helper refused a corpse");
+    TimerRun(25);
+    Check(g_registry.valid(actor) && C::IsDead(actor) && timerDeathNotices == 1 && timerDestroys == 0 &&
+        !ct::Read(actor, ct::Kind::Death), "death cleanup destroyed a PC or stranded its slot");
+
+    Reset(); actor = TimerActor(); timerReviver = true;
+    Check(C::StartDeathTimer(actor, false), "reviver timer refused");
+    TimerRun(25);
+    Check(g_registry.valid(actor) && !C::IsDead(actor) && C::IsRevive(actor) &&
+        g_registry.get<BattleFixture>(actor).hp == 1000 && timerReencodes == 1 && timerDestroys == 0 &&
+        AIHelpers::IsAggressive(actor) && !ct::Read(actor, ct::Kind::Death), "party reviver path lost health/posture/appearance/aggression");
+    g_registry.emplace<ecs::DeadTag>(actor); g_registry.get<ecs::StatusFlags>(actor).isDead = true;
+    g_registry.get<ecs::CharacterRuntimeFlagsComponent>(actor).position = POS_DEAD;
+    Check(C::StartDeathTimer(actor, false), "already-revived corpse timer refused");
+    TimerRun(50);
+    Check(!g_registry.valid(actor) && timerDestroys == 1 && timerReencodes == 1,
+        "party reviver revived the same monster twice");
+
+    Reset(); actor = TimerActor();
+    Check(C::StartDeathTimer(actor, false), "cancel fixture timer refused");
+    const auto cancelled = *ct::Read(actor, ct::Kind::Death);
+    ct::Cancel(actor, ct::Kind::Death); TimerRun(25);
+    Check(g_registry.valid(actor) && timerDeathNotices == 0 && !ct::Current(cancelled), "cancelled death callback still executed");
+    Check(C::StartDeathTimer(actor, false), "revive-before-deadline timer refused");
+    const auto revived = *ct::Read(actor, ct::Kind::Death);
+    ecs::PlayerRuntime::SetPosition(actor, POS_STANDING); TimerRun(50);
+    Check(g_registry.valid(actor) && !C::IsDead(actor) && timerDeathNotices == 0 && !ct::Current(revived),
+        "revived actor retained an armed corpse cleanup");
+
+    Reset(); actor = TimerActor(); Check(C::StartDeathTimer(actor, false), "recycled fixture timer refused");
+    const auto retired = *ct::Read(actor, ct::Kind::Death);
+    g_registry.destroy(actor); const auto replacement = TimerActor();
+    Check(actor != replacement && entt::to_entity(actor) == entt::to_entity(replacement), "death fixture did not recycle entity generation");
+    TimerRun(25);
+    Check(g_registry.valid(replacement) && timerDeathNotices == 0 && !ct::Current(retired), "old cleanup reached a recycled actor");
+
+    for (int action : {0, 1, 2}) {
+        Reset(); actor = TimerActor(); Check(C::StartDeathTimer(actor, false), "notice reentry timer refused");
+        const auto old = *ct::Read(actor, ct::Kind::Death);
+        std::optional<ct::Snapshot> successor;
+        onTimerDeath = [&](entt::entity current) {
+            onTimerDeath = {};
+            if (action == 0) g_registry.destroy(current);
+            if (action == 1) ecs::PlayerRuntime::SetPosition(current, POS_STANDING);
+            if (action == 2) { Check(C::StartDeathTimer(current, false), "notice could not install a successor"); successor = ct::Read(current, ct::Kind::Death); }
+        };
+        TimerRun(25);
+        Check(timerDeathNotices == 1 && timerDestroys == 0 && !ct::Current(old), "old corpse callback continued after notice reentry");
+        if (action == 0) Check(!g_registry.valid(actor), "notice failed to retire owner");
+        if (action == 1) Check(g_registry.valid(actor) && !C::IsDead(actor), "notice revival was overwritten");
+        if (action == 2) {
+            Check(successor && successor->task != old.task && ct::Current(*successor) && ct::Remaining(*successor) == 25,
+                "old cleanup cleared its notice-created successor");
+            TimerRun(50); Check(!g_registry.valid(actor) && timerDestroys == 1 && timerDeathNotices == 2, "successor cleanup did not execute");
+        }
+    }
+    for (int stage : {3, 4, 5, 6}) {
+        Reset(); actor = TimerActor(); timerReviver = true;
+        Check(C::StartDeathTimer(actor, false), "reviver reentry timer refused");
+        const auto old = *ct::Read(actor, ct::Kind::Death);
+        onTimerStage = [=](entt::entity current, int at) { if (at == stage) g_registry.destroy(current); };
+        TimerRun(25);
+        Check(!g_registry.valid(actor) && !ct::Current(old) && timerDestroys == 0,
+            "reviver callback continued through a retired actor");
+    }
+    Reset(); actor = TimerActor(); Check(C::StartDeathTimer(actor, false), "throwing death timer refused");
+    const auto failing = *ct::Read(actor, ct::Kind::Death);
+    onTimerDeath = [](entt::entity) { throw std::runtime_error("injected death notice failure"); };
+    bool caught = false; try { TimerRun(25); } catch (const std::runtime_error&) { caught = true; }
+    Check(caught && g_registry.valid(actor) && !ct::Current(failing) && !ct::Read(actor, ct::Kind::Death),
+        "throwing death notice stranded a consumed task");
+    onTimerDeath = {}; Check(C::StartDeathTimer(actor, false), "death timer did not restart after a callback exception");
+    TimerRun(50); Check(!g_registry.valid(actor) && timerDestroys == 1, "restarted cleanup failed");
+    Reset();
+}
+void NativeStunTimers() {
+    TimerEvents events;
+    Reset(); auto actor = TimerActor(true, false); C::SetInvincible(actor, true);
+    C::Stun(actor); const auto timer = *ct::Read(actor, ct::Kind::Stun);
+    Check(ct::Remaining(timer) == 75 && timerStunPackets == 1 && C::IsStun(actor), "stun did not arm its exact three-second countdown");
+    C::Stun(actor);
+    Check(ct::Read(actor, ct::Kind::Stun) == timer && timerStunPackets == 1, "repeated stun duplicated its packet or task");
+    TimerRun(74); Check(timerStunNotices == 0 && g_registry.all_of<ecs::StunTag>(actor), "stun countdown expired early");
+    TimerRun(75);
+    Check(timerStunNotices == 1 && g_registry.valid(actor) && !ct::Current(timer) && !ct::Read(actor, ct::Kind::Stun),
+        "stun did not consume once before its terminal callback");
+    // Invincibility deliberately stops the unrelated full Dead/reward pipeline;
+    // the tested code is the real stun scheduling, expiry and notification path.
+    Reset(); actor = TimerActor(true, false); C::SetInvincible(actor, true);
+    C::Stun(actor); const auto cancelled = *ct::Read(actor, ct::Kind::Stun);
+    ecs::PlayerRuntime::SetPosition(actor, POS_STANDING); TimerRun(75);
+    Check(timerStunNotices == 0 && !C::IsStun(actor) && !ct::Current(cancelled), "standing failed to cancel a pending stun countdown");
+
+    Reset(); actor = TimerActor(true, false); C::SetInvincible(actor, true);
+    C::Stun(actor); const auto old = *ct::Read(actor, ct::Kind::Stun);
+    std::optional<ct::Snapshot> successor;
+    onTimerStun = [&](entt::entity current) {
+        onTimerStun = {}; ecs::PlayerRuntime::SetPosition(current, POS_STANDING);
+        C::Stun(current); successor = ct::Read(current, ct::Kind::Stun);
+    };
+    TimerRun(75);
+    Check(successor && successor->task != old.task && ct::Current(*successor) && ct::Remaining(*successor) == 75 &&
+        timerStunNotices == 1 && timerStunPackets == 2, "stun expiry cleared or continued over its notice-created successor");
+    for (int stage : {1, 2}) {
+        Reset(); actor = TimerActor(true, false);
+        onTimerStage = [=](entt::entity current, int at) { if (at == stage) g_registry.destroy(current); };
+        C::Stun(actor);
+        Check(!g_registry.valid(actor) && ct::Size() == 0, "stun preparation retired actor but still published a timer");
+    }
+    Reset(); actor = TimerActor(true, false); C::SetInvincible(actor, true);
+    C::Stun(actor); const auto stale = *ct::Read(actor, ct::Kind::Stun);
+    g_registry.destroy(actor); const auto replacement = TimerActor(true, false);
+    TimerRun(75);
+    Check(g_registry.valid(replacement) && timerStunNotices == 0 && !ct::Current(stale) && !C::IsStun(replacement),
+        "stale stun countdown touched a recycled actor");
+    Reset();
+}
+}
+
 int main() {
     try {
         CHARACTER_MANAGER characters;CMobManager mobs;
@@ -1258,6 +1484,7 @@ int main() {
         NativeSPRecoveryChecks(); AlignmentChecks(); CallbackChecks(); ModeChecks(); MultiplierAndValidityChecks();
         BattleTargetChecks(); AggroSwitchChecks(); AttackHandleChecks();
         DeathHandleChecks(); StoneOwnershipChecks(); DeathStateChecks(); LivenessChecks(); FlyTargetChecks(); BattleMathChecks(); TypedPolymorphDamageChecks(); BattleAffectChecks(); AttackAuditChecks(); InteractionCounterChecks();
+        NativeDeathTimers(); NativeStunTimers();
         std::cout << "Combat state checks passed: " << checks << '\n'; return 0;
     } catch (const std::exception& error) { std::cerr << error.what() << '\n'; return 1; }
 }

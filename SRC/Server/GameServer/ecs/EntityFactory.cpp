@@ -262,7 +262,6 @@ void ApplySpatialState(entt::registry& reg,
     reg.emplace_or_replace<ecs::SpatialEntity>(entity);
     reg.emplace_or_replace<ecs::SpatialKindTag>(entity, ecs::SpatialKindTag { kind });
     reg.emplace_or_replace<ecs::Position>(entity, x, y, z);
-    reg.emplace_or_replace<ecs::PositionZ>(entity, ecs::PositionZ { z });
     reg.emplace_or_replace<ecs::MapIndex>(entity, mapIndex);
     (void)reg.get_or_emplace<ecs::ViewMap>(entity);
     (void)reg.get_or_emplace<ecs::ViewerMap>(entity);
@@ -505,7 +504,7 @@ entt::entity EntityFactory::CreatePC(entt::registry& reg, const TPlayerTable& da
 
     reg.emplace_or_replace<ecs::PartyMembership>(entity, now > 180000 ? now - 180000 : 0);
     reg.emplace_or_replace<ecs::GuildMembership>(entity, now > 60000 ? now - 60000 : 0);
-    reg.emplace_or_replace<ecs::DungeonMembership>(entity, entt::null, 0, nullptr);
+    reg.emplace_or_replace<ecs::DungeonMembership>(entity, entt::null, 0, entt::null);
     reg.emplace_or_replace<ecs::MarriageState>(entity);
     reg.emplace_or_replace<ecs::ShopState>(entity, ecs::ShopState {});
     reg.emplace_or_replace<ecs::WarpBlockState>(entity, ecs::WarpBlockState {});

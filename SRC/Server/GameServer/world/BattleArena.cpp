@@ -1,4 +1,5 @@
 #include "stdafx.h"
+#include "../ecs/SpatialHelpers.hpp"
 #include "../ecs/AIHelpers.hpp"
 #include "../ecs/systems/PlayerRuntimeSystem.hpp"
 #include "../ecs/systems/MovementSystem.hpp"
@@ -9,22 +10,41 @@
 #include "char_manager.h"
 #include "char_interface.hpp"
 #include "../ecs/CharacterAccessors.hpp"
-#include "sectree_manager.h"
+#include "../ecs/services/MapWorld.hpp"
+#include "../ecs/services/MapPopulationService.hpp"
 #include "regen.h"
+#include "../ecs/services/MapActivityService.hpp"
+#include <utility>
 #include "questmanager.h"
 
-CBattleArena::CBattleArena()
-	: m_pEvent(nullptr),
-	m_status(STATUS_CLOSE),
-	m_nMapIndex(0),
-	m_nEmpire(0),
-	m_bForceEnd(false)
-{
+ecs::BattleArenaState& CBattleArena::State() {
+    if (!g_registry.valid(state_) || !g_registry.all_of<ecs::BattleArenaState>(state_)) {
+        state_ = g_registry.create(); g_registry.emplace<ecs::BattleArenaState>(state_);
+    }
+    return g_registry.get<ecs::BattleArenaState>(state_);
+}
+CBattleArena::~CBattleArena() {
+    if (g_registry.valid(state_) && g_registry.all_of<ecs::BattleArenaState>(state_)) {
+        if (auto* world = ecs::MapWorld::instance_ptr()) world->Activities().CancelOwner(state_);
+        g_registry.destroy(state_);
+    }
+}
+namespace {
+void FinishBattleActivity(ecs::activity::Handle token,const ecs::activity::Payload& payload) {
+    auto* state=g_registry.valid(payload.owner)?g_registry.try_get<ecs::BattleArenaState>(payload.owner):nullptr;
+    if(!state||state->event!=token||state->map!=payload.map)return;
+    const auto& maps=ecs::MapWorld::instance().MapRuntime();
+    if(maps.Valid(payload.map)&&!maps.IsDraining(payload.map))return;
+    state->event={};state->map={};state->mapIndex=0;state->empire=0;
+    state->status=STATUS_CLOSE;state->forceEnd=false;
+    if(auto* quests=quest::CQuestManager::instance_ptr())quests->RequestSetEventFlag("battle_arena",0);
+}
 }
 
-bool CBattleArena::IsRunning()
-{
-	return m_status != STATUS_CLOSE;
+bool CBattleArena::IsRunning() {
+    const auto* state = g_registry.valid(state_) ? g_registry.try_get<ecs::BattleArenaState>(state_) : nullptr;
+    const auto* world = ecs::MapWorld::instance_ptr();
+    return state && state->status != STATUS_CLOSE && world && world->Activities().Valid(state->event);
 }
 
 bool CBattleArena::IsBattleArenaMap(int nMapIndex)
@@ -63,100 +83,94 @@ struct FWarpToHome
 	}
 };
 
-void CBattleArena::SetStatus(BATTLEARENA_STATUS status)
-{
-	m_status = status;
-}
+void CBattleArena::SetStatus(BATTLEARENA_STATUS status) { State().status = status; }
 
-EVENTINFO(SBattleArenaInfo)
-{
-	int nEmpire;
-	int nMapIndex;
-	int state;
-	int wait_count;
-
-	SBattleArenaInfo()
-	: nEmpire( 0 )
-	, nMapIndex( 0 )
-	, state( 0 )
-	, wait_count( 0 )
-	{
-	}
-};
-
-EVENTFUNC(battle_arena_event)
-{
-	auto pInfo = dynamic_cast<SBattleArenaInfo *>(event->info );
-
-	if ( pInfo == nullptr)
-	{
-		return 0;  // cancel immediately
-	}
-
-	if (pInfo != nullptr)
-	{
-		switch (pInfo->state)
+int64_t battle_arena_event(ecs::activity::Handle token, const ecs::activity::Payload& payload) {
+    auto* state = g_registry.valid(payload.owner) ? g_registry.try_get<ecs::BattleArenaState>(payload.owner) : nullptr;
+    if (!state || state->event != token) return 0;
+    const int mapIndex = state->mapIndex, empire = state->empire;
+    auto values = payload.values;
+    const auto Still = [&] {
+        const auto* current = g_registry.valid(payload.owner) ? g_registry.try_get<ecs::BattleArenaState>(payload.owner) : nullptr;
+        const auto& maps = ecs::MapWorld::instance().MapRuntime();
+        return current && current->event == token && current->map == payload.map &&
+            maps.Valid(payload.map) && !maps.IsDraining(payload.map) && maps.Find(mapIndex) == payload.map &&
+            ecs::MapWorld::instance().Activities().Valid(token);
+    };
+    if (!Still()) return 0;
+    const auto Next = [&](int64_t delay) {
+        if (!Still()) return int64_t{};
+        ecs::MapWorld::instance().Activities().SetValues(token, values); return delay;
+    };
+		switch (values[0])
 		{
 			case 0:
 				{
-					++pInfo->state;
+					++values[0];
 #ifdef TEXTS_IMPROVEMENT
 					BroadcastNoticeNew(CHAT_TYPE_NOTICE, 0, 0, 549, "%d", 5);
+                    if (!Still()) return 0;
 #endif
 				}
-				return test_server ? PASSES_PER_SEC(60) : PASSES_PER_SEC(60*4);
+				return Next(test_server ? PASSES_PER_SEC(60) : PASSES_PER_SEC(60*4));
 
 			case 1:
 				{
-					++pInfo->state;
+					++values[0];
 #ifdef TEXTS_IMPROVEMENT
 					BroadcastNoticeNew(CHAT_TYPE_NOTICE, 0, 0, 549, "%d", 1);
+                    if (!Still()) return 0;
 #endif
 				}
-				return test_server ? PASSES_PER_SEC(10) : PASSES_PER_SEC(60);
+				return Next(test_server ? PASSES_PER_SEC(10) : PASSES_PER_SEC(60));
 
 			case 2:
 				{
-					++pInfo->state;
-					pInfo->wait_count = 0;
+					++values[0];
+					values[1] = 0;
 
 					quest::CQuestManager::instance().RequestSetEventFlag("battle_arena", 0);
+                    if (!Still()) return 0;
 #ifdef TEXTS_IMPROVEMENT
 					BroadcastNoticeNew(CHAT_TYPE_NOTICE, 0, 0, 550, "");
+                    if (!Still()) return 0;
 #endif
-					LPSECTREE_MAP sectree = SECTREE_MANAGER::instance().GetMap(pInfo->nMapIndex);
+					const ecs::map::Geometry* geometry = ecs::MapWorld::instance().MapRuntime().GeometryOf(payload.map);
 
-					if ( sectree != nullptr)
+					if (geometry)
 					{
 						std::string strMap = LocaleService_GetMapPath();
-						if ( pInfo->nEmpire > 0 )
+						if ( empire > 0 )
 						{
-							strMap += strRegen[pInfo->nEmpire];
+							strMap += strRegen[empire];
 
-							regen_do(strMap.c_str(), pInfo->nMapIndex, sectree->m_setting.iBaseX, sectree->m_setting.iBaseY, entt::null, false);
+							regen_do(strMap.c_str(), mapIndex, geometry->baseX, geometry->baseY, entt::null, false);
+                    if (!Still()) return 0;
 						}
 					}
 				}
-				return test_server ? PASSES_PER_SEC(60*1) : PASSES_PER_SEC(60*5);
+				return Next(test_server ? PASSES_PER_SEC(60*1) : PASSES_PER_SEC(60*5));
 
 			case 3 :
 				{
-					if ( SECTREE_MANAGER::instance().GetMonsterCountInMap(pInfo->nMapIndex) <= 0 )
+					if ( ecs::map_population::CountMonsters(payload.map) <= 0 )
 					{
-						pInfo->state = 6;
+						values[0] = 6;
 #ifdef TEXTS_IMPROVEMENT
-						SendNoticeNew(CHAT_TYPE_NOTICE, 0, pInfo->nMapIndex, 591, "");
+						SendNoticeNew(CHAT_TYPE_NOTICE, 0, mapIndex, 591, "");
+                    if (!Still()) return 0;
 #endif
 					}
 					else
 					{
-						pInfo->wait_count++;
+						values[1]++;
 
-						if ( pInfo->wait_count >= 5 )
+						if ( values[1] >= 5 )
 						{
-							pInfo->state++;
+							values[0]++;
 #ifdef TEXTS_IMPROVEMENT
-							SendNoticeNew(CHAT_TYPE_NOTICE, 0, pInfo->nMapIndex, 592, "");
+							SendNoticeNew(CHAT_TYPE_NOTICE, 0, mapIndex, 592, "");
+                    if (!Still()) return 0;
 #endif
 						}
 						else
@@ -165,144 +179,125 @@ EVENTFUNC(battle_arena_event)
 						}
 					}
 				}
-				return test_server ? PASSES_PER_SEC(60) : PASSES_PER_SEC(60*5);
+				return Next(test_server ? PASSES_PER_SEC(60) : PASSES_PER_SEC(60*5));
 
 			case 4 :
 				{
-					pInfo->state++;
+					values[0]++;
 #ifdef TEXTS_IMPROVEMENT
-					SendNoticeNew(CHAT_TYPE_NOTICE, 0, pInfo->nMapIndex, 593, "");
+					SendNoticeNew(CHAT_TYPE_NOTICE, 0, mapIndex, 593, "");
+                    if (!Still()) return 0;
 #endif
-					SECTREE_MANAGER::instance().PurgeMonstersInMap(pInfo->nMapIndex);
+					ecs::map_population::PurgeMonsters(payload.map);
+                    if (!Still()) return 0;
 				}
-				return PASSES_PER_SEC(30);
+				return Next(PASSES_PER_SEC(30));
 
 			case 5 :
 				{
-					LPSECTREE_MAP sectree = SECTREE_MANAGER::instance().GetMap(pInfo->nMapIndex);
-
-					if ( sectree != nullptr)
-					{
-						struct FWarpToHome f;
-						sectree->for_each( f );
-					}
-
-					CBattleArena::instance().End();
+                    ecs::ForEachInMap(g_registry, payload.map, [&](entt::entity actor) {
+                        if (Still()) FWarpToHome{}(actor);
+                    });
+                    if (Still()) CBattleArena::instance().End();
 				}
 				return 0;
 
 			case 6 :
 				{
-					pInfo->state++;
-					pInfo->wait_count = 0;
+					values[0]++;
+					values[1] = 0;
 #ifdef TEXTS_IMPROVEMENT
-					SendNoticeNew(CHAT_TYPE_NOTICE, 0, pInfo->nMapIndex, 594, "");
+					SendNoticeNew(CHAT_TYPE_NOTICE, 0, mapIndex, 594, "");
+                    if (!Still()) return 0;
 #endif
 					CBattleArena::instance().SpawnLastBoss();
 				}
-				return test_server ? PASSES_PER_SEC(60) : PASSES_PER_SEC(60*5);
+				return Next(test_server ? PASSES_PER_SEC(60) : PASSES_PER_SEC(60*5));
 
 			case 7 :
 				{
-					if ( SECTREE_MANAGER::instance().GetMonsterCountInMap(pInfo->nMapIndex) <= 0 )
+					if ( ecs::map_population::CountMonsters(payload.map) <= 0 )
 					{
 #ifdef TEXTS_IMPROVEMENT
-						SendNoticeNew(CHAT_TYPE_NOTICE, 0, pInfo->nMapIndex, 595, "");
+						SendNoticeNew(CHAT_TYPE_NOTICE, 0, mapIndex, 595, "");
+                    if (!Still()) return 0;
 #endif
-						pInfo->state = 5;
-						return PASSES_PER_SEC(60);
+						values[0] = 5;
+						return Next(PASSES_PER_SEC(60));
 					}
 
-					pInfo->wait_count++;
+					values[1]++;
 
-					if ( pInfo->wait_count >= 6 )
+					if ( values[1] >= 6 )
 					{
 #ifdef TEXTS_IMPROVEMENT
-						SendNoticeNew(CHAT_TYPE_NOTICE, 0, pInfo->nMapIndex, 596, "");
+						SendNoticeNew(CHAT_TYPE_NOTICE, 0, mapIndex, 596, "");
+                    if (!Still()) return 0;
 #endif
-						SECTREE_MANAGER::instance().PurgeMonstersInMap(pInfo->nMapIndex);
-						SECTREE_MANAGER::instance().PurgeStonesInMap(pInfo->nMapIndex);
-						pInfo->state = 5;
-						return PASSES_PER_SEC(60);
+						ecs::map_population::PurgeMonsters(payload.map);
+                    if (!Still()) return 0;
+						ecs::map_population::PurgeStones(payload.map);
+                    if (!Still()) return 0;
+						values[0] = 5;
+						return Next(PASSES_PER_SEC(60));
 					}
 					else
 					{
 						CBattleArena::instance().SpawnRandomStone();
 					}
 				}
-				return test_server ? PASSES_PER_SEC(60) : PASSES_PER_SEC(60*5);
+				return Next(test_server ? PASSES_PER_SEC(60) : PASSES_PER_SEC(60*5));
 		}
-	}
 
 	return 0;
 }
 
-bool CBattleArena::Start(int nEmpire)
-{
-	if ( m_status != STATUS_CLOSE ) return false;
-	if ( nEmpire < 1 || nEmpire > 3 ) return false;
-
-	m_nMapIndex = nBATTLE_ARENA_MAP[nEmpire];
-	m_nEmpire = nEmpire;
-
+bool CBattleArena::Start(int empire) {
+    auto& state = State();
+    if (state.status != STATUS_CLOSE || empire < 1 || empire > 3) return false;
+    const auto map = ecs::MapWorld::instance().MapRuntime().Find(nBATTLE_ARENA_MAP[empire]);
+    if (!map || ecs::MapWorld::instance().MapRuntime().IsDraining(map)) return false;
+    state.mapIndex = nBATTLE_ARENA_MAP[empire]; state.map = map; state.empire = empire; state.forceEnd = false;
+    auto& runtime = ecs::MapWorld::instance().Activities(); runtime.Cancel(state.event);
+    ecs::activity::Payload payload; payload.map = map; payload.owner = state_; payload.kind = 3;
+    state.event = runtime.Schedule(std::move(payload), ecs::MapActivityDeadline(test_server ? PASSES_PER_SEC(60) : PASSES_PER_SEC(5*60)), battle_arena_event, FinishBattleActivity);
+    if (!state.event) { state.status = STATUS_CLOSE; return false; }
+    state.status = STATUS_BATTLE;
+    const auto token = state.event; const auto owner = state_;
+    const auto current = [&] {
+        const auto* value = g_registry.valid(owner) ? g_registry.try_get<ecs::BattleArenaState>(owner) : nullptr;
+        const auto& maps = ecs::MapWorld::instance().MapRuntime();
+        return value && value->event == token && value->map == map && runtime.Valid(token) &&
+            maps.Valid(map) && !maps.IsDraining(map);
+    };
 #ifdef TEXTS_IMPROVEMENT
-	BroadcastNoticeNew(CHAT_TYPE_NOTICE, 0, 0, 551, "%s", EMPIRE_NAME(m_nEmpire));
-	BroadcastNoticeNew(CHAT_TYPE_NOTICE, 0, 0, 552, "");
+    BroadcastNoticeNew(CHAT_TYPE_NOTICE, 0, 0, 551, "%s", EMPIRE_NAME(empire));
+    if (!current()) return false;
+    BroadcastNoticeNew(CHAT_TYPE_NOTICE, 0, 0, 552, "");
+    if (!current()) return false;
 #endif
-	if (m_pEvent != nullptr) {
-		event_cancel(&m_pEvent);
-	}
-
-	SBattleArenaInfo* info = AllocEventInfo<SBattleArenaInfo>();
-
-	info->nMapIndex = m_nMapIndex;
-	info->nEmpire = m_nEmpire;
-	info->state = 0;
-	info->wait_count = 0;
-
-	m_pEvent = event_create(battle_arena_event, info, test_server ? PASSES_PER_SEC(60) : PASSES_PER_SEC(5*60));
-
-	SetStatus(STATUS_BATTLE);
-
-	quest::CQuestManager::instance().RequestSetEventFlag("battle_arena", m_nMapIndex);
-
-	return true;
+    quest::CQuestManager::instance().RequestSetEventFlag("battle_arena", nBATTLE_ARENA_MAP[empire]);
+    return current();
 }
-
-void CBattleArena::End()
-{
-	if (m_pEvent != nullptr) {
-		event_cancel(&m_pEvent);
-	}
-	m_bForceEnd = false;
-	m_nMapIndex = 0;
-	m_nEmpire = 0;
-	m_status = STATUS_CLOSE;
-
-	quest::CQuestManager::instance().RequestSetEventFlag("battle_arena", 0);
+void CBattleArena::End() {
+    auto& state = State();
+    const auto event = std::exchange(state.event, {});
+    ecs::MapWorld::instance().Activities().Cancel(event);
+    state.forceEnd = false; state.mapIndex = 0; state.map = {}; state.empire = 0; state.status = STATUS_CLOSE;
+    quest::CQuestManager::instance().RequestSetEventFlag("battle_arena", 0);
 }
-
-void CBattleArena::ForceEnd()
-{
-	if ( m_bForceEnd == true ) return;
-
-	m_bForceEnd = true;
-
-	if (m_pEvent != nullptr) {
-		event_cancel(&m_pEvent);
-	}
-
-	SBattleArenaInfo* info = AllocEventInfo<SBattleArenaInfo>();
-
-	info->nMapIndex = m_nMapIndex;
-	info->nEmpire = m_nEmpire;
-	info->state = 3;
-
-	event_create(battle_arena_event, info, PASSES_PER_SEC(5));
+void CBattleArena::ForceEnd() {
+    auto& state = State();
+    if (state.forceEnd || state.status == STATUS_CLOSE) return;
+    state.forceEnd = true;
+    auto& runtime = ecs::MapWorld::instance().Activities(); runtime.Cancel(state.event);
+    ecs::activity::Payload payload; payload.map = state.map; payload.owner = state_; payload.kind = 3; payload.values[0] = 3;
+    state.event = runtime.Schedule(std::move(payload), ecs::MapActivityDeadline(PASSES_PER_SEC(5)), battle_arena_event, FinishBattleActivity);
 }
-
 void CBattleArena::SpawnRandomStone()
 {
+    const auto state = State();
+    if (!state.map || !ecs::MapWorld::instance().MapRuntime().Valid(state.map) || ecs::MapWorld::instance().MapRuntime().IsDraining(state.map)) return;
 	static const uint32_t vnum[7] = { 8012, 8013, 8014, 8024, 8025, 8026, 8027 };
 
 	static const int region_info[3][4] = {
@@ -310,18 +305,20 @@ void CBattleArena::SpawnRandomStone()
 	   	{740200, 251000, 744200, 247700},
 	   	{791400, 250900, 795900, 250400} };
 
-	int idx = m_nMapIndex - 190;
+	int idx = state.mapIndex - 190;
 	if ( idx < 0 || idx >= 3 ) return;
 
 	CHARACTER_MANAGER::instance().SpawnMobRange(
 		   	vnum[number(0, 6)],
-		   	m_nMapIndex,
+            state.mapIndex,
 			region_info[idx][0], region_info[idx][1], region_info[idx][2], region_info[idx][3],
 			false, true);
 }
 
 void CBattleArena::SpawnLastBoss()
 {
+    const auto state = State();
+    if (!state.map || !ecs::MapWorld::instance().MapRuntime().Valid(state.map) || ecs::MapWorld::instance().MapRuntime().IsDraining(state.map)) return;
 	static const uint32_t vnum = 8616;
 
 	static const int position[3][2] = {
@@ -329,9 +326,9 @@ void CBattleArena::SpawnLastBoss()
 		{ 742300, 249000 },
 		{ 793600, 249300 } };
 
-	int idx = m_nMapIndex - 190;
+	int idx = state.mapIndex - 190;
 	if ( idx < 0 || idx >= 3 ) return;
 
-	CHARACTER_MANAGER::instance().SpawnMobEntity(vnum, m_nMapIndex, position[idx][0], position[idx][1], 0);
+	CHARACTER_MANAGER::instance().SpawnMobEntity(vnum, state.mapIndex, position[idx][0], position[idx][1], 0);
 }
 

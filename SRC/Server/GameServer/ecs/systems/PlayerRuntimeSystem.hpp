@@ -1,4 +1,5 @@
 #pragma once
+#include "../services/TimerService.hpp"
 
 #include <entt/entt.hpp>
 #include <memory>
@@ -6,9 +7,9 @@
 #include <string_view>
 
 #include "../../core/typedef.h"
+#include "../map/SpawnHandle.hpp"
 #include "../components/session_components.hpp"
 
-class CArena;
 
 class CWheelDestiny;
 
@@ -44,8 +45,6 @@ void RefreshGMLevel(entt::entity e);
 uint8_t GetBlockMode(entt::entity e);
 bool IsBlockMode(entt::entity e, uint8_t flag);
 void SetBlockMode(entt::entity e, uint8_t flag);
-void StartDestroyWhenIdleEvent(entt::entity e);
-void StartOreDespawnEvent(entt::entity e);
 void SetBlockModeForce(entt::entity e, uint8_t flags);
 uint32_t GetPacketVID(entt::entity e);
 uint32_t GetRaceNum(entt::entity e);
@@ -64,7 +63,9 @@ void SetProto(entt::entity e, const CMob* pkMob);
 // The prototype relation validated against CMobManager: a stale vnum or a
 // replaced prototype answers null instead of a possibly freed pointer.
 const CMob* GetProto(entt::entity e);
-void SetRegen(entt::entity e, LPREGEN regen);
+// True once the relation was accepted, even if an observer immediately removes
+// it. The spawn runtime must not roll back a slot already released by that hook.
+bool SetRegen(entt::entity e, spawn::Handle regen);
 void SetCoward(entt::entity e);
 void SetNoAttackShinsu(entt::entity e);
 void SetNoAttackChunjo(entt::entity e);
@@ -101,7 +102,6 @@ int32_t GetX(entt::entity e);
 int32_t GetY(entt::entity e);
 int32_t GetZ(entt::entity e);
 float GetRotation(entt::entity e);
-LPSECTREE GetSectree(entt::entity e);
 // The entity exists in the registry. This is what the legacy `if (!ch)`
 // guards were approximating: they resolved a pointer purely to test that
 // something was still there.
@@ -161,13 +161,13 @@ void SetLevel(entt::entity e, uint8_t level);
 uint32_t GetImmuneFlag(entt::entity e);
 void SetImmuneFlag(entt::entity e, uint32_t value);
 
-// The three timed events that used to be CHARACTER members. Slot names the
-// one being addressed; Cancel runs event_cancel on it, Set stores or clears.
-enum class CharEvent : uint8_t { Dead, Stun, Recovery, Fishing, Timed, Warp, WarpNPC,
-                                 Drop, Mining,
-                                 DestroyWhenIdle, Save };
-LPEVENT GetCharEvent(entt::entity e, CharEvent slot);
-void SetCharEvent(entt::entity e, CharEvent slot, LPEVENT ev);
+// Remaining generic character events. Slot names the
+// one being addressed; Cancel runs ecs::timers::Cancel on it, Set stores or clears.
+enum class CharEvent : uint8_t { Fishing, Timed, Warp,
+                                 Drop,
+                                 Save };
+ecs::timers::Handle GetCharEvent(entt::entity e, CharEvent slot);
+void SetCharEvent(entt::entity e, CharEvent slot, ecs::timers::Handle ev);
 void CancelCharEvent(entt::entity e, CharEvent slot);
 
 #ifdef ENABLE_BLOCK_MULTIFARM
@@ -220,7 +220,7 @@ void RankingSubcategory(entt::entity e, int iArg);
 std::string GetLang(entt::entity e);
 #endif
 bool IsArenaObserverMode(entt::entity e);
-CArena* GetArena(entt::entity e);
+entt::entity GetArena(entt::entity e);
 void SetArenaObserverMode(entt::entity e, bool flag);
 bool GetArenaObserverMode(entt::entity e);
 const ecs::MobileAuth& GetMobileAuth(entt::entity e);
@@ -229,7 +229,7 @@ void SetMobilePhone(entt::entity e, const char* phone);
 void SendGreetMessage(entt::entity e);
 // Reads the loaded player row into this character's components.
 void SetPlayerProto(entt::entity e, const TPlayerTable* t);
-void SetArena(entt::entity e, CArena* arena);
+void SetArena(entt::entity e, entt::entity arena);
 bool CanWarp(entt::entity e);
 bool IsHack(entt::entity e, bool sendMessage, bool checkShopOwner, int limitTime);
 bool IsHack(entt::entity e, bool sendMessage = true, bool checkShopOwner = true);

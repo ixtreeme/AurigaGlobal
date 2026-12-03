@@ -1,0 +1,226 @@
+--- a/Assets/Metin2/Runtime/Network/Metin2QuestTargetState.cs
++++ b/Assets/Metin2/Runtime/Network/Metin2QuestTargetState.cs
+@@ -11,5 +11,7 @@
+         public void Create(Metin2GamePacketCodec.QuestTarget target) => targets[target.Id] = target;
+         public void UpdateTarget(Metin2GamePacketCodec.QuestTarget update) { if (!targets.TryGetValue(update.Id, out Metin2GamePacketCodec.QuestTarget old)) return; targets[update.Id] = new Metin2GamePacketCodec.QuestTarget(old.Id, old.Name, old.Vid, old.Type, update.X, update.Y); }
+         public void Delete(int id) => targets.Remove(id);
++        /// <summary>Targets belong to the game connection being left, including warps and character changes.</summary>
++        public void ClearSessionState() => targets.Clear();
+     }
+ }
+--- a/Assets/Metin2/Runtime/Network/Metin2ClientBootstrap.cs
++++ b/Assets/Metin2/Runtime/Network/Metin2ClientBootstrap.cs
+@@ -1330,6 +1330,7 @@
+             });
+             TearDownStep("guildMarkTransfer", StopGuildMarkTransfer);
+             TearDownStep("stopReceiving", () => gameRuntime?.StopReceiving());
++            TearDownStep("questTargets", () => GetComponent<Metin2QuestTargetState>()?.ClearSessionState());
+             TearDownStep("entityWorld", () => entityWorld?.ClearWorld());
+             TearDownStep("groundItemWorld", () => groundItemWorld?.ClearWorld());
+             TearDownStep("playerState", () => playerState?.ClearSessionState());
+--- a/Assets/Metin2/Editor/Metin2QuestTargetValidator.cs
++++ b/Assets/Metin2/Editor/Metin2QuestTargetValidator.cs
+@@ -2,15 +2,52 @@
+ using Metin2.Runtime.Network;
+ using UnityEditor;
+ using UnityEngine;
++
+ namespace Metin2.Editor
+ {
+     public static class Metin2QuestTargetValidator
+     {
+         public static void RunFromCommandLine()
+         {
+-            try { byte[] create=new byte[43];create[0]=125;Put(create,1,42);System.Text.Encoding.ASCII.GetBytes("Blacksmith").CopyTo(create,5);Put(create,38,99);create[42]=2;var c=Metin2GamePacketCodec.ReadQuestTargetCreate(create);byte[] update={123,42,0,0,0,0xD2,4,0,0,0x2E,0xFB,0xFF,0xFF};var u=Metin2GamePacketCodec.ReadQuestTargetUpdate(update);if(c.Id!=42||c.Name!="Blacksmith"||c.Vid!=99||c.Type!=2||u.X!=1234||u.Y!=-1234)throw new Exception("decode");var root=new GameObject("QuestTargetValidator");var state=root.AddComponent<Metin2QuestTargetState>();state.Create(c);state.UpdateTarget(u);if(!state.Targets.TryGetValue(42,out var current)||current.X!=1234)throw new Exception("state");state.Delete(42);if(state.Targets.Count!=0)throw new Exception("delete");UnityEngine.Object.DestroyImmediate(root);Debug.Log("METIN2_QUEST_TARGET_VALIDATION=SUCCESS gc=create/update/delete state=authoritative");}
+-            catch(Exception e){Debug.LogError("METIN2_QUEST_TARGET_VALIDATION=FAILED "+e);EditorApplication.Exit(1);return;}EditorApplication.Exit(0);
++            GameObject root = null;
++            int exit = 1;
++            try
++            {
++                root = new GameObject("QuestTargetValidator");
++                var state = root.AddComponent<Metin2QuestTargetState>();
++                var runtime = root.AddComponent<Metin2GameRuntime>();
++                runtime.QuestTargetCreated += state.Create;
++                runtime.QuestTargetUpdated += state.UpdateTarget;
++                runtime.QuestTargetDeleted += state.Delete;
++                byte[] create = new byte[43]; create[0] = 125; Put(create, 1, 42);
++                System.Text.Encoding.ASCII.GetBytes("Blacksmith").CopyTo(create, 5);
++                Put(create, 38, 99); create[42] = 2;
++                byte[] update = { 123,42,0,0,0,0xD2,4,0,0,0x2E,0xFB,0xFF,0xFF };
++                byte[] delete = { 124,42,0,0,0 };
++                Require(runtime.DispatchPacket(create) && runtime.DispatchPacket(update), "production dispatch");
++                Require(state.Targets.TryGetValue(42, out var current) && current.Name == "Blacksmith" &&
++                    current.Vid == 99 && current.Type == 2 && current.X == 1234 && current.Y == -1234, "codec/state");
++                Require(runtime.DispatchPacket(delete) && state.Targets.Count == 0, "delete");
++                runtime.DispatchPacket(update);
++                Require(state.Targets.Count == 0, "late update recreated a deleted target");
++                runtime.DispatchPacket(create);
++                state.ClearSessionState();
++                runtime.DispatchPacket(update);
++                Require(state.Targets.Count == 0, "previous session marker survived teardown");
++                Put(create, 1, 43); runtime.DispatchPacket(create);
++                runtime.DispatchPacket(delete);
++                Require(state.Targets.Count == 1 && state.Targets.ContainsKey(43), "old deletion removed replacement");
++                state.ClearSessionState(); state.ClearSessionState();
++                Require(state.Targets.Count == 0, "idempotent session reset");
++                Debug.Log("METIN2_QUEST_TARGET_VALIDATION=SUCCESS gc=create/update/delete dispatch=production session-reset=verified");
++                exit = 0;
++            }
++            catch (Exception e) { Debug.LogError("METIN2_QUEST_TARGET_VALIDATION=FAILED " + e); }
++            finally { if (root != null) UnityEngine.Object.DestroyImmediate(root); }
++            EditorApplication.Exit(exit);
+         }
+-        private static void Put(byte[] p,int o,int n){unchecked{p[o]=(byte)n;p[o+1]=(byte)(n>>8);p[o+2]=(byte)(n>>16);p[o+3]=(byte)(n>>24);}}
++        private static void Require(bool value, string reason) { if (!value) throw new Exception(reason); }
++        private static void Put(byte[] p, int o, int n)
++        { unchecked { p[o]=(byte)n; p[o+1]=(byte)(n>>8); p[o+2]=(byte)(n>>16); p[o+3]=(byte)(n>>24); } }
+     }
+ }
+--- a/Assets/Metin2/Editor/Metin2MapRuntimeLiveValidator.cs
++++ b/Assets/Metin2/Editor/Metin2MapRuntimeLiveValidator.cs
+@@ -30,6 +30,8 @@
+             public int VillageX, VillageY;
+             public bool RaidRequired;
+             public bool SpyRequired;
++            public bool QuestTargetsRequired;
++            public int QuestTargetNpcVnum, QuestTargetWorldX, QuestTargetWorldY;
+             public bool LandRequired;
+             public uint LandId, OtherLandId, LandGuildId;
+             public int LandBuildVnum, LandBuildX, LandBuildY;
+@@ -41,6 +43,7 @@
+             public string Error, Unity, Scope = "Real Unity TLS sessions/codecs; no rendered scene or client FPS measurement";
+             public int Checks, MovementBroadcasts, Warps;
+             public int LandOwnerUpdates, LandBuildingAdds, LandBuildingDeletes;
++            public int QuestTargetCreates, QuestTargetUpdates, QuestTargetDeletes, QuestTargetArrivals, QuestTargetClicks, QuestTargetDeaths, QuestTargetReplacements;
+             public int PrivateMapCreations, PrivateMapWarps;
+             public int ArenaEntries, ArenaDuelStarts, ArenaReturns;
+             public double ArenaReadyMs;
+@@ -106,6 +109,8 @@
+                     "Observer is outside the movement fixture");
+                 await Task.Delay(1000, token);
+                 Stage("two independent sessions entered");
++                if (config.QuestTargetsRequired)
++                    await VerifyQuestTargets(actor, observer, token);
+                 if (config.LandRequired)
+                     await VerifyLand(actor, observer, token);
+                 if (config.SpawnRespawnRequired)
+@@ -196,6 +201,119 @@
+                     File.WriteAllText(Path.Combine(config.OutputRoot, "result.json"), JsonUtility.ToJson(proof, true));
+                 EditorApplication.Exit(exit);
+             }
++        }
++        sealed class QuestTargetCapture : IDisposable
++        {
++            public readonly GameObject Root = new GameObject("OwnedQuestTargetCapture");
++            public readonly Metin2GameRuntime Runtime;
++            public readonly Metin2QuestTargetState State;
++            public readonly List<Metin2GamePacketCodec.QuestTarget> Creates = new List<Metin2GamePacketCodec.QuestTarget>();
++            public readonly HashSet<int> Deletes = new HashSet<int>();
++            public readonly HashSet<string> Commands = new HashSet<string>();
++            public int Updates;
++            public uint Npc;
++            public QuestTargetCapture()
++            {
++                Runtime = Root.AddComponent<Metin2GameRuntime>();
++                State = Root.AddComponent<Metin2QuestTargetState>();
++                Runtime.QuestTargetCreated += State.Create;
++                Runtime.QuestTargetUpdated += State.UpdateTarget;
++                Runtime.QuestTargetDeleted += State.Delete;
++            }
++            public void Dispose() => UnityEngine.Object.DestroyImmediate(Root);
++        }
++        static async Task CaptureQuestTargets(Client client, QuestTargetCapture capture, CancellationToken token)
++        {
++            try
++            {
++                while (!token.IsCancellationRequested)
++                {
++                    var packet = await client.Game.ReceiveGamePacketAsync(token);
++                    if (packet[0] == 125)
++                    {
++                        capture.Creates.Add(Metin2GamePacketCodec.ReadQuestTargetCreate(packet));
++                        Check(capture.Runtime.DispatchPacket(packet), "Production target create dispatch rejected the server packet");
++                    }
++                    else if (packet[0] == 123)
++                    {
++                        ++capture.Updates;
++                        Check(capture.Runtime.DispatchPacket(packet), "Production target update dispatch rejected the server packet");
++                    }
++                    else if (packet[0] == 124)
++                    {
++                        capture.Deletes.Add(Metin2GamePacketCodec.ReadQuestTargetDelete(packet));
++                        Check(capture.Runtime.DispatchPacket(packet), "Production target delete dispatch rejected the server packet");
++                    }
++                    else if (packet[0] == 4)
++                    {
++                        string text = Metin2GamePacketCodec.ReadChat(packet).Text;
++                        if (text.StartsWith("ecs_target_", StringComparison.Ordinal)) capture.Commands.Add(text);
++                    }
++                    else if (packet[0] == 1)
++                    {
++                        var add = Metin2GamePacketCodec.ReadEntityAdd(packet);
++                        if (add.Race == config.QuestTargetNpcVnum && add.Type == 1 &&
++                            Math.Abs(add.X - config.QuestTargetWorldX) < 200 && Math.Abs(add.Y - config.QuestTargetWorldY) < 200)
++                            capture.Npc = add.Vid;
++                    }
++                }
++            }
++            catch (OperationCanceledException) when (token.IsCancellationRequested) { }
++        }
++        static int TargetId(QuestTargetCapture capture, string name)
++        {
++            foreach (var target in capture.Creates) if (target.Name == name) return target.Id;
++            return 0;
++        }
++        static bool TargetAt(QuestTargetCapture capture, int id, int x, int y) =>
++            capture.State.Targets.TryGetValue(id, out var value) && value.X == x && value.Y == y;
++        static async Task VerifyQuestTargets(Client actor, Client observer, CancellationToken token)
++        {
++            Check(config.QuestTargetNpcVnum > 0 && Math.Abs(actor.Main.X - config.QuestTargetWorldX) < 200 &&
++                Math.Abs(actor.Main.Y - config.QuestTargetWorldY) < 200, "Dedicated quest target fixture must be in click range");
++            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
++            timeout.CancelAfter(TimeSpan.FromSeconds(45));
++            using var readers = CancellationTokenSource.CreateLinkedTokenSource(timeout.Token);
++            using var a = new QuestTargetCapture(); using var b = new QuestTargetCapture();
++            var ar = CaptureQuestTargets(actor, a, readers.Token); var br = CaptureQuestTargets(observer, b, readers.Token);
++            try
++            {
++                await WaitSpawn(() => a.Npc != 0 && b.Npc == a.Npc, ar, br, timeout.Token);
++                await actor.Game.SendNpcClickAsync(a.Npc, timeout.Token);
++                await WaitSpawn(() => TargetId(a, "ECS_POS") != 0 && TargetId(a, "ECS_SELF") != 0 &&
++                    TargetId(a, "ECS_NPC") != 0 && a.Commands.Contains("ecs_target_arrive"), ar, br, timeout.Token);
++                int pos = TargetId(a, "ECS_POS"), self = TargetId(a, "ECS_SELF"), npc = TargetId(a, "ECS_NPC");
++                await WaitSpawn(() => a.Deletes.Contains(pos) && TargetAt(a, self, actor.Main.X, actor.Main.Y) &&
++                    TargetAt(a, npc, config.QuestTargetWorldX, config.QuestTargetWorldY), ar, br, timeout.Token);
++                Check(a.Commands.Contains("ecs_target_ready " + a.Npc + " " + actor.Main.Vid), "Lua target.id lost VID identity or hidden target lookup");
++                ++proof.QuestTargetArrivals;
++                await actor.Game.SendNpcClickAsync(a.Npc, timeout.Token);
++                await WaitSpawn(() => a.Commands.Contains("ecs_target_click") && a.Deletes.Contains(self) &&
++                    TargetId(a, "ECS_SELF_REPLACED") != 0, ar, br, timeout.Token);
++                int replacement = TargetId(a, "ECS_SELF_REPLACED");
++                Check(replacement != self && a.State.Targets.ContainsKey(replacement), "Same-name target replacement reused the old client id");
++                ++proof.QuestTargetClicks; ++proof.QuestTargetReplacements;
++                int x = actor.Main.X + 100, y = actor.Main.Y;
++                await actor.Game.SendMoveAsync(1, 0, 0, x, y, actor.Game.ServerTimeMilliseconds, 0, timeout.Token);
++                await Task.Delay(650, timeout.Token);
++                await actor.Game.SendMoveAsync(0, 0, 0, x, y, actor.Game.ServerTimeMilliseconds, 0, timeout.Token);
++                await WaitSpawn(() => TargetAt(a, replacement, x, y), ar, br, timeout.Token);
++                await actor.Game.SendChatAsync(0, "/purge", timeout.Token);
++                await WaitSpawn(() => a.Commands.Contains("ecs_target_die") && a.State.Targets.Count == 0 &&
++                    a.Deletes.Contains(npc) && a.Deletes.Contains(replacement), ar, br, timeout.Token);
++                ++proof.QuestTargetDeaths;
++                Check(a.Creates.Count == 4 && a.Deletes.Count == 4 && TargetId(a, "ECS_HIDDEN") == 0,
++                    "Hidden target leaked a packet or visible marker cleanup was incomplete");
++                Check(b.Creates.Count == 0 && b.Updates == 0 && b.Deletes.Count == 0,
++                    "Player-owned quest targets leaked to the observer");
++                proof.QuestTargetCreates = a.Creates.Count; proof.QuestTargetUpdates = a.Updates; proof.QuestTargetDeletes = a.Deletes.Count;
++                Stage("quest POS/VID create/update, arrive, click replacement, hidden lookup and die/clear verified");
++            }
++            finally { readers.Cancel(); await Task.WhenAll(ar, br); }
++            // Restore the baseline before its first +100 move: a move to the
++            // already reached target-following position is correctly suppressed.
++            await actor.Game.SendMoveAsync(0, 0, 0, actor.Main.X, actor.Main.Y, actor.Game.ServerTimeMilliseconds, 0, token);
++            await Task.Delay(650, token);
+         }
+         sealed class LandCapture : IDisposable
+         {

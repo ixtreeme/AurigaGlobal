@@ -1,4 +1,5 @@
 #include "../../SRC/Server/GameServer/core/stdafx.h"
+#include "../../SRC/Server/GameServer/ecs/map/SectorQueries.hpp"
 #include "../../SRC/Server/GameServer/quest/questmanager.h"
 #include "../../SRC/Server/GameServer/quest/quest_runtime.h"
 #include "../../SRC/Server/GameServer/quest/questevent.h"
@@ -9,7 +10,8 @@
 #include "../../SRC/Server/GameServer/network/desc.h"
 #include "../../SRC/Server/GameServer/network/desc_client.h"
 #include "../../SRC/Server/GameServer/network/desc_manager.h"
-#include "../../SRC/Server/GameServer/world/sectree_manager.h"
+#include "../../SRC/Server/GameServer/ecs/services/MapWorld.hpp"
+#include "../../SRC/Server/GameServer/ecs/services/MapActivityService.hpp"
 #include "../../SRC/Server/GameServer/social/shop.h"
 #include "../../SRC/Server/GameServer/item/TypedShop.hpp"
 #include "../../SRC/Server/GameServer/item/TypedPrivateShops.hpp"
@@ -47,6 +49,8 @@
 #include "../../SRC/Server/GameServer/story/SpyQuestSystem.hpp"
 #include "../../SRC/Server/GameServer/story/CaravanQuestSystem.hpp"
 #include <functional>
+#include <sstream>
+#include <spdlog/sinks/ostream_sink.h>
 #include <iostream>
 #include <stdexcept>
 #include <limits>
@@ -83,7 +87,7 @@ namespace {
 int checks=0, clicks=0, chats=0, attrCalls=0, affects=0, saves=0, pidLookups=0;
 std::vector<TPacketSetEventFlag> eventRequests;
 bool hasTarget=false, hasChat=false;
-TargetInfo targetInfo;
+ecs::quest_target::Snapshot targetInfo;
 std::map<uint32_t,entt::entity> players;
 std::vector<int64_t> experience;
 std::function<void()> onExperience, onTarget, onChat, onAttr, onPublish;
@@ -102,9 +106,9 @@ struct TargetData {
     bool dead=false,immune=false,member=true;
     std::set<uint32_t> affects;
 };
-SECTREE* searchTree=nullptr;
-std::vector<entt::entity> searchCandidates;
-std::function<void(entt::entity)> onMember;
+ecs::map::Runtime* searchRuntime=nullptr;
+ecs::map::SectorHandle searchSector{};
+bool searchActive=false;
 uint32_t nextExp[PLAYER_MAX_LEVEL_CONST+1] {};
 void Check(bool okay,const char* why) { ++checks; if(!okay)throw std::runtime_error(why); }
 void CheckLive(entt::entity e) { Check(g_registry.valid(e),"service received a stale entity"); }
@@ -125,7 +129,8 @@ entt::entity Character(uint32_t pid=0,uint32_t vid=100,uint32_t race=101) {
 }
 void Reset() {
     onExperience=onTarget=onChat=onAttr=onPublish={};onConstruct={};
-    searchTree=nullptr;searchCandidates.clear();onMember={};
+    if(searchRuntime && searchRuntime->Valid(searchSector)) searchRuntime->Access(searchSector).members->values.clear();
+    searchActive=false;
     g_registry.clear();players.clear();experience.clear();
     clicks=chats=attrCalls=affects=saves=pidLookups=0;hasTarget=hasChat=false;nextExp[1]=100;
 }
@@ -167,9 +172,99 @@ void WideEventFlags(lua_State* L) {
     db_clientdesc = nullptr; lua_settop(L, 0);
 }
 
+void ServerTimerLifecycle(quest::CQuestManager& q, ecs::MapWorld& world) {
+    const auto make = [&](double when, bool loop, uint32_t arg) {
+        const auto timer = quest::quest_create_server_timer_event("pulse",when,q.LoadTimerScript("pulse"),loop,arg);
+        Check(timer != entt::null && g_registry.valid(timer), "ECS server timer factory failed");
+        q.AddServerTimer("pulse",arg,timer); return timer;
+    };
+    const auto original = make(100,false,991);
+    q.AddServerTimer("pulse",991,original);
+    Check(g_registry.valid(original), "same server-timer registration canceled itself");
+    const auto duplicate = quest::quest_create_server_timer_event("pulse",100,q.LoadTimerScript("pulse"),false,991);
+    q.AddServerTimer("pulse",991,duplicate);
+    Check(g_registry.valid(original) && !g_registry.valid(duplicate), "duplicate key canceled original or leaked rejected owner");
+    q.ClearServerTimerNotCancel("pulse",991,duplicate);
+    q.ClearServerTimer("pulse",991);
+    Check(!g_registry.valid(original), "stale expected owner removed the original's manager index");
+    quest::CancelServerTimerEvent(original); quest::CancelServerTimerEvent(duplicate);
+
+    ecs::map::Bootstrap bootstrap(world.MapRuntime());
+    auto map = bootstrap.Create(41,41,{0,0,6400,6400,50});
+    Check(bool(map), "server-timer map fixture failed");
+    int calls{};
+    onTimer = [&] { ++calls; };
+    const auto stale = make(1,true,41);
+    const auto activity = g_registry.get<quest::ServerTimerState>(stale).activity;
+    const auto due = ecs::MapActivityDeadline(25);
+    Check(g_registry.get<quest::ServerTimerState>(stale).map == map.map, "server timer did not capture map generation");
+    Check(world.MapRuntime().BeginDrain(map.map) && bootstrap.Retire(map.map), "server-timer source retirement failed");
+    const auto previousMap = map.map; map = bootstrap.Create(41,41,{0,0,6400,6400,50});
+    Check(map.map != previousMap, "server-timer map fixture did not reuse index with new generation");
+    ecs::UpdateMapActivities(due);
+    Check(!calls && !g_registry.valid(stale) && !world.Activities().Valid(activity), "retired-map timer acted on replacement or retained owner");
+    const auto current = make(1,false,41);
+    ecs::UpdateMapActivities(ecs::MapActivityDeadline(25));
+    Check(calls == 1 && !g_registry.valid(current), "replacement-map timer did not finish normally");
+
+    const auto invalidOwner = make(1,false,992);
+    const auto invalidActivity = g_registry.get<quest::ServerTimerState>(invalidOwner).activity;
+    g_registry.destroy(invalidOwner);
+    ecs::UpdateMapActivities(ecs::MapActivityDeadline(25));
+    Check(calls == 1 && !world.Activities().Valid(invalidActivity), "invalid timer owner retained activity or dispatched script");
+    const auto successor = make(1,false,992);
+    q.CancelServerTimers(992);
+    Check(!g_registry.valid(successor), "invalid-owner finish broke subsequent same-key cancellation");
+
+    entt::entity replacement = entt::null;
+    calls = 0;
+    onTimer = [&] {
+        ++calls;
+        if (calls == 1) { q.ClearServerTimer("pulse",993); replacement = make(1,false,993); }
+    };
+    const auto reentrant = make(1,true,993);
+    ecs::UpdateMapActivities(ecs::MapActivityDeadline(25));
+    Check(calls == 1 && !g_registry.valid(reentrant) && g_registry.valid(replacement),
+        "clear/replacement inside callback revived old timer or destroyed successor");
+    q.ClearServerTimerNotCancel("pulse",993,reentrant);
+    q.ClearServerTimer("pulse",993);
+    Check(!g_registry.valid(replacement), "old callback cleanup removed successor's manager index");
+    ecs::UpdateMapActivities(ecs::MapActivityDeadline(25));
+    Check(calls == 1, "canceled callback replacement still dispatched");
+
+    onTimer = [&] { ++calls; };
+    const auto zero = make(0,true,994);
+    Check(g_registry.get<quest::ServerTimerState>(zero).time_cycle == 0, "rounded zero loop changed into periodic one-pulse timer");
+    ecs::UpdateMapActivities(ecs::MapActivityDeadline(1));
+    Check(calls == 2 && !g_registry.valid(zero), "zero-cycle loop did not finish once");
+    ecs::UpdateMapActivities(ecs::MapActivityDeadline(1));
+    Check(calls == 2, "zero-cycle loop repeated");
+    const auto rounded = make(.5,true,995);
+    Check(g_registry.get<quest::ServerTimerState>(rounded).time_cycle == 12, "server timer changed rint tie-to-even interval");
+    q.ClearServerTimer("pulse",995);
+    for (double invalid : {std::numeric_limits<double>::quiet_NaN(), std::numeric_limits<double>::infinity(),
+        -std::numeric_limits<double>::infinity()})
+        Check(quest::quest_create_server_timer_event("pulse",invalid,q.LoadTimerScript("pulse"),false,996) == entt::null,
+            "nonfinite server timer delay created activity");
+
+    struct RemoveOnConstruction {
+        void Created(entt::registry& actors, entt::entity entity) { actors.remove<quest::ServerTimerState>(entity); }
+    } remove;
+    const auto before = g_registry.storage<entt::entity>().free_list();
+    {
+        entt::scoped_connection observer{g_registry.on_construct<quest::ServerTimerState>().connect<&RemoveOnConstruction::Created>(remove)};
+        Check(quest::quest_create_server_timer_event("pulse",1,q.LoadTimerScript("pulse"),false,997) == entt::null,
+            "factory revived observer-removed timer component");
+    }
+    Check(g_registry.storage<entt::entity>().free_list() == before, "rejected timer construction leaked empty owner entity");
+    Check(world.MapRuntime().BeginDrain(map.map) && bootstrap.Retire(map.map), "server-timer replacement map cleanup failed");
+    Check(world.Activities().Size() == 0, "server timer lifecycle retained activities");
+    onTimer = {};
+}
 void GenerationHotreload() {
     Reset();
     static HEART heart {}; thecore_heart=&heart;
+    ecs::MapWorld maps;
     const auto root = std::filesystem::temp_directory_path() / ("auriga-hotreload-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
     std::filesystem::create_directories(root / "quest");
     struct Cleanup {
@@ -219,17 +314,19 @@ void GenerationHotreload() {
     lua_getglobal(q.GetLuaState(),"answer");Check(std::string(lua_tostring(q.GetLuaState(),-1))=="new:new-file","new event used stale library");lua_pop(q.GetLuaState(),1);q.CloseState(fresh);
     std::vector<std::string> ticks;
     onTimer=[&] {lua_getglobal(q.GetLuaState(),"helper");ticks.emplace_back(lua_tostring(q.GetLuaState(),-1));lua_pop(q.GetLuaState(),1);};
-    Check(single->func(single,0)==0,"one-shot timer repeated");
-    Check(loop->func(loop,0)==50,"loop timer interval changed");
+    ecs::UpdateMapActivities(50);
+    Check(!g_registry.valid(single),"one-shot timer repeated or retained typed owner");
+    Check(g_registry.valid(loop) && g_registry.get<quest::ServerTimerState>(loop).time_cycle == 50,"loop timer interval changed");
     Check(ticks==std::vector<std::string>({"old","new"}),"timer generation migration policy failed");
-    Check(static_cast<quest::quest_server_event_info*>(loop->info)->runtime==q.ActiveRuntime(),"loop timer retained old generation");
+    Check(g_registry.get<quest::ServerTimerState>(loop).runtime==q.ActiveRuntime(),"loop timer retained old generation");
     q.ClearServerTimer("pulse",2);q.ClearServerTimer("pulse",3);
-    Check(!static_cast<quest::quest_server_event_info*>(late->info)->runtime,"canceled distant timer retained old VM until its deadline");
-    quest::CancelTimerEvent(&single);quest::CancelTimerEvent(&loop);
+    Check(!g_registry.valid(late) && !g_registry.valid(loop),"canceled distant timer retained old VM owner until its deadline");
+    quest::CancelServerTimerEvent(single);quest::CancelServerTimerEvent(loop);quest::CancelServerTimerEvent(late);
     std::weak_ptr<quest::RuntimeGeneration> retired=original;
     original.reset();q.CollectRuntimes();
     Check(retired.expired(),"finished dialog/timers retained retired Lua VM");
-    event_destroy();
+    ServerTimerLifecycle(q,maps);
+    ecs::timers::Clear();
     const auto active=q.ActiveRuntime();
     write("quest/questlib.lua","test_mutation(); helper='unsafe'");nativeEffects=0;
     Check(!q.PrepareReload(root.generic_string(),"",error) && nativeEffects==0 && q.ActiveRuntime()==active,"staging mutated live game state");
@@ -242,7 +339,47 @@ void GenerationHotreload() {
     write("quest/quest_list","main.quest\nextra.quest\n");write("settings.lua","changed=true");
     Check(!q.PrepareReload(root.generic_string(),"",error),"shared setup changed during hotreload");
     q.DisconnectPC(player);
-    event_destroy();Reset();
+    ecs::timers::Clear();Reset();
+}
+void EmptyNamePlayerTimers() {
+    Reset();ecs::timers::Clear();
+    static HEART heart{};const auto previousHeart=thecore_heart;thecore_heart=&heart;heart.pulse=0;
+    std::ostringstream messages;
+    auto sink=std::make_shared<spdlog::sinks::ostream_sink_mt>(messages);
+    auto logger=logging::GetLogger(),errors=logging::GetErrorLogger();
+    const auto level=logger->level(),errorLevel=errors->level();
+    logger->sinks().push_back(sink);logger->set_level(spdlog::level::trace);
+    if(errors!=logger){errors->sinks().push_back(sink);errors->set_level(spdlog::level::trace);}
+    struct Cleanup {
+        std::shared_ptr<spdlog::logger> logger,errors;
+        spdlog::sink_ptr sink;spdlog::level::level_enum level,errorLevel;LPHEART previousHeart;
+        ~Cleanup(){
+            ecs::timers::Clear();onTimer={};thecore_heart=previousHeart;Reset();
+            auto remove=[&](auto& value){auto& sinks=value->sinks();sinks.erase(std::remove(sinks.begin(),sinks.end(),sink),sinks.end());};
+            remove(logger);if(errors!=logger)remove(errors);logger->set_level(level);errors->set_level(errorLevel);
+        }
+    } cleanup{logger,errors,sink,level,errorLevel,previousHeart};
+    quest::CQuestManager q;const auto actor=Character(610);g_registry.emplace<ecs::TagCharacter>(actor);
+    auto* pc=q.GetPC(actor);pc->SetLoaded();int calls{};
+    onTimer=[&]{++calls;};
+    const auto anonymous=quest::quest_create_timer_event("",610,1);
+    heart.pulse=25;Check(ecs::timers::Update(25)==1&&calls==1&&!ecs::timers::Valid(anonymous),"anonymous player timer failed to finish");
+    Check(messages.str().find("quest::PC pointer null")==std::string::npos,"anonymous timer falsely reported a missing quest PC");
+    messages.str("");messages.clear();
+    const auto named=quest::quest_create_timer_event("",610,1);pc->AddTimer("",named);
+    heart.pulse=50;Check(ecs::timers::Update(50)==1&&calls==2&&!ecs::timers::Valid(named),"empty-name named timer failed to finish");
+    Check(messages.str().find("QUEST timer map size 0 by RemoveTimerNotCancel")!=std::string::npos,
+        "empty-name completion retained its owner map entry");
+    messages.str("");messages.clear();
+    ecs::timers::Handle successor;
+    onTimer=[&]{if(++calls==3){successor=quest::quest_create_timer_event("",610,1);pc->AddTimer("",successor);}};
+    const auto replaced=quest::quest_create_timer_event("",610,1);pc->AddTimer("",replaced);
+    heart.pulse=75;Check(ecs::timers::Update(75)==1&&!ecs::timers::Valid(replaced)&&ecs::timers::Valid(successor),
+        "empty-name callback removed its reentrant successor");
+    heart.pulse=100;Check(ecs::timers::Update(100)==1&&calls==4&&!ecs::timers::Valid(successor)&&ecs::timers::Count()==0,
+        "empty-name successor did not finish exactly once");
+    Check(messages.str().find("QUEST timer map size 0 by RemoveTimerNotCancel")!=std::string::npos&&
+        messages.str().find("quest::PC pointer null")==std::string::npos,"empty-name successor cleanup changed named-timer semantics");
 }
 void QuestDataInitialization() {
     Reset(); quest::CQuestManager q;
@@ -487,7 +624,16 @@ entt::entity CHARACTER_MANAGER::FindEntityByPID(uint32_t pid) {
 }
 CTargetManager::CTargetManager()=default;
 CTargetManager::~CTargetManager()=default;
-TargetInfo* CTargetManager::GetTargetInfo(uint32_t,int,int) {return hasTarget?&targetInfo:nullptr;}
+std::optional<ecs::quest_target::Snapshot> CTargetManager::GetTargetInfo(entt::entity owner,entt::entity subject) const {
+    if (!hasTarget || !g_registry.valid(owner) || !g_registry.valid(subject)) return {};
+    auto snapshot = targetInfo;
+    snapshot.owner = owner; snapshot.subject = subject;
+    snapshot.runtime = quest::CQuestManager::instance().CurrentRuntime();
+    return snapshot;
+}
+bool CTargetManager::Current(const ecs::quest_target::Snapshot& snapshot) const {
+    return hasTarget && g_registry.valid(snapshot.owner) && g_registry.valid(snapshot.subject);
+}
 namespace quest {
 NPC::NPC()=default;NPC::~NPC()=default;
 bool NPC::OnKill(PC&) {return false;}
@@ -627,7 +773,7 @@ bool TryOpenTypedPrivateShop(entt::entity,entt::entity) {Unexpected();}
 bool HasTypedCostumeTransfer(entt::entity) {Unexpected();}
 void CloseTypedShop(entt::entity) {Unexpected();}
 bool map_allow_find(int32_t) {Unexpected();}
-bool SECTREE_MANAGER::GetMapBasePositionByMapIndex(int32_t,PIXEL_POSITION&) {Unexpected();}
+
 bool DropEvent_CharStone_SetValue(const std::string&,int) {Unexpected();}
 bool DropEvent_RefineBox_SetValue(const std::string&,int) {Unexpected();}
 void ContinueOnFatalError() {Unexpected();}
@@ -645,7 +791,7 @@ void ecs::SocialSystem::SetShopOwner(entt::entity,entt::entity) {Unexpected();}
 uint64_t ecs::PlayerRuntime::GetHP(entt::entity e) {CheckLive(e);return g_registry.get<TargetData>(e).hp;}
 int32_t ecs::PlayerRuntime::GetX(entt::entity e) {CheckLive(e);return g_registry.get<TargetData>(e).x;}
 int32_t ecs::PlayerRuntime::GetY(entt::entity e) {CheckLive(e);return g_registry.get<TargetData>(e).y;}
-LPSECTREE ecs::PlayerRuntime::GetSectree(entt::entity e) {CheckLive(e);return searchTree;}
+ecs::map::SectorHandle ecs::SpatialService::Owner(const entt::registry& reg,entt::entity e) {CheckLive(e);return searchActive ? ecs::map::queries::Owner(*searchRuntime,reg,e) : ecs::map::SectorHandle{};}
 bool ecs::PlayerRuntime::IsBuilding(entt::entity e) {CheckLive(e);return g_registry.get<ecs::CharacterType>(e).value==CHAR_TYPE_BUILDING;}
 bool ecs::PlayerRuntime::IsMonster(entt::entity e) {CheckLive(e);return g_registry.all_of<ecs::TagMonster>(e);}
 bool CombatSystem::IsDead(entt::entity e) {CheckLive(e);return g_registry.get<TargetData>(e).dead;}
@@ -655,16 +801,9 @@ bool ecs::SessionSystem::IsCubeOpen(entt::entity) {Unexpected();}
 
 
 
-bool SectreeMember(entt::entity e,const SECTREE*) {
-    if(onMember){auto fn=onMember;fn(e);}
-    const auto* data=g_registry.valid(e)?g_registry.try_get<TargetData>(e):nullptr;
-    return data && data->member;
-}
-SECTREE::SECTREE():m_id{},m_iPCCount(0),isClone(false),m_pkAttribute(nullptr){}
-SECTREE::~SECTREE()=default;
-FCollectEntity SECTREE::SnapshotAround(int) const {
-    FCollectEntity result;for(const auto e:searchCandidates)result.Add(e,this);return result;
-}
+ecs::MapWorld::MapWorld() = default;
+ecs::MapWorld::~MapWorld() = default;
+// Published ECS queries must never reach the standalone native fallback.
 COrcsDungeon& COrcsDungeon::instance() {Unexpected();}
 bool COrcsDungeon::OnClickNpc(entt::entity) {Unexpected();}
 CTritonTempleDungeon& CTritonTempleDungeon::instance() {Unexpected();}
@@ -698,10 +837,17 @@ entt::entity Target(uint8_t type,int32_t x,int32_t y=0) {
     if(type==CHAR_TYPE_MONSTER)g_registry.emplace<ecs::TagMonster>(e);
     g_registry.emplace<ecs::SpatialKindTag>(e,ecs::SpatialKind::Character);
     auto& data=g_registry.emplace<TargetData>(e);data.x=x;data.y=y;
-    searchCandidates.push_back(e);return e;
+    g_registry.emplace<ecs::SectorPlacement>(e,searchSector);
+    searchRuntime->Access(searchSector).members->values.emplace(e,false);return e;
 }
 void NativeVictimSearch() {
-    Reset();SECTREE tree;searchTree=&tree;
+    Reset();
+    ecs::MapWorld maps;
+    struct ResetSearch { ~ResetSearch(){searchActive=false;searchRuntime=nullptr;searchSector={};} } resetSearch;
+    searchRuntime=&maps.MapRuntime();
+    ecs::map::SectorBinding binding{0};
+    const auto map=searchRuntime->Publish(1,1,{},std::span(&binding,1));
+    searchSector=searchRuntime->Sector(map,0);searchActive=true;
     const auto self=Target(CHAR_TYPE_MONSTER,0);
     g_registry.emplace<ecs::AIFlags>(self,ecs::AIFlags{});
     auto& flags=g_registry.get<ecs::AIFlags>(self);flags.isAttackMob=true;
@@ -718,7 +864,7 @@ void NativeVictimSearch() {
         nearData.affects.clear();
     }
     nearData.dead=true;Check(CombatSystem::FindVictim(self,500)==farther,"dead target selected");nearData.dead=false;
-    nearData.member=false;Check(CombatSystem::FindVictim(self,500)==farther,"departed snapshot member selected");nearData.member=true;
+    searchRuntime->Access(searchSector).members->values.erase(nearer);Check(CombatSystem::FindVictim(self,500)==farther,"departed snapshot member selected");searchRuntime->Access(searchSector).members->values.emplace(nearer,false);
     nearData.affects.insert(AFF_TERROR);
     Check(CombatSystem::FindVictim(self,500)==farther,"terror level gate failed");
     nearData.level=2;Check(CombatSystem::FindVictim(self,500)==nearer,"higher-level terror target incorrectly skipped");
@@ -749,14 +895,14 @@ void NativeVictimSearch() {
     g_registry.destroy(building);g_registry.get<TargetData>(self).hp=100;
     g_registry.destroy(nearer);const auto replacement=Character(1);
     Check(CombatSystem::FindVictim(self,500)==farther,"stale snapshot selected a recycled target");
-    onMember=[&](entt::entity e){if(e==monster)g_registry.destroy(self);};
+    g_registry.destroy(self);
     Check(CombatSystem::FindVictim(self,500)==entt::null,"retired searcher returned a target");
 
-    Reset();searchTree=&tree;
+    Reset();searchActive=true;
     const auto edge=Target(CHAR_TYPE_MONSTER,std::numeric_limits<int32_t>::min());
     const auto distant=Target(CHAR_TYPE_PC,std::numeric_limits<int32_t>::max());
     Check(CombatSystem::FindVictim(edge,500)==entt::null,"coordinate arithmetic wrapped into a nearby target");
-    searchTree=nullptr;Check(CombatSystem::FindVictim(edge,500)==entt::null,"missing sectree accepted");
+    searchActive=false;Check(CombatSystem::FindVictim(edge,500)==entt::null,"missing sector accepted");
     Check(CombatSystem::FindVictim(entt::null,500)==entt::null,"null searcher accepted");
 }
 void NativeClick() {
@@ -786,7 +932,11 @@ void NativeClick() {
     Check(!g_registry.get<ecs::ClickTrigger>(replacement).callback,"new entity inherited old trigger");
     ecs::PlayerRuntime::OnClick(npc,pc);
     Check(triggerCalls==1,"stale click reached a recycled entity");
-    hasTarget=false;onTarget={};
+    hasTarget=true;onTarget=[&]{hasTarget=false;};
+    const auto clicksBeforeTargetRetirement=clicks;
+    Check(!q.Click(pc,replacement) && g_registry.valid(replacement) && clicks==clicksBeforeTargetRetirement,
+        "quest click fell back to the NPC script after its marker callback retired the target");
+    onTarget={};
     g_registry.remove<ecs::QuestContext>(pc);
     onConstruct=[&](entt::entity current){g_registry.destroy(current);};
     ecs::PlayerRuntime::OnClick(replacement,pc);
@@ -860,7 +1010,7 @@ int main(int argc, char** argv) {
     g_registry.on_construct<ecs::ClickTrigger>().connect<&TriggerConstructed>();
     auto* L=lua_open();
     try {
-        GenerationHotreload();QuestDataInitialization();WideEventFlags(L);References();OtherPCBlocks();QuestPCOwnership();LuaAndDispatch(L);RewardBatches();RewardCompletion();ConstructionCallbacks();
+        GenerationHotreload();EmptyNamePlayerTimers();QuestDataInitialization();WideEventFlags(L);References();OtherPCBlocks();QuestPCOwnership();LuaAndDispatch(L);RewardBatches();RewardCompletion();ConstructionCallbacks();
         NativeClick();TriggerConstruction();NativeVictimSearch();Reset();
         lua_close(L);std::cout<<"Quest runtime: "<<checks<<" checks passed\n";
     } catch(const std::exception& error) {

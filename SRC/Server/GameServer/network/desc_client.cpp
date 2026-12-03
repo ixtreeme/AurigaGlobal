@@ -84,7 +84,7 @@ bool CLIENT_DESC::Connect(int iPhaseWhenSucceed)
 
 	m_LastTryToConnectTime = get_global_time();
 
-	if (IsConnected() || m_connectPending)
+	if (IsConnected() || m_connectPending || HasPendingIoWork())
 		return false;
 
 	StartConnect();
@@ -94,6 +94,10 @@ bool CLIENT_DESC::Connect(int iPhaseWhenSucceed)
 void CLIENT_DESC::StartConnect()
 {
 	LOG_INFO("SYSTEM: Trying to connect to {}:{}", m_stHost.c_str(), m_wPort);
+	// Failed dials stay in PHASE_CLIENT_CONNECTING, so they do not pass
+	// through Reset(). Reopen the transport's I/O state for every attempt,
+	// after Connect() has verified that old work is fully retired.
+	ResetSession();
 
 	SetPhase(PHASE_CLIENT_CONNECTING);
 
@@ -388,6 +392,10 @@ void CLIENT_DESC::Reset()
 	uint16_t port = m_wPort;
 
 	Destroy();
+	// Close/cancel may still reference the old socket and queued writes.
+	// DestroyClosed retries Reset on the next tick after they have retired.
+	if (HasPendingIoWork())
+		return;
 	Initialize();
 
 	// Restore connection target info

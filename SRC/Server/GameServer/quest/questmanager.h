@@ -111,9 +111,9 @@ namespace quest
 
 		void		SetCurrentEventIndex(int index) { m_iRunningEventIndex = index; }
 
-		void		AddServerTimer(const std::string& name, uint32_t arg, LPEVENT event);
+		void		AddServerTimer(const std::string& name, uint32_t arg, entt::entity timer);
 		void		ClearServerTimer(const std::string& name, uint32_t arg);
-		void		ClearServerTimerNotCancel(const std::string& name, uint32_t arg);
+		void		ClearServerTimerNotCancel(const std::string& name, uint32_t arg, entt::entity expected = entt::null);
 		void		CancelServerTimers(uint32_t arg);
 
 		void		SetServerTimerArg(uint32_t dwArg);
@@ -257,7 +257,7 @@ namespace quest
 
 		uint32_t			m_dwServerTimerArg;
 
-		std::map<std::pair<std::string, uint32_t>, LPEVENT> m_mapServerTimer;
+		std::map<std::pair<std::string, uint32_t>, entt::entity> m_mapServerTimer;
 
 		int				m_iRunningEventIndex;
 

@@ -17,6 +17,7 @@
 #include "../../network/db.h"
 #include "../../guild/guild.h"
 #include "../../guild/guild_manager.h"
+#include "../../world/war_map.h"
 #include "../../core/log.h"
 #include "../../social/marriage.h"
 #include "../../social/wedding.h"
@@ -91,29 +92,7 @@ void ClearDungeonIfOtherMap(entt::entity e, int32_t mapIndex)
     DungeonSystem::ClearMemberDungeonIfOtherMap(e, mapIndex);
 }
 
-// The guild war map this character is counted against. CHARACTER::m_pWarMap
-// held it and DungeonMembership::warMap was written by nothing, so GetWarMap
-// and the two quest bindings over it answered "no war map" for everyone.
-void SetWarMap(entt::entity e, CWarMap* pWarMap)
-{
-    if (e == entt::null || !g_registry.valid(e))
-        return;
-
-    auto& membership = g_registry.get_or_emplace<ecs::DungeonMembership>(e);
-
-    // The previous relation may already point at a destroyed war map; only
-    // re-enter the live one.
-    if (membership.warMap && GetWarMap(e))
-        membership.warMap->DecMember(e);
-
-    membership.warMap = pWarMap;
-    membership.warMapIndex = pWarMap ? pWarMap->GetMapIndex() : 0;
-
-    if (membership.warMap)
-        membership.warMap->IncMember(e);
-
-    g_registry.emplace_or_replace<ecs::DirtyTag>(e);
-}
+void SetWarMap(entt::entity e, entt::entity warMap) { WarMapSystem::SetMemberMap(e, warMap); }
 
 // Who this character is married to, while both are online. CHARACTER held it
 // in m_pkChrMarried and MarriageState::partner was written by nothing, which
@@ -155,22 +134,13 @@ entt::entity GetWeddingMap(entt::entity e)
     return marriage::WeddingSystem::GetMemberMap(e);
 }
 
-CWarMap* GetWarMap(entt::entity e)
+entt::entity GetWarMap(entt::entity e)
 {
     if (e == entt::null || !g_registry.valid(e))
-        return nullptr;
+        return entt::null;
 
     const auto* membership = g_registry.try_get<ecs::DungeonMembership>(e);
-    if (!membership || !membership->warMap || membership->warMapIndex == 0)
-        return nullptr;
-
-    // A destroyed war map is deleted; the manager map is the liveness check.
-    // The lookup uses the index stored at Set time, so a stale relation never
-    // dereferences freed memory to find its key.
-    if (CWarMapManager::instance().Find(membership->warMapIndex) != membership->warMap)
-        return nullptr;
-
-    return membership->warMap;
+    return membership && WarMapSystem::IsValid(membership->warMap) ? membership->warMap : entt::null;
 }
 
 
@@ -527,10 +497,11 @@ void SetGuild(entt::entity e, CGuild* pGuild)
 
 } // namespace ecs::SocialSystem
 
-EVENTINFO(TPartyJoinEventInfo)
+struct TPartyJoinEventInfo : ecs::timers::Data
 {
     uint32_t dwGuestPID;
     uint32_t dwLeaderPID;
+    entt::entity guest{entt::null}, leader{entt::null};
 
     TPartyJoinEventInfo()
         : dwGuestPID(0)
@@ -539,9 +510,9 @@ EVENTINFO(TPartyJoinEventInfo)
     }
 };
 
-EVENTFUNC(party_request_event)
+int32_t party_request_event(ecs::timers::Context event, int32_t processing_time)
 {
-    TPartyJoinEventInfo* info = dynamic_cast<TPartyJoinEventInfo*>(event->info);
+    TPartyJoinEventInfo* info = dynamic_cast<TPartyJoinEventInfo*>(event.Info());
 
     if (info == nullptr)
     {
@@ -551,13 +522,12 @@ EVENTFUNC(party_request_event)
 
     const entt::entity guest = CHARACTER_MANAGER::instance().FindEntityByPID(info->dwGuestPID);
 
-    if (ecs::IsCharacter(guest))
-    {
-        LOG_INFO("PartyRequestEvent {}", ecs::PlayerRuntime::GetName(guest).data());
-        ecs::ChatSystem::Send(guest, CHAT_TYPE_COMMAND, "PartyRequestDenied");
-        if (auto* invitations = g_registry.try_get<ecs::PartyInvitations>(guest))
-            invitations->requestEvent = nullptr;
-    }
+    auto* invitations = ecs::IsCharacter(guest) && guest == info->guest ? g_registry.try_get<ecs::PartyInvitations>(guest) : nullptr;
+    if (!ecs::timers::Valid(event.handle) || !invitations || invitations->requestEvent != event.handle || invitations->requestLeader != info->leader) return 0;
+    invitations->requestEvent = {};
+    invitations->requestLeader = entt::null;
+    LOG_INFO("PartyRequestEvent {}", ecs::PlayerRuntime::GetName(guest).data());
+    ecs::ChatSystem::Send(guest, CHAT_TYPE_COMMAND, "PartyRequestDenied");
 
     return 0;
 }
@@ -645,12 +615,18 @@ bool ecs::SocialSystem::RequestToParty(entt::entity e, entt::entity leaderEntity
         return false;
     }
 
-    TPartyJoinEventInfo* info = AllocEventInfo<TPartyJoinEventInfo>();
+    auto info = ecs::timers::MakeData<TPartyJoinEventInfo>();
 
     info->dwGuestPID = ecs::PlayerRuntime::GetPlayerID(e);
     info->dwLeaderPID = ecs::PlayerRuntime::GetPlayerID(leaderEntity);
-
-    g_registry.get_or_emplace<ecs::PartyInvitations>(e).requestEvent = event_create(party_request_event, info, PASSES_PER_SEC(10));
+    info->guest = e; info->leader = leaderEntity;
+    auto task = ecs::timers::Schedule(party_request_event, std::move(info), PASSES_PER_SEC(10));
+    if (!task || !ecs::IsCharacter(e) || !ecs::IsCharacter(leaderEntity)) { ecs::timers::Cancel(task); return false; }
+    g_registry.get_or_emplace<ecs::PartyInvitations>(e);
+    auto* invitations = g_registry.valid(e) ? g_registry.try_get<ecs::PartyInvitations>(e) : nullptr;
+    if (!invitations || invitations->requestEvent) { ecs::timers::Cancel(task); return false; }
+    invitations->requestLeader = leaderEntity;
+    invitations->requestEvent = task;
 
     ecs::ChatSystem::Send(leaderEntity, CHAT_TYPE_COMMAND, "PartyRequest %u", ecs::PlayerRuntime::GetPacketVID(e));
 #ifdef TEXTS_IMPROVEMENT
@@ -666,26 +642,16 @@ void ecs::SocialSystem::DenyToParty(entt::entity e, entt::entity memberEntity)
 
     auto* memberInvitations = g_registry.try_get<ecs::PartyInvitations>(memberEntity);
 
-    LOG_INFO("DenyToParty {} member {} {}", ecs::PlayerRuntime::GetName(e), ecs::PlayerRuntime::GetName(memberEntity), static_cast<const void*>(memberInvitations ? memberInvitations->requestEvent.get() : nullptr));
+    LOG_INFO("DenyToParty {} member {} {}", ecs::PlayerRuntime::GetName(e), ecs::PlayerRuntime::GetName(memberEntity), memberInvitations ? memberInvitations->requestEvent.serial : 0);
 
     if (!memberInvitations || !memberInvitations->requestEvent)
         return;
 
-    TPartyJoinEventInfo* info = dynamic_cast<TPartyJoinEventInfo*>(memberInvitations->requestEvent->info);
-
-    if (!info)
-    {
-        LOG_ERROR("SocialSystem::DenyToParty> <Factor> Null pointer");
-        return;
-    }
-
-    if (info->dwGuestPID != ecs::PlayerRuntime::GetPlayerID(memberEntity))
-        return;
-
-    if (info->dwLeaderPID != ecs::PlayerRuntime::GetPlayerID(e))
-        return;
-
-    event_cancel(&memberInvitations->requestEvent);
+    if (!ecs::timers::Valid(memberInvitations->requestEvent) || memberInvitations->requestLeader != e) return;
+    auto request = std::exchange(memberInvitations->requestEvent, {});
+    memberInvitations->requestLeader = entt::null;
+    ecs::timers::Cancel(request);
+    if (!ecs::IsCharacter(e) || !ecs::IsCharacter(memberEntity)) return;
 
     ecs::ChatSystem::Send(memberEntity, CHAT_TYPE_COMMAND, "PartyRequestDenied");
 }
@@ -697,26 +663,16 @@ void ecs::SocialSystem::AcceptToParty(entt::entity e, entt::entity memberEntity)
 
     auto* memberInvitations = g_registry.try_get<ecs::PartyInvitations>(memberEntity);
 
-    LOG_INFO("AcceptToParty {} member {} {}", ecs::PlayerRuntime::GetName(e), ecs::PlayerRuntime::GetName(memberEntity), static_cast<const void*>(memberInvitations ? memberInvitations->requestEvent.get() : nullptr));
+    LOG_INFO("AcceptToParty {} member {} {}", ecs::PlayerRuntime::GetName(e), ecs::PlayerRuntime::GetName(memberEntity), memberInvitations ? memberInvitations->requestEvent.serial : 0);
 
     if (!memberInvitations || !memberInvitations->requestEvent)
         return;
 
-    TPartyJoinEventInfo* info = dynamic_cast<TPartyJoinEventInfo*>(memberInvitations->requestEvent->info);
-
-    if (!info)
-    {
-        LOG_ERROR("SocialSystem::AcceptToParty> <Factor> Null pointer");
-        return;
-    }
-
-    if (info->dwGuestPID != ecs::PlayerRuntime::GetPlayerID(memberEntity))
-        return;
-
-    if (info->dwLeaderPID != ecs::PlayerRuntime::GetPlayerID(e))
-        return;
-
-    event_cancel(&memberInvitations->requestEvent);
+    if (!ecs::timers::Valid(memberInvitations->requestEvent) || memberInvitations->requestLeader != e) return;
+    auto request = std::exchange(memberInvitations->requestEvent, {});
+    memberInvitations->requestLeader = entt::null;
+    ecs::timers::Cancel(request);
+    if (!ecs::IsCharacter(e) || !ecs::IsCharacter(memberEntity)) return;
 
     const entt::entity party = ecs::SocialSystem::GetParty(e);
 
@@ -773,9 +729,9 @@ void ecs::SocialSystem::AcceptToParty(entt::entity e, entt::entity memberEntity)
     ecs::ChatSystem::Send(memberEntity, CHAT_TYPE_COMMAND, "PartyRequestDenied");
 }
 
-EVENTFUNC(party_invite_event)
+int32_t party_invite_event(ecs::timers::Context event, int32_t processing_time)
 {
-    TPartyJoinEventInfo* pInfo = dynamic_cast<TPartyJoinEventInfo*>(event->info);
+    TPartyJoinEventInfo* pInfo = dynamic_cast<TPartyJoinEventInfo*>(event.Info());
 
     if (pInfo == nullptr)
     {
@@ -785,11 +741,12 @@ EVENTFUNC(party_invite_event)
 
     const entt::entity inviter = CHARACTER_MANAGER::instance().FindEntityByPID(pInfo->dwLeaderPID);
 
-    if (ecs::IsCharacter(inviter))
-    {
-        LOG_INFO("PartyInviteEvent {}", ecs::PlayerRuntime::GetName(inviter).data());
-        ecs::SocialSystem::PartyInviteDeny(inviter, pInfo->dwGuestPID);
-    }
+    const auto* invitations = ecs::IsCharacter(inviter) && inviter == pInfo->leader ? g_registry.try_get<ecs::PartyInvitations>(inviter) : nullptr;
+    if (!ecs::timers::Valid(event.handle) || !invitations) return 0;
+    const auto found = invitations->inviteEvents.find(pInfo->dwGuestPID);
+    if (found == invitations->inviteEvents.end() || found->second != event.handle) return 0;
+    LOG_INFO("PartyInviteEvent {}", ecs::PlayerRuntime::GetName(inviter).data());
+    ecs::SocialSystem::PartyInviteDeny(inviter, pInfo->dwGuestPID);
 
     return 0;
 }
@@ -890,12 +847,17 @@ void ecs::SocialSystem::PartyInvite(entt::entity e, entt::entity invitee)
         invitations && invitations->inviteEvents.contains(ecs::PlayerRuntime::GetPlayerID(invitee)))
         return;
 
-    TPartyJoinEventInfo* info = AllocEventInfo<TPartyJoinEventInfo>();
+    auto info = ecs::timers::MakeData<TPartyJoinEventInfo>();
 
     info->dwGuestPID = ecs::PlayerRuntime::GetPlayerID(invitee);
     info->dwLeaderPID = ecs::PlayerRuntime::GetPlayerID(e);
-
-    g_registry.get_or_emplace<ecs::PartyInvitations>(e).inviteEvents.emplace(ecs::PlayerRuntime::GetPlayerID(invitee), event_create(party_invite_event, info, PASSES_PER_SEC(10)));
+    info->guest = invitee; info->leader = e;
+    const auto pid = info->dwGuestPID;
+    auto task = ecs::timers::Schedule(party_invite_event, std::move(info), PASSES_PER_SEC(10));
+    if (!task || !ecs::IsCharacter(e) || !ecs::IsCharacter(invitee)) { ecs::timers::Cancel(task); return; }
+    g_registry.get_or_emplace<ecs::PartyInvitations>(e);
+    auto* invitations = g_registry.valid(e) ? g_registry.try_get<ecs::PartyInvitations>(e) : nullptr;
+    if (!invitations || !invitations->inviteEvents.emplace(pid, task).second) { ecs::timers::Cancel(task); return; }
 
     TPacketGCPartyInvite p;
     p.header = HEADER_GC_PARTY_INVITE;
@@ -916,8 +878,10 @@ void ecs::SocialSystem::PartyInviteAccept(entt::entity e, entt::entity invitee)
     }
 
     const auto itFind = invitations->inviteEvents.find(ecs::PlayerRuntime::GetPlayerID(invitee));
-    event_cancel(&itFind->second);
+    auto task = itFind->second;
     invitations->inviteEvents.erase(itFind);
+    ecs::timers::Cancel(task);
+    if (!ecs::IsCharacter(e)) return;
 
     const entt::entity acceptParty = ecs::SocialSystem::GetParty(e);
 
@@ -1006,8 +970,10 @@ void ecs::SocialSystem::PartyInviteDeny(entt::entity e, uint32_t dwPID)
     }
 
     const auto itFind = invitations->inviteEvents.find(dwPID);
-    event_cancel(&itFind->second);
+    auto task = itFind->second;
     invitations->inviteEvents.erase(itFind);
+    ecs::timers::Cancel(task);
+    if (!ecs::IsCharacter(e)) return;
 #ifdef TEXTS_IMPROVEMENT
     const entt::entity pchInvitee = CHARACTER_MANAGER::instance().FindEntityByPID(dwPID);
     if (pchInvitee != entt::null) {
@@ -1021,8 +987,11 @@ void ecs::SocialSystem::CancelPartyRequest(entt::entity e)
     if (e == entt::null || !g_registry.valid(e))
         return;
 
-    if (auto* invitations = g_registry.try_get<ecs::PartyInvitations>(e))
-        event_cancel(&invitations->requestEvent);
+    if (auto* invitations = g_registry.try_get<ecs::PartyInvitations>(e)) {
+        auto task = std::exchange(invitations->requestEvent, {});
+        invitations->requestLeader = entt::null;
+        ecs::timers::Cancel(task);
+    }
 }
 
 void ecs::SocialSystem::PartyJoin(entt::entity guest, entt::entity leader)

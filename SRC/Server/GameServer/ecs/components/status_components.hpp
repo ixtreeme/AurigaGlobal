@@ -1,4 +1,5 @@
 #pragma once
+#include "../services/TimerService.hpp"
 #include <ctime>
 
 #include <cstdint>
@@ -67,22 +68,22 @@ struct AffectList {
 // Own only the affect/recovery scheduler here. Its callback still delegates the
 // unmigrated recovery/expiry rules, but never owns a CHARACTER pointer.
 struct AffectTickState {
-    LPEVENT timer;
+    ecs::timers::Handle timer;
     uint64_t startingToken { 0 };
     AffectTickState() = default;
     AffectTickState(const AffectTickState&) = delete;
     AffectTickState& operator=(const AffectTickState&) = delete;
     AffectTickState(AffectTickState&& other) noexcept
-        : timer(std::move(other.timer)), startingToken(std::exchange(other.startingToken, 0)) {}
+        : timer(std::exchange(other.timer, {})), startingToken(std::exchange(other.startingToken, 0)) {}
     AffectTickState& operator=(AffectTickState&& other) noexcept {
         if (this != &other) {
-            event_cancel(&timer);
-            timer = std::move(other.timer);
+            ecs::timers::Cancel(&timer);
+            timer = std::exchange(other.timer, {});
             startingToken = std::exchange(other.startingToken, 0);
         }
         return *this;
     }
-    ~AffectTickState() { event_cancel(&timer); }
+    ~AffectTickState() { ecs::timers::Cancel(&timer); }
 };
 
 struct StatusFlags {
@@ -130,8 +131,8 @@ struct ImmunityFlags {
 };
 
 struct AffectEventState {
-    LPEVENT poisonEvent;
-    LPEVENT fireEvent;
+    ecs::timers::Handle poisonEvent;
+    ecs::timers::Handle fireEvent;
 };
 
 struct DeadTag {};

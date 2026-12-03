@@ -6,7 +6,7 @@
 #include "TypedTools.hpp"
 #include "TypedFishProcessing.hpp"
 #include "../ecs/SpatialHelpers.hpp"
-#include "../world/sectree_manager.h"
+#include "../ecs/services/MapWorld.hpp"
 #include <cmath>
 #include "../dungeon/VikingDungeon.h"
 #include "../dungeon/Halloween2022Dungeon.h"
@@ -133,11 +133,11 @@ bool UseTypedDungeonAction(entt::entity e,const item::PersistentItem& source,con
  if(!admitted||TypedDungeonActionPending(lock))return refuse();
  entt::entity target=entt::null;std::optional<TypedDungeonAction> plan;
  if(!targetRequired)plan=planner(e,target);
- else if(auto* world=ecs::GetMap(map)){
+ else if(const auto world=ecs::MapHandleForIndex(map)){
   std::pair<double,std::uint32_t> nearest{501.,UINT32_MAX};
   auto find=[&](entt::entity npc){if(!ecs::IsCharacter(npc)||P::IsPC(npc)||CombatSystem::IsDead(npc))return;
    const auto distance=std::hypot(double(P::GetX(npc))-P::GetX(e),double(P::GetY(npc))-P::GetY(e));const auto order=std::pair{distance,P::GetPacketVID(npc)};
-   if(distance<=500&&order<nearest)if(auto candidate=planner(e,npc)){nearest=order;target=npc;plan=std::move(candidate);}};world->for_each(find);
+   if(distance<=500&&order<nearest)if(auto candidate=planner(e,npc)){nearest=order;target=npc;plan=std::move(candidate);}};ecs::ForEachInMap(g_registry, world, find);
  }
  if(!plan||!plan->publish)return refuse();
  const auto admission=TypedRecoveryAdmission(e,{},source.count);item::DungeonUseFacts facts;

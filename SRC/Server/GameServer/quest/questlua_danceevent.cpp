@@ -1,10 +1,11 @@
 
 #include "stdafx.h"
+#include "../ecs/SpatialHelpers.hpp"
 #include "../ecs/systems/PlayerRuntimeSystem.hpp"
 #include "../ecs/AIHelpers.hpp"
 #include "../ecs/systems/MovementSystem.hpp"
 #include "questmanager.h"
-#include "sectree_manager.h"
+#include "../ecs/services/MapWorld.hpp"
 #include "char_interface.hpp"
 #include "../ecs/CharacterAccessors.hpp"
 
@@ -29,12 +30,12 @@ namespace quest
 
 	ALUA(dance_event_go_home)
 	{
-		LPSECTREE_MAP pSecMap = SECTREE_MANAGER::instance().GetMap( 115 );
+		const auto mapHandle = ecs::MapHandleForIndex( 115 );
 
-		if ( pSecMap != nullptr)
+		if (mapHandle)
 		{
 			FWarpToHome f;
-			pSecMap->for_each( f );
+			ecs::ForEachInMap(g_registry, mapHandle, f);
 		}
 
 		return 0;

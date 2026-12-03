@@ -100,7 +100,7 @@ uint32_t GetMobDamageMax(entt::entity e);
 float GetMobDamageMultiplier(entt::entity e);
 uint16_t GetMobAttackRange(entt::entity e);
 uint8_t GetMobBattleType(entt::entity e);
-// Nearest acceptable target within maxDistance, chosen from the sectree.
+// Nearest acceptable target within maxDistance, found in nearby sectors.
 entt::entity FindVictim(entt::entity self, int maxDistance);
 entt::entity GetNearestVictim(entt::entity attacker, entt::entity from);
 bool Shoot(entt::entity e, uint8_t type);
@@ -120,6 +120,7 @@ bool IsStun(entt::entity e);
 void Stun(entt::entity e);
 bool IsDead(entt::entity e);
 void Dead(entt::entity victim, entt::entity killer = entt::null, bool immediate = false);
+bool StartDeathTimer(entt::entity actor, bool immediate);
 void DeathPenalty(entt::entity e, uint8_t bTown);
 void RewardGold(entt::entity victim, entt::entity attacker);
 void Reward(entt::entity victim, bool bItemDrop);

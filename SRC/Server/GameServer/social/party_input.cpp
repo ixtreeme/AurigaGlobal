@@ -38,7 +38,7 @@ void CInputMain::PartyInvite(entt::entity character, const char * c_pData)
 // migrated from CHARACTER handler
 // TODO Phase 8: migrate PartyInvite handler ECS
 // DUAL-PATH: legacy only during migration window
-	if (ecs::PlayerRuntime::GetArena(character))
+	if (ecs::PlayerRuntime::GetArena(character) != entt::null)
 	{
 #ifdef TEXTS_IMPROVEMENT
 		ecs::ChatSystem::SendNew(character, CHAT_TYPE_INFO, 303, "");
@@ -64,7 +64,7 @@ void CInputMain::PartyInviteAnswer(entt::entity character, const char * c_pData)
 // migrated from CHARACTER handler
 // TODO Phase 8: migrate PartyInviteAnswer handler ECS
 // DUAL-PATH: legacy only during migration window
-	if (ecs::PlayerRuntime::GetArena(character))
+	if (ecs::PlayerRuntime::GetArena(character) != entt::null)
 	{
 #ifdef TEXTS_IMPROVEMENT
 		ecs::ChatSystem::SendNew(character, CHAT_TYPE_INFO, 303, "");
@@ -157,7 +157,7 @@ void CInputMain::PartyRemove(entt::entity character, const char* c_pData)
 {
 	if (!c_pData || !ecs::PlayerRuntime::IsPC(character))
 		return;
-	if (ecs::PlayerRuntime::GetArena(character))
+	if (ecs::PlayerRuntime::GetArena(character) != entt::null)
 	{
 #ifdef TEXTS_IMPROVEMENT
 		ecs::ChatSystem::SendNew(character, CHAT_TYPE_INFO, 303, "");

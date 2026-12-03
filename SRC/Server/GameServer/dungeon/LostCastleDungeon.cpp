@@ -1,5 +1,7 @@
 // LostCastleDungeon.cpp
 #include "stdafx.h"
+#include "../ecs/services/MapLocationService.hpp"
+#include "../ecs/SpatialHelpers.hpp"
 #include "../item/TypedDungeonEntry.hpp"
 #include "../item/TypedDungeonActions.hpp"
 #include "../item/TypedDungeonItems.hpp"
@@ -17,7 +19,10 @@
 #include "../ecs/AIHelpers.hpp"
 #include "../ecs/systems/QuestSystem.hpp"
 #include "LostCastleDungeon.h"
+#include "LostCastleCloneState.hpp"
+#include "../ecs/services/DungeonActivityService.hpp"
 #include "LostCastleLayout.hpp"
+#include "LostCastleTerrain.hpp"
 #include "JsonFile.h"
 #include "../mission_pass/MissionPassEvents.hpp"
 
@@ -38,7 +43,8 @@
 #include "config.h"
 #include "desc.h"
 #include "party.h"
-#include "sectree_manager.h"
+#include "../ecs/services/MapWorld.hpp"
+#include "../ecs/map/SectorCoordinates.hpp"
 #include "dungeon.h"
 #include "packet.h"
 #include "log.h"
@@ -150,21 +156,21 @@ namespace
 
     bool CastleLayoutAvailable(int32_t mapIndex)
     {
-        auto& maps = SECTREE_MANAGER::instance();
-        const auto* map = maps.GetMap(mapIndex);
+        auto& maps = ecs::MapWorld::instance();
+        const auto* map = maps.MapRuntime().GeometryOf(mapIndex);
         if (!map)
             return false;
 
-        const auto& bounds = map->m_setting;
-        const int width = bounds.iWidth / 100;
-        const int height = bounds.iHeight / 100;
+        const auto& bounds = *map;
+        const int width = bounds.width / 100;
+        const int height = bounds.height / 100;
         if (width != LostCastleLayout::MapWidth || height != LostCastleLayout::MapHeight
             || !LostCastleLayout::Fits(width, height) || !CastleRegensFit(kFloor2Regen, width, height)
             || !CastleRegensFit(kFloor4Regen, width, height))
             return false;
 
         const auto movable = [&](LostCastleLayout::Point point) {
-            return maps.IsMovablePosition(mapIndex, bounds.iBaseX + point.x * 100, bounds.iBaseY + point.y * 100);
+            return ecs::map_location::IsMovable(mapIndex, bounds.baseX + point.x * 100, bounds.baseY + point.y * 100);
         };
         for (const auto point : {LostCastleLayout::Entrance, LostCastleLayout::KeyRoomEntrance,
                 LostCastleLayout::Statue, LostCastleLayout::TileRoomEntrance, LostCastleLayout::Totem})
@@ -178,40 +184,35 @@ namespace
         // The temporary tiles may only cover initially free cells. Otherwise
         // opening one would remove collision belonging to the base map.
         for (const auto& tile : LostCastleLayout::Tiles)
-            for (int y = tile.start.y * 100; y < tile.end.y * 100; y += CELL_SIZE)
-                for (int x = tile.start.x * 100; x < tile.end.x * 100; x += CELL_SIZE)
-                    if (!maps.IsMovablePosition(mapIndex, bounds.iBaseX + x, bounds.iBaseY + y))
+            for (int y = tile.start.y * 100; y < tile.end.y * 100; y += ecs::map::CellSize)
+                for (int x = tile.start.x * 100; x < tile.end.x * 100; x += ecs::map::CellSize)
+                    if (!ecs::map_location::IsMovable(mapIndex, bounds.baseX + x, bounds.baseY + y))
                         return false;
         return true;
     }
 
     void JumpToRoom(entt::entity dungeon, int32_t mapIndex, LostCastleLayout::Point local)
     {
-        const auto* map = SECTREE_MANAGER::instance().GetMap(mapIndex);
+        const auto* map = ecs::MapWorld::instance().MapRuntime().GeometryOf(mapIndex);
         if (!map)
             return;
-        const auto world = LostCastleLayout::WorldCell(local, map->m_setting.iBaseX, map->m_setting.iBaseY);
+        const auto world = LostCastleLayout::WorldCell(local, map->baseX, map->baseY);
         DungeonSystem::JumpAll(dungeon, mapIndex, world.x, world.y);
     }
 
-    struct FForEachPC
-    {
-        std::function<void(entt::entity)> fn;
-        void operator()(entt::entity ch)
-        {
-            if (!ecs::IsCharacter(ch) || !ecs::PlayerRuntime::IsPC(ch))
-                return;
-            fn(ch);
-        }
-    };
-
     inline void ForEachPcOnMap(int32_t mapIndex, const std::function<void(entt::entity)>& fn)
     {
-        LPSECTREE_MAP map = SECTREE_MANAGER::instance().GetMap(mapIndex);
-        if (!map)
+        const auto map = ecs::MapWorld::instance().MapRuntime().Find(mapIndex);
+        if (!map || ecs::MapWorld::instance().MapRuntime().IsDraining(map)) return;
+        const auto dungeon = CDungeonManager::instance().FindByMapIndex(mapIndex);
+        if (dungeon != entt::null) {
+            if (ecs::DungeonMapCurrent(dungeon,map)) ecs::ForEachDungeonPC(dungeon,fn);
             return;
-        FForEachPC f{ fn };
-        map->for_each(f);
+        }
+        ecs::ForEachInMap(g_registry,map,[&](entt::entity actor) {
+            const auto& maps=ecs::MapWorld::instance().MapRuntime();
+            if(maps.Valid(map)&&!maps.IsDraining(map)&&ecs::IsCharacter(actor)&&ecs::PlayerRuntime::IsPC(actor)) fn(actor);
+        });
     }
 
     inline void BigNoticeMap(int32_t mapIndex, const char* fmt, ...)
@@ -257,27 +258,12 @@ namespace
             Player::GetZ(victim), claimant, 180000);
     }
 
-    bool ApplyBlockRect(int32_t mapIndex, const LostCastleLayout::Tile& tile, bool block)
+    bool ApplyBlockRect(ecs::map::MapHandle source, const LostCastleLayout::Tile& tile, bool block)
     {
-        LPSECTREE_MAP map = SECTREE_MANAGER::instance().GetMap(mapIndex);
-        if (!map)
-            return false;
-
-        const int32_t sx = map->m_setting.iBaseX + tile.start.x * 100;
-        const int32_t sy = map->m_setting.iBaseY + tile.start.y * 100;
-        const int32_t ex = map->m_setting.iBaseX + tile.end.x * 100;
-        const int32_t ey = map->m_setting.iBaseY + tile.end.y * 100;
-
-        return SECTREE_MANAGER::instance().ForAttrRegion(
-            mapIndex,
-            sx, sy, ex, ey,
-            0,
-            ATTR_BLOCK,
-            block ? ATTR_REGION_MODE_SET : ATTR_REGION_MODE_REMOVE
-        );
+        return LostCastleTerrain::ApplyBlockRect(ecs::MapWorld::instance().MapRuntime(), source, tile, block);
     }
 
-    bool InstallCastleWalls(int32_t mapIndex)
+    bool InstallCastleWalls(ecs::map::MapHandle source)
     {
         using namespace LostCastleLayout;
         std::vector<int> xs{0, MapWidth}, ys{0, MapHeight};
@@ -296,14 +282,15 @@ namespace
             for (std::size_t x = 1; x < xs.size(); ++x)
             {
                 const Point start{xs[x - 1], ys[y - 1]};
-                if (!Walkable(start) && !ApplyBlockRect(mapIndex, {start, {xs[x], ys[y]}}, true))
+                if (!Walkable(start) && !ApplyBlockRect(source, {start, {xs[x], ys[y]}}, true))
                     return false;
             }
         return std::ranges::all_of(Tiles, [=](const Tile& tile) {
-            return ApplyBlockRect(mapIndex, tile, true);
+            return ApplyBlockRect(source, tile, true);
         });
     }
 
+    const ecs::LostCastleCloneState* CloneState(entt::entity actor);
     // ---------------- LostCastle clone helpers (anim + move + timed hit) ----------------
     inline int64_t ClampMul10(int64_t v)
     {
@@ -367,202 +354,150 @@ namespace
 
     inline void LostCastleCloneStartMove(entt::entity cloneEntity, int32_t tx, int32_t ty, uint32_t now)
     {
-        if (!ecs::IsCharacter(cloneEntity))
+        if (!ecs::IsCharacter(cloneEntity) || !CloneState(cloneEntity))
             return;
 
         if (ecs::PlayerRuntime::GetX(cloneEntity) == tx && ecs::PlayerRuntime::GetY(cloneEntity) == ty)
             return;
 
         AISystem::StartStateMachine(cloneEntity, 1);
+        if (!ecs::IsCharacter(cloneEntity) || !CloneState(cloneEntity)) return;
         ecs::MovementSystem::SetWalkingWithMonsterLog(cloneEntity, false);
+        if (!ecs::IsCharacter(cloneEntity) || !CloneState(cloneEntity)) return;
         ecs::MovementSystem::SetRotationToXY(cloneEntity, tx, ty);
+        if (!ecs::IsCharacter(cloneEntity) || !CloneState(cloneEntity)) return;
         ecs::MovementSystem::Goto(cloneEntity, tx, ty);
+        if (!ecs::IsCharacter(cloneEntity) || !CloneState(cloneEntity)) return;
 
         // server-controlled chars need explicit MOVE packets
         ecs::MovementSystem::SendMovePacket(cloneEntity, FUNC_MOVE, 0, tx, ty, ecs::MovementSystem::GetCurrentMoveDuration(cloneEntity), now);
+        if (!ecs::IsCharacter(cloneEntity) || !CloneState(cloneEntity)) return;
     }
 
     inline void LostCastleCloneBroadcastMelee(entt::entity cloneEntity, entt::entity targetEntity, uint8_t motionIndex, uint32_t now)
     {
-        if (!ecs::IsCharacter(cloneEntity) || !ecs::IsCharacter(targetEntity))
+        if (!ecs::IsCharacter(cloneEntity) || !CloneState(cloneEntity) || !ecs::IsCharacter(targetEntity))
             return;
 
         ecs::MovementSystem::SetRotationToXY(cloneEntity,
             ecs::PlayerRuntime::GetX(targetEntity), ecs::PlayerRuntime::GetY(targetEntity));
+        if (!ecs::IsCharacter(cloneEntity) || !CloneState(cloneEntity) || !ecs::IsCharacter(targetEntity)) return;
         ecs::MovementSystem::Stop(cloneEntity);
+        if (!ecs::IsCharacter(cloneEntity) || !CloneState(cloneEntity)) return;
 
         // PC swing is broadcast as FUNC_COMBO with motion index (13..21)
         ecs::MovementSystem::SendMovePacket(cloneEntity, FUNC_COMBO, motionIndex, ecs::PlayerRuntime::GetX(cloneEntity), ecs::PlayerRuntime::GetY(cloneEntity), 0, now);
+        if (!ecs::IsCharacter(cloneEntity) || !CloneState(cloneEntity)) return;
         ecs::MovementSystem::OnMove(cloneEntity, true);
     }
 
     inline void LostCastleCloneBroadcastSkill(entt::entity cloneEntity, entt::entity targetEntity, uint8_t skillVnum, uint32_t now)
     {
-        if (!ecs::IsCharacter(cloneEntity) || !ecs::IsCharacter(targetEntity))
+        if (!ecs::IsCharacter(cloneEntity) || !CloneState(cloneEntity) || !ecs::IsCharacter(targetEntity))
             return;
 
         ecs::MovementSystem::SetRotationToXY(cloneEntity,
             ecs::PlayerRuntime::GetX(targetEntity), ecs::PlayerRuntime::GetY(targetEntity));
+        if (!ecs::IsCharacter(cloneEntity) || !CloneState(cloneEntity) || !ecs::IsCharacter(targetEntity)) return;
         ecs::MovementSystem::Stop(cloneEntity);
+        if (!ecs::IsCharacter(cloneEntity) || !CloneState(cloneEntity)) return;
 
         // Skills are broadcast as FUNC_SKILL|skillVnum (see input_main.cpp)
         const uint8_t func = (uint8_t)(FUNC_SKILL | (skillVnum & 0x7F));
         ecs::MovementSystem::SendMovePacket(cloneEntity, func, 0, ecs::PlayerRuntime::GetX(cloneEntity), ecs::PlayerRuntime::GetY(cloneEntity), 0, now);
+        if (!ecs::IsCharacter(cloneEntity) || !CloneState(cloneEntity)) return;
         ecs::MovementSystem::OnMove(cloneEntity, true);
     }
+
 }
 
 // ---------------- Events + impl ----------------
 namespace
 {
-    EVENTINFO(lostcastle_timer_event_info)
-    {
-        int32_t mapIndex;
-        int32_t remainSec;
-        int32_t floor;
-        lostcastle_timer_event_info() : mapIndex(0), remainSec(0), floor(0) {}
-    };
-
-    EVENTFUNC(lostcastle_timer_event);
-
-    EVENTINFO(lostcastle_clone_ai_event_info)
-    {
-        int32_t mapIndex;
-        lostcastle_clone_ai_event_info() : mapIndex(0) {}
-    };
-
-    EVENTFUNC(lostcastle_clone_ai_event);
-
-    struct SClonePending
-    {
-        uint32_t targetVid;
-        uint8_t  attackType;   // 0 = melee, else skill vnum
-        uint32_t executeTime;  // ms (get_dword_time)
-        uint8_t  motionArg;    // melee motion (13..21) or skill vnum
-        bool     isSkill;
-        SClonePending() : targetVid(0), attackType(0), executeTime(0), motionArg(0), isSkill(false) {}
-    };
-
-    class CLostCastleDungeonImpl
-    {
+    constexpr uint32_t kCastleTimerSlot=0x1900,kCastleCloneSlot=0x1901,kCastleTestSlot=0x1902;
+    int64_t lostcastle_timer_event(ecs::activity::Handle,const ecs::activity::Payload&);
+    int64_t lostcastle_clone_ai_event(ecs::activity::Handle,const ecs::activity::Payload&);
+    const ecs::LostCastleCloneState* CloneState(entt::entity actor) {
+        return LostCastleClones::Current(g_registry,actor,ecs::MapWorld::instance().MapRuntime(),
+            [](entt::entity dungeon,ecs::map::MapHandle map){return ecs::DungeonMapCurrent(dungeon,map);});
+    }
+    bool CurrentCloneTask(ecs::activity::Handle handle,const ecs::activity::Payload& payload) {
+        if(!ecs::MapWorld::instance().Activities().Valid(handle))return false;
+        if(payload.kind==kCastleCloneSlot)return ecs::IsDungeonActivityCurrent(handle,payload);
+        const auto* group=g_registry.valid(payload.owner)?g_registry.try_get<ecs::LostCastleCloneGroup>(payload.owner):nullptr;
+        return group&&group->activity==handle&&group->map==payload.map&&ecs::MapWorld::instance().MapRuntime().Valid(payload.map)&&!ecs::MapWorld::instance().MapRuntime().IsDraining(payload.map);
+    }
+    void FinishCloneGroup(ecs::activity::Handle handle,const ecs::activity::Payload& payload) {
+        const auto* group=g_registry.valid(payload.owner)?g_registry.try_get<ecs::LostCastleCloneGroup>(payload.owner):nullptr;
+        if(group&&group->activity==handle)g_registry.destroy(payload.owner);
+    }
+    std::vector<entt::entity> ClonesOnMap(int32_t index) {
+        std::vector<entt::entity> result;
+        for(auto [actor,state]:g_registry.view<const ecs::LostCastleCloneState>().each())if(state.mapIndex==index)result.push_back(actor);
+        return result;
+    }
+    class CLostCastleDungeonImpl {
     public:
-        std::unordered_map<int32_t, LPEVENT> m_evTimer;
-
-        std::unordered_map<uint32_t, uint32_t> m_cloneAllowedPid; // clone vid -> allowed attacker pid
-        std::unordered_map<uint32_t, int32_t>  m_cloneMap;        // clone vid -> mapIndex
-
-
-        // clone vid -> available ATTACK skill vnums (<=127 so we can broadcast skill motion)
-        std::unordered_map<uint32_t, std::vector<uint8_t>> m_cloneSkills;
-
-        // clone vid -> pending hit (to sync damage with swing animation)
-        std::unordered_map<uint32_t, SClonePending> m_clonePending;
-
-        // clone vid -> fixed approach offset to avoid jitter / running around
-        std::unordered_map<uint32_t, std::pair<int16_t, int16_t>> m_cloneOffset;
-
-        // clone vid -> next allowed action time (ms)
-        std::unordered_map<uint32_t, uint32_t> m_cloneNextAction;
-
-        // per-map AI tick event for clones (skill usage + aggression)
-        std::unordered_map<int32_t, LPEVENT> m_evCloneAI;
-
-
-        void CancelTimer(int32_t mapIndex)
-        {
-            auto it = m_evTimer.find(mapIndex);
-            if (it == m_evTimer.end())
-                return;
-            event_cancel(&it->second);
-            m_evTimer.erase(it);
+        void CancelTimer(int32_t index) {ecs::CancelDungeonActivity(CDungeonManager::instance().FindByMapIndex(index),kCastleTimerSlot);}
+        void CancelCloneAI(int32_t index) {
+            ecs::CancelDungeonActivity(CDungeonManager::instance().FindByMapIndex(index),kCastleCloneSlot);
+            const auto map=ecs::MapWorld::instance().MapRuntime().Find(index);std::vector<ecs::activity::Handle> activities;
+            for(auto [owner,group]:g_registry.view<const ecs::LostCastleCloneGroup>().each())if(group.map==map)activities.push_back(group.activity);
+            for(auto activity:activities)ecs::MapWorld::instance().Activities().Cancel(activity);
         }
-
-
-        void CancelCloneAI(int32_t mapIndex)
-        {
-            auto it = m_evCloneAI.find(mapIndex);
-            if (it == m_evCloneAI.end())
-                return;
-
-            event_cancel(&it->second);
-            m_evCloneAI.erase(it);
+        void ScheduleCloneAI(int32_t index) {
+            const auto map=ecs::MapWorld::instance().MapRuntime().Find(index);
+            if(!map||ecs::MapWorld::instance().MapRuntime().IsDraining(map))return;
+            const int tick=std::max(1,PASSES_PER_SEC(1)/10);const auto dungeon=CDungeonManager::instance().FindByMapIndex(index);
+            if(dungeon!=entt::null) {
+                const auto* slots=g_registry.try_get<ecs::DungeonActivitySlots>(dungeon);
+                if(slots)if(const auto found=slots->values.find(kCastleCloneSlot);found!=slots->values.end()&&ecs::MapWorld::instance().Activities().Valid(found->second))return;
+                ecs::ScheduleDungeonActivity(dungeon,kCastleCloneSlot,tick,lostcastle_clone_ai_event);return;
+            }
+            for(auto [owner,group]:g_registry.view<const ecs::LostCastleCloneGroup>().each())if(group.map==map&&ecs::MapWorld::instance().Activities().Valid(group.activity))return;
+            const auto owner=g_registry.create();g_registry.emplace<ecs::LostCastleCloneGroup>(owner,map);
+            ecs::activity::Payload payload;payload.map=map;payload.owner=owner;payload.kind=kCastleTestSlot;
+            try {
+                const auto activity=ecs::MapWorld::instance().Activities().Schedule(payload,ecs::MapActivityDeadline(tick),lostcastle_clone_ai_event,FinishCloneGroup);
+                g_registry.get<ecs::LostCastleCloneGroup>(owner).activity=activity;
+            } catch(...) {if(g_registry.valid(owner))g_registry.destroy(owner);throw;}
         }
-
-        void ScheduleCloneAI(int32_t mapIndex)
-        {
-            // already scheduled
-            if (m_evCloneAI.count(mapIndex))
-                return;
-
-            auto* info = AllocEventInfo<lostcastle_clone_ai_event_info>();
-            info->mapIndex = mapIndex;
-            // faster tick so swing->damage sync feels like real PvP
-            int tick = PASSES_PER_SEC(1) / 10;
-            if (tick < 1) tick = 1;
-            m_evCloneAI[mapIndex] = event_create(lostcastle_clone_ai_event, info, tick);
-        }
-void ClearClonesOnMap(int32_t mapIndex)
-        {
-            std::vector<uint32_t> toRemove;
-            for (auto& kv : m_cloneMap)
-                if (kv.second == mapIndex)
-                    toRemove.push_back(kv.first);
-
-            for (uint32_t vid : toRemove)
-            {
-                m_cloneMap.erase(vid);
-                m_cloneAllowedPid.erase(vid);
-                m_cloneSkills.erase(vid);
-                m_clonePending.erase(vid);
-                m_cloneNextAction.erase(vid);
-                m_cloneOffset.erase(vid);
-                if (const entt::entity c = CHARACTER_MANAGER::instance().FindEntity(vid); ecs::IsCharacter(c))
-                    CHARACTER_MANAGER::instance().DestroyCharacter(c);
+        void ClearClonesOnMap(int32_t index) {
+            const auto clones=ClonesOnMap(index);
+            for(auto actor:clones)if(g_registry.valid(actor)&&g_registry.all_of<ecs::LostCastleCloneState>(actor)) {
+                g_registry.remove<ecs::LostCastleCloneState>(actor);
+                if(ecs::IsCharacter(actor))CHARACTER_MANAGER::instance().DestroyCharacter(actor);
             }
         }
 
         void ClearDungeon(int32_t mapIndex)
         {
-            CancelTimer(mapIndex);
-            CancelCloneAI(mapIndex);
-            ClearClonesOnMap(mapIndex);
-
-            const entt::entity d = CDungeonManager::instance().FindByMapIndex(mapIndex);
-            if (d == entt::null)
-                return;
-
-            DungeonSystem::SetFlag(d, kFlagWasCompleted, 1);
+            const auto d=CDungeonManager::instance().FindByMapIndex(mapIndex);
+            if(!DungeonSystem::IsValid(d))return;
+            const auto map=DungeonSystem::Find(d)->mapHandle;
+            CancelTimer(mapIndex); CancelCloneAI(mapIndex); ClearClonesOnMap(mapIndex);
+            if(!ecs::DungeonMapCurrent(d,map))return;
+            DungeonSystem::SetFlag(d,kFlagWasCompleted,1);
             DungeonSystem::KillAll(d);
+            if(!ecs::DungeonMapCurrent(d,map))return;
             DungeonSystem::ClearRegen(d);
-
-            if (DungeonSystem::GetFlag(d, kFlagFloor) == 4)
-            {
-                const auto opened = DungeonSystem::GetFlag(d, kFlagTileStage);
-                for (int i = opened; i < kTileStages; ++i)
-                    ApplyBlockRect(mapIndex, LostCastleLayout::Tiles[i], false);
+            if(DungeonSystem::GetFlag(d,kFlagFloor)==4) {
+                const auto opened=std::clamp(DungeonSystem::GetFlag(d,kFlagTileStage),0,kTileStages);
+                for(int i=opened;i<kTileStages&&ecs::DungeonMapCurrent(d,map);++i)
+                    ApplyBlockRect(map,LostCastleLayout::Tiles[i],false);
             }
-
-            DungeonSystem::ExitAllLobby(d, 1);
+            if(ecs::DungeonMapCurrent(d,map))DungeonSystem::ExitAllLobby(d,1);
         }
 
-        void ScheduleTimer(int32_t mapIndex, int32_t remainSec, int32_t floor)
-        {
-            CancelTimer(mapIndex);
-
-            auto* info = AllocEventInfo<lostcastle_timer_event_info>();
-            info->mapIndex = mapIndex;
-            info->remainSec = remainSec;
-            info->floor = floor;
-
-            m_evTimer[mapIndex] = event_create(lostcastle_timer_event, info, PASSES_PER_SEC(10));
+        void ScheduleTimer(entt::entity dungeon,int32_t seconds,int32_t floor) {
+            ecs::ScheduleDungeonActivity(dungeon,kCastleTimerSlot,PASSES_PER_SEC(10),lostcastle_timer_event,{seconds,floor});
         }
-
 
         void StartFloor1(int32_t mapIndex)
         {
             const entt::entity d = CDungeonManager::instance().FindByMapIndex(mapIndex);
-            if (d == entt::null)
-                return;
+            if (!DungeonSystem::IsValid(d)) return;
+            const auto dungeonMap=DungeonSystem::Find(d)->mapHandle;
 
             DungeonSystem::SetFlag(d, kFlagFloor, 1);
             DungeonSystem::SetFlag(d, kFlagCorrectMetin, 0);
@@ -570,7 +505,7 @@ void ClearClonesOnMap(int32_t mapIndex)
             std::vector<uint32_t> spawnedVids;
             spawnedVids.reserve(kFloor1MetinCount);
 
-            for (int i = 0; i < kFloor1MetinCount; ++i)
+            for (int i = 0; i < kFloor1MetinCount && ecs::DungeonMapCurrent(d,dungeonMap); ++i)
             {
                 const int idx = i % kMetinPosCount;
                 const int32_t x = kMetinPos[idx][0];
@@ -592,11 +527,12 @@ void ClearClonesOnMap(int32_t mapIndex)
                 return;
             }
 
+            if(!ecs::DungeonMapCurrent(d,dungeonMap))return;
             const uint32_t correctVid = spawnedVids[number(0, (int)spawnedVids.size() - 1)];
             DungeonSystem::SetFlag(d, kFlagCorrectMetin, (int32_t)correctVid);
 
             BigNoticeMap(mapIndex, "Elveszett Kastely: %d mp marad meg a megfelelõ metinkõ megtalalasara!", kFloor1TimeSec);
-            ScheduleTimer(mapIndex, kFloor1TimeSec, 1);
+            if(ecs::DungeonMapCurrent(d,dungeonMap))ScheduleTimer(d, kFloor1TimeSec, 1);
         }
 
 
@@ -615,20 +551,22 @@ void ClearClonesOnMap(int32_t mapIndex)
         //        "[LostCastle] failed to spawn any metins map=%d localRect=(%d,%d)-(%d,%d)", mapIndex, minX, minY, maxX, maxY);
         //    DungeonSystem::SetFlag(d, kFlagCorrectMetin, (int32_t)correctVid);
 
-        //    ScheduleTimer(mapIndex, kFloor1TimeSec, 1);
+        //    if(ecs::DungeonMapCurrent(d,dungeonMap))ScheduleTimer(d, kFloor1TimeSec, 1);
         //}
 
         void StartFloor2(int32_t mapIndex)
         {
             const entt::entity d = CDungeonManager::instance().FindByMapIndex(mapIndex);
-            if (d == entt::null)
-                return;
+            if (!DungeonSystem::IsValid(d)) return;
+            const auto dungeonMap=DungeonSystem::Find(d)->mapHandle;
 
             CancelTimer(mapIndex);
             CancelCloneAI(mapIndex);
             ClearClonesOnMap(mapIndex);
+            if(!ecs::DungeonMapCurrent(d,dungeonMap))return;
 
             DungeonSystem::KillAll(d);
+            if(!ecs::DungeonMapCurrent(d,dungeonMap))return;
             DungeonSystem::ClearRegen(d);
 
             DungeonSystem::SetFlag(d, kFlagFloor, 2);
@@ -637,6 +575,7 @@ void ClearClonesOnMap(int32_t mapIndex)
             DungeonSystem::SetFlag(d, kFlagStatueVid, 0);
 
             JumpToRoom(d, mapIndex, LostCastleLayout::KeyRoomEntrance);
+            if(!ecs::DungeonMapCurrent(d,dungeonMap))return;
 
             const auto point = LostCastleLayout::Statue;
             const entt::entity statue = DungeonSystem::SpawnMob(d, kStatueVnum, point.x, point.y);
@@ -644,9 +583,10 @@ void ClearClonesOnMap(int32_t mapIndex)
 	DungeonSystem::SetFlag(d, kFlagStatueVid, (int32_t)ecs::PlayerRuntime::GetPacketVID(statue));
 
             DungeonSystem::SpawnRegen(d, kFloor2Regen, true);
+            if(!ecs::DungeonMapCurrent(d,dungeonMap))return;
 
             BigNoticeMap(mapIndex, "Elveszett Kastely: %d mp van a szobor aktivitasara (5 kulcs)!", kFloor2TimeSec);
-            ScheduleTimer(mapIndex, kFloor2TimeSec, 2);
+            if(ecs::DungeonMapCurrent(d,dungeonMap))ScheduleTimer(d, kFloor2TimeSec, 2);
         }
     void StartFloor3(int32_t mapIndex)
     {
@@ -654,26 +594,30 @@ void ClearClonesOnMap(int32_t mapIndex)
         if (d == entt::null)
             return;
 
+        const auto dungeonMap= DungeonSystem::Find(d)->mapHandle;
         CancelTimer(mapIndex);
 
         DungeonSystem::KillAll(d);
+        if(!ecs::DungeonMapCurrent(d,dungeonMap))return;
         DungeonSystem::ClearRegen(d);
 
         DungeonSystem::SetFlag(d, kFlagFloor, 3);
         DungeonSystem::SetFlag(d, kFlagClonesRemain, 0);
 
         JumpToRoom(d, mapIndex, {kFloor3CenterX, kFloor3CenterY});
+        if(!ecs::DungeonMapCurrent(d,dungeonMap))return;
 
-        LPSECTREE_MAP map = SECTREE_MANAGER::instance().GetMap(mapIndex);
+        const ecs::map::Geometry* map = ecs::MapWorld::instance().MapRuntime().GeometryOf(mapIndex);
         if (!map)
             return;
 
-        const int32_t baseCellX = map->m_setting.iBaseX / 100;
-        const int32_t baseCellY = map->m_setting.iBaseY / 100;
+        const auto geometry=*map;
+        const int32_t baseCellX = geometry.baseX / 100;
+        const int32_t baseCellY = geometry.baseY / 100;
 
         std::vector<entt::entity> members;
         members.reserve(8);
-        ForEachPcOnMap(mapIndex, [&](entt::entity pc){
+        ecs::ForEachDungeonPC(d, [&](entt::entity pc){
             if (ecs::IsCharacter(pc)) members.push_back(pc); });
 
         std::sort(members.begin(), members.end(), [](entt::entity a, entt::entity b) {
@@ -693,6 +637,7 @@ void ClearClonesOnMap(int32_t mapIndex)
 
         for (size_t i = 0; i < members.size(); ++i)
         {
+            if(!ecs::DungeonMapCurrent(d,dungeonMap))return;
             const entt::entity ownerEntity = members[i];
             const entt::entity sourceEntity = members[(i + 1) % members.size()];
 
@@ -723,14 +668,14 @@ void ClearClonesOnMap(int32_t mapIndex)
                 sx = ox + dx * step;
                 sy = oy + dy * step;
 
-                const int32_t gxTry = map->m_setting.iBaseX + sx * 100;
-                const int32_t gyTry = map->m_setting.iBaseY + sy * 100;
-                if (SECTREE_MANAGER::instance().Get(mapIndex, gxTry, gyTry))
+                const int32_t gxTry = geometry.baseX + sx * 100;
+                const int32_t gyTry = geometry.baseY + sy * 100;
+                if (ecs::SectorHandleAt(mapIndex, gxTry, gyTry))
                     break;
             }
 
-            const int32_t gx = map->m_setting.iBaseX + sx * 100;
-            const int32_t gy = map->m_setting.iBaseY + sy * 100;
+            const int32_t gx = geometry.baseX + sx * 100;
+            const int32_t gy = geometry.baseY + sy * 100;
 
             char evilName[CHARACTER_NAME_MAX_LEN + 1];
             snprintf(evilName, sizeof(evilName), "Gonosz%s", ecs::PlayerRuntime::GetName(sourceEntity).data());
@@ -811,18 +756,19 @@ void ClearClonesOnMap(int32_t mapIndex)
                 continue;
             }
 
-            // register
-	m_cloneAllowedPid[ecs::PlayerRuntime::GetPacketVID(cloneEntity)] = ecs::PlayerRuntime::GetPlayerID(ownerEntity);
-	m_cloneMap[ecs::PlayerRuntime::GetPacketVID(cloneEntity)] = mapIndex;
-	m_cloneSkills[ecs::PlayerRuntime::GetPacketVID(cloneEntity)] = std::move(skillList);
-
-	m_clonePending.erase(ecs::PlayerRuntime::GetPacketVID(cloneEntity));
-	m_cloneNextAction[ecs::PlayerRuntime::GetPacketVID(cloneEntity)] = get_dword_time() + 800;
-	m_cloneOffset[ecs::PlayerRuntime::GetPacketVID(cloneEntity)] = std::make_pair((int16_t)number(-40, 40), (int16_t)number(-40, 40));
+            // Actor-owned AI state; no retained VID/controller maps.
+            if(!ecs::IsCharacter(cloneEntity)||!ecs::IsCharacter(ownerEntity)||!ecs::DungeonMapCurrent(d,dungeonMap))continue;
+            ecs::LostCastleCloneState cloneState;
+            cloneState.map=dungeonMap;cloneState.mapIndex=mapIndex;cloneState.dungeon=d;
+            cloneState.allowedPid=ecs::PlayerRuntime::GetPlayerID(ownerEntity);cloneState.target=ownerEntity;
+            cloneState.skills=std::move(skillList);cloneState.nextAction=get_dword_time()+800;
+            cloneState.offsetX=static_cast<int16_t>(number(-40,40));cloneState.offsetY=static_cast<int16_t>(number(-40,40));
+            g_registry.emplace<ecs::LostCastleCloneState>(cloneEntity,std::move(cloneState));
 
             ++remain;
         }
 
+        if(!ecs::DungeonMapCurrent(d,dungeonMap))return;
         DungeonSystem::SetFlag(d, kFlagClonesRemain, remain);
         if (remain == 0)
         {
@@ -833,7 +779,7 @@ void ClearClonesOnMap(int32_t mapIndex)
         BigNoticeMap(mapIndex, "Elveszett Kastely: Mindenki olje meg a sajat klonjat!");
 
         // AI tick: mozgas + skill + attack (NO mob state)
-        ScheduleCloneAI(mapIndex);
+        if(ecs::DungeonMapCurrent(d,dungeonMap))ScheduleCloneAI(mapIndex);
     }
 
 
@@ -841,14 +787,16 @@ void ClearClonesOnMap(int32_t mapIndex)
         void StartFloor4(int32_t mapIndex)
         {
             const entt::entity d = CDungeonManager::instance().FindByMapIndex(mapIndex);
-            if (d == entt::null)
-                return;
+            if (!DungeonSystem::IsValid(d)) return;
+            const auto dungeonMap=DungeonSystem::Find(d)->mapHandle;
 
             CancelTimer(mapIndex);
             CancelCloneAI(mapIndex);
             ClearClonesOnMap(mapIndex);
+            if(!ecs::DungeonMapCurrent(d,dungeonMap))return;
 
             DungeonSystem::KillAll(d);
+            if(!ecs::DungeonMapCurrent(d,dungeonMap))return;
             DungeonSystem::ClearRegen(d);
 
             DungeonSystem::SetFlag(d, kFlagFloor, 4);
@@ -857,7 +805,9 @@ void ClearClonesOnMap(int32_t mapIndex)
             DungeonSystem::SetFlag(d, kFlagExitVid, 0);
 
             JumpToRoom(d, mapIndex, LostCastleLayout::TileRoomEntrance);
+            if(!ecs::DungeonMapCurrent(d,dungeonMap))return;
             DungeonSystem::SpawnRegen(d, kFloor4Regen, false);
+            if(!ecs::DungeonMapCurrent(d,dungeonMap))return;
 
             const auto point = LostCastleLayout::Totem;
             const entt::entity totem = DungeonSystem::SpawnMob(d, kTotemVnum, point.x, point.y);
@@ -865,34 +815,20 @@ void ClearClonesOnMap(int32_t mapIndex)
 	DungeonSystem::SetFlag(d, kFlagTotemVid, (int32_t)ecs::PlayerRuntime::GetPacketVID(totem));
 
             SendCommandMap(mapIndex, "lostcastle_tile 0");
+            if(!ecs::DungeonMapCurrent(d,dungeonMap))return;
             BigNoticeMap(mapIndex, "Elveszett Kastely: Ork amulett eshet a szörnyekből (3%%). Használd a totem közelében!");
         }
 
-        void OnCloneKilled(int32_t mapIndex, uint32_t cloneVid)
-        {
-            auto it = m_cloneAllowedPid.find(cloneVid);
-            if (it == m_cloneAllowedPid.end())
-                return;
-
-            m_cloneAllowedPid.erase(it);
-            m_cloneMap.erase(cloneVid);
-            m_cloneSkills.erase(cloneVid);
-            m_clonePending.erase(cloneVid);
-            m_cloneNextAction.erase(cloneVid);
-            m_cloneOffset.erase(cloneVid);
-
-            const entt::entity d = CDungeonManager::instance().FindByMapIndex(mapIndex);
-            if (d == entt::null)
-                return;
-
-            int32_t remain = DungeonSystem::GetFlag(d, kFlagClonesRemain);
-            if (remain > 0) remain -= 1;
-            DungeonSystem::SetFlag(d, kFlagClonesRemain, remain);
-
-            if (remain <= 0)
-            {
-                BigNoticeMap(mapIndex, "Elveszett Kastely: Minden klon elpusztult! Kovetkezik a 4. floor.");
-                StartFloor4(mapIndex);
+        void OnCloneKilled(entt::entity actor) {
+            const auto* current=CloneState(actor);if(!current)return;
+            const auto snapshot=*current;g_registry.remove<ecs::LostCastleCloneState>(actor);
+            const auto dungeon=snapshot.dungeon;
+            if(dungeon==entt::null||!ecs::DungeonMapCurrent(dungeon,snapshot.map))return;
+            int32_t remain=DungeonSystem::GetFlag(dungeon,kFlagClonesRemain);
+            if(remain>0)--remain;DungeonSystem::SetFlag(dungeon,kFlagClonesRemain,remain);
+            if(remain<=0) {
+                BigNoticeMap(snapshot.mapIndex,"Elveszett Kastely: Minden klon elpusztult! Kovetkezik a 4. floor.");
+                if(ecs::DungeonMapCurrent(dungeon,snapshot.map))StartFloor4(snapshot.mapIndex);
             }
         }
 
@@ -915,14 +851,16 @@ void ClearClonesOnMap(int32_t mapIndex)
         bool UnlockNextTile(int32_t mapIndex)
         {
             const entt::entity d = CDungeonManager::instance().FindByMapIndex(mapIndex);
-            if (d == entt::null)
+            if (!DungeonSystem::IsValid(d))
                 return false;
+            const auto source = DungeonSystem::Find(d)->mapHandle;
+            if (!ecs::DungeonMapCurrent(d, source)) return false;
 
             int32_t stage = DungeonSystem::GetFlag(d, kFlagTileStage);
-            if (stage >= kTileStages)
+            if (stage < 0 || stage >= kTileStages)
                 return false;
 
-            if (!ApplyBlockRect(mapIndex, LostCastleLayout::Tiles[stage], false))
+            if (!ApplyBlockRect(source, LostCastleLayout::Tiles[stage], false) || !ecs::DungeonMapCurrent(d, source))
                 return false;
 
             stage += 1;
@@ -935,297 +873,95 @@ void ClearClonesOnMap(int32_t mapIndex)
             return true;
         }
 
-        bool IsClone(uint32_t vid) const
-        {
-            return m_cloneAllowedPid.find(vid) != m_cloneAllowedPid.end();
-        }
-
-        bool IsCloneAttackAllowed(uint32_t cloneVid, uint32_t pcPid) const
-        {
-            auto it = m_cloneAllowedPid.find(cloneVid);
-            if (it == m_cloneAllowedPid.end())
-                return true;
-            return it->second == pcPid;
-        }
+        bool IsClone(uint32_t vid) const {return CloneState(CHARACTER_MANAGER::instance().FindEntity(vid))!=nullptr;}
     };
 
     static CLostCastleDungeonImpl s_lc;
 
-    EVENTFUNC(lostcastle_timer_event)
-    {
-        // NO RTTI (same style as Pyramid)
-        lostcastle_timer_event_info* info = (lostcastle_timer_event_info*)event->info;
-        if (!info)
-            return 0;
-
-        const int32_t mapIndex = info->mapIndex;
-        const int32_t floor = info->floor;
-
-        const entt::entity d = CDungeonManager::instance().FindByMapIndex(mapIndex);
-        if (d == entt::null)
-        {
-            s_lc.CancelTimer(mapIndex);
+    int64_t lostcastle_timer_event(ecs::activity::Handle handle,const ecs::activity::Payload& payload) {
+        if(!ecs::IsDungeonActivityCurrent(handle,payload))return 0;
+        const auto dungeon=payload.owner;const auto index=DungeonSystem::GetMapIndex(dungeon);
+        if(DungeonSystem::GetFlag(dungeon,kFlagWasCompleted)!=0||DungeonSystem::GetFlag(dungeon,kFlagFloor)!=payload.values[1])return 0;
+        auto values=payload.values;
+        if(values[0]>0)BigNoticeMap(index,"Elveszett Kastely: %d mp marad meg!",static_cast<int>(values[0]));
+        if(!ecs::IsDungeonActivityCurrent(handle,payload))return 0;
+        values[0]-=10;
+        if(values[0]<=0) {
+            BigNoticeMap(index,"Elveszett Kastely: Lejart az ido! Kilepes a lobbyba.");
+            if(ecs::IsDungeonActivityCurrent(handle,payload))s_lc.ClearDungeon(index);
             return 0;
         }
-
-        if (DungeonSystem::GetFlag(d, kFlagWasCompleted) != 0)
-        {
-            s_lc.CancelTimer(mapIndex);
-            return 0;
-        }
-
-        if (DungeonSystem::GetFlag(d, kFlagFloor) != floor)
-        {
-            s_lc.CancelTimer(mapIndex);
-            return 0;
-        }
-
-        int32_t remain = info->remainSec;
-
-        if (remain > 0)
-            BigNoticeMap(mapIndex, "Elveszett Kastely: %d mp marad meg!", remain);
-
-        remain -= 10;
-        info->remainSec = remain;
-
-        if (remain <= 0)
-        {
-            BigNoticeMap(mapIndex, "Elveszett Kastely: Lejart az idõ! Kilepes a lobbyba.");
-            s_lc.ClearDungeon(mapIndex);
-            return 0;
-        }
-
-        return PASSES_PER_SEC(10);
+        ecs::MapWorld::instance().Activities().SetValues(handle,values);return PASSES_PER_SEC(10);
     }
-
-    EVENTFUNC(lostcastle_clone_ai_event)
-    {
-        lostcastle_clone_ai_event_info* info = (lostcastle_clone_ai_event_info*)event->info;
-        if (!info)
-            return 0;
-
-        const int32_t mapIndex = info->mapIndex;
-
-        // If no clones remain on this map, stop the AI event
-        bool hasCloneOnMap = false;
-        for (auto it = s_lc.m_cloneMap.begin(); it != s_lc.m_cloneMap.end(); ++it)
-        {
-            if (it->second == mapIndex) { hasCloneOnMap = true; break; }
-        }
-        if (!hasCloneOnMap)
-        {
-            s_lc.CancelCloneAI(mapIndex);
-            return 0;
-        }
-
-        // LostCastle private maps: only run on Floor3 while dungeon is active
-        if (IsInRange(mapIndex, kPrivateMin, kPrivateMax))
-        {
-            const entt::entity d = CDungeonManager::instance().FindByMapIndex(mapIndex);
-            if (d == entt::null || DungeonSystem::GetFlag(d, kFlagWasCompleted) != 0 || DungeonSystem::GetFlag(d, kFlagFloor) != 3)
-            {
-                s_lc.CancelCloneAI(mapIndex);
-                return 0;
-            }
-        }
-
-
-        const uint32_t now = get_dword_time();
-
-        for (auto it = s_lc.m_cloneMap.begin(); it != s_lc.m_cloneMap.end(); ++it)
-        {
-            const uint32_t cloneVid = it->first;
-            if (it->second != mapIndex)
-                continue;
-
-            const entt::entity cloneEntity = CHARACTER_MANAGER::instance().FindEntity(cloneVid);
-
-            if (!ecs::IsCharacter(cloneEntity) || CombatSystem::IsDead(cloneEntity))
-                continue;
-
-            const auto owner = s_lc.m_cloneAllowedPid.find(cloneVid);
-            if (owner == s_lc.m_cloneAllowedPid.end())
-                continue;
-
-            const entt::entity targetEntity = ecs::PlayerRuntime::FindByPlayerID(owner->second);
-
-            if (!ecs::IsCharacter(targetEntity) || !ecs::PlayerRuntime::IsPC(targetEntity)
-                || ecs::PlayerRuntime::GetMapIndex(targetEntity) != mapIndex || CombatSystem::IsDead(targetEntity))
-            {
-                s_lc.m_clonePending.erase(cloneVid);
+    int64_t lostcastle_clone_ai_event(ecs::activity::Handle handle,const ecs::activity::Payload& payload) {
+        if(!CurrentCloneTask(handle,payload))return 0;
+        const auto mapSnapshot=ecs::MapWorld::instance().MapRuntime().Capture(payload.map);if(!mapSnapshot.map)return 0;
+        const auto index=mapSnapshot.identity.index;
+        auto clones=ClonesOnMap(index);
+        std::erase_if(clones,[&](entt::entity actor) {
+            const auto* state=CloneState(actor);
+            return !state || state->map!=payload.map || !ecs::IsCharacter(actor) || CombatSystem::IsDead(actor);
+        });
+        if(clones.empty())return 0;
+        if(payload.kind==kCastleCloneSlot&&(DungeonSystem::GetFlag(payload.owner,kFlagWasCompleted)!=0||DungeonSystem::GetFlag(payload.owner,kFlagFloor)!=3))return 0;
+        const uint32_t now=get_dword_time();
+        for(const auto clone:clones) {
+            if(!CurrentCloneTask(handle,payload))break;
+            const auto* current=CloneState(clone);
+            if(!current||current->map!=payload.map||!ecs::IsCharacter(clone)||CombatSystem::IsDead(clone))continue;
+            const auto snapshot=*current;
+            const auto target=ecs::PlayerRuntime::FindByPlayerID(snapshot.allowedPid);
+            if(!ecs::IsCharacter(target)||!ecs::PlayerRuntime::IsPC(target)||ecs::PlayerRuntime::GetMapIndex(target)!=index||CombatSystem::IsDead(target)) {
+                if(CloneState(clone))g_registry.get<ecs::LostCastleCloneState>(clone).Retarget(entt::null);
                 continue;
             }
-
-            const int32_t dist = DISTANCE_APPROX(ecs::PlayerRuntime::GetX(targetEntity) - ecs::PlayerRuntime::GetX(cloneEntity), ecs::PlayerRuntime::GetY(targetEntity) - ecs::PlayerRuntime::GetY(cloneEntity));
-
-            // 1) Pending hit: damage only when we previously started an animation
-            auto pendIt = s_lc.m_clonePending.find(cloneVid);
-            if (pendIt != s_lc.m_clonePending.end())
-            {
-                // IMPORTANT: unordered_map iterators can become invalid after a rehash.
-                // Copy the payload and erase by KEY only (safe).
-                const SClonePending p = pendIt->second;
-
-                // cancel if target got too far
-                const int32_t maxPendDist = p.isSkill ? 900 : 650;
-                if (p.targetVid != ecs::PlayerRuntime::GetPacketVID(targetEntity) || dist > maxPendDist)
-                {
-                    s_lc.m_clonePending.erase(cloneVid);
-                    continue;
-                }
-
-                if (now >= p.executeTime)
-                {
-                    bool didAction = false;
-                    if (p.isSkill)
-                    {
-                        didAction = SkillSystem::UseSkill(cloneEntity, p.attackType, targetEntity, true);
-
-                        if (didAction)
-                        {
-                            CSkillProto* sk = CSkillManager::instance().Get(p.attackType);
-                            if (sk && IS_SET(sk->dwFlag, SKILL_FLAG_ATTACK))
-                            {
-                                if (p.attackType != SKILL_BYEURAK && p.attackType != SKILL_MUYEONG && !sk->IsChargeSkill())
-                                    SkillSystem::ComputeSkill(cloneEntity, p.attackType, targetEntity, 0);
-                            }
+            // Durable owner rejoin may select a new entity; cancel any hit that
+            // was prepared for the previous full entity generation first.
+            g_registry.get<ecs::LostCastleCloneState>(clone).Retarget(target);
+            const int32_t distance=DISTANCE_APPROX(ecs::PlayerRuntime::GetX(target)-ecs::PlayerRuntime::GetX(clone),ecs::PlayerRuntime::GetY(target)-ecs::PlayerRuntime::GetY(clone));
+            const bool hadPending=g_registry.get<ecs::LostCastleCloneState>(clone).pending.has_value();
+            if(hadPending) {
+                const auto pending=g_registry.get<ecs::LostCastleCloneState>(clone).TakePending(target,distance,now);
+                if(pending) {
+                    bool acted=false;
+                    if(pending->isSkill) {
+                        acted=SkillSystem::UseSkill(clone,pending->attackType,target,true);
+                        if(acted&&CurrentCloneTask(handle,payload)&&CloneState(clone)&&ecs::IsCharacter(target)) {
+                            auto* skill=CSkillManager::instance().Get(pending->attackType);
+                            if(skill&&IS_SET(skill->dwFlag,SKILL_FLAG_ATTACK)&&pending->attackType!=SKILL_BYEURAK&&pending->attackType!=SKILL_MUYEONG&&!skill->IsChargeSkill())SkillSystem::ComputeSkill(clone,pending->attackType,target,0);
                         }
-                    }
-                    else
-                    {
-                        didAction = CombatSystem::Attack(cloneEntity,
-                            targetEntity, 0);
-                    }
-
-                    if (didAction)
-                    {
-                        // Force victim hurt animation like real PvP
-                        ecs::MovementSystem::Motion(targetEntity, MOTION_DAMAGE, cloneEntity);
-                    }
-
-                    s_lc.m_clonePending.erase(cloneVid);
+                    } else acted=CombatSystem::Attack(clone,target,0);
+                    if(acted&&CurrentCloneTask(handle,payload)&&CloneState(clone)&&ecs::IsCharacter(target)&&ecs::PlayerRuntime::GetMapIndex(target)==index)ecs::MovementSystem::Motion(target,MOTION_DAMAGE,clone);
                 }
-
-                // while pending exists (not executed yet), do not chase/attack again
                 continue;
             }
-
-            // 2) Chase: tartsunk egy stabil melee tavolsagot, ne fusson at rajtad es ne jittereljen
-            const int32_t desired = 60; // kb. 1.7m
-
-            if (dist < desired - 40)
-            {
-                const int32_t dx = ecs::PlayerRuntime::GetX(cloneEntity) - ecs::PlayerRuntime::GetX(targetEntity);
-                const int32_t dy = ecs::PlayerRuntime::GetY(cloneEntity) - ecs::PlayerRuntime::GetY(targetEntity);
-                float len = sqrtf((float)dx * (float)dx + (float)dy * (float)dy);
-                if (len < 1.0f) len = 1.0f;
-
-                int16_t ox = 0, oy = 0;
-                auto offIt = s_lc.m_cloneOffset.find(cloneVid);
-                if (offIt != s_lc.m_cloneOffset.end())
-                {
-                    ox = offIt->second.first;
-                    oy = offIt->second.second;
+            constexpr int32_t desired=60;
+            if(distance<desired-40||distance>desired+90) {
+                const int32_t dx=ecs::PlayerRuntime::GetX(clone)-ecs::PlayerRuntime::GetX(target),dy=ecs::PlayerRuntime::GetY(clone)-ecs::PlayerRuntime::GetY(target);
+                const float length=std::max(1.0f,std::sqrt(float(dx)*dx+float(dy)*dy));
+                int32_t tx=ecs::PlayerRuntime::GetX(target)+int32_t((dx/length)*desired)+snapshot.offsetX;
+                int32_t ty=ecs::PlayerRuntime::GetY(target)+int32_t((dy/length)*desired)+snapshot.offsetY;
+                if(!ecs::map_location::IsMovable(index,tx,ty)) {
+                    if(distance<desired-40)continue;tx=ecs::PlayerRuntime::GetX(target);ty=ecs::PlayerRuntime::GetY(target);
                 }
-
-                int32_t tx = ecs::PlayerRuntime::GetX(targetEntity) + (int32_t)((dx / len) * desired) + ox;
-                int32_t ty = ecs::PlayerRuntime::GetY(targetEntity) + (int32_t)((dy / len) * desired) + oy;
-
-                if (SECTREE_MANAGER::instance().IsMovablePosition(mapIndex, tx, ty))
-                    LostCastleCloneStartMove(cloneEntity, tx, ty, now);
-
-                continue;
+                LostCastleCloneStartMove(clone,tx,ty,now);continue;
             }
-
-            if (dist > desired + 90)
-            {
-                int16_t ox = 0, oy = 0;
-                auto offIt = s_lc.m_cloneOffset.find(cloneVid);
-                if (offIt != s_lc.m_cloneOffset.end())
-                {
-                    ox = offIt->second.first;
-                    oy = offIt->second.second;
-                }
-
-                int32_t tx = ecs::PlayerRuntime::GetX(targetEntity);
-                int32_t ty = ecs::PlayerRuntime::GetY(targetEntity);
-
-                const int32_t dx = tx - ecs::PlayerRuntime::GetX(cloneEntity);
-                const int32_t dy = ty - ecs::PlayerRuntime::GetY(cloneEntity);
-                float len = sqrtf((float)dx * (float)dx + (float)dy * (float)dy);
-                if (len < 1.0f) len = 1.0f;
-
-                // celpont: a target ele (de nem ra), fixed offsettel
-                tx = tx - (int32_t)((dx / len) * desired) + ox;
-                ty = ty - (int32_t)((dy / len) * desired) + oy;
-
-                if (!SECTREE_MANAGER::instance().IsMovablePosition(mapIndex, tx, ty))
-                {
-                    tx = ecs::PlayerRuntime::GetX(targetEntity);
-                    ty = ecs::PlayerRuntime::GetY(targetEntity);
-                }
-
-                LostCastleCloneStartMove(cloneEntity, tx, ty, now);
-                continue;
+            if(static_cast<int32_t>(now-snapshot.nextAction)<0)continue;
+            uint8_t skill=0;
+            if(!snapshot.skills.empty()&&number(1,100)<=35)for(int tries=0;tries<5;++tries) {
+                const auto candidate=snapshot.skills[number(0,static_cast<int>(snapshot.skills.size()-1))];
+                if(candidate&&SkillSystem::CanUseSkill(clone,candidate)){skill=candidate;break;}
+                if(!CurrentCloneTask(handle,payload)||!CloneState(clone))break;
             }
-
-            // 3) Cooldown gate
-            uint32_t& nextTime = s_lc.m_cloneNextAction[cloneVid];
-            if (now < nextTime)
-                continue;
-
-            // 4) Prefer skills sometimes
-            uint8_t chosenSkill = 0;
-            auto skIt = s_lc.m_cloneSkills.find(cloneVid);
-            if (skIt != s_lc.m_cloneSkills.end() && !skIt->second.empty() && number(1, 100) <= 35)
-            {
-                const std::vector<uint8_t>& skills = skIt->second;
-                for (int tries = 0; tries < 5; ++tries)
-                {
-                    const uint8_t sv = skills[number(0, (int)skills.size() - 1)];
-                    if (sv == 0)
-                        continue;
-                    if (!SkillSystem::CanUseSkill(cloneEntity, sv))
-                        continue;
-                    chosenSkill = sv;
-                    break;
-                }
-            }
-
-            if (chosenSkill)
-            {
-                LostCastleCloneBroadcastSkill(cloneEntity, targetEntity, chosenSkill, now);
-
-                SClonePending p;
-	p.targetVid = ecs::PlayerRuntime::GetPacketVID(targetEntity);
-                p.attackType = chosenSkill;
-                p.motionArg = chosenSkill;
-                p.isSkill = true;
-                p.executeTime = now + 380; // skill hit feels better with a small delay
-                s_lc.m_clonePending[cloneVid] = p;
-
-                nextTime = now + 1200;
-                continue;
-            }
-
-            // 5) Melee swing
-            const uint8_t motion = (uint8_t)number(MOTION_NORMAL_ATTACK, MOTION_COMBO_ATTACK_8);
-            LostCastleCloneBroadcastMelee(cloneEntity, targetEntity, motion, now);
-
-            SClonePending p;
-	p.targetVid = ecs::PlayerRuntime::GetPacketVID(targetEntity);
-            p.attackType = 0;
-            p.motionArg = motion;
-            p.isSkill = false;
-            p.executeTime = now + CalcMeleeHitDelayMs(cloneEntity, motion);
-            s_lc.m_clonePending[cloneVid] = p;
-
-            nextTime = now + CalcAttackIntervalMs(cloneEntity);
+            if(!CurrentCloneTask(handle,payload)||!CloneState(clone)||!ecs::IsCharacter(target))continue;
+            const auto motion=skill?skill:static_cast<uint8_t>(number(MOTION_NORMAL_ATTACK,MOTION_COMBO_ATTACK_8));
+            const auto delay=skill?380:CalcMeleeHitDelayMs(clone,motion);const auto interval=skill?1200:CalcAttackIntervalMs(clone);
+            if(skill)LostCastleCloneBroadcastSkill(clone,target,skill,now);else LostCastleCloneBroadcastMelee(clone,target,motion,now);
+            if(!CurrentCloneTask(handle,payload)||!CloneState(clone)||!ecs::IsCharacter(target))continue;
+            auto& state=g_registry.get<ecs::LostCastleCloneState>(clone);
+            state.pending=ecs::LostCastlePendingHit{target,skill,motion,now+delay,skill!=0};state.nextAction=now+interval;
         }
-
-        int tick = PASSES_PER_SEC(1) / 10;
-        if (tick < 1) tick = 1;
-        return tick;
+        return std::max(1,PASSES_PER_SEC(1)/10);
     }
 
 }
@@ -1259,11 +995,14 @@ bool CLostCastleDungeon::SpawnTestClones(entt::entity source, entt::entity targe
     if (count > 20) count = 20;
 
     const int32_t mapIndex = ecs::PlayerRuntime::GetMapIndex(target);
+    const auto capturedMap=ecs::MapWorld::instance().MapRuntime().Find(mapIndex);
+    if(!capturedMap||ecs::MapWorld::instance().MapRuntime().IsDraining(capturedMap))return false;
 
     // Spawn near target (global coords)
     int32_t spawned = 0;
     for (int32_t n = 0; n < count; ++n)
     {
+        if(!ecs::IsCharacter(source)||!ecs::IsCharacter(target)||!ecs::MapWorld::instance().MapRuntime().Valid(capturedMap)||ecs::MapWorld::instance().MapRuntime().IsDraining(capturedMap))break;
         int32_t gx = ecs::PlayerRuntime::GetX(target);
         int32_t gy = ecs::PlayerRuntime::GetY(target);
 
@@ -1274,7 +1013,7 @@ bool CLostCastleDungeon::SpawnTestClones(entt::entity source, entt::entity targe
             const int dy = number(-400, 400);
             const int32_t tx = ecs::PlayerRuntime::GetX(target) + dx;
             const int32_t ty = ecs::PlayerRuntime::GetY(target) + dy;
-            if (SECTREE_MANAGER::instance().Get(mapIndex, tx, ty))
+            if (ecs::SectorHandleAt(mapIndex, tx, ty))
             {
                 gx = tx;
                 gy = ty;
@@ -1347,19 +1086,17 @@ bool CLostCastleDungeon::SpawnTestClones(entt::entity source, entt::entity targe
             continue;
         }
 
-        // Register: only the target can fight this clone, and the clone targets the target
-	s_lc.m_cloneAllowedPid[ecs::PlayerRuntime::GetPacketVID(cloneEntity)] = ecs::PlayerRuntime::GetPlayerID(target);
-	s_lc.m_cloneMap[ecs::PlayerRuntime::GetPacketVID(cloneEntity)] = mapIndex;
-	s_lc.m_cloneSkills[ecs::PlayerRuntime::GetPacketVID(cloneEntity)] = std::move(skillList);
-
-	s_lc.m_clonePending.erase(ecs::PlayerRuntime::GetPacketVID(cloneEntity));
-	s_lc.m_cloneNextAction[ecs::PlayerRuntime::GetPacketVID(cloneEntity)] = get_dword_time() + 800;
-	s_lc.m_cloneOffset[ecs::PlayerRuntime::GetPacketVID(cloneEntity)] = std::make_pair((int16_t)number(-40, 40), (int16_t)number(-40, 40));
+        if(!ecs::IsCharacter(cloneEntity)||!ecs::IsCharacter(target)||!ecs::MapWorld::instance().MapRuntime().Valid(capturedMap)||ecs::MapWorld::instance().MapRuntime().IsDraining(capturedMap))continue;
+        ecs::LostCastleCloneState cloneState;cloneState.map=capturedMap;cloneState.mapIndex=mapIndex;
+        cloneState.dungeon=CDungeonManager::instance().FindByMapIndex(mapIndex);cloneState.allowedPid=ecs::PlayerRuntime::GetPlayerID(target);cloneState.target=target;
+        cloneState.skills=std::move(skillList);cloneState.nextAction=get_dword_time()+800;
+        cloneState.offsetX=static_cast<int16_t>(number(-40,40));cloneState.offsetY=static_cast<int16_t>(number(-40,40));
+        g_registry.emplace<ecs::LostCastleCloneState>(cloneEntity,std::move(cloneState));
 
         ++spawned;
     }
 
-    if (spawned > 0)
+    if (spawned > 0 && ecs::MapWorld::instance().MapRuntime().Valid(capturedMap) && !ecs::MapWorld::instance().MapRuntime().IsDraining(capturedMap))
         s_lc.ScheduleCloneAI(mapIndex);
 
     return spawned > 0;
@@ -1376,52 +1113,14 @@ void CLostCastleDungeon::PurgeTestClonesForTargetPID(uint32_t targetPid, int32_t
     if (!targetPid)
         return;
 
-    std::vector<uint32_t> toRemove;
-    toRemove.reserve(32);
-
-    for (auto it = s_lc.m_cloneAllowedPid.begin(); it != s_lc.m_cloneAllowedPid.end(); ++it)
-    {
-        if (it->second != targetPid)
-            continue;
-
-        const uint32_t vid = it->first;
-        auto mit = s_lc.m_cloneMap.find(vid);
-        if (mit == s_lc.m_cloneMap.end())
-            continue;
-
-        if (mapIndex != -1 && mit->second != mapIndex)
-            continue;
-
-        toRemove.push_back(vid);
+    std::vector<entt::entity> remove;std::vector<int32_t> maps;
+    for(auto [actor,state]:g_registry.view<const ecs::LostCastleCloneState>().each())if(state.allowedPid==targetPid&&(mapIndex==-1||state.mapIndex==mapIndex)){remove.push_back(actor);maps.push_back(state.mapIndex);}
+    for(const auto actor:remove)if(g_registry.valid(actor)) {
+        g_registry.remove<ecs::LostCastleCloneState>(actor);
+        if(ecs::IsCharacter(actor))CHARACTER_MANAGER::instance().DestroyCharacter(actor);
     }
-
-    for (uint32_t vid : toRemove)
-    {
-        auto mit = s_lc.m_cloneMap.find(vid);
-        const int32_t m = (mit != s_lc.m_cloneMap.end()) ? mit->second : -1;
-
-        s_lc.m_cloneAllowedPid.erase(vid);
-        s_lc.m_cloneMap.erase(vid);
-        s_lc.m_cloneSkills.erase(vid);
-        s_lc.m_clonePending.erase(vid);
-        s_lc.m_cloneNextAction.erase(vid);
-        s_lc.m_cloneOffset.erase(vid);
-
-        if (const entt::entity c = CHARACTER_MANAGER::instance().FindEntity(vid); ecs::IsCharacter(c))
-            CHARACTER_MANAGER::instance().DestroyCharacter(c);
-
-        // if we cleared some clones, and map has none left, stop AI
-        if (m != -1)
-        {
-            bool anyLeft = false;
-            for (auto& kv : s_lc.m_cloneMap)
-            {
-                if (kv.second == m) { anyLeft = true; break; }
-            }
-            if (!anyLeft)
-                s_lc.CancelCloneAI(m);
-        }
-    }
+    std::sort(maps.begin(),maps.end());maps.erase(std::unique(maps.begin(),maps.end()),maps.end());
+    for(const auto map:maps)if(ClonesOnMap(map).empty())s_lc.CancelCloneAI(map);
 }
 
 void CLostCastleDungeon::OnPlayerDisconnect(entt::entity character)
@@ -1466,8 +1165,9 @@ bool CLostCastleDungeon::TryHandleNpcClick(entt::entity character, entt::entity 
         if (ecs::SocialSystem::GetDungeon(character) == dungeon
             && !DungeonSystem::GetFlag(dungeon, kFlagWasCompleted))
         {
-            AurigaMissionPass::Events::Complete(map);
-            s_lc.ClearDungeon(map);
+            const auto captured=DungeonSystem::Find(dungeon)->mapHandle;
+            ecs::CompleteDungeonRun(dungeon);
+            if(ecs::DungeonMapCurrent(dungeon,captured))s_lc.ClearDungeon(map);
         }
         return true;
     }
@@ -1525,7 +1225,7 @@ bool CLostCastleDungeon::OnClickNpc(entt::entity character)
         }
 
         const auto dungeon = CDungeonManager::instance().FindByMapIndex(savedMap);
-        const auto* map = SECTREE_MANAGER::instance().GetMap(savedMap);
+        const auto* map = ecs::MapWorld::instance().MapRuntime().GeometryOf(savedMap);
         if (g_registry.valid(dungeon) && map && !DungeonSystem::GetFlag(dungeon, kFlagWasCompleted))
         {
             const auto floor = DungeonSystem::GetFlag(dungeon, kFlagFloor);
@@ -1534,7 +1234,7 @@ bool CLostCastleDungeon::OnClickNpc(entt::entity character)
                 point = LostCastleLayout::KeyRoomEntrance;
             else if (floor == 4)
                 point = LostCastleLayout::TileRoomEntrance;
-            const auto world = LostCastleLayout::WorldCell(point, map->m_setting.iBaseX, map->m_setting.iBaseY);
+            const auto world = LostCastleLayout::WorldCell(point, map->baseX, map->baseY);
             DungeonSystem::Join_Coords(dungeon, character, world.x, world.y, lobbyMap);
             return true;
         }
@@ -1599,7 +1299,9 @@ bool CLostCastleDungeon::OnClickNpc(entt::entity character)
 
     // Create + join (Pyramid style)
     auto prepare=[=]() -> std::optional<TypedDungeonEntryPlan> {
-    const entt::entity d = CDungeonManager::instance().Create(kOriginalMap);
+    entt::entity d = entt::null;
+    return LostCastleTerrain::Preflight([&]() -> std::optional<TypedDungeonEntryPlan> {
+    d = CDungeonManager::instance().Create(kOriginalMap);
     if (d == entt::null)
     {
         ecs::ChatSystem::Send(character, CHAT_TYPE_INFO, "Elveszett Kastely: nem sikerult letrehozni a dungeont.");
@@ -1607,14 +1309,15 @@ bool CLostCastleDungeon::OnClickNpc(entt::entity character)
     }
 
     const auto mapIndex = DungeonSystem::GetMapIndex(d);
-    if (!CastleLayoutAvailable(mapIndex) || !InstallCastleWalls(mapIndex))
+    const auto dungeonMap = DungeonSystem::Find(d)->mapHandle;
+    if (!ecs::DungeonMapCurrent(d, dungeonMap) || !CastleLayoutAvailable(mapIndex) || !InstallCastleWalls(dungeonMap))
     {
         LOG_ERROR("Lost Castle: invalid layout on private map {}", mapIndex);
-        CancelTypedDungeonPreflight(d);
         return std::nullopt;
     }
-    const auto& bounds = SECTREE_MANAGER::instance().GetMap(mapIndex)->m_setting;
-    const auto entry = LostCastleLayout::WorldCell(LostCastleLayout::Entrance, bounds.iBaseX, bounds.iBaseY);
+    const auto* bounds = ecs::MapWorld::instance().MapRuntime().GeometryOf(dungeonMap);
+    if (!bounds || !ecs::DungeonMapCurrent(d, dungeonMap)) return std::nullopt;
+    const auto entry = LostCastleLayout::WorldCell(LostCastleLayout::Entrance, bounds->baseX, bounds->baseY);
 
     DungeonSystem::SetFlag(d, kFlagFloor, 1);
     DungeonSystem::SetFlag(d, kFlagWasCompleted, 0);
@@ -1625,36 +1328,24 @@ bool CLostCastleDungeon::OnClickNpc(entt::entity character)
     DungeonSystem::SetFlag(d, kFlagTileStage, 0);
     DungeonSystem::SetFlag(d, kFlagClonesRemain, 0);
 
-        TypedDungeonEntryPlan plan;plan.dungeon=d;plan.cancel=[d]{CancelTypedDungeonPreflight(d);};plan.publish=[=]{
-    auto applyMember = [&](entt::entity m){
-            if (!ecs::PlayerRuntime::IsPC(m))
-                return;
-
-
-            // rejoin flags reset
-            ecs::QuestSystem::SetFlag(m, kQfDisconnect, 0);
-            ecs::QuestSystem::SetFlag(m, kQfIdx, DungeonSystem::GetMapIndex(d));
-            ecs::QuestSystem::SetFlag(m, kQfCh, (int32_t)g_bChannel);
-
-            // exit/lobby
-            ecs::MovementSystem::SetWarpLocation(m, lobbyMap, lobbyX, lobbyY);
+        TypedDungeonEntryPlan plan;
+        plan.dungeon = d;
+        plan.x = entry.x;
+        plan.y = entry.y;
+        plan.cancel = [d] { CancelTypedDungeonPreflight(d); };
+        plan.beforeWarp = [=](entt::entity member) {
+            ecs::MovementSystem::SetWarpLocation(member, lobbyMap, lobbyX, lobbyY);
         };
-
-    if (party == entt::null)
-    {
-        applyMember(character);
-
-        DungeonSystem::Join_Coords(d, character, entry.x, entry.y, lobbyMap);
-    }
-    else
-    {
-        PartySystem::ForEachOnMapMember(party, applyMember, ecs::PlayerRuntime::GetMapIndex(character));
-
-        DungeonSystem::JoinParty_Coords(d, party, entry.x, entry.y, lobbyMap);
-    }
-
-    s_lc.StartFloor1(DungeonSystem::GetMapIndex(d));
-        };return plan;
+        plan.entered = [=](entt::entity member) {
+            ecs::QuestSystem::SetFlag(member, kQfDisconnect, 0);
+            ecs::QuestSystem::SetFlag(member, kQfIdx, DungeonSystem::GetMapIndex(d));
+            ecs::QuestSystem::SetFlag(member, kQfCh, (int32_t)g_bChannel);
+        };
+        plan.start = [=]() {
+            s_lc.StartFloor1(DungeonSystem::GetMapIndex(d));
+        };
+        return plan;
+    }, [&]{if(d!=entt::null)CancelTypedDungeonPreflight(d);});
     };
     if(!BeginTypedDungeonEntry(character,"dungeon.lost_castle.entry",kEntryTicketCode,LostCastleLayout::TicketCount,[character](entt::entity pc){const auto level=ecs::PointSystem::GetLevel(pc);if(level<kMinLevel || level>kMaxLevel)return false;bool together=true;const auto party=ecs::SocialSystem::GetParty(character);if(party!=entt::null){auto check=[&](entt::entity m){if(ecs::PlayerRuntime::IsPC(m) && ecs::PlayerRuntime::GetMapIndex(m)!=ecs::PlayerRuntime::GetMapIndex(character))together=false;};PartySystem::ForEachOnlineMember(party,check);}return together;},prepare))
         ecs::ChatSystem::Send(character,CHAT_TYPE_INFO,"A teljes csapatnak készen kell állnia, és a belépőnek a hátizsákban kell lennie.");
@@ -1768,24 +1459,13 @@ bool CLostCastleDungeon::CheckCloneDamage(entt::entity attacker, entt::entity vi
     if (!ecs::PlayerRuntime::IsValid(attacker) || !ecs::PlayerRuntime::IsValid(victim))
         return true;
 
-	const uint32_t aVid = ecs::PlayerRuntime::GetPacketVID(attacker);
-	const uint32_t vVid = ecs::PlayerRuntime::GetPacketVID(victim);
-
-    const bool attackerIsClone = s_lc.IsClone(aVid);
-    const bool victimIsClone = s_lc.IsClone(vVid);
-
-    // normal damage
-    if (!attackerIsClone && !victimIsClone)
-        return true;
-
-    if (attackerIsClone)
-        return !victimIsClone && ecs::PlayerRuntime::IsPC(victim)
-            && s_lc.IsCloneAttackAllowed(aVid, ecs::PlayerRuntime::GetPlayerID(victim));
-    return ecs::PlayerRuntime::IsPC(attacker)
-        && s_lc.IsCloneAttackAllowed(vVid, ecs::PlayerRuntime::GetPlayerID(attacker));
+    const auto* attackerClone=CloneState(attacker);const auto* victimClone=CloneState(victim);
+    if(!attackerClone&&!victimClone)return true;
+    if(attackerClone)return !victimClone&&ecs::PlayerRuntime::IsPC(victim)&&attackerClone->allowedPid==ecs::PlayerRuntime::GetPlayerID(victim);
+    return ecs::PlayerRuntime::IsPC(attacker)&&victimClone->allowedPid==ecs::PlayerRuntime::GetPlayerID(attacker);
 }
 
 void CLostCastleDungeon::OnCloneDeath(entt::entity victim)
 {
-    s_lc.OnCloneKilled(ecs::PlayerRuntime::GetMapIndex(victim), ecs::PlayerRuntime::GetPacketVID(victim));
+    s_lc.OnCloneKilled(victim);
 }

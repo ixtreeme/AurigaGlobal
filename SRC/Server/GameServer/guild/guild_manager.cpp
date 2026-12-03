@@ -950,9 +950,9 @@ void CGuildManager::Kill(entt::entity killerEntity, entt::entity victimEntity)
 	if (!(ecs::PlayerRuntime::IsPC(victimEntity)))
 		return;
 
-	if (ecs::SocialSystem::GetWarMap(killerEntity))
+	if (ecs::SocialSystem::GetWarMap(killerEntity) != entt::null)
 	{
-		ecs::SocialSystem::GetWarMap(killerEntity)->OnKill(killerEntity, victimEntity);
+		WarMapSystem::OnKill(ecs::SocialSystem::GetWarMap(killerEntity), killerEntity, victimEntity);
 		return;
 	}
 

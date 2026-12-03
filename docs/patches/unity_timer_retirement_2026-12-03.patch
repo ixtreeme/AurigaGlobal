@@ -1,0 +1,172 @@
+--- a/Assets/Metin2/Editor/Metin2MapRuntimeLiveValidator.cs
++++ b/Assets/Metin2/Editor/Metin2MapRuntimeLiveValidator.cs
+@@ -51,6 +51,8 @@
+             public int RoutingBootstrapPort;
+             public bool SpatialStateRequired;
+             public bool CharacterTimersRequired;
++            public bool EcsAffectTimerRequired;
++            public uint EcsAffectTimerType;
+             public int CharacterTimerMobVnum;
+             public uint CharacterTimerWeaponLocal;
+             public int CharacterTimerWeaponRefinement;
+@@ -75,6 +77,9 @@
+             public bool CharacterTimerWeaponGranted, CharacterTimerWeaponReady, CharacterTimerWeaponInventoryRestored;
+             public string CharacterTimerWeaponRestoreError;
+             public double CharacterDeathToDeleteMs;
++            public int EcsAffectAdds, EcsAffectRemoves, EcsAffectDeclaredSeconds;
++            public uint EcsAffectType;
++            public double EcsAffectExpiryMs;
+             public List<double> RecoveryIntervalsMs = new List<double>();
+             public List<long> CharacterRecoveryGains = new List<long>();
+             public List<int> SpatialMainHeights = new List<int>(), SpatialObservedHeights = new List<int>();
+@@ -113,7 +118,7 @@
+             public Account Account;
+             public readonly uint[] Cipher = { 0x12233445, 0x45566778, 0x78899aab, 0xabbddeef };
+             public Metin2GamePacketCodec.MainCharacter Main;
+-            public readonly Metin2TypedInventoryState CharacterTimerInventory = config.CharacterTimersRequired ? new Metin2TypedInventoryState() : null;
++            public readonly Metin2TypedInventoryState CharacterTimerInventory = (config.CharacterTimersRequired || config.EcsAffectTimerRequired) ? new Metin2TypedInventoryState() : null;
+             public void Dispose() { Game?.Dispose(); Game = null; }
+         }
+         static Config config;
+@@ -163,6 +168,8 @@
+                     await VerifySpatialState(actor, observer, token);
+                 if (config.CharacterTimersRequired)
+                     await VerifyCharacterTimers(actor, observer, token);
++                if (config.EcsAffectTimerRequired)
++                    await VerifyAffectTimer(actor, observer, token);
+                 if (config.GroundLootRequired)
+                     await VerifyGroundLoot(actor, observer, token);
+                 if (config.ActorLifetimesRequired)
+@@ -1031,6 +1038,11 @@
+             public int MobVnum, StateReads, StateX, StateY;
+             public bool TrackRecovery, HpReady;
+             public long Hp, MaxHp;
++            public bool TrackEcsAffect, EcsAffectRemovedBeforeAdd;
++            public uint EcsAffectExpectedType, EcsAffectType, EcsAffectFlag;
++            public byte EcsAffectApplyOn, EcsAffectRemoveApplyOn;
++            public int EcsAffectAdds, EcsAffectRemoves, EcsAffectDeclaredSeconds;
++            public double EcsAffectAddAt = -1, EcsAffectRemoveAt = -1;
+         }
+         static async Task CaptureSpawnPackets(Client client, SpawnCapture capture, CancellationToken token, CharacterTimerCapture timer = null)
+         {
+@@ -1101,6 +1113,36 @@
+                                 var fields = text.Split(' '); var xy = fields[1].Split('x');
+                                 if (xy.Length == 2 && int.TryParse(xy[0], out int x) && int.TryParse(xy[1], out int y))
+                                 { timer.StateX = x; timer.StateY = y; ++timer.StateReads; }
++                            }
++                        }
++                        else if (timer != null && timer.TrackEcsAffect && packet[0] == 126)
++                        {
++                            var affect = Metin2GamePacketCodec.ReadAffectAdd(packet);
++                            if (affect.Type == timer.EcsAffectExpectedType)
++                            {
++                                ++timer.EcsAffectAdds;
++                                if (timer.EcsAffectAdds == 1)
++                                {
++                                    timer.EcsAffectType = affect.Type;
++                                    timer.EcsAffectFlag = affect.Flag;
++                                    timer.EcsAffectApplyOn = affect.ApplyOn;
++                                    timer.EcsAffectDeclaredSeconds = affect.Duration;
++                                    timer.EcsAffectAddAt = timer.Clock.Elapsed.TotalMilliseconds;
++                                }
++                            }
++                        }
++                        else if (timer != null && timer.TrackEcsAffect && packet[0] == 127)
++                        {
++                            var affect = Metin2GamePacketCodec.ReadAffectRemove(packet);
++                            if (affect.Type == timer.EcsAffectExpectedType)
++                            {
++                                ++timer.EcsAffectRemoves;
++                                if (timer.EcsAffectRemoves == 1)
++                                {
++                                    timer.EcsAffectRemoveApplyOn = affect.ApplyOn;
++                                    timer.EcsAffectRemoveAt = timer.Clock.Elapsed.TotalMilliseconds;
++                                    timer.EcsAffectRemovedBeforeAdd = timer.EcsAffectAdds == 0;
++                                }
+                             }
+                         }
+                         else if (packet[0] == 135)
+@@ -1342,6 +1384,83 @@
+                 finally { readers.Cancel(); await Task.WhenAll(ar, br); }
+             }
+         }
++        static async Task VerifyAffectTimer(Client actor, Client observer, CancellationToken token)
++        {
++            // Native combat/affect.h: AFFECT_MOV_SPEED=200, AFFECT_STUN=210,
++            // AFF_STUN=6. GM /stun applies this affect for 30 seconds.
++            const uint nativeStunType = 210;
++            uint expected = config.EcsAffectTimerType == 0 ? nativeStunType : config.EcsAffectTimerType;
++            Check(expected == nativeStunType, "ECS affect fixture must select native AFFECT_STUN 210");
++            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
++            timeout.CancelAfter(TimeSpan.FromSeconds(45));
++            using var readers = CancellationTokenSource.CreateLinkedTokenSource(timeout.Token);
++            var a = new SpawnCapture(); var b = new SpawnCapture();
++            var at = new CharacterTimerCapture(actor.CharacterTimerInventory) { EcsAffectExpectedType = expected };
++            var bt = new CharacterTimerCapture(observer.CharacterTimerInventory);
++            var ar = CaptureSpawnPackets(actor, a, readers.Token, at);
++            var br = CaptureSpawnPackets(observer, b, readers.Token, bt);
++            try
++            {
++                // Drain earlier login/combat frames through a fresh TCP barrier
++                // before arming affect observation. Each session has one reader.
++                await actor.Game.SendChatAsync(0, "/state " + actor.Account.Name, timeout.Token);
++                await WaitSpawn(() =>
++                {
++                    lock (a.Gate)
++                        return at.HpReady && at.StateReads > 0 && at.Inventory.Snapshot != null &&
++                            at.Inventory.Equipment != null && at.Inventory.Equipment.Ready;
++                }, ar, br, timeout.Token);
++                lock (a.Gate)
++                {
++                    Check(at.Hp > 0 && at.Inventory.Equipment.Vid == actor.Main.Vid && at.Inventory.Equipment.Weapon == 0,
++                        "Affect timer requires a living actor with the fixture sword unequipped");
++                    bool emptyEquipment = true;
++                    foreach (var item in at.Inventory.Snapshot.Items) if (item.StorageKind == 2) emptyEquipment = false;
++                    Check(emptyEquipment && (!config.CharacterTimersRequired || proof.CharacterTimerWeaponInventoryRestored),
++                        "Affect timer requires the empty owned equipment fixture without immunity gear");
++                    at.TrackEcsAffect = true;
++                }
++                await actor.Game.SendChatAsync(0, "/stun " + actor.Account.Name, timeout.Token);
++                await WaitSpawn(() => { lock (a.Gate) return at.EcsAffectAdds > 0; }, ar, br, timeout.Token);
++                lock (a.Gate)
++                {
++                    Check(at.EcsAffectAdds == 1 && at.EcsAffectType == expected && at.EcsAffectFlag == 6 && at.EcsAffectApplyOn == 0,
++                        "Native stun affect add has unexpected identity");
++                    Check(at.EcsAffectDeclaredSeconds == 30, "GM stun must declare the full 30-second duration");
++                    Check(at.EcsAffectRemoves == 0 && !at.EcsAffectRemovedBeforeAdd, "Stun affect was removed before its timed expiry");
++                }
++                Stage("native ECS affect add verified type=" + expected + " duration_seconds=30; awaiting natural expiry");
++                await WaitSpawn(() => { lock (a.Gate) return at.EcsAffectRemoves > 0; }, ar, br, timeout.Token);
++                lock (a.Gate)
++                {
++                    double elapsed = at.EcsAffectRemoveAt - at.EcsAffectAddAt;
++                    Check(at.EcsAffectAdds == 1 && at.EcsAffectRemoves == 1 && !at.EcsAffectRemovedBeforeAdd &&
++                        at.EcsAffectRemoveApplyOn == at.EcsAffectApplyOn, "Native stun expiry must remove the same affect exactly once");
++                    // The shared one-second tick may be nearly due on add;
++                    // allow that phase and a small packet-delivery tolerance.
++                    Check(elapsed >= at.EcsAffectDeclaredSeconds * 1000 - 1250,
++                        "Native stun affect expired before its declared duration");
++                    Check(elapsed <= at.EcsAffectDeclaredSeconds * 1000 + 5000,
++                        "Native stun affect expiry exceeded the bounded scheduling tolerance");
++                }
++                Stage("native ECS affect natural expiry verified type=" + expected);
++            }
++            finally
++            {
++                lock (a.Gate)
++                {
++                    at.TrackEcsAffect = false;
++                    proof.EcsAffectAdds = at.EcsAffectAdds;
++                    proof.EcsAffectRemoves = at.EcsAffectRemoves;
++                    proof.EcsAffectType = at.EcsAffectType;
++                    proof.EcsAffectDeclaredSeconds = at.EcsAffectDeclaredSeconds;
++                    if (at.EcsAffectAddAt >= 0 && at.EcsAffectRemoveAt >= 0)
++                        proof.EcsAffectExpiryMs = at.EcsAffectRemoveAt - at.EcsAffectAddAt;
++                }
++                readers.Cancel();
++                await Task.WhenAll(ar, br);
++            }
++        }
+         static async Task VerifySpawnRespawn(Client actor, Client observer, CancellationToken token)
+         {
+             Check(config.SpawnMobVnum > 0 && config.SpawnMobVnum <= ushort.MaxValue, "Owned spawn race required");

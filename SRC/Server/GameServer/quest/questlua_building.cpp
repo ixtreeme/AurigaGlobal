@@ -10,7 +10,7 @@
 #else
 #define sys_err(fmt, ...) quest::CQuestManager::instance().QuestErrorFmt(__FUNCTION__, __LINE__, FMT_STRING(fmt), __VA_ARGS__)
 #endif
-#include "sectree_manager.h"
+#include "../ecs/services/MapWorld.hpp"
 #include "guild.h"
 #include "db.h"
 #include "building.h"
@@ -31,8 +31,8 @@ namespace quest
 			return 1;
 		}
 
-		CLand * pkLand = CManager::instance().FindLand((int) lua_tonumber(L, 1), (int) lua_tonumber(L, 2), (int) lua_tonumber(L, 3));
-		lua_pushnumber(L, pkLand ? pkLand->GetID() : 0);
+		const auto land = CManager::instance().FindLand((int) lua_tonumber(L, 1), (int) lua_tonumber(L, 2), (int) lua_tonumber(L, 3));
+		lua_pushnumber(L, LandSystem::GetID(land));
 		return 1;
 	}
 
@@ -46,15 +46,13 @@ namespace quest
 		{
 			using namespace building;
 
-			CLand * pkLand = CManager::instance().FindLand((uint32_t) lua_tonumber(L, 1));
+			const auto land = CManager::instance().FindLand((uint32_t) lua_tonumber(L, 1));
 
-			if (pkLand)
+			if (const auto data = LandSystem::GetData(land))
 			{
-				const TLand & t = pkLand->GetData();
-
-				price = t.dwPrice;
-				owner = t.dwGuildID;
-				level_limit = t.bGuildLevelLimit;
+				price = data->dwPrice;
+				owner = data->dwGuildID;
+				level_limit = data->bGuildLevelLimit;
 			}
 		}
 		else
@@ -76,13 +74,9 @@ namespace quest
 
 		using namespace building;
 
-		CLand * pkLand = CManager::instance().FindLand((uint32_t) lua_tonumber(L, 1));
-
-		if (pkLand)
-		{
-			if (pkLand->GetData().dwGuildID == 0)
-				pkLand->SetOwner((uint32_t) lua_tonumber(L, 2));
-		}
+		const auto land = CManager::instance().FindLand((uint32_t) lua_tonumber(L, 1));
+		if (const auto data = LandSystem::GetData(land); data && data->dwGuildID == 0)
+			LandSystem::SetOwner(land, (uint32_t) lua_tonumber(L, 2));
 
 		return 0;
 	}
@@ -97,13 +91,6 @@ namespace quest
 			lua_pushboolean(L, true);
 			return 1;
 		}
-
-		/*
-		if (CManager::instance().FindLandByGuild((uint32_t) lua_tonumber(L, 1)))
-			lua_pushboolean(L, true);
-		else
-			lua_pushboolean(L, false);
-		*/
 
 		std::unique_ptr<SQLMsg> pmsg(DBManager::instance().DirectQuery("SELECT COUNT(*) FROM land%s WHERE guild_id = %d", get_table_postfix(), (uint32_t)lua_tonumber(L,1)));
 
@@ -148,11 +135,11 @@ namespace quest
 		if (!pGuild)
 			return 0;
 
-		CLand* pLand = CManager::instance().FindLandByGuild(pGuild->GetID());
-		if (!pLand)
+		const auto land = CManager::instance().FindLandByGuild(pGuild->GetID());
+		if (land == entt::null)
 			return 0;
 
-		const entt::entity object = pLand->FindObjectByNPC(npcEntity);
+		const entt::entity object = LandSystem::FindObjectByNPC(land, npcEntity);
 		if (object == entt::null)
 			return 0;
 

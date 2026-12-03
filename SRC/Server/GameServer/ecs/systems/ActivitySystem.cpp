@@ -19,8 +19,8 @@
 #include "../../core/locale_service.h"
 #include "../../world/mining.h"
 #include "../../core/packet.h"
-#include "../../world/sectree.h"
-#include "../../world/sectree_manager.h"
+#include "../map/MapTypes.hpp"
+#include "../services/MapWorld.hpp"
 #include "../../core/vector.h"
 #include "../CharacterAccessors.hpp"
 #include "../EntityFactory.hpp"
@@ -71,7 +71,7 @@ void StopFishing(entt::entity fisher)
     if (!state || !state->fishingNewEvent)
         return;
 
-    event_cancel(&state->fishingNewEvent);
+    ecs::timers::Cancel(&state->fishingNewEvent);
     state->fishingNewEvent = nullptr;
     state->elapsedSeconds = 0;
     state->fishVnum = 0;
@@ -118,7 +118,7 @@ void CancelMining(entt::entity miner)
         return;
 
     LOG_INFO("XXX MINING CANCEL entity {}", static_cast<uint32_t>(miner));
-    event_cancel(&state->event);
+    ecs::timers::Cancel(&state->event);
     state->event = nullptr;
     state->load = entt::null;
     g_registry.emplace_or_replace<ecs::DirtyTag>(miner);

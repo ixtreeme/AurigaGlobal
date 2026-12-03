@@ -2,6 +2,7 @@
 #define __INC_METIN_II_GAME_PVP_H__
 
 #include <entt/entt.hpp>
+#include "../ecs/services/TimerService.hpp"
 
 
 class CPVP
@@ -37,6 +38,9 @@ class CPVP
 		uint32_t	GetLastFightTime();
 
 		uint32_t 	GetCRC() { return m_dwCRC; }
+#ifdef ENABLE_PVP_ADVANCED
+        bool OwnsDuelTimer(ecs::timers::Handle value) const { return m_pAdvancedDuelTimer == value; }
+#endif
 
 	protected:
 		TPlayer	m_players[2];
@@ -44,7 +48,7 @@ class CPVP
 		bool	m_bRevenge;
 
 #ifdef ENABLE_PVP_ADVANCED
-		LPEVENT	m_pAdvancedDuelTimer;
+		ecs::timers::Handle	m_pAdvancedDuelTimer{};
 #endif
 
 		uint32_t   m_dwLastFightTime;

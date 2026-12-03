@@ -97,9 +97,15 @@ struct LoginLoad
 	std::uint64_t session = 0;
 	std::expected<persistence::LoadedItemOwner, ItemPersistenceError> loaded;
 	PersonalSkillPalette palette{};
+	std::optional<DungeonEntryDestination> dungeonDestination;
+	bool dungeonTicketValid = false;
+	std::int32_t releasedDungeonMap = 0;
 };
-bool RequestLoginLoad(std::uint32_t pid, std::function<void(LoginLoad)> done);
-bool RequestPlayerLoginLoad(std::uint32_t pid, std::function<void(LoginLoad)> done);
+// Called on the game thread after older operations finish. A superseded login
+// must not claim the inventory or release the next session's reservation.
+using DungeonLoginProbe = std::function<bool(std::optional<DungeonEntryDestination>&, std::int32_t& savedMap)>;
+bool RequestLoginLoad(std::uint32_t pid, std::function<void(LoginLoad)> done, DungeonLoginProbe probe = {});
+bool RequestPlayerLoginLoad(std::uint32_t pid, std::function<void(LoginLoad)> done, DungeonLoginProbe probe = {});
 std::expected<void,std::string> LoadNativeCharacterBirth(const std::string& file);
 
 // One typed-item operation of the current login: the prepared commit, then a

@@ -30,7 +30,6 @@
 #include "../../world/arena.h"
 #include "../../guild/guild.h"
 #include "../../core/log.h"
-#include "../../world/map_location.h"
 #include "../../social/marriage.h"
 #include "../../social/messenger_manager.h"
 #include "../../entity/mob_manager.h"
@@ -54,8 +53,8 @@
 #include "../components/status_components.hpp"
 #include "../components/vital_components.hpp"
 #include "../../quest/questmanager.h"
-#include "../../world/sectree.h"
-#include "../../world/sectree_manager.h"
+#include "../map/MapTypes.hpp"
+#include "../services/MapWorld.hpp"
 #include "../../social/shop.h"
 #include "../../world/start_position.h"
 #include "../../entity/target.h"
@@ -79,7 +78,7 @@
 #include "MountSystem.hpp"
 #endif
 
-EVENTFUNC(save_event);
+int32_t save_event(ecs::timers::Context event, int32_t processing_time);
 extern bool IS_SUMMONABLE_ZONE(int map_index);
 
 bool CAN_ENTER_ZONE(entt::entity character, int map_index)
@@ -193,11 +192,11 @@ void StartSaveEvent(entt::entity e)
     if (ecs::PlayerRuntime::GetCharEvent(e, ecs::PlayerRuntime::CharEvent::Save))
         return;
 
-    char_event_info* info = AllocEventInfo<char_event_info>();
+    auto info = ecs::timers::MakeData<char_event_info>();
 
     info->ch = e;
     ecs::PlayerRuntime::SetCharEvent(e, ecs::PlayerRuntime::CharEvent::Save,
-        event_create(save_event, info, save_event_second_cycle));
+        ecs::timers::Schedule(save_event, std::move(info), save_event_second_cycle));
 }
 
 // The save itself: the player row, the quest state and the marriage.
@@ -310,7 +309,8 @@ void CreatePlayerProto(entt::entity e, TPlayerTable& tab)
 
     if (dwPlayedTime > 60000)
     {
-        if (ecs::PlayerRuntime::GetSectree(e) && !ecs::PlayerRuntime::GetSectree(e)->IsAttr(ecs::PlayerRuntime::GetX(e), ecs::PlayerRuntime::GetY(e), ATTR_BANPK))
+        if (const auto sector = ecs::SpatialService::Owner(g_registry, e); sector &&
+            !(ecs::MapWorld::instance().TerrainOps().Get(sector, ecs::PlayerRuntime::GetX(e), ecs::PlayerRuntime::GetY(e)) & ATTR_BANPK))
         {
             CombatSystem::UpdateAlignment(e, 5 * (dwPlayedTime / 60000));
         }
@@ -428,9 +428,9 @@ void Disconnect(entt::entity e, const char* c_pszReason)
         ecs::SocialSystem::SetShop(e, entt::null);
     }
 
-    if (ecs::PlayerRuntime::GetArena(e) != nullptr)
+    if (ecs::PlayerRuntime::GetArena(e) != entt::null)
     {
-        ecs::PlayerRuntime::GetArena(e)->OnDisconnect(ecs::PlayerRuntime::GetPlayerID(e));
+        ArenaSystem::OnDisconnect(ecs::PlayerRuntime::GetArena(e), ecs::PlayerRuntime::GetPlayerID(e));
     }
 
     const entt::entity party = ecs::SocialSystem::GetParty(e);
@@ -448,8 +448,8 @@ void Disconnect(entt::entity e, const char* c_pszReason)
     P2P_MANAGER::instance().Send(&p, sizeof(TPacketGGLogout));
     LogManager::instance().CharLog(e, 0, "LOGOUT", "");
 
-    if (ecs::SocialSystem::GetWarMap(e))
-        ecs::SocialSystem::SetWarMap(e, nullptr);
+    if (ecs::SocialSystem::GetWarMap(e) != entt::null)
+        ecs::SocialSystem::SetWarMap(e, entt::null);
 
     if (ecs::SocialSystem::GetWeddingMap(e) != entt::null)
         ecs::SocialSystem::SetWeddingMap(e, entt::null);
@@ -488,7 +488,7 @@ void Disconnect(entt::entity e, const char* c_pszReason)
 
 
     CPVPManager::instance().Disconnect(e);
-    CTargetManager::instance().Logout(ecs::PlayerRuntime::GetPlayerID(e));
+    CTargetManager::instance().Logout(e);
     MessengerManager::instance().Logout(ecs::PlayerRuntime::GetName(e).data());
 
 #ifdef ENABLE_MOUNT_COSTUME_SYSTEM

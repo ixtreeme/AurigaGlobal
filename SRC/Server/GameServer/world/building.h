@@ -6,10 +6,30 @@
 #include <functional>
 #include <optional>
 #include <common/tables.h>
+#include "../ecs/map/MapHandles.hpp"
+#include <map>
+
+namespace ecs {
+struct LandState {
+    static constexpr bool in_place_delete = true;
+    building::TLand data{};
+    map::MapHandle map{};
+    uint64_t revision{1};
+    uint64_t objectRevision{};
+    bool destroying{};
+    std::map<uint32_t, entt::entity> objectsByID;
+    std::map<uint32_t, entt::entity> objectsByVID;
+};
+}
 
 namespace building
 {
-	class CLand;
+	struct LandSnapshot {
+        entt::entity entity{entt::null};
+        ecs::map::MapHandle map{};
+        uint64_t revision{};
+        uint32_t id{},owner{};
+    };
 	bool RequestAltarUpgrade(entt::entity character, entt::entity npc, uint32_t prototype, std::function<void(bool)> done);
 
 	namespace ObjectSystem
@@ -20,7 +40,7 @@ namespace building
 		uint32_t GetVID(entt::entity object);
 		uint32_t GetVnum(entt::entity object);
 		uint32_t GetGroup(entt::entity object);
-		CLand* GetLand(entt::entity object);
+		entt::entity GetLand(entt::entity object);
 		entt::entity GetNPCEntity(entt::entity object);
 		void Destroy(entt::entity object);
 		bool Show(entt::entity object, int32_t mapIndex, int32_t x, int32_t y);
@@ -29,65 +49,38 @@ namespace building
 		void Reconstruct(entt::entity object, uint32_t vnum);
 	}
 
-	class CLand
-	{
-		public:
-			CLand(TLand * pData);
-			~CLand();
-
-			void	Destroy();
-			bool IsDestroying() const { return m_destroying; }
-
-			const TLand & GetData();
-			void	PutData(const TLand * data);
-
-			uint32_t	GetID() const { return m_data.dwID; }
-			void	SetOwner(uint32_t dwGID);
-			uint32_t	GetOwner() const { return m_data.dwGuildID; }
-
-			void	InsertObject(entt::entity object);
-			entt::entity FindObject(uint32_t dwID);
-			entt::entity FindObjectByVID(uint32_t dwVID);
-			entt::entity FindObjectByVnum(uint32_t dwVnum);
-			entt::entity FindObjectByGroup(uint32_t dwGroupVnum);
-			entt::entity FindObjectByNPC(entt::entity npc);
-			void UnregisterObject(entt::entity object);
-			void DeleteObject(uint32_t dwID);
-
-			bool	RequestCreateObject(uint32_t dwVnum, int32_t lMapIndex, int32_t x, int32_t y, float xRot, float yRot, float zRot, bool checkAnother);
-			std::optional<TPacketGDCreateObject> PrepareCreateObject(uint32_t vnum, int32_t map, int32_t x, int32_t y,
-				float xRotation, float yRotation, float zRotation, bool checkAnother);
-			std::pair<uint32_t, uint32_t> ObjectRevision() const;
-			void	RequestDeleteObject(uint32_t dwID);
-			void	RequestDeleteObjectByVID(uint32_t dwVID);
-
-			void	RequestUpdate(uint32_t dwGuild);
-
-			// LAND_CLEAR
-			void	ClearLand();
-			// END_LAND_CLEAR
-
-			// BUILD_WALL
-			bool RequestCreateWall(int32_t nMapIndex, float rot);
-			void RequestDeleteWall();
-
-			bool RequestCreateWallBlocks(uint32_t dwVnum, int32_t nMapIndex, char wallSize, bool doorEast, bool doorWest, bool doorSouth, bool doorNorth);
-			void RequestDeleteWallBlocks(uint32_t dwVnum);
-			// END_BUILD_WALL
-
-			uint32_t GetMapIndex() { return m_data.lMapIndex; }
-
-		protected:
-			TLand			m_data;
-			bool m_destroying { false };
-			std::map<uint32_t, entt::entity> m_objectsByID;
-			std::map<uint32_t, entt::entity> m_objectsByVID;
-
-			// BUILD_WALL
-		private :
-			void DrawWall(uint32_t dwVnum, int32_t nMapIndex, int32_t& centerX, int32_t& centerY, char length, float zRot);
-			// END_BUILD_WALL
-	};
+	namespace LandSystem {
+        bool IsValid(entt::entity land);
+        bool IsDestroying(entt::entity land);
+        std::optional<TLand> GetData(entt::entity land);
+        std::optional<LandSnapshot> Capture(entt::entity land);
+        bool Current(const LandSnapshot& snapshot,bool checkRevision=true);
+        uint32_t GetID(entt::entity land);
+        uint32_t GetOwner(entt::entity land);
+        int32_t GetMapIndex(entt::entity land);
+        void Destroy(entt::entity land);
+        void PutData(entt::entity land,const TLand* data);
+        void SetOwner(entt::entity land,uint32_t guild);
+        void InsertObject(entt::entity land,entt::entity object);
+        entt::entity FindObject(entt::entity land,uint32_t id);
+        entt::entity FindObjectByVID(entt::entity land,uint32_t vid);
+        entt::entity FindObjectByVnum(entt::entity land,uint32_t vnum);
+        entt::entity FindObjectByGroup(entt::entity land,uint32_t group);
+        entt::entity FindObjectByNPC(entt::entity land,entt::entity npc);
+        void UnregisterObject(entt::entity land,entt::entity object);
+        void DeleteObject(entt::entity land,uint32_t id);
+        bool RequestCreateObject(entt::entity land,uint32_t vnum,int32_t map,int32_t x,int32_t y,float xr,float yr,float zr,bool checkAnother);
+        std::optional<TPacketGDCreateObject> PrepareCreateObject(entt::entity land,uint32_t vnum,int32_t map,int32_t x,int32_t y,float xr,float yr,float zr,bool checkAnother);
+        std::pair<uint32_t,uint32_t> ObjectRevision(entt::entity land);
+        void RequestDeleteObject(entt::entity land,uint32_t id);
+        void RequestDeleteObjectByVID(entt::entity land,uint32_t vid);
+        void RequestUpdate(entt::entity land,uint32_t guild);
+        void ClearLand(entt::entity land);
+        bool RequestCreateWall(entt::entity land,int32_t map,float rotation);
+        void RequestDeleteWall(entt::entity land);
+        bool RequestCreateWallBlocks(entt::entity land,uint32_t vnum,int32_t map,char size,bool east,bool west,bool south,bool north);
+        void RequestDeleteWallBlocks(entt::entity land,uint32_t vnum);
+    }
 
 	class CManager : public singleton<CManager>
 	{
@@ -103,14 +96,15 @@ namespace building
 			TObjectProto * GetObjectProto(uint32_t dwVnum);
 
 			bool	LoadLand(TLand * pTable);
-			CLand *	FindLand(uint32_t dwID);
-			CLand *	FindLand(int32_t lMapIndex, int32_t x, int32_t y);
-			CLand *	FindLandByGuild(uint32_t GID);
+			entt::entity FindLand(uint32_t dwID);
+			entt::entity FindLand(int32_t lMapIndex, int32_t x, int32_t y);
+			entt::entity FindLandByGuild(uint32_t GID);
 			void	UpdateLand(TLand * pTable);
 
 			bool	LoadObject(TObject * pTable, bool isBoot=false);
 			void	DeleteObject(uint32_t dwID);
 			void	UnregisterObject(entt::entity object);
+			void UnregisterLand(entt::entity land);
 
 			entt::entity FindObjectByVID(uint32_t dwVID);
 
@@ -125,8 +119,11 @@ namespace building
 			std::vector<TObjectProto>		m_vec_kObjectProto;
 			std::map<uint32_t, TObjectProto *>	m_map_pkObjectProto;
 
-			std::map<uint32_t, CLand *>		m_map_pkLand;
+			std::map<uint32_t, entt::entity> m_map_pkLand;
 			std::map<uint32_t, entt::entity> m_objectsByID;
 			std::map<uint32_t, entt::entity> m_objectsByVID;
+		private:
+            void OnLandDestroy(entt::registry& actors,entt::entity land);
+            entt::scoped_connection m_landDestroyConnection;
 	};
 }

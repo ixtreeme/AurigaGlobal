@@ -12,7 +12,7 @@ namespace ecs::ViewSystem {
 
 void PacketView(entt::entity self, const void* data, int bytes, entt::entity except)
 {
-    if (!g_registry.valid(self) || !ecs::SectorOf(g_registry, self)) return;
+    if (!g_registry.valid(self) || !ecs::SpatialService::Owner(g_registry, self)) return;
     // Same rule as NetworkService::BroadcastToView: once ViewCleanup has taken
     // SpatialEntity away (DestroyCharacter, until StatePost leaves the sector),
     // every client has dropped this source. Only its own client remains.
@@ -28,7 +28,7 @@ void PacketView(entt::entity self, const void* data, int bytes, entt::entity exc
     // packet radius. Their owner must also receive movement, not only ADD/REMOVE.
     if(const auto* actor=g_registry.try_get<SpyQuest::Actor>(self)){
         auto owner=ecs::PlayerRuntime::FindByPlayerID(actor->owner);
-        if(g_registry.valid(owner)&&ecs::PlayerRuntime::GetMapIndex(owner)==ecs::PlayerRuntime::GetMapIndex(self)){
+        if(g_registry.valid(owner)&&SpyQuest::CanView(g_registry,self,owner)&&ecs::PlayerRuntime::GetMapIndex(owner)==ecs::PlayerRuntime::GetMapIndex(self)){
             const auto dx=std::abs(int64_t(ecs::PlayerRuntime::GetX(owner))-ecs::PlayerRuntime::GetX(self));
             const auto dy=std::abs(int64_t(ecs::PlayerRuntime::GetY(owner))-ecs::PlayerRuntime::GetY(self));
             if(std::max(dx,dy)+std::min(dx,dy)/2<=10000)ecs::VisibilityService::PushUnique(recipients,owner);
@@ -43,7 +43,7 @@ void PacketView(entt::entity self, const void* data, int bytes, entt::entity exc
         if (!g_registry.valid(self)) return;
         const auto* current = g_registry.try_get<ecs::SpatialRevision>(self);
         if ((current ? current->value : 0) != version) return;
-        if (target == except || !g_registry.valid(target)) continue;
+        if (target == except || !g_registry.valid(target) || !SpyQuest::CanView(g_registry,self,target)) continue;
         if (auto* desc = ecs::PlayerRuntime::GetDesc(target)) desc->Packet(data, bytes);
     }
 }

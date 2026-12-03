@@ -1,13 +1,18 @@
 #include "stdafx.h"
+#include "../ecs/services/MapInstanceService.hpp"
+#include "../ecs/services/MapActivityService.hpp"
+#include "../ecs/SpatialHelpers.hpp"
 #include "../ecs/components/character_runtime_components.hpp"
 #include <Core/Logging.hpp>
 #include "../ecs/systems/AffectSystem.hpp"
 #include "../ecs/AIHelpers.hpp"
 #include "../ecs/systems/PlayerRuntimeSystem.hpp"
 #include "../ecs/systems/MovementSystem.hpp"
+#include "../world/LocalWarp.hpp"
 #include "../ecs/systems/CombatSystem.hpp"
 #include "../ecs/systems/SocialSystem.hpp"
 #include "dungeon.h"
+#include "../item/TypedDungeonEntry.hpp"
 #include "char_interface.hpp"
 #include "char_manager.h"
 #include "../ecs/CharacterAccessors.hpp"
@@ -27,69 +32,53 @@
 #include "../ecs/components/dirty_components.hpp"
 #include "../ecs/components/spatial_components.hpp"
 #include "../ecs/events.hpp"
-
-EVENTINFO(dungeon_id_info)
-{
-	entt::entity dungeon { entt::null };
-
-	dungeon_id_info()
-	{
-	}
-};
-
-EVENTFUNC(dungeon_dead_event);
+#include <utility>
 
 namespace
 {
+	int64_t DungeonDead(ecs::activity::Handle task, const ecs::activity::Payload& payload)
+	{
+		auto* state = DungeonSystem::Find(payload.owner);
+		if (!state || state->deadEvent != task || state->mapHandle != payload.map)
+			return 0;
+		// The actual ECS map membership remains authoritative over the tracked
+		// member set, including players that never registered their relation.
+		if (DungeonSystem::HasLivePlayers(payload.owner))
+			return PASSES_PER_SEC(3);
+		state = DungeonSystem::Find(payload.owner);
+		if (!state || state->deadEvent != task || state->mapHandle != payload.map)
+			return 0;
+		state->deadEvent = {};
+		const uint32_t id = state->id;
+		CDungeonManager::instance().Destroy(id);
+		g_dispatcher.trigger(ecs::EvDungeonDead{payload.owner});
+		return 0;
+	}
+	void CancelDeadEvent(ecs::DungeonState& state)
+	{
+		const auto task = std::exchange(state.deadEvent, {});
+		if (auto* world = ecs::MapWorld::instance_ptr()) world->Activities().Cancel(task);
+	}
 	// The retired instance's relations are cleared by the system, so the only
 	// thing the death callback needs is a re-arm while players still stand on
 	// the private map.
 	void ArmDeadEvent(entt::entity dungeon, ecs::DungeonState& state)
 	{
-		dungeon_id_info* info = AllocEventInfo<dungeon_id_info>();
-		info->dungeon = dungeon;
-
-		event_cancel(&state.deadEvent);
-
+		CancelDeadEvent(state);
 		const int iSec = state.completed ? 3 : 300;
-		state.deadEvent = event_create(dungeon_dead_event, info, PASSES_PER_SEC(iSec));
+		ecs::activity::Payload payload;
+		payload.map = state.mapHandle; payload.owner = dungeon; payload.kind = 1;
+		state.deadEvent = ecs::MapWorld::instance().Activities().Schedule(std::move(payload),
+			ecs::MapActivityDeadline(PASSES_PER_SEC(iSec)), DungeonDead);
 	}
-}
-
-EVENTFUNC(dungeon_dead_event)
-{
-	dungeon_id_info* info = dynamic_cast<dungeon_id_info*>( event->info );
-
-	if ( info == nullptr)
-	{
-		LOG_ERROR("dungeon_dead_event> <Factor> Null pointer");
-		return 0;
-	}
-
-	ecs::DungeonState* state = DungeonSystem::Find(info->dungeon);
-
-	// A cancelled or replaced callback cannot act on a recycled instance.
-	if (!state || state->deadEvent != event)
-		return 0;
-
-	// The member set can be wrong (a member never tracked, a stale handle); the
-	// map is the source of truth. Never tear it down under live players.
-	if (DungeonSystem::HasLivePlayers(info->dungeon))
-		return PASSES_PER_SEC(3);
-
-	state->deadEvent = nullptr;
-
-	const uint32_t id = state->id;
-	CDungeonManager::instance().Destroy(id);
-	g_dispatcher.trigger(ecs::EvDungeonDead { info->dungeon });
-	return 0;
 }
 
 namespace DungeonSystem
 {
 	bool IsValid(entt::entity dungeon)
 	{
-		return Find(dungeon) != nullptr;
+		const auto* state = Find(dungeon);
+		return state && !state->destroying && ecs::MapInstances().Current(state->mapHandle);
 	}
 
 	IdType GetId(entt::entity dungeon)
@@ -111,64 +100,48 @@ namespace DungeonSystem
 			return;
 
 		state->completed = false;
-		state->deadEvent = nullptr;
-		state->regenId = 0;
+		CancelDeadEvent(*state);
 	}
 
 	void Destroy(entt::entity dungeon)
 	{
-		ecs::DungeonState* state = Find(dungeon);
-		if (!state)
-			return;
-
-		// Drop the party handles first: the members' own cleanup below must not
-		// walk a dying instance's party counters.
+		auto* state = Find(dungeon);
+		if (!state || state->destroying) return;
+		const auto id = state->id;
+		const auto map = state->mapHandle;
+		// Capture every relation before callbacks, then close entry to this
+		// instance. Party/DirtyTag observers may retire or replace the owner.
 		std::vector<entt::entity> parties;
 		parties.reserve(state->partyCounts.size());
-		for (const auto& row : state->partyCounts)
-			parties.push_back(row.first);
-
-		state->partyCounts.clear();
-
-		for (const entt::entity party : parties)
-		{
-			if (party != entt::null && g_registry.valid(party))
-				PartySystem::SetDungeon(party, entt::null);
-		}
-
-		// Members and monsters: clear the membership directly. The dec
-		// bookkeeping of a dying instance is meaningless and would re-enter
-		// the teardown.
-		auto clearMembership = [](entt::entity e)
-		{
-			if (e == entt::null || !g_registry.valid(e))
-				return;
-
-			if (auto* membership = g_registry.try_get<ecs::DungeonMembership>(e))
-			{
-				membership->dungeon = entt::null;
-				g_registry.emplace_or_replace<ecs::DirtyTag>(e);
-			}
-		};
-
-		for (const entt::entity member : state->members)
-			clearMembership(member);
-
-		for (const entt::entity monster : state->monsters)
-			clearMembership(monster);
-
-		state->members.clear();
-		state->monsters.clear();
-
+		for (const auto& row : state->partyCounts) parties.push_back(row.first);
+		std::vector<entt::entity> members;
+		members.reserve(state->members.size() + state->monsters.size());
+		members.insert(members.end(), state->members.begin(), state->members.end());
+		members.insert(members.end(), state->monsters.begin(), state->monsters.end());
+		state->destroying = true;
+		state->partyCounts.clear(); state->members.clear(); state->monsters.clear();
+		CancelDeadEvent(*state);
 		ClearRegen(dungeon);
+		ecs::MapWorld::instance().Activities().CancelOwner(dungeon);
 
-		state = Find(dungeon);
-		if (!state)
-			return;
-
-		event_cancel(&state->deadEvent);
-
-		g_registry.destroy(dungeon);
+		for (const auto party : parties)
+		{
+			if (!g_registry.valid(party)) continue;
+			const auto* relation = g_registry.try_get<ecs::PartyState>(party);
+			if (!relation || relation->dungeon == dungeon) PartySystem::SetDungeon(party, entt::null);
+		}
+		for (const auto member : members)
+		{
+			if (!g_registry.valid(member)) continue;
+			auto* relation = g_registry.try_get<ecs::DungeonMembership>(member);
+			if (!relation || relation->dungeon != dungeon) continue;
+			relation->dungeon = entt::null;
+			g_registry.emplace_or_replace<ecs::DirtyTag>(member);
+		}
+		// A replacement component or entity belongs to its creating callback.
+		const auto* current = Find(dungeon);
+		if (current && current->destroying && current->id == id && current->mapHandle == map)
+			g_registry.destroy(dungeon);
 	}
 
 	bool HasLivePlayers(entt::entity dungeon)
@@ -177,7 +150,7 @@ namespace DungeonSystem
 		if (!state)
 			return false;
 
-		LPSECTREE_MAP map = SECTREE_MANAGER::instance().GetMap(state->mapIndex);
+		const auto map = state->mapHandle;
 		if (!map)
 			return false;
 
@@ -192,25 +165,25 @@ namespace DungeonSystem
 			}
 		} f;
 
-		map->for_each(f);
+		ecs::ForEachInMap(g_registry, map, f);
 		return f.found;
 	}
 
 	void IncMember(entt::entity dungeon, entt::entity character)
 	{
 		ecs::DungeonState* state = Find(dungeon);
-		if (!state || character == entt::null)
+		if (!state || state->destroying || character == entt::null)
 			return;
 
 		state->members.insert(character);
 
-		event_cancel(&state->deadEvent);
+		CancelDeadEvent(*state);
 	}
 
 	void DecMember(entt::entity dungeon, entt::entity character)
 	{
 		ecs::DungeonState* state = Find(dungeon);
-		if (!state)
+		if (!state || state->destroying)
 			return;
 
 		auto it = state->members.find(character);
@@ -227,7 +200,7 @@ namespace DungeonSystem
 	void IncPartyMember(entt::entity dungeon, entt::entity pParty, entt::entity character)
 	{
 		ecs::DungeonState* state = Find(dungeon);
-		if (!state)
+		if (!state || state->destroying)
 			return;
 
 		auto it = state->partyCounts.find(pParty);
@@ -243,7 +216,7 @@ namespace DungeonSystem
 	void DecPartyMember(entt::entity dungeon, entt::entity pParty, entt::entity character)
 	{
 		ecs::DungeonState* state = Find(dungeon);
-		if (!state)
+		if (!state || state->destroying)
 			return;
 
 		auto it = state->partyCounts.find(pParty);
@@ -403,23 +376,6 @@ namespace DungeonSystem
 
 	namespace
 	{
-		struct FWarpToDungeonCoords		{
-			entt::entity dungeon { entt::null };
-			entt::entity party { entt::null };
-			int32_t mapIndex { 0 };
-			int32_t x { 0 };
-			int32_t y { 0 };
-
-			void operator () (entt::entity member)
-			{
-				// The membership carries the counting: SetDungeon registers the
-				// member (and its party) so a warp out can release it again.
-				ecs::SocialSystem::SetDungeon(member, dungeon);
-				ecs::MovementSystem::SaveExitLocation(member);
-				ecs::MovementSystem::WarpSet(member, x, y, mapIndex);
-			}
-		};
-
 		struct FWarpToDungeon
 		{
 			entt::entity dungeon { entt::null };
@@ -567,7 +523,7 @@ namespace DungeonSystem
 			CombatSystem::Dead(character);
 		}
 
-		struct FKillSectree
+		struct KillDungeonCharacter
 		{
 			void operator () (entt::entity character)
 			{
@@ -585,7 +541,7 @@ namespace DungeonSystem
 			}
 		};
 
-		struct FKillMonstersSectree
+		struct KillMonsterOrStone
 		{
 			void operator () (entt::entity character)
 			{
@@ -600,7 +556,7 @@ namespace DungeonSystem
 		};
 
 #ifdef __DEFENSE_WAVE__
-		struct FKillMonstersHydraSectree
+		struct KillHydraMonsterOrStone
 		{
 			void operator () (entt::entity character)
 			{
@@ -621,25 +577,62 @@ namespace DungeonSystem
 
 	}
 
-	void Join_Coords(entt::entity dungeon, entt::entity character, int32_t X, int32_t Y, int32_t index)
+	bool CreateAndJoinAt(entt::entity character, int32_t templateIndex, int32_t x, int32_t y)
+	{
+		if (!ecs::PlayerRuntime::IsPC(character) ||
+			x < 0 || y < 0 || x > INT32_MAX / 100 || y > INT32_MAX / 100)
+			return false;
+		const auto origin = ecs::PlayerRuntime::GetMapIndex(character);
+		const auto party = ecs::SocialSystem::GetParty(character);
+		if (origin <= 0 || (party != entt::null &&
+			PartySystem::GetLeaderPID(party) != ecs::PlayerRuntime::GetPlayerID(character)))
+			return false;
+		auto& manager = CDungeonManager::instance();
+		const auto dungeon = manager.Create(templateIndex);
+		if (dungeon == entt::null)
+			return false;
+		const auto map = Find(dungeon)->mapHandle;
+		if (party == entt::null)
+			Join_Coords(dungeon, character, x, y, origin);
+		else
+			JoinParty_Coords(dungeon, party, x, y, origin);
+		const auto* state = Find(dungeon);
+		if (!state || state->mapHandle != map || !IsValid(dungeon)) return false;
+		if (!state->members.empty()) return true;
+		if (!HasLivePlayers(dungeon))
+			manager.Destroy(state->id);
+		return false;
+	}
+
+	static void ExpireEmptyEntry(entt::entity dungeon, ecs::map::MapHandle map)
+	{
+		auto* state = Find(dungeon);
+		if (state && state->mapHandle == map && IsValid(dungeon) && state->members.empty() &&
+			!state->deadEvent && !HasLivePlayers(dungeon))
+			ArmDeadEvent(dungeon, *state);
+	}
+
+	bool Join_Coords(entt::entity dungeon, entt::entity character, int32_t X, int32_t Y, int32_t index)
 	{
 		ecs::DungeonState* state = Find(dungeon);
 		if (!state)
-			return;
+			return false;
 
-		if (character == entt::null || !g_registry.valid(character) ||
-			SECTREE_MANAGER::instance().GetMap(state->mapIndex) == nullptr)
+		const auto map = state->mapHandle;
+		if (character == entt::null || !g_registry.valid(character) || !map)
 		{
-			LOG_ERROR("CDungeon: invalid entity or missing SECTREE_MAP for #{}", state->mapIndex);
-			return;
+			LOG_ERROR("CDungeon: invalid character or missing map handle for map {}", state->mapIndex);
+			ExpireEmptyEntry(dungeon, map);
+			return false;
 		}
 
-		// Entering is what registers the member: without this the instance
-		// could never retire. The relation also drives the leave bookkeeping.
-		ecs::SocialSystem::SetDungeon(character, dungeon);
-
-		ecs::MovementSystem::SaveExitLocation(character);
-		ecs::MovementSystem::WarpSet(character, X * 100, Y * 100, state->mapIndex);
+		if (ecs::MovementSystem::WarpSetWithSavedExit(character, X * 100, Y * 100, state->mapIndex) && IsValid(dungeon))
+		{
+			ecs::SocialSystem::SetDungeon(character, dungeon);
+			return IsValid(dungeon) && g_registry.valid(character);
+		}
+		ExpireEmptyEntry(dungeon, map);
+		return false;
 	}
 
 	void JoinParty_Coords(entt::entity dungeon, entt::entity pParty, int32_t X, int32_t Y, int32_t index)
@@ -648,22 +641,24 @@ namespace DungeonSystem
 		if (!state)
 			return;
 
-		if (SECTREE_MANAGER::instance().GetMap(state->mapIndex) == nullptr)
+		if (!state->mapHandle)
 		{
-			LOG_ERROR("CDungeon: SECTREE_MAP not found for #{}", state->mapIndex);
+			LOG_ERROR("CDungeon: missing handle for map {}", state->mapIndex);
 			return;
 		}
 
-		PartySystem::SetDungeon(pParty, dungeon);
-
-		FWarpToDungeonCoords f;
-		f.dungeon = dungeon;
-		f.party = pParty;
-		f.mapIndex = state->mapIndex;
-		f.x = X * 100;
-		f.y = Y * 100;
-
-		PartySystem::ForEachOnMapMember(pParty, f, index);
+		const auto map = state->mapHandle;
+		std::vector<entt::entity> members;
+		auto collect = [&](entt::entity member) { members.push_back(member); };
+		PartySystem::ForEachOnMapMember(pParty, collect, index);
+		for (const auto member : members)
+			if (ecs::PlayerRuntime::IsPC(member) && ecs::SocialSystem::GetParty(member) == pParty &&
+				ecs::PlayerRuntime::GetMapIndex(member) == index && IsValid(dungeon))
+				Join_Coords(dungeon, member, X, Y, index);
+		if (const auto* current = Find(dungeon); current && current->partyCounts.contains(pParty))
+			PartySystem::SetDungeon(pParty, dungeon);
+		else
+			ExpireEmptyEntry(dungeon, map);
 	}
 
 	void JoinParty(entt::entity dungeon, entt::entity pParty)
@@ -672,20 +667,22 @@ namespace DungeonSystem
 		if (!state)
 			return;
 
-		LPSECTREE_MAP pkSectreeMap = SECTREE_MANAGER::instance().GetMap(state->mapIndex);
-		if (pkSectreeMap == nullptr) {
-			LOG_ERROR("CDungeon: SECTREE_MAP not found for #{}", state->mapIndex);
+		const auto mapIndex = state->mapIndex;
+		const auto* geometry = ecs::MapWorld::instance().MapRuntime().GeometryOf(state->mapHandle);
+		if (!geometry) {
+			LOG_ERROR("CDungeon: geometry unavailable for map {}", state->mapIndex);
 			return;
 		}
 
+		const auto spawnX = geometry->spawnX, spawnY = geometry->spawnY;
 		PartySystem::SetDungeon(pParty, dungeon); // @warme011 the begin of the nightmare
 
 		FWarpToDungeon f;
 		f.dungeon = dungeon;
 		f.party = pParty;
-		f.mapIndex = state->mapIndex;
-		f.x = pkSectreeMap->m_setting.posSpawn.x;
-		f.y = pkSectreeMap->m_setting.posSpawn.y;
+		f.mapIndex = mapIndex;
+		f.x = spawnX;
+		f.y = spawnY;
 
 		PartySystem::ForEachOnlineMember(pParty, f);
 	}
@@ -839,13 +836,13 @@ namespace DungeonSystem
 		if (!state)
 			return entt::null;
 
-		LPSECTREE_MAP map = SECTREE_MANAGER::instance().GetMap(state->mapIndex);
-		if (!map) {
+		const auto* geometry = ecs::MapWorld::instance().MapRuntime().GeometryOf(state->mapHandle);
+		if (!geometry) {
 			LOG_ERROR("cannot find map by index {}", state->mapIndex);
 			return entt::null;
 		}
 
-		const entt::entity mob = CHARACTER_MANAGER::instance().SpawnMobEntity(vnum, state->mapIndex, map->m_setting.iBaseX+x*100, map->m_setting.iBaseY+y*100, 0, false, dir == 0 ? -1 : dir);
+		const entt::entity mob = CHARACTER_MANAGER::instance().SpawnMobEntity(vnum, state->mapIndex, geometry->baseX+x*100, geometry->baseY+y*100, 0, false, dir == 0 ? -1 : dir);
 
 		if (mob != entt::null)
 		{
@@ -871,53 +868,21 @@ namespace DungeonSystem
 			return;
 		}
 
-		LPSECTREE_MAP map = SECTREE_MANAGER::instance().GetMap(state->mapIndex);
-		if (!map)
+		const auto* geometry = ecs::MapWorld::instance().MapRuntime().GeometryOf(state->mapHandle);
+		if (!geometry)
 		{
 			LOG_ERROR("CDungeon::SpawnRegen(filename={}, once={}) - m_lMapIndex[{}]", filename, once, state->mapIndex);
 			return;
 		}
 
-		regen_do(filename, state->mapIndex, map->m_setting.iBaseX, map->m_setting.iBaseY, dungeon, once);
-	}
-
-	void AddRegen(entt::entity dungeon, LPREGEN regen)
-	{
-		ecs::DungeonState* state = Find(dungeon);
-		if (!state || !regen)
-			return;
-
-		regen->id = state->regenId++;
-		state->regens.push_back(regen);
+		regen_do(filename, state->mapIndex, geometry->baseX, geometry->baseY, dungeon, once);
 	}
 
 	void ClearRegen(entt::entity dungeon)
 	{
-		ecs::DungeonState* state = Find(dungeon);
-		if (!state)
+		if (!Find(dungeon))
 			return;
-
-		for (auto it = state->regens.begin(); it != state->regens.end(); ++it)
-		{
-			LPREGEN regen = *it;
-
-			event_cancel(&regen->event);
-			delete regen;
-		}
-		state->regens.clear();
-	}
-
-	bool IsValidRegen(entt::entity dungeon, LPREGEN regen, size_t regen_id) {
-		ecs::DungeonState* state = Find(dungeon);
-		if (!state)
-			return false;
-
-		auto it = std::find(state->regens.begin(), state->regens.end(), regen);
-		if (it == state->regens.end()) {
-			return false;
-		}
-		LPREGEN found = *it;
-		return (found->id == regen_id);
+		ecs::MapWorld::instance().SpawnRuntime().EraseDungeon(dungeon);
 	}
 
 	void KillAll(entt::entity dungeon)
@@ -926,15 +891,15 @@ namespace DungeonSystem
 		if (!state)
 			return;
 
-		LPSECTREE_MAP map = SECTREE_MANAGER::instance().GetMap(state->mapIndex);
-		if (map == nullptr)
+		const auto map = state->mapHandle;
+		if (!map)
 		{
-			LOG_ERROR("CDungeon: SECTREE_MAP not found for #{}", state->mapIndex);
+			LOG_ERROR("CDungeon: missing handle for map {}", state->mapIndex);
 			return;
 		}
 
-		FKillSectree f;
-		map->for_each(f);
+		KillDungeonCharacter f;
+		ecs::ForEachInMap(g_registry, map, f);
 	}
 
 	void KillAllMonsters(entt::entity dungeon)
@@ -943,15 +908,15 @@ namespace DungeonSystem
 		if (!state)
 			return;
 
-		LPSECTREE_MAP map = SECTREE_MANAGER::instance().GetMap(state->mapIndex);
-		if (map == nullptr)
+		const auto map = state->mapHandle;
+		if (!map)
 		{
-			LOG_ERROR("CDungeon: SECTREE_MAP not found for #{}", state->mapIndex);
+			LOG_ERROR("CDungeon: missing handle for map {}", state->mapIndex);
 			return;
 		}
 
-		FKillMonstersSectree f;
-		map->for_each(f);
+		KillMonsterOrStone f;
+		ecs::ForEachInMap(g_registry, map, f);
 	}
 
 #ifdef __DEFENSE_WAVE__
@@ -961,15 +926,15 @@ namespace DungeonSystem
 		if (!state)
 			return;
 
-		LPSECTREE_MAP map = SECTREE_MANAGER::instance().GetMap(state->mapIndex);
-		if (map == nullptr)
+		const auto map = state->mapHandle;
+		if (!map)
 		{
-			LOG_ERROR("CDungeon: SECTREE_MAP not found for #{}", state->mapIndex);
+			LOG_ERROR("CDungeon: missing handle for map {}", state->mapIndex);
 			return;
 		}
 
-		FKillMonstersHydraSectree f;
-		map->for_each(f);
+		KillHydraMonsterOrStone f;
+		ecs::ForEachInMap(g_registry, map, f);
 	}
 #endif
 
@@ -979,7 +944,7 @@ namespace DungeonSystem
 		if (!state)
 			return;
 
-		LPSECTREE_MAP map = SECTREE_MANAGER::instance().GetMap(state->mapIndex);
+		const auto map = state->mapHandle;
 		if (!map)
 		{
 			LOG_ERROR("cannot find map by index {}", state->mapIndex);
@@ -988,9 +953,10 @@ namespace DungeonSystem
 
 		FExitDungeonLobby f;
 		f.lobby = lobby;
-
-		map->for_each(f);
+		// WarpSet releases dungeon membership synchronously. The last departure
+		// must schedule the completed instance's retirement deadline.
 		state->completed = true;
+		ecs::ForEachInMap(g_registry, map, f);
 	}
 
 	void CmdChat(entt::entity dungeon, const char* msg)
@@ -999,7 +965,7 @@ namespace DungeonSystem
 		if (!state)
 			return;
 
-		LPSECTREE_MAP map = SECTREE_MANAGER::instance().GetMap(state->mapIndex);
+		const auto map = state->mapHandle;
 		if (!map)
 		{
 			LOG_ERROR("cannot find map by index {}", state->mapIndex);
@@ -1007,7 +973,7 @@ namespace DungeonSystem
 		}
 
 		FCmdChat f(msg);
-		map->for_each(f);
+		ecs::ForEachInMap(g_registry, map, f);
 	}
 
 	void Notice(
@@ -1026,7 +992,7 @@ namespace DungeonSystem
 			return;
 
 		LOG_INFO("XXX Dungeon Notice {} {}", static_cast<uint32_t>(dungeon), msg);
-		LPSECTREE_MAP pMap = SECTREE_MANAGER::instance().GetMap(state->mapIndex);
+		const auto pMap = state->mapHandle;
 		if (!pMap)
 		{
 			LOG_ERROR("cannot find map by index {}", state->mapIndex);
@@ -1038,7 +1004,7 @@ namespace DungeonSystem
 		idx, big,
 #endif
 		msg);
-		pMap->for_each(f);
+		ecs::ForEachInMap(g_registry, pMap, f);
 	}
 
 	void JumpAll(entt::entity dungeon, int32_t idx, int32_t x, int32_t y)
@@ -1046,7 +1012,7 @@ namespace DungeonSystem
 		x *= 100;
 		y *= 100;
 
-		LPSECTREE_MAP pMap = SECTREE_MANAGER::instance().GetMap(idx);
+		const auto pMap = ecs::MapHandleForIndex(idx);
 		if (!pMap)
 		{
 			LOG_ERROR("cannot find map by index {}", idx);
@@ -1055,7 +1021,7 @@ namespace DungeonSystem
 
 		FWarpToPosition f(idx, x, y);
 
-		pMap->for_each(f);
+		ecs::ForEachInMap(g_registry, pMap, f);
 	}
 
 #ifdef __DEFENSE_WAVE__
@@ -1097,7 +1063,7 @@ namespace DungeonSystem
 		if (!state)
 			return;
 
-		LPSECTREE_MAP map = SECTREE_MANAGER::instance().GetMap(state->mapIndex);
+		const auto map = state->mapHandle;
 		if (!map)
 		{
 			LOG_ERROR("cannot find map by index {}", state->mapIndex);
@@ -1108,7 +1074,7 @@ namespace DungeonSystem
 		if (ecs::PlayerRuntime::IsValid(mast))
 		{
 			SUpdateMastHp f(ecs::PlayerRuntime::GetHP(mast));
-			map->for_each(f);
+			ecs::ForEachInMap(g_registry, map, f);
 		}
 	}
 
@@ -1118,7 +1084,7 @@ namespace DungeonSystem
 		if (!state)
 			return;
 
-		LPSECTREE_MAP map = SECTREE_MANAGER::instance().GetMap(state->mapIndex);
+		const auto map = state->mapHandle;
 		if (!map)
 		{
 			LOG_ERROR("cannot find map by index {}", state->mapIndex);
@@ -1140,7 +1106,7 @@ namespace DungeonSystem
 			}
 
 			SUpdateMastHp f(ecs::PlayerRuntime::GetHP(mast));
-			map->for_each(f);
+			ecs::ForEachInMap(g_registry, map, f);
 		}
 	}
 #endif
@@ -1148,7 +1114,8 @@ namespace DungeonSystem
 
 entt::entity CDungeonManager::Create(int32_t lOriginalMapIndex)
 {
-	uint32_t lMapIndex = SECTREE_MANAGER::instance().CreatePrivateMap(lOriginalMapIndex);
+	const auto instance = ecs::MapInstances().Create(ecs::MapHandleForIndex(lOriginalMapIndex));
+	const auto lMapIndex = instance.index;
 
 	if (!lMapIndex)
 	{
@@ -1168,11 +1135,12 @@ entt::entity CDungeonManager::Create(int32_t lOriginalMapIndex)
 	state.id = id;
 	state.originalMapIndex = lOriginalMapIndex;
 	state.mapIndex = lMapIndex;
+	state.mapHandle = instance.map;
 
 	DungeonSystem::Initialize(dungeon);
 
 	m_map_pkDungeon.insert(std::make_pair(id, dungeon));
-	m_map_pkMapDungeon.insert(std::make_pair(lMapIndex, dungeon));
+	m_map_pkMapDungeon[lMapIndex] = dungeon;
 
 	return dungeon;
 }
@@ -1188,20 +1156,22 @@ void CDungeonManager::Destroy(DungeonSystem::IdType dungeon_id)
 
 	ecs::DungeonState* state = DungeonSystem::Find(dungeon);
 	const int32_t lMapIndex = state ? state->mapIndex : 0;
+	const auto mapHandle = state ? state->mapHandle : ecs::map::MapHandle{};
 
 	m_map_pkDungeon.erase(dungeon_id);
 
-	if (lMapIndex)
-		m_map_pkMapDungeon.erase(lMapIndex);
+	if (const auto it = m_map_pkMapDungeon.find(lMapIndex); it != m_map_pkMapDungeon.end() && it->second == dungeon)
+		m_map_pkMapDungeon.erase(it);
 
 	// The state and its relations go first: the map drain below would
 	// otherwise re-enter a half-dead instance through the memberships.
 	DungeonSystem::Destroy(dungeon);
 
 	uint32_t server_timer_arg = lMapIndex;
-	quest::CQuestManager::instance().CancelServerTimers(server_timer_arg);
+	const auto currentMap = ecs::MapHandleForIndex(lMapIndex);
+	if (!currentMap || currentMap == mapHandle) quest::CQuestManager::instance().CancelServerTimers(server_timer_arg);
 
-	SECTREE_MANAGER::instance().DestroyPrivateMap(lMapIndex);
+	ecs::MapInstances().Retire(mapHandle);
 }
 
 entt::entity CDungeonManager::Find(DungeonSystem::IdType dungeon_id)
@@ -1225,7 +1195,7 @@ entt::entity CDungeonManager::FindByMapIndex(int32_t lMapIndex)
 	}
 
 	ecs::DungeonState* state = DungeonSystem::Find(it->second);
-	if (!state || state->mapIndex != lMapIndex)
+	if (!state || state->mapIndex != lMapIndex || !ecs::MapInstances().Current(state->mapHandle))
 		return entt::null;
 
 	return it->second;
@@ -1238,4 +1208,42 @@ CDungeonManager::CDungeonManager()
 
 CDungeonManager::~CDungeonManager()
 {
+}
+
+bool TypedDungeonEntryPlan::Dispatch(entt::entity member, int32_t origin) const
+{
+    if (!ecs::PlayerRuntime::IsPC(member) || ecs::PlayerRuntime::GetMapIndex(member) != origin ||
+        !DungeonSystem::IsValid(dungeon))
+        return false;
+    const auto oldWarp = ecs::MovementSystem::GetWarpLocation(member);
+    if (beforeWarp) beforeWarp(member);
+    if (DungeonSystem::Join_Coords(dungeon, member, x, y, origin))
+        return true;
+    if (beforeWarp && g_registry.valid(member))
+        ecs::MovementSystem::SetWarpLocationRaw(member, oldWarp.mapIndex, oldWarp.x, oldWarp.y);
+    return false;
+}
+
+bool TypedDungeonEntryPlan::PublishFree(entt::entity leader) const
+{
+    const auto party = ecs::SocialSystem::GetParty(leader);
+    const auto origin = ecs::PlayerRuntime::GetMapIndex(leader);
+    std::vector<entt::entity> group;
+    auto collect = [&](entt::entity member) { group.push_back(member); };
+    if (party != entt::null) PartySystem::ForEachOnMapMember(party, collect, origin);
+    else collect(leader);
+    bool any = false;
+    bool leaderJoined = false;
+    for (const auto member : group) {
+        if (ecs::SocialSystem::GetParty(member) != party || !Dispatch(member, origin)) continue;
+        if (entered) entered(member);
+        any = true;
+        if (member == leader) leaderJoined = true;
+    }
+    if (any && DungeonSystem::IsValid(dungeon)) {
+        if (party != entt::null) PartySystem::SetDungeon(party, dungeon);
+        if (handedOff) handedOff();
+        if (start && DungeonSystem::IsValid(dungeon)) start();
+    } else if (cancel) cancel();
+    return leaderJoined;
 }

@@ -1,11 +1,14 @@
 #include "stdafx.h"
-#include <Core/Logging.hpp>
+#include "arena.h"
+#include "../ecs/Registry.hpp"
+#include "../ecs/components/social_components.hpp"
+#include "../ecs/services/MapWorld.hpp"
+#include "../ecs/services/MapActivityService.hpp"
 #include "../ecs/systems/PlayerRuntimeSystem.hpp"
 #include "../ecs/systems/PointSystem.hpp"
 #include "../ecs/systems/VisibilitySystem.hpp"
 #include "../ecs/systems/CombatSystem.hpp"
 #include "../ecs/systems/MovementSystem.hpp"
-#include "../ecs/AIHelpers.hpp"
 #include "constants.h"
 #include "config.h"
 #include "packet.h"
@@ -13,1107 +16,425 @@
 #include "buffer_manager.h"
 #include "start_position.h"
 #include "questmanager.h"
-#include "char_interface.hpp"
-#include "char_manager.h"
-#include "../ecs/CharacterAccessors.hpp"
-#include "arena.h"
-
+#include <Core/Logging.hpp>
+#include <cstdarg>
 #include <utility>
 
-CArena::CArena(uint16_t startA_X, uint16_t startA_Y, uint16_t startB_X, uint16_t startB_Y)
-{
-	m_StartPointA.x = startA_X;
-	m_StartPointA.y = startA_Y;
-	m_StartPointA.z = 0;
-
-	m_StartPointB.x = startB_X;
-	m_StartPointB.y = startB_Y;
-	m_StartPointB.z = 0;
-
-	m_ObserverPoint.x = (startA_X + startB_X) / 2;
-	m_ObserverPoint.y = (startA_Y + startB_Y) / 2;
-	m_ObserverPoint.z = 0;
-
-	m_pEvent = nullptr;
-	m_pTimeOutEvent = nullptr;
-
-	Clear();
+namespace {
+using Player = ecs::ArenaState;
+using Handle = ecs::activity::Handle;
+using Payload = ecs::activity::Payload;
+Player* Raw(entt::entity arena) {
+    return g_registry.valid(arena) ? g_registry.try_get<Player>(arena) : nullptr;
 }
-
-void CArena::Clear()
-{
-	m_dwPIDA = 0;
-	m_dwPIDB = 0;
-
-	if (m_pEvent != nullptr)
-	{
-		event_cancel(&m_pEvent);
-	}
-
-	if (m_pTimeOutEvent != nullptr)
-	{
-		event_cancel(&m_pTimeOutEvent);
-	}
-
-	m_dwSetCount = 0;
-	m_dwSetPointOfA = 0;
-	m_dwSetPointOfB = 0;
+ecs::ArenaMapState* MapState(entt::entity map) {
+    return g_registry.valid(map) ? g_registry.try_get<ecs::ArenaMapState>(map) : nullptr;
 }
-
-bool CArenaManager::AddArena(uint32_t mapIdx, uint16_t startA_X, uint16_t startA_Y, uint16_t startB_X, uint16_t startB_Y)
-{
-	CArenaMap *pArenaMap = nullptr;
-
-	if (const auto iter = m_mapArenaMap.find(mapIdx); iter == m_mapArenaMap.end())
-	{
-		pArenaMap = new CArenaMap;
-		m_mapArenaMap.insert(std::make_pair(mapIdx, pArenaMap));
-	}
-	else
-	{
-		pArenaMap = iter->second;
-	}
-
-	if (pArenaMap->AddArena(mapIdx, startA_X, startA_Y, startB_X, startB_Y) == false)
-	{
-		LOG_INFO("CArenaManager::AddArena - AddMap Error MapID: {}", mapIdx);
-		return false;
-	}
-
-	return true;
+bool Current(entt::entity arena, uint64_t revision) {
+    const auto* state = ArenaSystem::Find(arena);
+    return state && state->revision == revision && !state->ending;
 }
-
-bool CArenaMap::AddArena(uint32_t mapIdx, uint16_t startA_X, uint16_t startA_Y, uint16_t startB_X, uint16_t startB_Y)
-{
-	for (auto iter = m_listArena.begin(); iter != m_listArena.end(); ++iter)
-	{
-		if ((CArena*)(*iter)->CheckArea(startA_X, startA_Y, startB_X, startB_Y) == nullptr)
-		{
-			LOG_INFO("CArenaMap::AddArena - Same Start Position set. stA({}, {}) stB({}, {})", startA_X, startA_Y, startB_X, startB_Y);
-			return false;
-		}
-	}
-
-	m_dwMapIndex = mapIdx;
-
-	CArena *pArena = new CArena(startA_X, startA_Y, startB_X, startB_Y);
-	m_listArena.push_back(pArena);
-
-	return true;
+void Cancel(Handle& handle) {
+    const auto old = std::exchange(handle, {});
+    if (auto* world = ecs::MapWorld::instance_ptr()) world->Activities().Cancel(old);
 }
-
-void CArenaManager::Destroy()
-{
-	auto iter = m_mapArenaMap.begin();
-
-	for (; iter != m_mapArenaMap.end(); iter++)
-	{
-		CArenaMap* pArenaMap = iter->second;
-		pArenaMap->Destroy();
-
-		delete pArenaMap;
-	}
-	m_mapArenaMap.clear();
+bool Member(const Player& state, uint32_t pid) { return pid && (pid == state.pidA || pid == state.pidB); }
+std::vector<entt::entity> Arenas(entt::entity map) {
+    const auto* state = MapState(map); return state ? state->arenas : std::vector<entt::entity>{};
 }
-
-void CArenaMap::Destroy()
-{
-	auto iter = m_listArena.begin();
-
-	LOG_INFO("ARENA: ArenaMap will be destroy. mapIndex({})", m_dwMapIndex);
-
-	for (; iter != m_listArena.end(); ++iter)
-	{
-		CArena* pArena = *iter;
-		pArena->EndDuel();
-
-		delete pArena;
-	}
-	m_listArena.clear();
-}
-
-bool CArena::CheckArea(uint16_t startA_X, uint16_t startA_Y, uint16_t startB_X, uint16_t startB_Y)
-{
-	if (std::cmp_equal(m_StartPointA.x, startA_X) && std::cmp_equal(m_StartPointA.y, startA_Y) &&
-		std::cmp_equal(m_StartPointB.x, startB_X) && std::cmp_equal(m_StartPointB.y, startB_Y))
-		return false;
-	return true;
-}
-
-void CArenaManager::SendArenaMapListTo(entt::entity character)
-{
-	for (auto iter = m_mapArenaMap.begin(); iter != m_mapArenaMap.end(); ++iter)
-	{
-		CArenaMap* pArena = iter->second;
-		pArena->SendArenaMapListTo(character, (iter->first));
-	}
-}
-
-void CArenaMap::SendArenaMapListTo(entt::entity character, uint32_t mapIdx)
-{
-	if (character == entt::null) return;
-
-	for (auto iter = m_listArena.begin(); iter != m_listArena.end(); ++iter)
-	{
-		ecs::ChatSystem::Send(character, CHAT_TYPE_INFO, "ArenaMapInfo Map: %d stA(%d, %d) stB(%d, %d)", mapIdx,
-				(*iter)->GetStartPointA().x, (*iter)->GetStartPointA().y,
-				(*iter)->GetStartPointB().x, (*iter)->GetStartPointB().y);
-	}
-}
-
-bool CArenaManager::StartDuel(entt::entity charFrom, entt::entity charTo, int nSetPoint, int nMinute)
-{
-	if (!ecs::PlayerRuntime::IsPC(charFrom) || !ecs::PlayerRuntime::IsPC(charTo)) return false;
-
-	for (auto iter = m_mapArenaMap.begin(); iter != m_mapArenaMap.end(); ++iter)
-	{
-		CArenaMap* pArenaMap = iter->second;
-		if (pArenaMap->StartDuel(charFrom, charTo, nSetPoint, nMinute) == true)
-		{
-			return true;
-		}
-	}
-
-	return false;
-}
-
-bool CArenaMap::StartDuel(entt::entity charFrom, entt::entity charTo, int nSetPoint, int nMinute)
-{
-	for (auto iter = m_listArena.begin(); iter != m_listArena.end(); ++iter)
-	{
-		CArena* pArena = *iter;
-		if (pArena->IsEmpty() == true)
-		{
-			return pArena->StartDuel(charFrom, charTo, nSetPoint, nMinute);
-		}
-	}
-
-	return false;
-}
-
-EVENTINFO(TArenaEventInfo)
-{
-	CArena *pArena;
-	uint8_t state;
-
-	TArenaEventInfo()
-	: pArena(nullptr)
-	, state(0)
-	{
-	}
-};
-
-EVENTFUNC(ready_to_start_event)
-{
-	if (event == nullptr)
-		return 0;
-
-	if (event->info == nullptr)
-		return 0;
-
-	auto info = dynamic_cast<TArenaEventInfo*>(event->info);
-
-	if ( info == nullptr)
-	{
-		LOG_ERROR("ready_to_start_event> <Factor> Null pointer");
-		return 0;
-	}
-
-	CArena* pArena = info->pArena;
-
-	if (pArena == nullptr)
-	{
-		LOG_ERROR("ARENA: Arena start event info is null.");
-		return 0;
-	}
-
-	const entt::entity chAEntity = pArena->GetPlayerA();
-
-	const entt::entity chBEntity = pArena->GetPlayerB();
-
-
-	if (chAEntity == entt::null || chBEntity == entt::null)
-	{
-		LOG_ERROR("ARENA: Player err in event func ready_start_event");
-
-		if (chAEntity != entt::null)
-		{
+void Notice(entt::entity arena, uint64_t revision, entt::entity first, entt::entity second, uint32_t text, uint32_t observerText = 0) {
 #ifdef TEXTS_IMPROVEMENT
-			ecs::ChatSystem::SendNew(chAEntity, CHAT_TYPE_INFO, 299, "");
+    if (Current(arena, revision) && ecs::PlayerRuntime::IsPC(first)) ecs::ChatSystem::SendNew(first, CHAT_TYPE_INFO, text, "");
+    if (Current(arena, revision) && ecs::PlayerRuntime::IsPC(second)) ecs::ChatSystem::SendNew(second, CHAT_TYPE_INFO, text, "");
+    if (Current(arena, revision)) ArenaSystem::SendChatPacketToObserver(arena, CHAT_TYPE_INFO, observerText ? observerText : text, "");
 #endif
-			LOG_INFO("ARENA: Oppernent is disappered. MyPID({}) OppPID({})", pArena->GetPlayerAPID(), pArena->GetPlayerBPID());
-		}
-
-		if (chBEntity != entt::null)
-		{
+}
+void DuelPacket(entt::entity player, entt::entity opponent) {
+    if (!ecs::PlayerRuntime::IsPC(player)) return;
+    auto* desc = ecs::PlayerRuntime::GetDesc(player); if (!desc) return;
+    TPacketGCDuelStart packet{}; packet.header = HEADER_GC_DUEL_START;
+    packet.wSize = sizeof(packet) + (ecs::PlayerRuntime::IsPC(opponent) ? sizeof(uint32_t) : 0);
+    TEMP_BUFFER buffer; buffer.write(&packet, sizeof(packet));
+    if (ecs::PlayerRuntime::IsPC(opponent)) {
+        const auto vid = ecs::PlayerRuntime::GetPacketVID(opponent); buffer.write(&vid, sizeof(vid));
+    }
+    desc->Packet(buffer.read_peek(), buffer.size());
+}
+void Heal(entt::entity player) {
+    if (!ecs::PlayerRuntime::IsPC(player)) return;
+    ecs::PointSystem::Change(player, POINT_HP, ecs::PointSystem::GetMaxHP(player) - ecs::PointSystem::Get(player, POINT_HP));
+    if (!ecs::PlayerRuntime::IsPC(player)) return;
+    ecs::PointSystem::Change(player, POINT_SP, ecs::PointSystem::GetMaxSP(player) - ecs::PointSystem::Get(player, POINT_SP));
+}
+void Restore(entt::entity player) {
+    if (!ecs::PlayerRuntime::IsPC(player)) return;
+    ecs::PlayerRuntime::StartRecoveryEvent(player);
+    if (!ecs::PlayerRuntime::IsPC(player)) return;
+    ecs::PlayerRuntime::SetPosition(player, POS_STANDING);
+    Heal(player);
+}
+void Return(entt::entity player, bool observer) {
+    if (!ecs::PlayerRuntime::IsPC(player)) return;
+    const auto empire = ecs::PlayerRuntime::GetEmpire(player);
+    ecs::PlayerRuntime::SetArena(player, entt::null);
+    if (!ecs::PlayerRuntime::IsPC(player)) return;
+    ecs::PlayerRuntime::SetArenaObserverMode(player, false);
+    if (!observer) {
+        CombatSystem::SetPKMode(player, PK_MODE_PEACE);
+        Restore(player);
+    }
+    if (ecs::PlayerRuntime::IsPC(player))
+        ecs::MovementSystem::WarpSet(player, ARENA_RETURN_POINT_X(empire), ARENA_RETURN_POINT_Y(empire));
+}
+int64_t Ready(Handle token, const Payload& payload) {
+    const auto arena = payload.owner;
+    const auto* state = ArenaSystem::Find(arena);
+    if (!state || state->step != token || state->ending) return 0;
+    const auto revision = state->revision;
+    const auto a = ArenaSystem::GetPlayerA(arena), b = ArenaSystem::GetPlayerB(arena);
+    if (!ecs::PlayerRuntime::IsPC(a) || !ecs::PlayerRuntime::IsPC(b)) {
+        Notice(arena, revision, a, b, 299, 706); ArenaSystem::EndDuel(arena); return 0;
+    }
+    const auto phase = payload.values[0];
+    if (phase == 2) { ArenaSystem::EndDuel(arena); return 0; }
+    if (phase == 0) {
+        ecs::PlayerRuntime::SetArena(a, arena);
+        if (!Current(arena, revision)) return 0;
+        ecs::PlayerRuntime::SetArena(b, arena);
+        const int count = static_cast<int>(quest::CQuestManager::instance().GetEventFlag("arena_potion_limit_count"));
+        for (auto player : {a, b}) {
+            if (!Current(arena, revision) || !ecs::PlayerRuntime::IsPC(player)) return 0;
+            if (count <= 10000) ecs::PlayerRuntime::SetPotionLimit(player, count);
 #ifdef TEXTS_IMPROVEMENT
-			ecs::ChatSystem::SendNew(chBEntity, CHAT_TYPE_INFO, 299, "");
+            if (ecs::PlayerRuntime::IsPC(player)) ecs::ChatSystem::SendNew(player, CHAT_TYPE_INFO, count > 10000 ? 348 : 349, count > 10000 ? "" : "%d", count);
 #endif
-			LOG_INFO("ARENA: Oppernent is disappered. MyPID({}) OppPID({})", pArena->GetPlayerBPID(), pArena->GetPlayerAPID());
-		}
-
+        }
+        Notice(arena, revision, a, b, 222);
+        if (!Current(arena, revision)) return 0;
+        auto values = payload.values; values[0] = 1;
+        ecs::MapWorld::instance().Activities().SetValues(token, values);
+        return PASSES_PER_SEC(10);
+    }
+    if (phase == 3) {
+        const auto aPoint = state->startA, bPoint = state->startB;
+        for (const auto& pair : {std::pair{a, aPoint}, std::pair{b, bPoint}}) {
+            if (!Current(arena, revision) || !ecs::PlayerRuntime::IsPC(pair.first)) return 0;
+            ecs::MovementSystem::Show(pair.first, ecs::PlayerRuntime::GetMapIndex(pair.first), pair.second.x * 100, pair.second.y * 100);
+            if (!Current(arena, revision) || !ecs::PlayerRuntime::IsPC(pair.first)) return 0;
+            if (auto* desc = ecs::PlayerRuntime::GetDesc(pair.first)) desc->SetPhase(PHASE_GAME);
+            Restore(pair.first);
+            if (!Current(arena, revision)) return 0;
+            if (ecs::PlayerRuntime::IsPC(pair.first)) ecs::VisibilitySystem::Reencode(pair.first);
+        }
+    } else if (phase != 1) { ArenaSystem::EndDuel(arena); return 0; }
+    Notice(arena, revision, a, b, 301);
+    if (!Current(arena, revision)) return 0;
+    DuelPacket(a, b);
+    if (!Current(arena, revision)) return 0;
+    DuelPacket(b, a);
+    if (auto* current = Raw(arena); current && current->step == token) current->step = {};
+    return 0;
+}
+int64_t Timeout(Handle token, const Payload& payload) {
+    const auto arena = payload.owner;
+    const auto* state = ArenaSystem::Find(arena);
+    if (!state || state->timeout != token || state->ending) return 0;
+    if (payload.values[0]) { ArenaSystem::EndDuel(arena); return 0; }
+    const auto revision = state->revision;
+    const auto a = ArenaSystem::GetPlayerA(arena), b = ArenaSystem::GetPlayerB(arena);
+    if (!ecs::PlayerRuntime::IsPC(a) || !ecs::PlayerRuntime::IsPC(b)) {
+        Notice(arena, revision, a, b, 299, 706); ArenaSystem::EndDuel(arena); return 0;
+    }
+    Notice(arena, revision, a, b, 224);
+    if (!Current(arena, revision)) return 0;
+    DuelPacket(a, entt::null);
+    if (!Current(arena, revision)) return 0;
+    DuelPacket(b, entt::null);
+    if (!Current(arena, revision)) return 0;
+    auto values = payload.values; values[0] = 1;
+    ecs::MapWorld::instance().Activities().SetValues(token, values);
+    return PASSES_PER_SEC(10);
+}
+Handle Schedule(entt::entity arena, int phase, int64_t delay, bool timeout = false) {
+    const auto* state = ArenaSystem::Find(arena); if (!state) return {};
+    Payload payload; payload.map = state->map; payload.owner = arena; payload.kind = timeout ? 2 : 1; payload.values[0] = phase;
+    return ecs::MapWorld::instance().Activities().Schedule(std::move(payload), ecs::MapActivityDeadline(delay), timeout ? Timeout : Ready);
+}
+}
+namespace ArenaSystem {
+ecs::ArenaState* Find(entt::entity arena) {
+    auto* state = Raw(arena); if (!state) return nullptr;
+    if (!MapState(state->arenaMap)) return nullptr;
+    if (state->map) {
+        auto* world = ecs::MapWorld::instance_ptr();
+        if (!world || !world->MapRuntime().Valid(state->map) || world->MapRuntime().IsDraining(state->map)) {
+            if (state->pidA || state->pidB || !state->observers.empty() || state->ending) return nullptr;
+            Cancel(state->step); Cancel(state->timeout);
+            state->map = {}; ++state->revision;
+        }
+    }
+    return state;
+}
+bool IsLive(entt::entity arena) { return Find(arena) != nullptr; }
+entt::entity GetPlayerA(entt::entity arena) {
+    const auto* state = Find(arena); return state && state->pidA ? CHARACTER_MANAGER::instance().FindEntityByPID(state->pidA) : entt::null;
+}
+entt::entity GetPlayerB(entt::entity arena) {
+    const auto* state = Find(arena); return state && state->pidB ? CHARACTER_MANAGER::instance().FindEntityByPID(state->pidB) : entt::null;
+}
+bool StartDuel(entt::entity arena, entt::entity from, entt::entity to, int sets, int minutes) {
+    auto* state = Find(arena);
+    if (!state || state->ending || state->pidA || state->pidB || from == to ||
+        !ecs::PlayerRuntime::IsPC(from) || !ecs::PlayerRuntime::IsPC(to) || sets < 1 || minutes < 1) return false;
+    const auto map = ecs::MapWorld::instance().MapRuntime().Find(state->mapIndex);
+    if (!map || ecs::MapWorld::instance().MapRuntime().IsDraining(map)) return false;
+    state->map = map; state->pidA = ecs::PlayerRuntime::GetPlayerID(from); state->pidB = ecs::PlayerRuntime::GetPlayerID(to);
+    state->setCount = static_cast<uint32_t>(sets); state->scoreA = state->scoreB = 0;
+    const auto revision = ++state->revision; const auto first = state->startA, second = state->startB;
+    Cancel(state->step); Cancel(state->timeout);
+    ecs::MovementSystem::WarpSet(from, first.x * 100, first.y * 100);
+    if (!Current(arena, revision)) return false;
+    ecs::MovementSystem::WarpSet(to, second.x * 100, second.y * 100);
+    if (!Current(arena, revision)) return false;
+    state = Find(arena); state->step = Schedule(arena, 0, PASSES_PER_SEC(10));
+    state->timeout = Schedule(arena, 0, int64_t(minutes) * 60 * std::max(1, passes_per_sec), true);
+    if (!state->step || !state->timeout) { EndDuel(arena); return false; }
+    Heal(from); if (!Current(arena, revision)) return false; Heal(to);
+    return Current(arena, revision);
+}
+void EndDuel(entt::entity arena) {
+    auto* state = Raw(arena); if (!state || state->ending) return;
+    const auto snapshot = *state;
+    state->ending = true; const auto endingRevision=++state->revision;
+    Cancel(state->step); Cancel(state->timeout);
+    state->pidA = state->pidB = state->setCount = state->scoreA = state->scoreB = 0;
+    state->observers.clear();
+    const auto* world = ecs::MapWorld::instance_ptr();
+    const auto mapCurrent = [&] {
+        const auto* current=Raw(arena);
+        return current&&current->ending&&current->revision==endingRevision&&world&&
+            world->MapRuntime().Valid(snapshot.map)&&!world->MapRuntime().IsDraining(snapshot.map);
+    };
+    if (mapCurrent()) {
+        const auto a = snapshot.pidA ? CHARACTER_MANAGER::instance().FindEntityByPID(snapshot.pidA) : entt::null;
+        const auto b = snapshot.pidB ? CHARACTER_MANAGER::instance().FindEntityByPID(snapshot.pidB) : entt::null;
+        Return(a, false); if(mapCurrent())Return(b, false);
+        for (const auto& [pid, registered] : snapshot.observers) {
+            if(!mapCurrent())break;
+            // A registered observer is a full entity generation. Pending warps may
+            // resolve their PID, but must have the matching controller relation.
+            const auto observer = registered == entt::null ? ecs::PlayerRuntime::FindByPlayerID(pid) : registered;
+            if (ecs::PlayerRuntime::IsPC(observer) && ecs::PlayerRuntime::GetArena(observer) == arena) Return(observer, true);
+        }
+    }
+    {
+        // Retirement owns ejection. Never look up old PIDs or warp players from
+        // a replacement map, and detach relations before this arena can rebind.
+        std::vector<entt::entity> detached;
+        for (auto [actor, membership] : g_registry.view<ecs::ArenaMembership>().each()) {
+            if (membership.arena == arena) { membership.arena = entt::null; detached.push_back(actor); }
+        }
+        for (const auto actor : detached)
+            if (ecs::PlayerRuntime::IsPC(actor)) ecs::PlayerRuntime::SetArenaObserverMode(actor, false);
+    }
+    if (auto* current = Raw(arena);current&&current->revision==endingRevision) current->ending = false;
+}
+bool CanAttack(entt::entity arena, uint32_t first, uint32_t second) {
+    const auto* state = Find(arena); return state && first && second && first != second &&
+        ((state->pidA == first && state->pidB == second) || (state->pidA == second && state->pidB == first));
+}
+bool OnDead(entt::entity arena, uint32_t killer, uint32_t victim) {
+    auto* state = Find(arena);
+    if (!state || state->ending || state->resolvingRound || !CanAttack(arena, killer, victim)) return false;
+    state->resolvingRound = true;
+    struct Guard { entt::entity arena; ~Guard() { if (auto* s = Raw(arena)) s->resolvingRound = false; } } guard{arena};
+    const auto revision = state->revision;
+    const auto a = GetPlayerA(arena), b = GetPlayerB(arena);
+    bool restart = false;
+    if (ecs::PlayerRuntime::IsPC(a) && ecs::PlayerRuntime::IsPC(b)) {
+        auto& score = state->pidA == killer ? state->scoreA : state->scoreB;
+        restart = ++score < state->setCount;
+        const auto winner = state->pidA == killer ? a : b;
 #ifdef TEXTS_IMPROVEMENT
-		pArena->SendChatPacketToObserver(CHAT_TYPE_NOTICE, 706, "");
+        const auto name = std::string(ecs::PlayerRuntime::GetName(winner));
+        const auto text = restart ? 110 : 109;
+        if (Current(arena, revision)) ecs::ChatSystem::SendNew(a, CHAT_TYPE_INFO, text, "%s", name.c_str());
+        if (Current(arena, revision) && ecs::PlayerRuntime::IsPC(b)) ecs::ChatSystem::SendNew(b, CHAT_TYPE_INFO, text, "%s", name.c_str());
+        if (Current(arena, revision)) SendChatPacketToObserver(arena, CHAT_TYPE_NOTICE, text, "%s", name.c_str());
+        if (restart && Current(arena, revision) && ecs::PlayerRuntime::IsPC(a) && ecs::PlayerRuntime::IsPC(b)) {
+            const auto nameA = std::string(ecs::PlayerRuntime::GetName(a)), nameB = std::string(ecs::PlayerRuntime::GetName(b));
+            const auto pidA = state->pidA, pidB = state->pidB;
+            ecs::ChatSystem::SendNew(a, CHAT_TYPE_INFO, 709, "%s#%d#%s#%d", nameA.c_str(), pidA, nameB.c_str(), pidB);
+            if (Current(arena, revision) && ecs::PlayerRuntime::IsPC(b)) ecs::ChatSystem::SendNew(b, CHAT_TYPE_INFO, 709, "%s#%d#%s#%d", nameA.c_str(), pidA, nameB.c_str(), pidB);
+            if (Current(arena, revision)) SendChatPacketToObserver(arena, CHAT_TYPE_NOTICE, 709, "%s#%d#%s#%d", nameA.c_str(), pidA, nameB.c_str(), pidB);
+        }
 #endif
-		pArena->EndDuel();
-		return 0;
-	}
-
-	switch (info->state)
-	{
-		case 0:
-			{
-				ecs::PlayerRuntime::SetArena(chAEntity, pArena);
-				ecs::PlayerRuntime::SetArena(chBEntity, pArena);
-
-				int count = quest::CQuestManager::instance().GetEventFlag("arena_potion_limit_count");
-
-				if (count > 10000)
-				{
+        if (!Current(arena, revision)) return true;
+        const auto potion = static_cast<int>(quest::CQuestManager::instance().GetEventFlag("arena_potion_limit_count"));
+        if (ecs::PlayerRuntime::IsPC(a)) ecs::PlayerRuntime::SetPotionLimit(a, potion);
+        if (Current(arena, revision) && ecs::PlayerRuntime::IsPC(b)) ecs::PlayerRuntime::SetPotionLimit(b, potion);
+    } else {
 #ifdef TEXTS_IMPROVEMENT
-					ecs::ChatSystem::SendNew(chAEntity, CHAT_TYPE_INFO, 348, "");
-					ecs::ChatSystem::SendNew(chBEntity, CHAT_TYPE_INFO, 348, "");
+        if (Current(arena, revision)) SendChatPacketToObserver(arena, CHAT_TYPE_NOTICE,
+            !ecs::PlayerRuntime::IsPC(a) && !ecs::PlayerRuntime::IsPC(b) ? 707 : 708, "");
 #endif
-				}
-				else
-				{
-					ecs::PlayerRuntime::SetPotionLimit(chAEntity, count);
-					ecs::PlayerRuntime::SetPotionLimit(chBEntity, count);
+    }
+    Notice(arena, revision, a, b, restart ? 221 : 223);
+    if (!Current(arena, revision)) return true;
+    state = Find(arena); Cancel(state->step); state->step = Schedule(arena, restart ? 3 : 2, PASSES_PER_SEC(10));
+    return true;
+}
+void RemoveObserver(entt::entity arena, uint32_t pid) { if (auto* state = Find(arena)) state->observers.erase(pid); }
+void OnDisconnect(entt::entity arena, uint32_t pid) {
+    const auto* state = Find(arena); if (!state) return;
+    if (Member(*state, pid)) {
 #ifdef TEXTS_IMPROVEMENT
-					ecs::ChatSystem::SendNew(chAEntity, CHAT_TYPE_INFO, 349, "%d", count);
-					ecs::ChatSystem::SendNew(chBEntity, CHAT_TYPE_INFO, 349, "%d", count);
+        const auto other = state->pidA == pid ? GetPlayerB(arena) : GetPlayerA(arena);
+        if (ecs::PlayerRuntime::IsPC(other)) ecs::ChatSystem::SendNew(other, CHAT_TYPE_INFO, 232, "");
 #endif
-				}
-
+        EndDuel(arena);
+    } else RemoveObserver(arena, pid);
+}
+void SendPacketToObserver(entt::entity arena, const void* data, int size) {
+    const auto* state = Find(arena); if (!state) return;
+    const auto revision = state->revision; const auto observers = state->observers;
+    for (const auto& [pid, observer] : observers) {
+        if (!Current(arena, revision)) break;
+        const auto* current = Find(arena);
+        const auto found = current->observers.find(pid);
+        if (found == current->observers.end() || found->second != observer || !ecs::PlayerRuntime::IsPC(observer)) continue;
+        if (auto* desc = ecs::PlayerRuntime::GetDesc(observer)) desc->Packet(data, size);
+    }
+}
 #ifdef TEXTS_IMPROVEMENT
-				ecs::ChatSystem::SendNew(chAEntity, CHAT_TYPE_INFO, 222, "");
-				ecs::ChatSystem::SendNew(chBEntity, CHAT_TYPE_INFO, 222, "");
-				pArena->SendChatPacketToObserver(CHAT_TYPE_INFO, 222, "");
-#endif
-
-				info->state++;
-				return PASSES_PER_SEC(10);
-			}
-			break;
-
-		case 1:
-			{
-#ifdef TEXTS_IMPROVEMENT
-				ecs::ChatSystem::SendNew(chAEntity, CHAT_TYPE_INFO, 301, "");
-				ecs::ChatSystem::SendNew(chBEntity, CHAT_TYPE_INFO, 301, "");
-				pArena->SendChatPacketToObserver(CHAT_TYPE_INFO, 301, "");
-#endif
-				TPacketGCDuelStart duelStart;
-				duelStart.header = HEADER_GC_DUEL_START;
-				duelStart.wSize = sizeof(TPacketGCDuelStart) + 4;
-
-				uint32_t dwOppList[8];
-
-				dwOppList[0] = ecs::PlayerRuntime::GetPacketVID(chBEntity);
-				TEMP_BUFFER buf;
-
-				buf.write(&duelStart, sizeof(TPacketGCDuelStart));
-				buf.write(&dwOppList[0], 4);
-				ecs::PlayerRuntime::GetDesc(chAEntity)->Packet(buf.read_peek(), buf.size());
-
-
-				dwOppList[0] = ecs::PlayerRuntime::GetPacketVID(chAEntity);
-				TEMP_BUFFER buf2;
-
-				buf2.write(&duelStart, sizeof(TPacketGCDuelStart));
-				buf2.write(&dwOppList[0], 4);
-				ecs::PlayerRuntime::GetDesc(chBEntity)->Packet(buf2.read_peek(), buf2.size());
-
-				return 0;
-			}
-			break;
-
-		case 2:
-			{
-				pArena->EndDuel();
-				return 0;
-			}
-			break;
-
-		case 3:
-			{
-				ecs::MovementSystem::Show(chAEntity, ecs::PlayerRuntime::GetMapIndex(chAEntity), pArena->GetStartPointA().x * 100, pArena->GetStartPointA().y * 100);
-				ecs::MovementSystem::Show(chBEntity, ecs::PlayerRuntime::GetMapIndex(chBEntity), pArena->GetStartPointB().x * 100, pArena->GetStartPointB().y * 100);
-
-				ecs::PlayerRuntime::GetDesc(chAEntity)->SetPhase(PHASE_GAME);
-				ecs::PlayerRuntime::StartRecoveryEvent(chAEntity);
-				ecs::PlayerRuntime::SetPosition(chAEntity, POS_STANDING);
-				ecs::PointSystem::Change(chAEntity, POINT_HP, ecs::PointSystem::GetMaxHP(chAEntity) - ecs::PointSystem::Get(chAEntity, POINT_HP));
-				ecs::PointSystem::Change(chAEntity, POINT_SP, ecs::PointSystem::GetMaxSP(chAEntity) - ecs::PointSystem::Get(chAEntity, POINT_SP));
-				ecs::VisibilitySystem::Reencode(chAEntity);
-
-				ecs::PlayerRuntime::GetDesc(chBEntity)->SetPhase(PHASE_GAME);
-				ecs::PlayerRuntime::StartRecoveryEvent(chBEntity);
-				ecs::PlayerRuntime::SetPosition(chBEntity, POS_STANDING);
-				ecs::PointSystem::Change(chBEntity, POINT_HP, ecs::PointSystem::GetMaxHP(chBEntity) - ecs::PointSystem::Get(chBEntity, POINT_HP));
-				ecs::PointSystem::Change(chBEntity, POINT_SP, ecs::PointSystem::GetMaxSP(chBEntity) - ecs::PointSystem::Get(chBEntity, POINT_SP));
-				ecs::VisibilitySystem::Reencode(chBEntity);
-
-				TEMP_BUFFER buf;
-				TEMP_BUFFER buf2;
-				uint32_t dwOppList[8];
-				TPacketGCDuelStart duelStart;
-				duelStart.header = HEADER_GC_DUEL_START;
-				duelStart.wSize = sizeof(TPacketGCDuelStart) + 4;
-
-				dwOppList[0] = ecs::PlayerRuntime::GetPacketVID(chBEntity);
-				buf.write(&duelStart, sizeof(TPacketGCDuelStart));
-				buf.write(&dwOppList[0], 4);
-				ecs::PlayerRuntime::GetDesc(chAEntity)->Packet(buf.read_peek(), buf.size());
-
-				dwOppList[0] = ecs::PlayerRuntime::GetPacketVID(chAEntity);
-				buf2.write(&duelStart, sizeof(TPacketGCDuelStart));
-				buf2.write(&dwOppList[0], 4);
-				ecs::PlayerRuntime::GetDesc(chBEntity)->Packet(buf2.read_peek(), buf2.size());
-
-#ifdef TEXTS_IMPROVEMENT
-				ecs::ChatSystem::SendNew(chAEntity, CHAT_TYPE_INFO, 301, "");
-				ecs::ChatSystem::SendNew(chBEntity, CHAT_TYPE_INFO, 301, "");
-				pArena->SendChatPacketToObserver(CHAT_TYPE_INFO, 301, "");
-#endif
-				pArena->ClearEvent();
-
-				return 0;
-			}
-			break;
-
-		default:
-			{
-#ifdef TEXTS_IMPROVEMENT
-				pArena->SendChatPacketToObserver(CHAT_TYPE_INFO, 707, "");
-#endif
-				LOG_INFO("ARENA: Something wrong in event func. info->state({})", info->state);
-
-				pArena->EndDuel();
-
-				return 0;
-			}
-	}
-}
-
-EVENTFUNC(duel_time_out)
-{
-	if (event == nullptr) return 0;
-	if (event->info == nullptr) return 0;
-
-	auto info = dynamic_cast<TArenaEventInfo*>(event->info);
-
-	if ( info == nullptr)
-	{
-		LOG_ERROR("duel_time_out> <Factor> Null pointer");
-		return 0;
-	}
-
-	CArena* pArena = info->pArena;
-
-	if (pArena == nullptr)
-	{
-		LOG_ERROR("ARENA: Time out event error");
-		return 0;
-	}
-
-	const entt::entity chAEntity = pArena->GetPlayerA();
-
-	const entt::entity chBEntity = pArena->GetPlayerB();
-
-
-	if (chAEntity == entt::null || chBEntity == entt::null)
-	{
-		if (chAEntity != entt::null)
-		{
-#ifdef TEXTS_IMPROVEMENT
-			ecs::ChatSystem::SendNew(chAEntity, CHAT_TYPE_INFO, 299, "");
-#endif
-			LOG_INFO("ARENA: Oppernent is disappered. MyPID({}) OppPID({})", pArena->GetPlayerAPID(), pArena->GetPlayerBPID());
-		}
-
-		if (chBEntity != entt::null)
-		{
-#ifdef TEXTS_IMPROVEMENT
-			ecs::ChatSystem::SendNew(chBEntity, CHAT_TYPE_INFO, 299, "");
-#endif
-			LOG_INFO("ARENA: Oppernent is disappered. MyPID({}) OppPID({})", pArena->GetPlayerBPID(), pArena->GetPlayerAPID());
-		}
-
-#ifdef TEXTS_IMPROVEMENT
-		pArena->SendChatPacketToObserver(CHAT_TYPE_NOTICE, 706, "");
-#endif
-		pArena->EndDuel();
-		return 0;
-	}
-	else
-	{
-		switch (info->state)
-		{
-			case 0:
-#ifdef TEXTS_IMPROVEMENT
-				ecs::ChatSystem::SendNew(chAEntity, CHAT_TYPE_INFO, 224, "");
-				ecs::ChatSystem::SendNew(chBEntity, CHAT_TYPE_INFO, 224, "");
-				pArena->SendChatPacketToObserver(CHAT_TYPE_INFO, 224, "");
-#endif
-
-				TPacketGCDuelStart duelStart;
-				duelStart.header = HEADER_GC_DUEL_START;
-				duelStart.wSize = sizeof(TPacketGCDuelStart);
-
-				ecs::PlayerRuntime::GetDesc(chAEntity)->Packet(&duelStart, sizeof(TPacketGCDuelStart));
-				ecs::PlayerRuntime::GetDesc(chAEntity)->Packet(&duelStart, sizeof(TPacketGCDuelStart));
-
-				info->state++;
-
-				LOG_INFO("ARENA: Because of time over, duel is end. PIDA({}) vs PIDB({})", pArena->GetPlayerAPID(), pArena->GetPlayerBPID());
-
-				return PASSES_PER_SEC(10);
-				break;
-
-			case 1:
-				pArena->EndDuel();
-				break;
-		}
-	}
-
-	return 0;
-}
-
-bool CArena::StartDuel(entt::entity charFrom, entt::entity charTo, int nSetPoint, int nMinute)
-{
-	this->m_dwPIDA = ecs::PlayerRuntime::GetPlayerID(charFrom);
-	this->m_dwPIDB = ecs::PlayerRuntime::GetPlayerID(charTo);
-	this->m_dwSetCount = nSetPoint;
-
-	ecs::MovementSystem::WarpSet(charFrom, GetStartPointA().x * 100, GetStartPointA().y * 100);
-	ecs::MovementSystem::WarpSet(charTo, GetStartPointB().x * 100, GetStartPointB().y * 100);
-
-	if (m_pEvent != nullptr) {
-		event_cancel(&m_pEvent);
-	}
-
-	TArenaEventInfo* info = AllocEventInfo<TArenaEventInfo>();
-
-	info->pArena = this;
-	info->state = 0;
-
-	m_pEvent = event_create(ready_to_start_event, info, PASSES_PER_SEC(10));
-
-	if (m_pTimeOutEvent != nullptr) {
-		event_cancel(&m_pTimeOutEvent);
-	}
-
-	info = AllocEventInfo<TArenaEventInfo>();
-
-	info->pArena = this;
-	info->state = 0;
-
-	m_pTimeOutEvent = event_create(duel_time_out, info, PASSES_PER_SEC(nMinute*60));
-
-	ecs::PointSystem::Change(charFrom, POINT_HP, ecs::PointSystem::GetMaxHP(charFrom) - ecs::PointSystem::Get(charFrom, POINT_HP));
-	ecs::PointSystem::Change(charFrom, POINT_SP, ecs::PointSystem::GetMaxSP(charFrom) - ecs::PointSystem::Get(charFrom, POINT_SP));
-
-	ecs::PointSystem::Change(charTo, POINT_HP, ecs::PointSystem::GetMaxHP(charTo) - ecs::PointSystem::Get(charTo, POINT_HP));
-	ecs::PointSystem::Change(charTo, POINT_SP, ecs::PointSystem::GetMaxSP(charTo) - ecs::PointSystem::Get(charTo, POINT_SP));
-
-	LOG_INFO("ARENA: Start Duel with PID_A({}) vs PID_B({})", GetPlayerAPID(), GetPlayerBPID());
-	return true;
-}
-
-void CArenaManager::EndAllDuel()
-{
-	for (auto iter = m_mapArenaMap.begin(); iter != m_mapArenaMap.end(); ++iter)
-	{
-		CArenaMap *pArenaMap = iter->second;
-		if (pArenaMap != nullptr)
-			pArenaMap->EndAllDuel();
-	}
-
-	return;
-}
-
-void CArenaMap::EndAllDuel()
-{
-	for (auto iter = m_listArena.begin(); iter != m_listArena.end(); ++iter)
-	{
-		CArena *pArena = *iter;
-		if (pArena != nullptr)
-			pArena->EndDuel();
-	}
-}
-
-bool CArenaManager::IsLiveArena(const CArena* arena)
-{
-	if (arena == nullptr)
-		return false;
-
-	for (const auto& row : m_mapArenaMap)
-	{
-		const CArenaMap* pArenaMap = row.second;
-
-		if (pArenaMap == nullptr)
-			continue;
-
-		for (const CArena* pArena : pArenaMap->m_listArena)
-		{
-			if (pArena == arena)
-				return true;
-		}
-	}
-
-	return false;
-}
-
-void CArena::EndDuel()
-{
-	if (m_pEvent != nullptr) {
-		event_cancel(&m_pEvent);
-	}
-	if (m_pTimeOutEvent != nullptr) {
-		event_cancel(&m_pTimeOutEvent);
-	}
-
-	const entt::entity playerAEntity = GetPlayerA();
-
-	const entt::entity playerBEntity = GetPlayerB();
-
-
-	if (playerAEntity != entt::null)
-	{
-		CombatSystem::SetPKMode(playerAEntity, PK_MODE_PEACE);
-		ecs::PlayerRuntime::StartRecoveryEvent(playerAEntity);
-		ecs::PlayerRuntime::SetPosition(playerAEntity, POS_STANDING);
-		ecs::PointSystem::Change(playerAEntity, POINT_HP, ecs::PointSystem::GetMaxHP(playerAEntity) - ecs::PointSystem::Get(playerAEntity, POINT_HP));
-		ecs::PointSystem::Change(playerAEntity, POINT_SP, ecs::PointSystem::GetMaxSP(playerAEntity) - ecs::PointSystem::Get(playerAEntity, POINT_SP));
-
-		ecs::PlayerRuntime::SetArena(playerAEntity, nullptr);
-
-		ecs::MovementSystem::WarpSet(playerAEntity, ARENA_RETURN_POINT_X(ecs::PlayerRuntime::GetEmpire(playerAEntity)), ARENA_RETURN_POINT_Y(ecs::PlayerRuntime::GetEmpire(playerAEntity)));
-	}
-
-	if (playerBEntity != entt::null)
-	{
-		CombatSystem::SetPKMode(playerBEntity, PK_MODE_PEACE);
-		ecs::PlayerRuntime::StartRecoveryEvent(playerBEntity);
-		ecs::PlayerRuntime::SetPosition(playerBEntity, POS_STANDING);
-		ecs::PointSystem::Change(playerBEntity, POINT_HP, ecs::PointSystem::GetMaxHP(playerBEntity) - ecs::PointSystem::Get(playerBEntity, POINT_HP));
-		ecs::PointSystem::Change(playerBEntity, POINT_SP, ecs::PointSystem::GetMaxSP(playerBEntity) - ecs::PointSystem::Get(playerBEntity, POINT_SP));
-
-		ecs::PlayerRuntime::SetArena(playerBEntity, nullptr);
-
-		ecs::MovementSystem::WarpSet(playerBEntity, ARENA_RETURN_POINT_X(ecs::PlayerRuntime::GetEmpire(playerBEntity)), ARENA_RETURN_POINT_Y(ecs::PlayerRuntime::GetEmpire(playerBEntity)));
-	}
-
-	for (auto iter = m_mapObserver.begin(); iter != m_mapObserver.end(); ++iter)
-	{
-		const entt::entity observer = ecs::PlayerRuntime::FindByPlayerID(iter->first);
-		if (observer != entt::null)
-		{
-			// The duel is over for the observers too; a stale relation or
-			// arena-observer flag would survive the warp otherwise.
-			ecs::PlayerRuntime::SetArena(observer, nullptr);
-			ecs::PlayerRuntime::SetArenaObserverMode(observer, false);
-
-			ecs::MovementSystem::WarpSet(observer,
-				ARENA_RETURN_POINT_X(ecs::PlayerRuntime::GetEmpire(observer)),
-				ARENA_RETURN_POINT_Y(ecs::PlayerRuntime::GetEmpire(observer)));
-		}
-	}
-
-	m_mapObserver.clear();
-
-	LOG_INFO("ARENA: End Duel PID_A({}) vs PID_B({})", GetPlayerAPID(), GetPlayerBPID());
-
-	Clear();
-}
-
-void CArenaManager::GetDuelList(lua_State* L)
-{
-	auto iter = m_mapArenaMap.begin();
-
-	int index = 1;
-	lua_newtable(L);
-
-	for (; iter != m_mapArenaMap.end(); ++iter)
-	{
-		CArenaMap* pArenaMap = iter->second;
-		if (pArenaMap != nullptr)
-			index = pArenaMap->GetDuelList(L, index);
-	}
-}
-
-int CArenaMap::GetDuelList(lua_State* L, int index)
-{
-	for (auto iter = m_listArena.begin(); iter != m_listArena.end(); ++iter)
-	{
-		CArena* pArena = *iter;
-
-		if (pArena == nullptr) continue;
-
-		if (pArena->IsEmpty() == false)
-		{
-			const entt::entity chAEntity = pArena->GetPlayerA();
-			const entt::entity chBEntity = pArena->GetPlayerB();
-
-			if (chAEntity != entt::null && chBEntity != entt::null)
-			{
-				lua_newtable(L);
-
-				lua_pushstring(L, ecs::PlayerRuntime::GetName(chAEntity).data());
-				lua_rawseti(L, -2, 1);
-
-				lua_pushstring(L, ecs::PlayerRuntime::GetName(chBEntity).data());
-				lua_rawseti(L, -2, 2);
-
-				lua_pushnumber(L, m_dwMapIndex);
-				lua_rawseti(L, -2, 3);
-
-				lua_pushnumber(L, pArena->GetObserverPoint().x);
-				lua_rawseti(L, -2, 4);
-
-				lua_pushnumber(L, pArena->GetObserverPoint().y);
-				lua_rawseti(L, -2, 5);
-
-				lua_rawseti(L, -2, index++);
-			}
-		}
-	}
-
-	return index;
-}
-
-bool CArenaManager::CanAttack(entt::entity attacker, entt::entity victim)
-{
-	if (attacker == entt::null || victim == entt::null) return false;
-
-	if (attacker == victim) return false;
-
-	int32_t mapIndex = ecs::PlayerRuntime::GetMapIndex(attacker);
-	if (mapIndex != ecs::PlayerRuntime::GetMapIndex(victim)) return false;
-
-	auto iter = m_mapArenaMap.find(mapIndex);
-
-	if (iter == m_mapArenaMap.end()) return false;
-
-	CArenaMap* pArenaMap = iter->second;
-	return pArenaMap->CanAttack(attacker, victim);
-}
-
-bool CArenaMap::CanAttack(entt::entity attacker, entt::entity victim)
-{
-	if (attacker == entt::null || victim == entt::null) return false;
-
-	uint32_t dwPIDA = ecs::PlayerRuntime::GetPlayerID(attacker);
-	uint32_t dwPIDB = ecs::PlayerRuntime::GetPlayerID(victim);
-
-	for (auto iter = m_listArena.begin(); iter != m_listArena.end(); ++iter)
-	{
-		CArena* pArena = *iter;
-		if (pArena->CanAttack(dwPIDA, dwPIDB) == true)
-		{
-			return true;
-		}
-	}
-	return false;
-}
-
-bool CArena::CanAttack(uint32_t dwPIDA, uint32_t dwPIDB)
-{
-	if (m_dwPIDA == dwPIDA && m_dwPIDB == dwPIDB) return true;
-	if (m_dwPIDA == dwPIDB && m_dwPIDB == dwPIDA) return true;
-
-	return false;
-}
-
-bool CArenaManager::OnDead(entt::entity killer, entt::entity victim)
-{
-	if (killer == entt::null || victim == entt::null) return false;
-
-	int32_t mapIndex = ecs::PlayerRuntime::GetMapIndex(killer);
-	if (mapIndex != ecs::PlayerRuntime::GetMapIndex(victim)) return false;
-
-	const auto iter = m_mapArenaMap.find(mapIndex);
-	if (iter == m_mapArenaMap.end()) return false;
-
-	CArenaMap* pArenaMap = iter->second;
-	return pArenaMap->OnDead(killer, victim);
-}
-
-bool CArenaMap::OnDead(entt::entity killer, entt::entity victim)
-{
-	uint32_t dwPIDA = ecs::PlayerRuntime::GetPlayerID(killer);
-	uint32_t dwPIDB = ecs::PlayerRuntime::GetPlayerID(victim);
-
-	for (auto iter = m_listArena.begin(); iter != m_listArena.end(); ++iter)
-	{
-		CArena* pArena = *iter;
-
-		if (pArena->IsMember(dwPIDA) == true && pArena->IsMember(dwPIDB) == true)
-		{
-			pArena->OnDead(dwPIDA, dwPIDB);
-			return true;
-		}
-	}
-	return false;
-}
-
-bool CArena::OnDead(uint32_t dwPIDA, uint32_t dwPIDB)
-{
-	bool restart = false;
-
-	const entt::entity charA = GetPlayerA();
-
-	const entt::entity charB = GetPlayerB();
-
-
-	if (charA == entt::null && charB == entt::null)
-	{
-#ifdef TEXTS_IMPROVEMENT
-		SendChatPacketToObserver(CHAT_TYPE_NOTICE, 707, "");
-#endif
-		restart = false;
-	}
-	else if (charA == entt::null && charB != entt::null)
-	{
-#ifdef TEXTS_IMPROVEMENT
-		SendChatPacketToObserver(CHAT_TYPE_NOTICE, 708, "");
-#endif
-		restart = false;
-	}
-	else if (charA != entt::null && charB == entt::null)
-	{
-#ifdef TEXTS_IMPROVEMENT
-		SendChatPacketToObserver(CHAT_TYPE_NOTICE, 708, "");
-#endif
-		restart = false;
-	}
-	else if (charA != entt::null && charB != entt::null)
-	{
-		if (m_dwPIDA == dwPIDA)
-		{
-			m_dwSetPointOfA++;
-
-			if (m_dwSetPointOfA >= m_dwSetCount)
-			{
-#ifdef TEXTS_IMPROVEMENT
-				ecs::ChatSystem::SendNew(charA, CHAT_TYPE_INFO, 109, "%s", ecs::PlayerRuntime::GetName(charA).data());
-				ecs::ChatSystem::SendNew(charB, CHAT_TYPE_INFO, 109, "%s", ecs::PlayerRuntime::GetName(charA).data());
-				SendChatPacketToObserver(CHAT_TYPE_NOTICE, 109, "%s", ecs::PlayerRuntime::GetName(charA).data());
-#endif
-				LOG_INFO("ARENA: Duel is end. Winner {}({}) Loser {}({})", ecs::PlayerRuntime::GetName(charA).data(), GetPlayerAPID(), ecs::PlayerRuntime::GetName(charB).data(), GetPlayerBPID());
-			}
-			else
-			{
-				restart = true;
-#ifdef TEXTS_IMPROVEMENT
-				ecs::ChatSystem::SendNew(charA, CHAT_TYPE_INFO, 110, "%s", ecs::PlayerRuntime::GetName(charA).data());
-				ecs::ChatSystem::SendNew(charB, CHAT_TYPE_INFO, 110, "%s", ecs::PlayerRuntime::GetName(charA).data());
-				SendChatPacketToObserver(CHAT_TYPE_NOTICE, 110, "%s", ecs::PlayerRuntime::GetName(charA).data());
-				ecs::ChatSystem::SendNew(charA, CHAT_TYPE_INFO, 709, "%s#%d#%s#%d", ecs::PlayerRuntime::GetName(charA).data(), GetPlayerAPID(), ecs::PlayerRuntime::GetName(charB).data(), GetPlayerBPID());
-				ecs::ChatSystem::SendNew(charA, CHAT_TYPE_INFO, 709, "%s#%d#%s#%d", ecs::PlayerRuntime::GetName(charA).data(), GetPlayerAPID(), ecs::PlayerRuntime::GetName(charB).data(), GetPlayerBPID());
-				SendChatPacketToObserver(CHAT_TYPE_NOTICE, 709, "%s#%d#%s#%d", ecs::PlayerRuntime::GetName(charA).data(), GetPlayerAPID(), ecs::PlayerRuntime::GetName(charB).data(), GetPlayerBPID());
-#endif
-				LOG_INFO("ARENA: {}({}) won a round vs {}({})", ecs::PlayerRuntime::GetName(charA).data(), GetPlayerAPID(), ecs::PlayerRuntime::GetName(charB).data(), GetPlayerBPID());
-			}
-		}
-		else if (m_dwPIDB == dwPIDA)
-		{
-			m_dwSetPointOfB++;
-			if (m_dwSetPointOfB >= m_dwSetCount)
-			{
-#ifdef TEXTS_IMPROVEMENT
-				ecs::ChatSystem::SendNew(charA, CHAT_TYPE_INFO, 109, "%s", ecs::PlayerRuntime::GetName(charB).data());
-				ecs::ChatSystem::SendNew(charB, CHAT_TYPE_INFO, 109, "%s", ecs::PlayerRuntime::GetName(charB).data());
-				SendChatPacketToObserver(CHAT_TYPE_NOTICE, 109, "%s", ecs::PlayerRuntime::GetName(charB).data());
-#endif
-				LOG_INFO("ARENA: Duel is end. Winner({}) Loser({})", GetPlayerBPID(), GetPlayerAPID());
-			}
-			else
-			{
-				restart = true;
-#ifdef TEXTS_IMPROVEMENT
-				ecs::ChatSystem::SendNew(charA, CHAT_TYPE_INFO, 110, "%s", ecs::PlayerRuntime::GetName(charB).data());
-				ecs::ChatSystem::SendNew(charB, CHAT_TYPE_INFO, 110, "%s", ecs::PlayerRuntime::GetName(charB).data());
-				SendChatPacketToObserver(CHAT_TYPE_NOTICE, 110, "%s", ecs::PlayerRuntime::GetName(charB).data());
-				ecs::ChatSystem::SendNew(charA, CHAT_TYPE_INFO, 709, "%s#%d#%s#%d", ecs::PlayerRuntime::GetName(charA).data(), GetPlayerAPID(), ecs::PlayerRuntime::GetName(charB).data(), GetPlayerBPID());
-				ecs::ChatSystem::SendNew(charA, CHAT_TYPE_INFO, 709, "%s#%d#%s#%d", ecs::PlayerRuntime::GetName(charA).data(), GetPlayerAPID(), ecs::PlayerRuntime::GetName(charB).data(), GetPlayerBPID());
-				SendChatPacketToObserver(CHAT_TYPE_NOTICE, 709, "%s#%d#%s#%d", ecs::PlayerRuntime::GetName(charA).data(), GetPlayerAPID(), ecs::PlayerRuntime::GetName(charB).data(), GetPlayerBPID());
-#endif
-				LOG_INFO("ARENA : PID({}) won a round. Opp({})", GetPlayerBPID(), GetPlayerAPID());
-			}
-		}
-		else
-		{
-			// wtf
-			LOG_INFO("ARENA : OnDead Error ({}, {}) ({}, {})", m_dwPIDA, m_dwPIDB, dwPIDA, dwPIDB);
-		}
-
-		int potion = quest::CQuestManager::instance().GetEventFlag("arena_potion_limit_count");
-		ecs::PlayerRuntime::SetPotionLimit(charA, potion);
-		ecs::PlayerRuntime::SetPotionLimit(charB, potion);
-	}
-	else
-	{
-	}
-
-	if (restart == false)
-	{
-#ifdef TEXTS_IMPROVEMENT
-		if (charA != entt::null) {
-			ecs::ChatSystem::SendNew(charA, CHAT_TYPE_INFO, 223, "");
-		}
-		if (charB != entt::null) {
-			ecs::ChatSystem::SendNew(charB, CHAT_TYPE_INFO, 223, "");
-		}
-
-		SendChatPacketToObserver(CHAT_TYPE_INFO, 223, "");
-#endif
-		if (m_pEvent != nullptr) {
-			event_cancel(&m_pEvent);
-		}
-
-		TArenaEventInfo* info = AllocEventInfo<TArenaEventInfo>();
-
-		info->pArena = this;
-		info->state = 2;
-
-		m_pEvent = event_create(ready_to_start_event, info, PASSES_PER_SEC(10));
-	}
-	else
-	{
-#ifdef TEXTS_IMPROVEMENT
-		if (charA != entt::null) {
-			ecs::ChatSystem::SendNew(charA, CHAT_TYPE_INFO, 221, "");
-		}
-
-		if (charB != entt::null) {
-			ecs::ChatSystem::SendNew(charB, CHAT_TYPE_INFO, 221, "");
-		}
-
-		SendChatPacketToObserver(CHAT_TYPE_INFO, 221, "");
-#endif
-		if (m_pEvent != nullptr) {
-			event_cancel(&m_pEvent);
-		}
-
-		TArenaEventInfo* info = AllocEventInfo<TArenaEventInfo>();
-
-		info->pArena = this;
-		info->state = 3;
-
-		m_pEvent = event_create(ready_to_start_event, info, PASSES_PER_SEC(10));
-	}
-
-	return true;
-}
-
-bool CArenaManager::AddObserver(entt::entity character, uint32_t mapIdx, uint16_t ObserverX, uint16_t ObserverY)
-{
-	if (!ecs::PlayerRuntime::IsPC(character)) return false;
-
-	const auto iter = m_mapArenaMap.find(mapIdx);
-
-	if (iter == m_mapArenaMap.end()) return false;
-
-	CArenaMap* pArenaMap = iter->second;
-	return pArenaMap->AddObserver(character, ObserverX, ObserverY);
-}
-
-bool CArenaMap::AddObserver(entt::entity character, uint16_t ObserverX, uint16_t ObserverY)
-{
-	for (auto iter = m_listArena.begin(); iter != m_listArena.end(); ++iter)
-	{
-		CArena* pArena = *iter;
-
-		if (pArena->IsMyObserver(ObserverX, ObserverY) == true)
-		{
-			ecs::PlayerRuntime::SetArena(character, pArena);
-			return pArena->AddObserver(character);
-		}
-	}
-
-	return false;
-}
-
-bool CArena::IsMyObserver(uint16_t ObserverX, uint16_t ObserverY)
-{
-	return ((std::cmp_equal(ObserverX, m_ObserverPoint.x)) && (std::cmp_equal(ObserverY, m_ObserverPoint.y)));
-}
-
-bool CArena::AddObserver(entt::entity character)
-{
-	const uint32_t pid = ecs::PlayerRuntime::GetPlayerID(character);
-	if (pid == 0)
-		return false;
-
-	m_mapObserver.insert(std::make_pair(pid, entt::null));
-
-	ecs::MovementSystem::SaveExitLocation(character);
-	ecs::MovementSystem::WarpSet(character, m_ObserverPoint.x * 100, m_ObserverPoint.y * 100);
-
-	return true;
-}
-
-bool CArenaManager::IsArenaMap(uint32_t dwMapIndex)
-{
-	return m_mapArenaMap.contains(dwMapIndex);
-}
-
-MEMBER_IDENTITY CArenaManager::IsMember(uint32_t dwMapIndex, uint32_t PID)
-{
-	if (const auto iter = m_mapArenaMap.find(dwMapIndex); iter != m_mapArenaMap.end())
-	{
-		CArenaMap* pArenaMap = iter->second;
-		return pArenaMap->IsMember(PID);
-	}
-
-	return MEMBER_NO;
-}
-
-MEMBER_IDENTITY CArenaMap::IsMember(uint32_t PID)
-{
-	for (auto iter = m_listArena.begin(); iter != m_listArena.end(); ++iter)
-	{
-		CArena* pArena = *iter;
-
-		if (pArena->IsObserver(PID) == true) return MEMBER_OBSERVER;
-		if (pArena->IsMember(PID) == true) return MEMBER_DUELIST;
-	}
-	return MEMBER_NO;
-}
-
-bool CArena::IsObserver(uint32_t PID)
-{
-	const auto iter = m_mapObserver.find(PID);
-
-	return iter != m_mapObserver.end();
-}
-
-void CArena::OnDisconnect(uint32_t pid)
-{
-	if (m_dwPIDA == pid)
-	{
-#ifdef TEXTS_IMPROVEMENT
-		if (GetPlayerB() != entt::null) {
-			ecs::ChatSystem::SendNew(GetPlayerB(), CHAT_TYPE_INFO, 232, "");
-		}
-#endif
-		LOG_INFO("ARENA : Duel is end because of Opp({}) is disconnect. MyPID({})", GetPlayerAPID(), GetPlayerBPID());
-		EndDuel();
-	}
-	else if (m_dwPIDB == pid)
-	{
-#ifdef TEXTS_IMPROVEMENT
-		if (GetPlayerA() != entt::null) {
-			ecs::ChatSystem::SendNew(GetPlayerA(), CHAT_TYPE_INFO, 232, "");
-		}
-#endif
-		LOG_INFO("ARENA : Duel is end because of Opp({}) is disconnect. MyPID({})", GetPlayerBPID(), GetPlayerAPID());
-		EndDuel();
-	}
-}
-
-void CArena::RemoveObserver(uint32_t pid)
-{
-	if (const auto iter = m_mapObserver.find(pid); iter != m_mapObserver.end())
-	{
-		m_mapObserver.erase(iter);
-	}
-}
-
-void CArena::SendPacketToObserver(const void * c_pvData, int iSize)
-{
-	for (auto iter = m_mapObserver.begin(); iter != m_mapObserver.end(); ++iter)
-	{
-		const entt::entity observer = iter->second;
-		if (LPDESC desc = ecs::PlayerRuntime::GetDesc(observer))
-			desc->Packet(c_pvData, iSize);
-	}
-}
-
-#ifdef TEXTS_IMPROVEMENT
-void CArena::SendChatPacketToObserver(uint8_t type, uint32_t idx, const char * format, ...)
-{
-	char chatbuf[256];
-	va_list args;
-	va_start(args, format);
-	vsnprintf(chatbuf, sizeof(chatbuf), format, args);
-	va_end(args);
-
-	for (auto iter = m_mapObserver.begin(); iter != m_mapObserver.end(); ++iter) {
-		const entt::entity observer = iter->second;
-		if (ecs::PlayerRuntime::GetDesc(observer))
-			ecs::ChatSystem::SendNew(observer, type, idx, "%s", chatbuf);
-	}
+void SendChatPacketToObserver(entt::entity arena, uint8_t type, uint32_t text, const char* format, ...) {
+    char buffer[256]; va_list args; va_start(args, format); vsnprintf(buffer, sizeof(buffer), format, args); va_end(args);
+    const auto* state = Find(arena); if (!state) return;
+    const auto revision = state->revision; const auto observers = state->observers;
+    for (const auto& [pid, observer] : observers) {
+        if (!Current(arena, revision)) break;
+        const auto* current = Find(arena); const auto found = current->observers.find(pid);
+        if (found != current->observers.end() && found->second == observer && ecs::PlayerRuntime::IsPC(observer) && ecs::PlayerRuntime::GetDesc(observer))
+            ecs::ChatSystem::SendNew(observer, type, text, "%s", buffer);
+    }
 }
 #endif
-
-bool CArenaManager::EndDuel(uint32_t pid)
-{
-	for (auto iter = m_mapArenaMap.begin(); iter != m_mapArenaMap.end(); ++iter)
-	{
-		CArenaMap* pArenaMap = iter->second;
-		if (pArenaMap->EndDuel(pid) == true) return true;
-	}
-	return false;
 }
 
-bool CArenaMap::EndDuel(uint32_t pid)
-{
-	for (auto iter = m_listArena.begin(); iter != m_listArena.end(); ++iter)
-	{
-		CArena* pArena = *iter;
-		if (pArena->IsMember(pid) == true)
-		{
-			pArena->EndDuel();
-			return true;
-		}
-	}
-	return false;
+bool CArenaManager::Initialize() { return true; }
+bool CArenaManager::AddArena(uint32_t index, uint16_t ax, uint16_t ay, uint16_t bx, uint16_t by) {
+    auto found = maps_.find(index);
+    entt::entity map = found == maps_.end() ? entt::null : found->second;
+    if (!MapState(map)) {
+        map = g_registry.create(); g_registry.emplace<ecs::ArenaMapState>(map, index); maps_[index] = map;
+    }
+    for (auto arena : Arenas(map)) if (const auto* state = Raw(arena); state &&
+        state->startA.x == ax && state->startA.y == ay && state->startB.x == bx && state->startB.y == by) return false;
+    const auto arena = g_registry.create(); auto& state = g_registry.emplace<ecs::ArenaState>(arena);
+    state.arenaMap = map; state.mapIndex = index;
+    state.startA = {ax, ay, 0}; state.startB = {bx, by, 0}; state.observer = {(ax + bx) / 2, (ay + by) / 2, 0};
+    MapState(map)->arenas.push_back(arena); return true;
 }
-
-bool CArenaManager::RegisterObserverPtr(entt::entity character, uint32_t mapIdx, uint16_t ObserverX, uint16_t ObserverY)
-{
-	if (!ecs::PlayerRuntime::IsPC(character)) return false;
-
-	const auto iter = m_mapArenaMap.find(mapIdx);
-
-	if (iter == m_mapArenaMap.end())
-	{
-		LOG_INFO("ARENA : Cannot find ArenaMap. {} {} {}", mapIdx, ObserverX, ObserverY);
-		return false;
-	}
-
-	CArenaMap* pArenaMap = iter->second;
-	return pArenaMap->RegisterObserverPtr(character, mapIdx, ObserverX, ObserverY);
+void CArenaManager::Destroy() {
+    const auto maps = std::exchange(maps_, {});
+    for (const auto& [index, map] : maps) {
+        for (auto arena : Arenas(map)) {
+            ArenaSystem::EndDuel(arena);
+            if (auto* world = ecs::MapWorld::instance_ptr()) world->Activities().CancelOwner(arena);
+            if (g_registry.valid(arena)) g_registry.destroy(arena);
+        }
+        if (g_registry.valid(map)) g_registry.destroy(map);
+    }
 }
-
-bool CArenaMap::RegisterObserverPtr(entt::entity character, uint32_t mapIdx, uint16_t ObserverX, uint16_t ObserverY)
-{
-	for (auto iter = m_listArena.begin(); iter != m_listArena.end(); ++iter)
-	{
-		CArena* pArena = *iter;
-
-		if (pArena->IsMyObserver(ObserverX, ObserverY) == true)
-		{
-			return pArena->RegisterObserverPtr(character);
-		}
-	}
-
-	return false;
+bool CArenaManager::IsLiveArena(entt::entity arena) {
+    const auto* state = ArenaSystem::Find(arena); if (!state) return false;
+    const auto found = maps_.find(state->mapIndex); return found != maps_.end() && found->second == state->arenaMap;
 }
-
-bool CArena::RegisterObserverPtr(entt::entity character)
-{
-	const uint32_t pid = ecs::PlayerRuntime::GetPlayerID(character);
-
-	if (const auto iter = m_mapObserver.find(pid); iter == m_mapObserver.end())
-	{
-		LOG_INFO("ARENA : not in ob list");
-		return false;
-	}
-
-	m_mapObserver[pid] = character;
-	return true;
+bool CArenaManager::StartDuel(entt::entity from, entt::entity to, int sets, int minutes) {
+    const auto maps = maps_;
+    for (const auto& [index, map] : maps) for (auto arena : Arenas(map)) {
+        const auto* state = ArenaSystem::Find(arena);
+        if (state && !state->pidA && !state->pidB && !state->ending && ArenaSystem::StartDuel(arena, from, to, sets, minutes)) return true;
+    }
+    return false;
+}
+void CArenaManager::EndAllDuel() {
+    const auto maps = maps_; for (const auto& [index, map] : maps) for (auto arena : Arenas(map)) ArenaSystem::EndDuel(arena);
+}
+bool CArenaManager::EndDuel(uint32_t pid) {
+    const auto maps = maps_;
+    for (const auto& [index, map] : maps) for (auto arena : Arenas(map)) if (const auto* state = ArenaSystem::Find(arena); state && Member(*state, pid)) {
+        ArenaSystem::EndDuel(arena); return true;
+    }
+    return false;
+}
+void CArenaManager::SendArenaMapListTo(entt::entity character) {
+    const auto maps = maps_; for (const auto& [index, map] : maps) for (auto arena : Arenas(map)) {
+        const auto* state = ArenaSystem::Find(arena); if (!state || !ecs::PlayerRuntime::IsPC(character)) continue;
+        const auto snapshot = *state;
+        ecs::ChatSystem::Send(character, CHAT_TYPE_INFO, "ArenaMapInfo Map: %d stA(%d, %d) stB(%d, %d)", index, snapshot.startA.x, snapshot.startA.y, snapshot.startB.x, snapshot.startB.y);
+    }
+}
+void CArenaManager::GetDuelList(lua_State* lua) {
+    lua_newtable(lua); int row = 1; const auto maps = maps_;
+    for (const auto& [index, map] : maps) for (auto arena : Arenas(map)) {
+        const auto* state = ArenaSystem::Find(arena); if (!state || !state->pidA || !state->pidB) continue;
+        const auto observer = state->observer;
+        const auto a = ArenaSystem::GetPlayerA(arena), b = ArenaSystem::GetPlayerB(arena);
+        if (!ecs::PlayerRuntime::IsPC(a) || !ecs::PlayerRuntime::IsPC(b)) continue;
+        const auto nameA = std::string(ecs::PlayerRuntime::GetName(a)), nameB = std::string(ecs::PlayerRuntime::GetName(b));
+        lua_newtable(lua); lua_pushstring(lua, nameA.c_str()); lua_rawseti(lua, -2, 1);
+        lua_pushstring(lua, nameB.c_str()); lua_rawseti(lua, -2, 2);
+        lua_pushnumber(lua, index); lua_rawseti(lua, -2, 3);
+        lua_pushnumber(lua, observer.x); lua_rawseti(lua, -2, 4);
+        lua_pushnumber(lua, observer.y); lua_rawseti(lua, -2, 5); lua_rawseti(lua, -2, row++);
+    }
+}
+bool CArenaManager::CanAttack(entt::entity attacker, entt::entity victim) {
+    if (!ecs::PlayerRuntime::IsPC(attacker) || !ecs::PlayerRuntime::IsPC(victim) || attacker == victim) return false;
+    const auto map = ecs::PlayerRuntime::GetMapIndex(attacker);
+    if (map != ecs::PlayerRuntime::GetMapIndex(victim)) return false;
+    const auto found = maps_.find(map); if (found == maps_.end()) return false;
+    for (auto arena : Arenas(found->second)) if (ArenaSystem::CanAttack(arena, ecs::PlayerRuntime::GetPlayerID(attacker), ecs::PlayerRuntime::GetPlayerID(victim))) return true;
+    return false;
+}
+bool CArenaManager::OnDead(entt::entity killer, entt::entity victim) {
+    if (!ecs::PlayerRuntime::IsPC(killer) || !ecs::PlayerRuntime::IsPC(victim)) return false;
+    const auto map = ecs::PlayerRuntime::GetMapIndex(killer);
+    if (map != ecs::PlayerRuntime::GetMapIndex(victim)) return false;
+    const auto found = maps_.find(map); if (found == maps_.end()) return false;
+    for (auto arena : Arenas(found->second)) if (ArenaSystem::OnDead(arena, ecs::PlayerRuntime::GetPlayerID(killer), ecs::PlayerRuntime::GetPlayerID(victim))) return true;
+    return false;
+}
+bool CArenaManager::IsArenaMap(uint32_t map) { const auto it = maps_.find(map); return it != maps_.end() && MapState(it->second); }
+MEMBER_IDENTITY CArenaManager::IsMember(uint32_t map, uint32_t pid) {
+    const auto found = maps_.find(map); if (found == maps_.end() || !pid) return MEMBER_NO;
+    for (auto arena : Arenas(found->second)) if (const auto* state = ArenaSystem::Find(arena)) {
+        if (state->observers.contains(pid)) return MEMBER_OBSERVER;
+        if (Member(*state, pid)) return MEMBER_DUELIST;
+    }
+    return MEMBER_NO;
+}
+bool CArenaManager::AddObserver(entt::entity character, uint32_t map, uint16_t x, uint16_t y) {
+    if (!ecs::PlayerRuntime::IsPC(character)) return false;
+    const auto found = maps_.find(map); if (found == maps_.end()) return false;
+    for (auto arena : Arenas(found->second)) if (auto* state = ArenaSystem::Find(arena); state &&
+        state->observer.x == x && state->observer.y == y && !state->ending) {
+        const auto pid = ecs::PlayerRuntime::GetPlayerID(character); if (!pid) return false;
+        state->observers.emplace(pid, entt::null); ecs::PlayerRuntime::SetArena(character, arena);
+        ecs::MovementSystem::SaveExitLocation(character);
+        if (ArenaSystem::IsLive(arena) && ecs::PlayerRuntime::IsPC(character)) ecs::MovementSystem::WarpSet(character, x * 100, y * 100);
+        return ArenaSystem::IsLive(arena);
+    }
+    return false;
+}
+bool CArenaManager::RegisterObserverPtr(entt::entity character, uint32_t map, uint16_t x, uint16_t y) {
+    if (!ecs::PlayerRuntime::IsPC(character)) return false;
+    const auto found = maps_.find(map); if (found == maps_.end()) return false;
+    for (auto arena : Arenas(found->second)) if (auto* state = ArenaSystem::Find(arena); state && state->observer.x == x && state->observer.y == y) {
+        const auto pid = ecs::PlayerRuntime::GetPlayerID(character); const auto entry = state->observers.find(pid);
+        if (entry == state->observers.end()) return false;
+        entry->second = character; ecs::PlayerRuntime::SetArena(character, arena); return true;
+    }
+    return false;
 }

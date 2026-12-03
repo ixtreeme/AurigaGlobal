@@ -35,6 +35,7 @@ struct Limits
 };
 
 bool IsIdentifier(std::string_view value);
+bool IsDungeonCompletionSubject(std::string_view subject);
 enum class EventKind : uint8_t
 {
     MobKilled,
@@ -45,7 +46,8 @@ enum class EventKind : uint8_t
     DialogueChoiceCommitted,
     BossDefeated,
     PuzzleSolved,
-    EscortCompleted
+    EscortCompleted,
+    DungeonCompleted
 };
 enum class ConditionKind : uint8_t
 {

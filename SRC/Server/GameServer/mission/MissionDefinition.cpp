@@ -20,6 +20,19 @@ bool IsIdentifier(std::string_view s)
                                   c == '/';
                        });
 }
+bool IsDungeonCompletionSubject(std::string_view subject)
+{
+    constexpr std::string_view prefix = "dungeon.";
+    if (!subject.starts_with(prefix))
+        return false;
+    subject.remove_prefix(prefix.size());
+    const auto separator = subject.find('.');
+    if (separator == std::string_view::npos || separator == 0 || separator > 4 || subject.front() == '0')
+        return false;
+    const auto mode = subject.substr(separator + 1);
+    return (mode == "solo" || mode == "group") &&
+           std::all_of(subject.begin(), subject.begin() + separator, [](char c) { return c >= '0' && c <= '9'; });
+}
 NodeIndex CompiledDefinition::Find(std::string_view id) const
 {
     const auto found = indices_.find(id);
@@ -177,7 +190,8 @@ EventKind Event(const Json &j, const std::string &p)
                              {"dialogue_choice", EventKind::DialogueChoiceCommitted},
                              {"boss_defeated", EventKind::BossDefeated},
                              {"puzzle_solved", EventKind::PuzzleSolved},
-                             {"escort_completed", EventKind::EscortCompleted}});
+                             {"escort_completed", EventKind::EscortCompleted},
+                             {"dungeon_completed", EventKind::DungeonCompleted}});
 }
 Condition Predicate(const Json &j, const std::string &p, size_t depth = 0)
 {

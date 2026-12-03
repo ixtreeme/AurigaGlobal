@@ -2,7 +2,7 @@
 #define __INC_METIN_II_CHAR_H__
 
 #include "../core/typedef.h"
-#include "../world/event.h"
+#include "../ecs/services/TimerService.hpp"
 #include <unordered_map>
 #include <chrono>
 #include <span>
@@ -454,7 +454,7 @@ typedef struct character_point
 #define TRIGGERPARAM		entt::entity ch, entt::entity causer
 
 
-EVENTINFO(char_event_info)
+struct char_event_info : ecs::timers::Data
 {
 	entt::entity ch { entt::null };
 };
@@ -489,10 +489,8 @@ struct TSkillUseInfo
 
 typedef struct packet_party_update TPacketGCPartyUpdate;
 class CSkillProto;
-class CWarMap;
 class CAffect;
 class CGuild;
-class CArena;
 
 
 
@@ -508,7 +506,7 @@ extern int GetSkillPowerByLevelFromType(int job, int skillgroup, int skilllevel)
 ESex GET_SEX(entt::entity ch);
 
 #ifdef ENABLE_BLOCK_MULTIFARM
-EVENTINFO(drop_event_info) {
+struct drop_event_info : ecs::timers::Data {
 	entt::entity ch { entt::null };
 	time_t time;
 	bool drop;

@@ -1,4 +1,5 @@
 #include "stdafx.h"
+#include "../ecs/services/SpatialService.hpp"
 #include "../item/TypedEquipment.hpp"
 #include "../ecs/components/status_components.hpp"
 #include "../story/SpyQuestSystem.hpp"
@@ -26,7 +27,7 @@
 #include "affect.h"
 #include "lua_incl.h"
 #include "arena.h"
-#include "sectree.h"
+#include "../ecs/map/MapTypes.hpp"
 //#include "LostCastleDungeon.h"
 #include "ani.h"
 #include "locale_service.h"
@@ -40,6 +41,7 @@
 #include <algorithm>
 #include "../ecs/EntityFactory.hpp"
 #include "../ecs/Registry.hpp"
+#include "../ecs/components/dungeon_admission.hpp"
 
 #include "db.h"
 //#include <Database/DBManager.h>
@@ -97,6 +99,8 @@ bool timed_event_cancel(entt::entity character)
 
 bool battle_is_attackable(entt::entity character, entt::entity victim)
 {
+    if (g_registry.all_of<ecs::PendingDungeonAdmission>(character) || g_registry.all_of<ecs::PendingDungeonAdmission>(victim))
+        return false;
     if(!SpyQuest::AllowCombat(character,victim))return false;
     if(!CaravanQuest::AllowCombat(character,victim))return false;
     if(!EclipseRaid::AllowCombat(character,victim))return false;
@@ -116,16 +120,14 @@ bool battle_is_attackable(entt::entity character, entt::entity victim)
 #endif
 
 	{
-		SECTREE* sectree = nullptr;
-
-		sectree = ecs::PlayerRuntime::GetSectree(character);
-		if (sectree && sectree->IsAttr(ecs::PlayerRuntime::GetX(character), ecs::PlayerRuntime::GetY(character), ATTR_BANPK))
+		const auto own = ecs::SpatialService::Owner(g_registry, character);
+		if (own && (ecs::MapWorld::instance().TerrainOps().Get(own, ecs::PlayerRuntime::GetX(character), ecs::PlayerRuntime::GetY(character)) & ATTR_BANPK))
 		{
 			return false;
 		}
 
-		sectree = ecs::PlayerRuntime::GetSectree(victim);
-		if (sectree && sectree->IsAttr(ecs::PlayerRuntime::GetX(victim), ecs::PlayerRuntime::GetY(victim), ATTR_BANPK))
+		const auto theirs = ecs::SpatialService::Owner(g_registry, victim);
+		if (theirs && (ecs::MapWorld::instance().TerrainOps().Get(theirs, ecs::PlayerRuntime::GetX(victim), ecs::PlayerRuntime::GetY(victim)) & ATTR_BANPK))
 		{
 			return false;
 		}

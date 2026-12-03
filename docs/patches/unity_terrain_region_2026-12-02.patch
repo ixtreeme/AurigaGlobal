@@ -1,0 +1,142 @@
+--- a/Assets/Metin2/Editor/Metin2MapRuntimeLiveValidator.cs
++++ b/Assets/Metin2/Editor/Metin2MapRuntimeLiveValidator.cs
+@@ -46,6 +46,8 @@
+             public bool QuestTargetsRequired;
+             public int QuestTargetNpcVnum, QuestTargetWorldX, QuestTargetWorldY;
+             public bool LandRequired;
++            public bool TerrainRegionsRequired;
++            public int TerrainProbeX, TerrainProbeY;
+             public uint LandId, OtherLandId, LandGuildId;
+             public int LandBuildVnum, LandBuildX, LandBuildY;
+             public Account[] Accounts;
+@@ -56,6 +58,9 @@
+             public string Error, Unity, Scope = "Real Unity TLS sessions/codecs; no rendered scene or client FPS measurement";
+             public int Checks, MovementBroadcasts, Warps;
+             public int LandOwnerUpdates, LandBuildingAdds, LandBuildingDeletes;
++            public int TerrainProbes, TerrainOverlapRequests;
++            public List<int> TerrainRotations = new List<int>();
++            public List<uint> TerrainAttributes = new List<uint>();
+             public int WaveInitialMembers, WaveRefillMembers, WaveReloads, WaveStops, WaveStatusUpdates;
+             public int NpcGotoTriggers, NpcWarpTriggers, NpcWarpReturns;
+             public int LifetimeIdleDeletes, LifetimeOreDeletes, LifetimeFireDeletes, LifetimeItemUses;
+@@ -832,6 +837,8 @@
+             public readonly Dictionary<uint, Metin2GamePacketCodec.EntityAdd> Visible = new Dictionary<uint, Metin2GamePacketCodec.EntityAdd>();
+             public readonly HashSet<uint> Deletes = new HashSet<uint>();
+             public int OwnerUpdates;
++            public int StateReads, StateX, StateY, StateMap;
++            public uint StateAttribute;
+             public LandCapture()
+             {
+                 Runtime = Root.AddComponent<Metin2GameRuntime>();
+@@ -862,6 +869,19 @@
+                     {
+                         uint vid = Metin2GamePacketCodec.ReadEntityDelete(packet);
+                         capture.Visible.Remove(vid); capture.Deletes.Add(vid);
++                    }
++                    else if (packet[0] == 4)
++                    {
++                        string text = Metin2GamePacketCodec.ReadChat(packet).Text;
++                        if (!text.StartsWith("Coordinate ", StringComparison.Ordinal)) continue;
++                        var words = text.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
++                        int attribute = Array.IndexOf(words, "Attribute"), map = Array.IndexOf(words, "MapIndex");
++                        if (attribute < 0 || map < 0) continue;
++                        var point = words[1].Split('x');
++                        capture.StateX = int.Parse(point[0]); capture.StateY = int.Parse(point[1]);
++                        capture.StateMap = int.Parse(words[map + 1]);
++                        capture.StateAttribute = uint.Parse(words[attribute + 1], System.Globalization.NumberStyles.HexNumber, System.Globalization.CultureInfo.InvariantCulture);
++                        ++capture.StateReads;
+                     }
+                 }
+             }
+@@ -876,12 +896,35 @@
+                 if (value.Type == 5 && value.Race == config.LandBuildVnum) return value.Vid;
+             return 0;
+         }
++        static async Task ProbeBuildingTerrain(Client actor, Client observer, LandCapture capture, Task ar, Task br, bool blocked, CancellationToken token)
++        {
++            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
++            timeout.CancelAfter(TimeSpan.FromSeconds(8));
++            await observer.Game.SendMoveAsync(0, 0, 0, config.TerrainProbeX, config.TerrainProbeY, observer.Game.ServerTimeMilliseconds, 0, timeout.Token);
++            while (true)
++            {
++                int before = capture.StateReads;
++                await actor.Game.SendChatAsync(0, "/state " + observer.Account.Name, timeout.Token);
++                await WaitSpawn(() => capture.StateReads > before, ar, br, timeout.Token);
++                if (capture.StateX == config.TerrainProbeX && capture.StateY == config.TerrainProbeY) break;
++                await Task.Delay(100, timeout.Token);
++            }
++            Check(capture.StateMap == config.PrivateTemplateIndex, "Terrain probe reached the wrong map");
++            Check(((capture.StateAttribute & 128u) != 0) == blocked, "Server terrain OBJECT bit differs from the building lifecycle");
++            ++proof.TerrainProbes; proof.TerrainAttributes.Add(capture.StateAttribute);
++            Stage("terrain probe x=" + capture.StateX + " y=" + capture.StateY + " flags=" + capture.StateAttribute.ToString("X8") + " expected_object=" + blocked);
++        }
++        static async Task LeaveTerrainProbe(Client observer, CancellationToken token)
++        {
++            await observer.Game.SendMoveAsync(0, 0, 0, observer.Main.X, observer.Main.Y, observer.Game.ServerTimeMilliseconds, 0, token);
++            await Task.Delay(250, token);
++        }
+         static async Task VerifyLand(Client actor, Client observer, CancellationToken token)
+         {
+             Check(config.LandId != 0 && config.OtherLandId != config.LandId && config.LandGuildId != 0,
+                 "Two dedicated guild-land rows are required");
+             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
+-            timeout.CancelAfter(TimeSpan.FromSeconds(60));
++            timeout.CancelAfter(TimeSpan.FromSeconds(config.TerrainRegionsRequired ? 120 : 60));
+             using var readers = CancellationTokenSource.CreateLinkedTokenSource(timeout.Token);
+             using var a = new LandCapture(); using var b = new LandCapture();
+             var ar = CaptureLand(actor, a, readers.Token); var br = CaptureLand(observer, b, readers.Token);
+@@ -890,17 +933,43 @@
+                 await WaitSpawn(() => LandOwner(a, config.LandGuildId) && LandOwner(b, config.LandGuildId), ar, br, timeout.Token);
+                 Check(a.Lands.Lands.Count >= 2 && b.Lands.Lands.Count >= 2, "Initial land list lost the second parcel");
+                 int countA = a.Lands.Lands.Count, countB = b.Lands.Lands.Count;
+-                string build = Metin2GuildBuildingPanel.FormatBuildCommand(config.LandBuildVnum, config.LandBuildX, config.LandBuildY, 0, 0, 270);
+-                await actor.Game.SendChatAsync(0, build, timeout.Token);
+-                await WaitSpawn(() => LandBuilding(a) != 0 && LandBuilding(b) == LandBuilding(a), ar, br, timeout.Token);
+-                uint vid = LandBuilding(a); proof.LandBuildingAdds += 2;
+-                Stage("guild building visible to both clients vid=" + vid);
+-                await Task.Delay(1500, timeout.Token); // allow the owned SQL observer to record the committed row
+-                Check(a.Visible[vid].Angle == 270 && a.Visible[vid].Affect0 == 0 && a.Visible[vid].Affect1 == 0,
+-                    "Building rotation codec differs from the native packet");
+-                await actor.Game.SendChatAsync(0, "/build d " + vid, timeout.Token);
+-                await WaitSpawn(() => a.Deletes.Contains(vid) && b.Deletes.Contains(vid), ar, br, timeout.Token);
+-                proof.LandBuildingDeletes += 2;
++                foreach (int rotation in config.TerrainRegionsRequired ? new[] { 0, 90, 45 } : new[] { 270 })
++                {
++                    if (config.TerrainRegionsRequired)
++                    {
++                        await ProbeBuildingTerrain(actor, observer, a, ar, br, false, timeout.Token);
++                        await LeaveTerrainProbe(observer, timeout.Token);
++                    }
++                    string build = Metin2GuildBuildingPanel.FormatBuildCommand(config.LandBuildVnum, config.LandBuildX, config.LandBuildY, 0, 0, rotation);
++                    await actor.Game.SendChatAsync(0, build, timeout.Token);
++                    await WaitSpawn(() => LandBuilding(a) != 0 && LandBuilding(b) == LandBuilding(a), ar, br, timeout.Token);
++                    uint vid = LandBuilding(a); proof.LandBuildingAdds += 2;
++                    Stage("guild building visible to both clients vid=" + vid + " rotation=" + rotation);
++                    await Task.Delay(1500, timeout.Token); // allow the owned SQL observer to record the committed row
++                    Check(a.Visible[vid].Angle == rotation && a.Visible[vid].Affect0 == 0 && a.Visible[vid].Affect1 == 0,
++                        "Building rotation codec differs from the native packet");
++                    if (config.TerrainRegionsRequired)
++                    {
++                        await ProbeBuildingTerrain(actor, observer, a, ar, br, true, timeout.Token);
++                        await LeaveTerrainProbe(observer, timeout.Token);
++                        await actor.Game.SendChatAsync(0, build, timeout.Token);
++                        ++proof.TerrainOverlapRequests;
++                        await Task.Delay(1000, timeout.Token);
++                        int matchingA = 0, matchingB = 0;
++                        foreach (var value in a.Visible.Values) if (value.Type == 5 && value.Race == config.LandBuildVnum) ++matchingA;
++                        foreach (var value in b.Visible.Values) if (value.Type == 5 && value.Race == config.LandBuildVnum) ++matchingB;
++                        Check(matchingA == 1 && matchingB == 1 && LandBuilding(a) == vid && LandBuilding(b) == vid,
++                            "Overlapping placement published an additional building");
++                    }
++                    await actor.Game.SendChatAsync(0, "/build d " + vid, timeout.Token);
++                    await WaitSpawn(() => a.Deletes.Contains(vid) && b.Deletes.Contains(vid) && !a.Visible.ContainsKey(vid) && !b.Visible.ContainsKey(vid), ar, br, timeout.Token);
++                    proof.LandBuildingDeletes += 2;
++                    if (config.TerrainRegionsRequired)
++                    {
++                        await ProbeBuildingTerrain(actor, observer, a, ar, br, false, timeout.Token);
++                        await LeaveTerrainProbe(observer, timeout.Token); proof.TerrainRotations.Add(rotation);
++                    }
++                }
+                 await actor.Game.SendChatAsync(0, "/clear_land", timeout.Token);
+                 await WaitSpawn(() => LandOwner(a, 0) && LandOwner(b, 0), ar, br, timeout.Token);
+                 Check(a.Lands.Lands.Count == countA && b.Lands.Lands.Count == countB,

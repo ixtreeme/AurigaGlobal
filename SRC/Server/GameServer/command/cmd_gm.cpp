@@ -1,4 +1,7 @@
 #include "stdafx.h"
+#include "../ecs/services/MapInstanceService.hpp"
+#include "../ecs/SpatialHelpers.hpp"
+#include "../ecs/services/SpatialService.hpp"
 #include "../item/TypedMountCommands.hpp"
 #include "../benchmark/BenchmarkSession.hpp"
 #include "../item/TypedMoney.hpp"
@@ -25,7 +28,8 @@
 #include "../item/TypedQuestItems.hpp"
 #include <item/GuildConstruction.hpp>
 #include <charconv>
-#include "sectree_manager.h"
+#include "../ecs/services/MapWorld.hpp"
+#include "../ecs/services/MapFileService.hpp"
 #include "mob_manager.h"
 #include "packet.h"
 #include "cmd.h"
@@ -356,7 +360,7 @@ ACMD(do_goto)
 
 		PIXEL_POSITION p;
 
-		if (SECTREE_MANAGER::instance().GetMapBasePosition(ecs::PlayerRuntime::GetX(character), ecs::PlayerRuntime::GetY(character), p))
+		if (ecs::MapWorld::instance().MapRuntime().Metadata().BaseAt(ecs::PlayerRuntime::GetX(character), ecs::PlayerRuntime::GetY(character), p))
 		{
 			x += p.x / 100;
 			y += p.y / 100;
@@ -831,11 +835,10 @@ ACMD(do_purge)
 	if (*arg1 && !strcmp(arg1, "all"))
 		func.m_bAll = true;
 
-	LPSECTREE sectree = ecs::PlayerRuntime::GetSectree(character);
-	if (sectree) // #431
-		sectree->ForEachAround(func);
+	if (ecs::SpatialService::Owner(g_registry, character)) // #431
+		ecs::ForEachAround(g_registry, character, func);
 	else
-		LOG_ERROR("PURGE_ERROR.NULL_SECTREE(mapIndex={}, pos=({}, {})", ecs::PlayerRuntime::GetMapIndex(character), ecs::PlayerRuntime::GetX(character), ecs::PlayerRuntime::GetY(character));
+		LOG_ERROR("purge: character has no sector on map {} at ({}, {})", ecs::PlayerRuntime::GetMapIndex(character), ecs::PlayerRuntime::GetX(character), ecs::PlayerRuntime::GetY(character));
 }
 
 ACMD(do_state)
@@ -881,14 +884,14 @@ ACMD(do_state)
 	if (len < 0 || len >= (int) sizeof(buf))
 		len = sizeof(buf) - 1;
 
-	LPSECTREE pSec = SECTREE_MANAGER::instance().Get(ecs::PlayerRuntime::GetMapIndex(tch), ecs::PlayerRuntime::GetX(tch), ecs::PlayerRuntime::GetY(tch));
+	const auto pSec = ecs::SectorHandleAt(ecs::PlayerRuntime::GetMapIndex(tch), ecs::PlayerRuntime::GetX(tch), ecs::PlayerRuntime::GetY(tch));
 
-	auto* map = SECTREE_MANAGER::instance().GetMap(ecs::PlayerRuntime::GetMapIndex(tch));
+	auto* map = ecs::MapWorld::instance().MapRuntime().GeometryOf(ecs::PlayerRuntime::GetMapIndex(tch));
 	if (pSec && map)
 	{
-		const TMapSetting& map_setting = map->m_setting;
+		const auto& map_setting = *map;
 		snprintf(buf + len, sizeof(buf) - len, " MapIndex %d Attribute %08X Local Position (%d x %d)",
-			ecs::PlayerRuntime::GetMapIndex(tch), pSec->GetAttribute(ecs::PlayerRuntime::GetX(tch), ecs::PlayerRuntime::GetY(tch)), (ecs::PlayerRuntime::GetX(tch) - map_setting.iBaseX)/100, (ecs::PlayerRuntime::GetY(tch) - map_setting.iBaseY)/100);
+			ecs::PlayerRuntime::GetMapIndex(tch), ecs::MapWorld::instance().TerrainOps().Get(pSec,ecs::PlayerRuntime::GetX(tch), ecs::PlayerRuntime::GetY(tch)), (ecs::PlayerRuntime::GetX(tch) - map_setting.baseX)/100, (ecs::PlayerRuntime::GetY(tch) - map_setting.baseY)/100);
 	}
 
 	ecs::ChatSystem::Send(character, CHAT_TYPE_INFO, "%s", buf);
@@ -1743,12 +1746,13 @@ ACMD(do_private)
 	int32_t lMapIndex;
 	int32_t map_index = 0;
 	str_to_number(map_index, arg1);
-	if ((lMapIndex = SECTREE_MANAGER::instance().CreatePrivateMap(map_index)))
+	const auto instance = ecs::MapInstances().Create(ecs::MapHandleForIndex(map_index));
+	if ((lMapIndex = instance.index))
 	{
 		ecs::MovementSystem::SaveExitLocation(character);
 
-		LPSECTREE_MAP pkSectreeMap = SECTREE_MANAGER::instance().GetMap(lMapIndex);
-		ecs::MovementSystem::WarpSet(character, pkSectreeMap->m_setting.posSpawn.x, pkSectreeMap->m_setting.posSpawn.y, lMapIndex);
+		const auto* geometry = ecs::MapWorld::instance().MapRuntime().GeometryOf(instance.map);
+		if (geometry) ecs::MovementSystem::WarpSet(character, geometry->spawnX, geometry->spawnY, lMapIndex);
 	}
 	else
 		ecs::ChatSystem::Send(character, CHAT_TYPE_INFO, "Can't find map by index %d", map_index);
@@ -2114,7 +2118,7 @@ ACMD(do_weaken)
 	if (*arg1 && !strcmp(arg1, "all"))
 		func.m_bAll = true;
 
-	ecs::PlayerRuntime::GetSectree(character)->ForEachAround(func);
+	ecs::ForEachAround(g_registry, character, func);
 }
 
 ACMD(do_getqf)
@@ -2581,9 +2585,10 @@ ACMD(do_build)
 	const char * line = one_argument(argument, arg1, sizeof(arg1));
 	uint8_t GMLevel = (ecs::PlayerRuntime::GetGMLevel(character));
 
-	CLand * pkLand = CManager::instance().FindLand(ecs::PlayerRuntime::GetMapIndex(character), ecs::PlayerRuntime::GetX(character), ecs::PlayerRuntime::GetY(character));
+	const auto land = CManager::instance().FindLand(ecs::PlayerRuntime::GetMapIndex(character), ecs::PlayerRuntime::GetX(character), ecs::PlayerRuntime::GetY(character));
+	const auto landState = LandSystem::Capture(land);
 
-	if (!pkLand)
+	if (!landState)
 	{
 		LOG_ERROR("{} trying to build on not buildable area.", ecs::PlayerRuntime::GetName(character).data());
 		return;
@@ -2597,7 +2602,7 @@ ACMD(do_build)
 
 	if (GMLevel == GM_PLAYER)
 	{
-		if ((!ecs::SocialSystem::GetGuild(character) || ecs::SocialSystem::GetGuild(character)->GetID() != pkLand->GetOwner()))
+		if ((!ecs::SocialSystem::GetGuild(character) || ecs::SocialSystem::GetGuild(character)->GetID() != landState->owner))
 		{
 			LOG_ERROR("{} trying to build on not owned land.", ecs::PlayerRuntime::GetName(character).data());
 			return;
@@ -2661,11 +2666,12 @@ ACMD(do_build)
 					return;
 				}
 
+				const TObjectProto prototype = *t;
 				const uint32_t BUILDING_MAX_PRICE = 100000000;
 
-				if (t->dwGroupVnum)
+				if (prototype.dwGroupVnum)
 				{
-					if (pkLand->FindObjectByGroup(t->dwGroupVnum) != entt::null)
+					if (LandSystem::FindObjectByGroup(land, prototype.dwGroupVnum) != entt::null)
 					{
 #ifdef TEXTS_IMPROVEMENT
 						ecs::ChatSystem::SendNew(character, CHAT_TYPE_INFO, 231, "");
@@ -2674,10 +2680,10 @@ ACMD(do_build)
 					}
 				}
 
-				if (t->dwDependOnGroupVnum)
+				if (prototype.dwDependOnGroupVnum)
 				{
 					{
-						if (pkLand->FindObjectByGroup(t->dwDependOnGroupVnum) == entt::null)
+						if (LandSystem::FindObjectByGroup(land, prototype.dwDependOnGroupVnum) == entt::null)
 						{
 #ifdef TEXTS_IMPROVEMENT
 							ecs::ChatSystem::SendNew(character, CHAT_TYPE_INFO, 239, "");
@@ -2688,7 +2694,7 @@ ACMD(do_build)
 				}
 
 				const bool paid = test_server || GMLevel == GM_PLAYER;
-				if (paid && t->dwPrice > BUILDING_MAX_PRICE)
+				if (paid && prototype.dwPrice > BUILDING_MAX_PRICE)
 				{
 #ifdef TEXTS_IMPROVEMENT
 					ecs::ChatSystem::SendNew(character, CHAT_TYPE_INFO, 238, "");
@@ -2710,15 +2716,15 @@ ACMD(do_build)
 				const int32_t map = ecs::PlayerRuntime::GetMapIndex(character);
 				if (!paid)
 				{
-					pkLand->RequestCreateObject(dwVnum, map, mapX, mapY, xRot, yRot, zRot, true);
+					LandSystem::RequestCreateObject(land, dwVnum, map, mapX, mapY, xRot, yRot, zRot, true);
 					return;
 				}
-				const auto placement = pkLand->PrepareCreateObject(dwVnum, map, mapX, mapY, xRot, yRot, zRot, true);
+				const auto placement = LandSystem::PrepareCreateObject(land, dwVnum, map, mapX, mapY, xRot, yRot, zRot, true);
 				if (!placement)
 					return;
 
 				namespace items = auriga::item;
-				const auto counts = TypedBuildingMaterialCounts(*t);
+				const auto counts = TypedBuildingMaterialCounts(prototype);
 				if (!counts)
 				{
 					ecs::ChatSystem::Send(character, CHAT_TYPE_INFO, "Az építőanyag nincs elérhetővé téve.");
@@ -2728,12 +2734,15 @@ ACMD(do_build)
 				for (std::size_t i = 0; i < counts->size(); ++i)
 					if ((*counts)[i])
 						costs.push_back({items::GuildConstructionMaterials[i], 0, (*counts)[i]});
-				const auto [objectCount, lastObject] = pkLand->ObjectRevision();
-				const items::GuildConstruction build{pkLand->GetID(), pkLand->GetOwner(), dwVnum, map,
-					placement->x, placement->y, xRot, yRot, zRot, objectCount, lastObject, t->dwPrice, GMLevel == GM_PLAYER};
-				const auto result = RequestTypedGuildExchange(character, std::move(costs), t->dwPrice,
-					items::GuildConstructionOutcome, items::EncodeGuildConstruction(build), [character](bool committed) {
-						if (!committed && ecs::IsCharacter(character))
+				const auto [objectCount, lastObject] = LandSystem::ObjectRevision(land);
+				if (!LandSystem::Current(*landState))
+					return;
+				const items::GuildConstruction build{landState->id, landState->owner, dwVnum, map,
+					placement->x, placement->y, xRot, yRot, zRot, objectCount, lastObject, prototype.dwPrice, GMLevel == GM_PLAYER};
+				const auto result = RequestTypedGuildExchange(character, std::move(costs), prototype.dwPrice,
+					items::GuildConstructionOutcome, items::EncodeGuildConstruction(build), [character, landState = *landState, map](bool committed) {
+						if (!committed && ecs::IsCharacter(character) && ecs::PlayerRuntime::GetMapIndex(character) == map &&
+							LandSystem::Current(landState, false))
 							ecs::ChatSystem::Send(character, CHAT_TYPE_INFO, "Az építés nem sikerült. Próbáld újra.");
 					});
 				if (!result)
@@ -2763,7 +2772,7 @@ ACMD(do_build)
 
 				uint32_t vid = 0;
 				str_to_number(vid, arg1);
-				pkLand->RequestDeleteObjectByVID(vid);
+				LandSystem::RequestDeleteObjectByVID(land, vid);
 			}
 			break;
 
@@ -2782,16 +2791,16 @@ ACMD(do_build)
 				switch (arg1[0])
 				{
 					case 's':
-						pkLand->RequestCreateWall(mapIndex,   0.0f);
+						LandSystem::RequestCreateWall(land, mapIndex,   0.0f);
 						break;
 					case 'n':
-						pkLand->RequestCreateWall(mapIndex, 180.0f);
+						LandSystem::RequestCreateWall(land, mapIndex, 180.0f);
 						break;
 					case 'e':
-						pkLand->RequestCreateWall(mapIndex,  90.0f);
+						LandSystem::RequestCreateWall(land, mapIndex,  90.0f);
 						break;
 					case 'w':
-						pkLand->RequestCreateWall(mapIndex, 270.0f);
+						LandSystem::RequestCreateWall(land, mapIndex, 270.0f);
 						break;
 					default:
 						ecs::ChatSystem::Send(character, CHAT_TYPE_INFO, "guild.wall.build unknown_direction[%s]", arg1);
@@ -2805,7 +2814,7 @@ ACMD(do_build)
 		case 'e':
 			if (GMLevel > GM_PLAYER)
 			{
-				pkLand->RequestDeleteWall();
+				LandSystem::RequestDeleteWall(land);
 			}
 			break;
 
@@ -2838,7 +2847,7 @@ ACMD(do_build)
 					str_to_number(door_south, arg5);
 					bool door_north = false;
 					str_to_number(door_north, arg6);
-					pkLand->RequestCreateWallBlocks(setID, ecs::PlayerRuntime::GetMapIndex(character), wallSize, door_east, door_west, door_south, door_north);
+					LandSystem::RequestCreateWallBlocks(land, setID, ecs::PlayerRuntime::GetMapIndex(character), wallSize, door_east, door_west, door_south, door_north);
 				}
 			}
 			break;
@@ -2851,7 +2860,7 @@ ACMD(do_build)
 				one_argument(line, arg1, sizeof(arg1));
 				uint32_t id = 0;
 				str_to_number(id, arg1);
-				pkLand->RequestDeleteWallBlocks(id);
+				LandSystem::RequestDeleteWallBlocks(land, id);
 			}
 			break;
 
@@ -2980,7 +2989,7 @@ ACMD(do_save_attribute_to_image) // command "/saveati" for alias
 	int32_t lMapIndex = 0;
 	str_to_number(lMapIndex, szMapIndex);
 
-	if (SECTREE_MANAGER::instance().SaveAttributeToImage(lMapIndex, szFileName))
+	if (ecs::map_files::WriteTerrainImage(ecs::MapWorld::instance().MapRuntime(), ecs::MapWorld::instance().MapRuntime().Find(lMapIndex), szFileName))
 		ecs::ChatSystem::Send(character, CHAT_TYPE_INFO, "Save done.");
 	else
 		ecs::ChatSystem::Send(character, CHAT_TYPE_INFO, "Save failed.");
@@ -3375,31 +3384,34 @@ struct FMobCounter
 
 ACMD(do_get_mob_count)
 {
-	LPSECTREE_MAP pSectree = SECTREE_MANAGER::instance().GetMap(ecs::PlayerRuntime::GetMapIndex(character));
+	const auto mapHandle = ecs::MapHandleForIndex(ecs::PlayerRuntime::GetMapIndex(character));
 
-	if (pSectree == nullptr)
+	if (!mapHandle)
 		return;
 
 	FMobCounter f;
 	f.nCount = 0;
 
-	pSectree->for_each(f);
+	ecs::ForEachInMap(g_registry, mapHandle, f);
 
 	ecs::ChatSystem::Send(character, CHAT_TYPE_INFO, "MapIndex: %d MobCount %d", ecs::PlayerRuntime::GetMapIndex(character), f.nCount);
 }
 
 ACMD(do_clear_land)
 {
-	const building::CLand* pLand = building::CManager::instance().FindLand(ecs::PlayerRuntime::GetMapIndex(character), ecs::PlayerRuntime::GetX(character), ecs::PlayerRuntime::GetY(character));
+	const auto land = building::CManager::instance().FindLand(ecs::PlayerRuntime::GetMapIndex(character), ecs::PlayerRuntime::GetX(character), ecs::PlayerRuntime::GetY(character));
+	const auto data = building::LandSystem::GetData(land);
+	const auto snapshot = building::LandSystem::Capture(land);
 
-	if(nullptr == pLand )
+	if (!data || !snapshot || !building::LandSystem::Current(*snapshot))
 	{
 		return;
 	}
 
-	ecs::ChatSystem::Send(character, CHAT_TYPE_INFO, "Guild Land(%d) Cleared", pLand->GetID());
+	ecs::ChatSystem::Send(character, CHAT_TYPE_INFO, "Guild Land(%d) Cleared", data->dwID);
 
-	building::CManager::instance().ClearLand(pLand->GetID());
+	if (building::LandSystem::Current(*snapshot))
+		building::LandSystem::ClearLand(land);
 }
 
 ACMD(do_set_stat)

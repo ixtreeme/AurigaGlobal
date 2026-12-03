@@ -22,7 +22,7 @@ void Need(bool condition, const std::string &path, std::string message)
 }
 bool Known(EventKind k)
 {
-    return k >= EventKind::MobKilled && k <= EventKind::EscortCompleted;
+    return k >= EventKind::MobKilled && k <= EventKind::DungeonCompleted;
 }
 bool Known(NodeKind k)
 {
@@ -239,6 +239,9 @@ struct DefinitionCompiler
                     const auto &o = n.objective;
                     Need(Known(o.event) && (o.subject == "*" || IsIdentifier(o.subject)), p,
                          "invalid event/subject");
+                    if (o.event == EventKind::DungeonCompleted)
+                        Need(IsDungeonCompletionSubject(o.subject), p,
+                             "expected dungeon.<templateId 1..9999>.solo or dungeon.<templateId 1..9999>.group");
                     Need(o.goal > 0 && o.goal <= Limits::Counter, p, "invalid objective goal");
                     Need(!o.distinctSubjects || o.goal <= Limits::Distinct, p,
                          "distinct-subject memory limit");

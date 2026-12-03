@@ -1,96 +1,27 @@
 #pragma once
-#include "dungeon.h"
 #include <common/service.h>
+#include <entt/entity/entity.hpp>
+#include <cstdint>
 
-enum
-{
-	REGEN_TYPE_MOB,
-	REGEN_TYPE_GROUP,
-	REGEN_TYPE_EXCEPTION,
-	REGEN_TYPE_GROUP_GROUP,
-	REGEN_TYPE_ANYWHERE,
-	REGEN_TYPE_MAX_NUM
-};
-
-typedef struct regen
-{
-	LPREGEN	prev, next;
-	int32_t	lMapIndex;
-	int		type;
-	int		sx, sy, ex, ey;
-	uint8_t	z_section;
-
-	uint8_t	direction;
-
-	uint32_t	time;
-
-	int		max_count;
-	int		count;
-	int 	vnum;
-
-	bool	is_aggressive;
-
-	LPEVENT	event;
-
-	uint64_t id; // to help dungeon regen identification
-
-	regen() :
-		prev(nullptr), next(nullptr),
-		lMapIndex(0),
-		type(0),
-		sx(0), sy(0), ex(0), ey(0),
-		z_section(0),
-		direction(0),
-		time(0),
-		max_count(0),
-		count(0),
-		vnum(0),
-		is_aggressive(0),
-		event(nullptr),
-		id(0)
-	{}
-} REGEN;
-
-EVENTINFO(regen_event_info)
-{
-	LPREGEN 	regen;
-
-	regen_event_info()
-	: regen( nullptr )
-	{
-	}
-};
-
-typedef regen_event_info REGEN_EVENT_INFO;
-
-typedef struct regen_exception
-{
-	LPREGEN_EXCEPTION prev, next;
-
-	int		sx, sy, ex, ey;
-	uint8_t	z_section;
-} REGEN_EXCEPTION;
-
-
-EVENTINFO(dungeon_regen_event_info)
-{
-	LPREGEN 	regen;
-	entt::entity dungeon { entt::null };
-
-	dungeon_regen_event_info()
-	: regen( nullptr )
-	{
-	}
+// Stable content/statistics type identifiers. Spawn state and deadlines live
+// in ecs::spawn::Runtime; no regen pointers or generic event timers remain.
+enum {
+    REGEN_TYPE_MOB,
+    REGEN_TYPE_GROUP,
+    REGEN_TYPE_EXCEPTION,
+    REGEN_TYPE_GROUP_GROUP,
+    REGEN_TYPE_ANYWHERE,
+    REGEN_TYPE_MAX_NUM
 };
 
 #ifdef ENABLE_ATLAS_BOSS
-extern bool	regen_load(const char *filename, int32_t lMapIndex, int base_x, int base_y, bool bossFile = false);
+bool regen_load(const char* filename, int32_t mapIndex, int baseX, int baseY, bool bossFile = false);
 #else
-extern bool	regen_load(const char *filename, int32_t lMapIndex, int base_x, int base_y);
+bool regen_load(const char* filename, int32_t mapIndex, int baseX, int baseY);
 #endif
-extern bool	regen_do(const char* filename, int32_t lMapIndex, int base_x, int base_y, entt::entity pDungeon = entt::null, bool bOnce = true );
-extern bool	regen_load_in_file(const char* filename, int32_t lMapIndex, int base_x, int base_y );
-extern void	regen_free();
-
-extern bool	is_regen_exception(int32_t x, int32_t y);
-extern void	regen_reset(int x, int y);
+bool regen_do(const char* filename, int32_t mapIndex, int baseX, int baseY,
+    entt::entity dungeon = entt::null, bool once = true);
+bool regen_load_in_file(const char* filename, int32_t mapIndex, int baseX, int baseY);
+void regen_free();
+bool is_regen_exception(int32_t x, int32_t y);
+void regen_reset(int x, int y);

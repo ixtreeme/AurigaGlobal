@@ -6,6 +6,7 @@
 #include <nlohmann/json.hpp>
 
 #include <utility>
+#include <stdexcept>
 
 namespace
 {
@@ -64,6 +65,10 @@ bool GameConfig::Load(const auriga::config::Section& input, std::string& error)
 			server.trafficProfile = s.value("traffic_profile", false);
 			server.attrTransferLimit = s.value("attr_transfer_limit", 0);
 			server.passesPerSec = s.value("passes_per_sec", 25);
+            server.aiScheduler = s.value("ai_scheduler", true);
+            server.aiBatch = s.value("ai_batch", true);
+            server.aiWorkers = s.value("ai_workers", 2);
+            if(server.aiWorkers<0 || server.aiWorkers>32)throw std::invalid_argument("server.ai_workers must be 0..32");
 			server.viewRange = s.value("view_range", 5000);
 			server.mallUrl = s.value("mall_url", std::string("https://www.wonder2.org/index.php/shop/login?pid=$playerID&key=$codice"));
 			server.locale = s.value("locale", std::string("latin1"));

@@ -77,6 +77,25 @@ Meglévő, friss runtime-ot tartalmazó csomagnál:
 python -B manage.py init-mission-db
 ```
 
+A teljes csomag a kazamataeredmények `001_dungeon_ui.sql` és
+`002_dungeon_mission_progress.sql` migrációit is telepíti az új, illetve
+a fenti paranccsal frissített player sémába. A korábbi eredmények megmaradnak,
+a hozzájuk tartozó 0-s mód kizárja őket a küldetésjóváírásból. A különálló
+binárisfrissítés után a friss csomag telepítőjét és migrációit is használd.
+
+Külön játék- és Mission-felhasználókkal működő külső MariaDB-példányon a
+telepítő a következő paranccsal a sémát és a szükséges jogosultságokat is frissíti.
+A privát `[client]` opciós fájl a telepítőfelhasználó MariaDB-adatait tartalmazza.
+
+```text
+python -B manage.py init-mission-db --sql-admin-options /etc/auriga/mariadb-installer.cnf
+```
+
+A Mission-felhasználó a kazamatatáblákból olvashat, és a
+`dungeon_ui_member.mission_delivered` oszlopot módosíthatja. A játékbeli
+player-kapcsolat eredményeket és zsákmányt írhat. A külső telepítő
+mindkét szerepkört a konfigurált hitelesítéssel, üres eredményhalmazon ellenőrzi.
+
 A parancs a konfigurált nevet kezeli, tehát a story_mission célhoz nem kell
 kézzel átírni az SQL-fájlt. Ellenőrzi, hogy az általa ismert játékszerverek
 leálltak. Saját helyi MariaDB-nél ellenőrzi az adatkönyvtár tulajdonát;

@@ -7,7 +7,7 @@
 #include <vector>
 
 #include <common/length.h>
-#include "../../world/event.h"
+#include "../../ecs/services/TimerService.hpp"
 
 #include <entt/entt.hpp>
 
@@ -21,8 +21,8 @@ struct HorseRuntime {
     int16_t stamina { 0 };
     uint64_t healthDropTime { 0 };
     uint64_t timerRevision { 0 };
-    LPEVENT regen;
-    LPEVENT consume;
+    ecs::timers::Handle regen;
+    ecs::timers::Handle consume;
 };
 
 // The visible level of a typed growth-pet follower, ready before its first insert.
@@ -47,7 +47,7 @@ struct PetActorState {
 struct PetRuntime {
     uint32_t updatePeriod { 400 };
     uint32_t lastUpdateTime { 0 };
-    LPEVENT updateEvent;
+    ecs::timers::Handle updateEvent;
     bool destroying { false };
     // Actor lookups remain stable when a different follower form is added.
     std::deque<PetActorState> actors;

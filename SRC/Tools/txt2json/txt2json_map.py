@@ -1,7 +1,7 @@
 #!/usr/bin/env python
 # -*- coding: utf-8 -*-
 #
-# Converts the map metadata txt files to JSON (GameServer/world/sectree_manager.cpp).
+# Converts map metadata text files to the JSON read by the ECS map loader.
 #
 # Usage:
 #   python txt2json_map.py index    <in.txt> <out.json>   # map/index

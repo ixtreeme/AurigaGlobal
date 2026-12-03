@@ -57,35 +57,6 @@ namespace quest
 		void operator() (entt::entity character);
 	};
 
-	struct FWarpEmpire
-	{
-		uint8_t m_bEmpire;
-		int32_t m_lMapIndexTo;
-		int32_t m_x;
-		int32_t m_y;
-
-		void operator() (entt::entity character) const;
-	};
-
-	EVENTINFO(warp_all_to_map_my_empire_event_info)
-	{
-		uint8_t 	m_bEmpire;
-		int32_t	m_lMapIndexFrom;
-		int32_t 	m_lMapIndexTo;
-		int32_t 	m_x;
-		int32_t	m_y;
-
-		warp_all_to_map_my_empire_event_info()
-		: m_bEmpire( 0 )
-		, m_lMapIndexFrom( 0 )
-		, m_lMapIndexTo( 0 )
-		, m_x( 0 )
-		, m_y( 0 )
-		{
-		}
-	};
-
-	EVENTFUNC(warp_all_to_map_my_empire_event);
 
 	struct FBuildLuaGuildWarList
 	{

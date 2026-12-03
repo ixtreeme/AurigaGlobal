@@ -1,0 +1,304 @@
+--- a/Assets/Metin2/Runtime/Network/Metin2GamePacketCodec.cs
++++ b/Assets/Metin2/Runtime/Network/Metin2GamePacketCodec.cs
+@@ -685,6 +685,24 @@
+     public readonly struct EventManagerDay { public readonly byte DayIndex; public readonly EventManagerData[] Events; public EventManagerDay(byte dayIndex, EventManagerData[] events) { DayIndex = dayIndex; Events = events; } }
+
+     public const byte EventManagerLoad = 0;
++    public const byte EventManagerEventStatus = 1;
++    public readonly struct EventManagerStatus
++    {
++        public readonly ushort EventId;
++        public readonly bool Active;
++        public readonly int EndTime, ServerTime;
++        public readonly string EndTimeText;
++        public EventManagerStatus(ushort eventId, bool active, int endTime, string endTimeText, int serverTime)
++        { EventId=eventId; Active=active; EndTime=endTime; EndTimeText=endTimeText; ServerTime=serverTime; }
++    }
++    public static EventManagerStatus ReadEventManagerStatus(ReadOnlySpan<byte> payload)
++    {
++        if (payload.Length != 37 || payload[0] != EventManagerEventStatus || payload[3] > 1)
++            throw new ArgumentException("Invalid event manager status payload");
++        return new EventManagerStatus(U16(payload,1), payload[3] != 0, I32(payload,4),
++            FixedAscii(payload,8,25), I32(payload,33));
++    }
++
+
+     /// <summary>
+     /// RecvEventManager's EVENT_MANAGER_LOAD envelope: subIndex, dayCount, serverTime, then per
+--- a/Assets/Metin2/Runtime/Network/Metin2AurigaCustomSystems.cs
++++ b/Assets/Metin2/Runtime/Network/Metin2AurigaCustomSystems.cs
+@@ -415,7 +415,14 @@
+         public void ApplyEventManager(Metin2GamePacketCodec.EventManagerPacket packet)
+         {
+             byte[] payload = packet.Payload;
+-            if (payload == null || payload.Length == 0 || payload[0] != Metin2GamePacketCodec.EventManagerLoad) return;
++            if (payload == null || payload.Length == 0) return;
++            if (payload[0] == Metin2GamePacketCodec.EventManagerEventStatus)
++            {
++                try { ApplyEventStatus(Metin2GamePacketCodec.ReadEventManagerStatus(payload)); }
++                catch (ArgumentException exception) { Debug.LogWarning("METIN2_EVENT_MANAGER_PARSE_FAILED " + exception.Message); }
++                return;
++            }
++            if (payload[0] != Metin2GamePacketCodec.EventManagerLoad) return;
+             Metin2GamePacketCodec.EventManagerDay[] days;
+             try { days = Metin2GamePacketCodec.ReadEventManagerLoad(payload); }
+             catch (ArgumentException exception)
+@@ -423,6 +430,40 @@
+                 Debug.LogWarning("METIN2_EVENT_MANAGER_PARSE_FAILED " + exception.Message);
+                 return;
+             }
++            calendarData = days;
++            eventManagerPanel?.SetDays(days);
++        }
++
++        public bool TryGetEventStatus(ushort eventId, out bool active)
++        {
++            if (calendarData != null)
++                foreach (var day in calendarData)
++                    foreach (var value in day.Events)
++                        if (value.EventId == eventId) { active = value.EventStatus; return true; }
++            active = false; return false;
++        }
++        private void ApplyEventStatus(Metin2GamePacketCodec.EventManagerStatus update)
++        {
++            if (calendarData == null) return;
++            var days = (Metin2GamePacketCodec.EventManagerDay[])calendarData.Clone();
++            bool changed = false;
++            for (int d = 0; d < days.Length; ++d)
++            {
++                var events = days[d].Events;
++                Metin2GamePacketCodec.EventManagerData[] next = null;
++                for (int i = 0; i < events.Length; ++i)
++                {
++                    var value = events[i];
++                    if (value.EventId != update.EventId) continue;
++                    if (next == null) next = (Metin2GamePacketCodec.EventManagerData[])events.Clone();
++                    next[i] = new Metin2GamePacketCodec.EventManagerData(value.EventId, value.EventIndex,
++                        value.StartTime, update.EndTime, value.EmpireFlag, value.ChannelFlag, value.Values,
++                        update.Active, value.TypeOnlyStart, value.StartTimeText, update.EndTimeText);
++                    changed = true;
++                }
++                if (next != null) days[d] = new Metin2GamePacketCodec.EventManagerDay(days[d].DayIndex, next);
++            }
++            if (!changed) return;
+             calendarData = days;
+             eventManagerPanel?.SetDays(days);
+         }
+--- a/Assets/Metin2/Editor/Metin2AurigaCustomSystemsValidator.cs
++++ b/Assets/Metin2/Editor/Metin2AurigaCustomSystemsValidator.cs
+@@ -13,6 +13,40 @@
+     /// </summary>
+     public static class Metin2AurigaCustomSystemsValidator
+     {
++        public static void RunEventCalendarFromCommandLine()
++        {
++            GameObject root = null; int exit = 1;
++            try
++            {
++                root = new GameObject("EventCalendarStateValidator");
++                var runtime = root.AddComponent<Metin2GameRuntime>();
++                var systems = root.AddComponent<Metin2AurigaCustomSystems>();
++                runtime.EventManagerReceived += systems.ApplyEventManager;
++                var load = EventManagerLoad();
++                Require(runtime.DispatchPacket(load), "calendar dispatch");
++                var days = Metin2GamePacketCodec.ReadEventManagerLoad(Metin2GamePacketCodec.ReadEventManager(load).Payload);
++                ushort id = days[0].Events[0].EventId;
++                Require(systems.TryGetEventStatus(id, out bool active), "calendar row missing");
++                var payload = new byte[37]; payload[0] = Metin2GamePacketCodec.EventManagerEventStatus;
++                payload[1]=(byte)id; payload[2]=(byte)(id>>8); payload[3]=0;
++                var frame = new byte[42]; frame[0]=147; frame[1]=42;
++                Buffer.BlockCopy(payload,0,frame,5,payload.Length);
++                Require(runtime.DispatchPacket(frame) && systems.TryGetEventStatus(id,out active) && !active, "stop delta ignored");
++                frame[8]=1;
++                Require(runtime.DispatchPacket(frame) && systems.TryGetEventStatus(id,out active) && active, "start delta ignored");
++                frame[6]=255; frame[7]=255; frame[8]=0;
++                Require(runtime.DispatchPacket(frame) && systems.TryGetEventStatus(id,out active) && active, "unknown delta changed another event");
++                Require(!systems.EventManagerOpen, "status packet opened the calendar");
++                bool rejected=false;
++                try { Metin2GamePacketCodec.ReadEventManagerStatus(new byte[36]); } catch(ArgumentException) { rejected=true; }
++                Require(rejected,"truncated status accepted");
++                Debug.Log("METIN2_EVENT_CALENDAR_VALIDATION=SUCCESS load/status dispatch=production no-auto-open=verified"); exit=0;
++            }
++            catch(Exception e) { Debug.LogException(e); }
++            finally { if(root!=null)UnityEngine.Object.DestroyImmediate(root); }
++            EditorApplication.Exit(exit);
++        }
++
+         public static void RunFromCommandLine()
+         {
+             GameObject root = null;
+--- a/Assets/Metin2/Editor/Metin2MapRuntimeLiveValidator.cs
++++ b/Assets/Metin2/Editor/Metin2MapRuntimeLiveValidator.cs
+@@ -30,6 +30,8 @@
+             public int VillageX, VillageY;
+             public bool RaidRequired;
+             public bool SpyRequired;
++            public bool WavesRequired;
++            public ushort TanakaEventId, FrogEventId;
+             public bool QuestTargetsRequired;
+             public int QuestTargetNpcVnum, QuestTargetWorldX, QuestTargetWorldY;
+             public bool LandRequired;
+@@ -43,6 +45,7 @@
+             public string Error, Unity, Scope = "Real Unity TLS sessions/codecs; no rendered scene or client FPS measurement";
+             public int Checks, MovementBroadcasts, Warps;
+             public int LandOwnerUpdates, LandBuildingAdds, LandBuildingDeletes;
++            public int WaveInitialMembers, WaveRefillMembers, WaveReloads, WaveStops, WaveStatusUpdates;
+             public int QuestTargetCreates, QuestTargetUpdates, QuestTargetDeletes, QuestTargetArrivals, QuestTargetClicks, QuestTargetDeaths, QuestTargetReplacements;
+             public int PrivateMapCreations, PrivateMapWarps;
+             public int ArenaEntries, ArenaDuelStarts, ArenaReturns;
+@@ -109,6 +112,8 @@
+                     "Observer is outside the movement fixture");
+                 await Task.Delay(1000, token);
+                 Stage("two independent sessions entered");
++                if (config.WavesRequired)
++                    await VerifyWaves(actor, observer, token);
+                 if (config.QuestTargetsRequired)
+                     await VerifyQuestTargets(actor, observer, token);
+                 if (config.LandRequired)
+@@ -201,6 +206,124 @@
+                     File.WriteAllText(Path.Combine(config.OutputRoot, "result.json"), JsonUtility.ToJson(proof, true));
+                 EditorApplication.Exit(exit);
+             }
++        }
++        sealed class WaveCapture : IDisposable
++        {
++            public readonly GameObject Root = new GameObject("OwnedWaveCapture");
++            public readonly Metin2GameRuntime Runtime;
++            public readonly Metin2AurigaCustomSystems Calendar;
++            public readonly Dictionary<uint, Metin2GamePacketCodec.EntityAdd> Visible = new Dictionary<uint, Metin2GamePacketCodec.EntityAdd>();
++            public readonly List<Metin2GamePacketCodec.EntityAdd> History = new List<Metin2GamePacketCodec.EntityAdd>();
++            public readonly HashSet<uint> Seen = new HashSet<uint>(), Deletes = new HashSet<uint>();
++            public readonly Dictionary<uint,int> DeleteCounts = new Dictionary<uint,int>();
++            public int Loads, StatusUpdates;
++            public WaveCapture()
++            {
++                Runtime=Root.AddComponent<Metin2GameRuntime>(); Calendar=Root.AddComponent<Metin2AurigaCustomSystems>();
++                Runtime.EventManagerReceived += Calendar.ApplyEventManager;
++            }
++            public void Dispose() => UnityEngine.Object.DestroyImmediate(Root);
++        }
++        static async Task CaptureWaves(Client client, WaveCapture capture, CancellationToken token)
++        {
++            try
++            {
++                while(!token.IsCancellationRequested)
++                {
++                    var packet=await client.Game.ReceiveGamePacketAsync(token);
++                    if(packet[0]==1)
++                    {
++                        var add=Metin2GamePacketCodec.ReadEntityAdd(packet);
++                        if(add.Race!=5000 && add.Race!=124)continue;
++                        capture.Visible[add.Vid]=add;
++                        if(capture.Seen.Add(add.Vid)) { capture.History.Add(add); Stage("wave actor race="+add.Race+" vid="+add.Vid+" type="+add.Type+" pos="+add.X+","+add.Y+" precedingDeletes="+WaveDeletes(capture,add.Vid)); }
++                    }
++                    else if(packet[0]==2)
++                    {
++                        uint vid=Metin2GamePacketCodec.ReadEntityDelete(packet);
++                        if(capture.Visible.TryGetValue(vid,out var removed))
++                            Stage("wave delete race="+removed.Race+" vid="+vid+" client="+client.Account.Login);
++                        capture.Visible.Remove(vid);capture.Deletes.Add(vid);
++                        capture.DeleteCounts[vid]=WaveDeletes(capture,vid)+1;
++                    }
++                    else if(packet[0]==147)
++                    {
++                        var envelope=Metin2GamePacketCodec.ReadEventManager(packet);
++                        Check(capture.Runtime.DispatchPacket(packet),"Production calendar dispatch rejected a wave event packet");
++                        if(envelope.Payload[0]==Metin2GamePacketCodec.EventManagerLoad)
++                        {
++                            ++capture.Loads;
++                            foreach(var day in Metin2GamePacketCodec.ReadEventManagerLoad(envelope.Payload))
++                                foreach(var row in day.Events)
++                                    if(row.EventId==config.TanakaEventId||row.EventId==config.FrogEventId)
++                                        Stage("wave calendar id="+row.EventId+" kind="+row.EventIndex+" active="+row.EventStatus+" channel="+row.ChannelFlag+" count="+row.Values[0]);
++                        }
++                        else if(envelope.Payload[0]==Metin2GamePacketCodec.EventManagerEventStatus)
++                        {
++                            ++capture.StatusUpdates;
++                            var update=Metin2GamePacketCodec.ReadEventManagerStatus(envelope.Payload);
++                            Stage("wave status id="+update.EventId+" active="+update.Active+" client="+client.Account.Login);
++                        }
++                    }
++                }
++            }
++            catch(OperationCanceledException) when(token.IsCancellationRequested) { }
++        }
++        static uint LastWave(WaveCapture capture,ushort race,uint except=0)
++        {
++            for(int i=capture.History.Count-1;i>=0;--i)
++                if(capture.History[i].Race==race&&capture.History[i].Vid!=except)return capture.History[i].Vid;
++            return 0;
++        }
++        static bool WaveStatus(WaveCapture capture,ushort id,bool active) =>
++            capture.Calendar.TryGetEventStatus(id,out bool value)&&value==active;
++        static int WaveDeletes(WaveCapture capture,uint vid) => capture.DeleteCounts.TryGetValue(vid,out int count)?count:0;
++        static bool WaveVisible(WaveCapture capture,uint vid,ushort race) =>
++            capture.Visible.TryGetValue(vid,out var actor)&&actor.Race==race;
++        static async Task VerifyWaves(Client actor,Client observer,CancellationToken token)
++        {
++            Check(config.TanakaEventId!=0&&config.FrogEventId!=config.TanakaEventId,"Two dedicated calendar fixture rows required");
++            using var timeout=CancellationTokenSource.CreateLinkedTokenSource(token);timeout.CancelAfter(TimeSpan.FromSeconds(60));
++            using var readers=CancellationTokenSource.CreateLinkedTokenSource(timeout.Token);
++            using var a=new WaveCapture();using var b=new WaveCapture();
++            var ar=CaptureWaves(actor,a,readers.Token);var br=CaptureWaves(observer,b,readers.Token);
++            try
++            {
++                await actor.Game.SendChatAsync(0,"/event_manager info",timeout.Token);
++                await observer.Game.SendChatAsync(0,"/event_manager info",timeout.Token);
++                await WaitSpawn(()=>LastWave(a,5000)!=0&&LastWave(a,124)!=0&&LastWave(a,5000)==LastWave(b,5000)&&LastWave(a,124)==LastWave(b,124)&&
++                    WaveStatus(a,config.TanakaEventId,true)&&WaveStatus(b,config.TanakaEventId,true)&&WaveStatus(a,config.FrogEventId,true)&&WaveStatus(b,config.FrogEventId,true),ar,br,timeout.Token);
++                uint tanaka=LastWave(a,5000),frog=LastWave(a,124);proof.WaveInitialMembers=2;
++                int loadsA=a.Loads,loadsB=b.Loads;
++                await actor.Game.SendChatAsync(0,"/event_manager update",timeout.Token);
++                await WaitSpawn(()=>a.Loads>loadsA&&b.Loads>loadsB,ar,br,timeout.Token);
++                await Task.Delay(1500,timeout.Token);
++                Check(a.Seen.Count==2&&b.Seen.Count==2&&LastWave(a,5000)==tanaka&&LastWave(a,124)==frog,"Active calendar reload duplicated or replaced a living wave");
++                ++proof.WaveReloads;Stage("two simultaneous map waves and active calendar reload verified");
++                await actor.Game.SendChatAsync(0,"/purge all",timeout.Token);
++                await WaitSpawn(()=>a.Deletes.Contains(tanaka)&&a.Deletes.Contains(frog)&&b.Deletes.Contains(tanaka)&&b.Deletes.Contains(frog)&&
++                    LastWave(a,5000,tanaka)!=0&&LastWave(a,124,frog)!=0&&LastWave(a,5000,tanaka)==LastWave(b,5000,tanaka)&&LastWave(a,124,frog)==LastWave(b,124,frog),ar,br,timeout.Token);
++                uint nextTanaka=LastWave(a,5000,tanaka),nextFrog=LastWave(a,124,frog);proof.WaveRefillMembers=2;
++                Check(WaveVisible(a,nextTanaka,5000)&&WaveVisible(b,nextTanaka,5000)&&WaveVisible(a,nextFrog,124)&&WaveVisible(b,nextFrog,124),"Refilled waves must be visible to both clients");
++                // Show/reencode can send a reset DELETE before the first ADD. Only
++                // deletes after this live baseline can prove event shutdown.
++                int tanakaDeletesA=WaveDeletes(a,nextTanaka),tanakaDeletesB=WaveDeletes(b,nextTanaka);
++                int frogDeletesA=WaveDeletes(a,nextFrog),frogDeletesB=WaveDeletes(b,nextFrog);
++                await actor.Game.SendChatAsync(0,"/event_manager remove 25",timeout.Token);
++                await WaitSpawn(()=>WaveStatus(a,config.TanakaEventId,false)&&WaveStatus(b,config.TanakaEventId,false)&&WaveDeletes(a,nextTanaka)>tanakaDeletesA&&WaveDeletes(b,nextTanaka)>tanakaDeletesB&&!a.Visible.ContainsKey(nextTanaka)&&!b.Visible.ContainsKey(nextTanaka),ar,br,timeout.Token);
++                await Task.Delay(1500,timeout.Token);
++                Check(WaveStatus(a,config.FrogEventId,true)&&WaveStatus(b,config.FrogEventId,true)&&WaveVisible(a,nextFrog,124)&&WaveVisible(b,nextFrog,124)&&WaveDeletes(a,nextFrog)==frogDeletesA&&WaveDeletes(b,nextFrog)==frogDeletesB,"Tanaka shutdown affected the other event's frog");
++                ++proof.WaveStops;
++                await actor.Game.SendChatAsync(0,"/event_manager remove 26",timeout.Token);
++                await WaitSpawn(()=>WaveStatus(a,config.FrogEventId,false)&&WaveStatus(b,config.FrogEventId,false)&&WaveDeletes(a,nextFrog)>frogDeletesA&&WaveDeletes(b,nextFrog)>frogDeletesB&&!a.Visible.ContainsKey(nextFrog)&&!b.Visible.ContainsKey(nextFrog),ar,br,timeout.Token);
++                await Task.Delay(1500,timeout.Token);
++                Check(a.Seen.Count==4&&b.Seen.Count==4&&a.Visible.Count==0&&b.Visible.Count==0,"Stopped map waves respawned or exceeded their fixture counts");
++                Check(!a.Calendar.EventManagerOpen&&!b.Calendar.EventManagerOpen,"Event status opened the calendar by itself");
++                ++proof.WaveStops;proof.WaveStatusUpdates=a.StatusUpdates+b.StatusUpdates;
++                Check(proof.WaveStatusUpdates>=4,"Both clients must receive both event shutdowns");
++                Stage("wave purge/refill and independent DB-backed event shutdowns verified");
++            }
++            finally { readers.Cancel();await Task.WhenAll(ar,br); }
+         }
+         sealed class QuestTargetCapture : IDisposable
+         {
+@@ -752,9 +875,18 @@
+             using (var auth = new Metin2AuthSession(Policy()))
+             {
+                 await auth.ConnectAsync(config.Host, config.AuthPort, token);
+-                var answer = await auth.LoginAsync(client.Account.Login, client.Account.Password, client.Cipher, "hu", token);
+-                Check(answer.Success, "Fixture authentication failed: " + answer.Status);
+-                client.Key = answer.LoginKey;
++                string previousHwid = Metin2AuthSession.Hwid;
++                try
++                {
++                    // Map 1 admits one character per device/host. The isolated
++                    // two-client fixture represents two independent test devices.
++                    if (config.WavesRequired)
++                        Metin2AuthSession.Hwid = Metin2ProtocolCodec.ComputeHwid("owned-wave-" + config.Token + "-" + client.Account.Login);
++                    var answer = await auth.LoginAsync(client.Account.Login, client.Account.Password, client.Cipher, "hu", token);
++                    Check(answer.Success, "Fixture authentication failed: " + answer.Status);
++                    client.Key = answer.LoginKey;
++                }
++                finally { Metin2AuthSession.Hwid = previousHwid; }
+             }
+             await Enter(client, config.GamePort, token);
+             proof.LoginMs.Add(clock.Elapsed.TotalMilliseconds);

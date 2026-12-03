@@ -125,6 +125,40 @@ void Roundtrip(const DefinitionRegistry &registry, const MissionRuntime &runtime
     }
 }
 
+void DungeonObjectives()
+{
+    const auto source = ParseDefinition(
+        R"({"schema":1,"mission":"clear","version":1,"root":"clear","nodes":[{"id":"clear","kind":"objective","objective":{"event":"dungeon_completed","subject":"dungeon.216.solo","goal":2}}]})");
+    Check(bool(source) && source.value.nodes.front().objective.event == EventKind::DungeonCompleted,
+          "dungeon JSON event not recognized");
+    for (const char *subject : {"*", "dungeon.0.solo", "dungeon.0216.group", "dungeon.10000.group",
+                                "dungeon.216.any", "dungeon.+1.solo", "dungeon.1.group.x"})
+    {
+        auto invalid = source.value;
+        invalid.nodes.front().objective.subject = subject;
+        Check(!CompileDefinition(invalid), "malformed dungeon objective accepted");
+    }
+    DefinitionRegistry registry;
+    Publish(registry, source.value);
+    MissionRuntime runtime(registry, {7, 11}, 1000);
+    Check(Applied(runtime.Start("clear", 1, 1, 1000)), "dungeon mission did not start");
+    auto clear = [&](uint64_t id, const char *subject, uint64_t amount = 1) {
+        return runtime.Dispatch(Event(id, EventKind::DungeonCompleted, subject, amount), 1000);
+    };
+    Check(runtime.Dispatch(Event(10, EventKind::DungeonCompleted, "dungeon.216.solo", 1, 999), 1000)
+                  .matchedObjectives == 0,
+          "late receipt credited a dungeon completed before activation");
+    Check(Applied(clear(1, "dungeon.216.group")) && Applied(clear(2, "dungeon.1.solo")) &&
+              Applied(runtime.Dispatch(Event(3, EventKind::BossDefeated, "dungeon.216.solo"), 1000)) &&
+              Progress(runtime, 1, "clear").counter == 0, "wrong dungeon, mode or boss event advanced clear");
+    Check(clear(4, "dungeon.216.solo", 2).code == ResultCode::InvalidInput &&
+              clear(4, "dungeon.216.Solo").code == ResultCode::InvalidInput, "invalid clear event accepted");
+    Check(Applied(clear(4, "dungeon.216.solo")) && clear(4, "dungeon.216.solo").code == ResultCode::Duplicate &&
+              Progress(runtime, 1, "clear").counter == 1, "one clear credited twice");
+    Roundtrip(registry, runtime);
+    Check(Applied(clear(5, "dungeon.216.solo")) && Progress(runtime, 1, "clear").counter == 2,
+          "second independent clear missed");
+}
 void ParsingAndValidation()
 {
     constexpr std::string_view json =
@@ -824,6 +858,7 @@ int main()
     {
         for (const auto &[name, test] : std::vector<std::pair<const char *, void (*)()>>{
                  {"parsing/validation", ParsingAndValidation},
+                 {"dungeon clear/mode/replay", DungeonObjectives},
                  {"conditions", Conditions},
                  {"sequence/replay", SequencingAndReplay},
                  {"filtering/ownership", FilteringDistinctAndOwnership},

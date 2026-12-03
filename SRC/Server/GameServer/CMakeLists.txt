@@ -11,8 +11,16 @@ auriga_add_server_executable(GameServer LIBS LUA)
 # Historical item-award adapters remain available to migration tests only.
 get_target_property(_game_sources GameServer SOURCES)
 list(FILTER _game_sources EXCLUDE REGEX "/mission/Mission(ItemAwards|ResourceEffects)\\.cpp$")
+list(FILTER _game_sources EXCLUDE REGEX "/ecs/services/CharacterTimerService\\.cpp$")
+list(FILTER _game_sources EXCLUDE REGEX "/ecs/services/TimerService\\.cpp$")
+list(FILTER _game_sources EXCLUDE REGEX "/ecs/map/(MapRuntime|MapCatalog|MapRoutes|MapLocations|SectorQueries|SectorMembership|SectorTerrain|TerrainRegion|MapLifecycle|MapBootstrap|PrivateMaps|SpawnRuntime|MapActivityRuntime)\\.cpp$")
 set_property(TARGET GameServer PROPERTY SOURCES ${_game_sources})
 target_link_libraries(GameServer PRIVATE EnTT::EnTT)
+target_sources(GameServer PRIVATE ecs/ai/AISearchBatch.cpp ecs/ai/AISearchSnapshot.cpp ecs/ai/AIRuntime.cpp benchmark/AISearchExperiment.cpp)
+target_link_libraries(GameServer PRIVATE Threads::Threads)
+if(WIN32)
+    target_link_libraries(GameServer PRIVATE psapi)
+endif()
 # Typed item catalog (item system F4): read and validated at boot when enabled.
 target_link_libraries(GameServer PRIVATE AurigaItemCatalogSql AurigaItemPersistenceSql)
 target_sources(GameServer PRIVATE world/AtlasActions.cpp item/TypedWorldUtilities.cpp item/TypedDungeonItems.cpp item/TypedCostumeTransfer.cpp)
@@ -29,6 +37,7 @@ add_test(NAME death_recap COMMAND DeathRecapTests)
 add_executable(DungeonUiRulesTests EXCLUDE_FROM_ALL ${CMAKE_SOURCE_DIR}/tests/server/DungeonUiRulesTests.cpp)
 add_test(NAME dungeon_ui_rules COMMAND DungeonUiRulesTests)
 add_executable(SocialHistoryCryptoTests EXCLUDE_FROM_ALL ${CMAKE_SOURCE_DIR}/tests/server/SocialHistoryCryptoTests.cpp social/SocialHistoryCrypto.cpp)
+find_package(OpenSSL REQUIRED COMPONENTS Crypto)
 target_link_libraries(SocialHistoryCryptoTests PRIVATE OpenSSL::Crypto)
 add_test(NAME social_history_crypto COMMAND SocialHistoryCryptoTests)
 add_executable(SocialRulesTests EXCLUDE_FROM_ALL ${CMAKE_SOURCE_DIR}/tests/server/SocialRulesTests.cpp)
@@ -63,6 +72,223 @@ add_test(NAME server_config COMMAND ServerConfigTests)
 # Independent Mission Engine domain kernel; no live ECS, SQL, Lua or client hooks.
 find_path(AURIGA_MISSION_JSON_INCLUDE NAMES nlohmann/json.hpp REQUIRED)
 find_package(Threads REQUIRED)
+add_library(AurigaMapRuntime STATIC ecs/map/MapRuntime.cpp ecs/map/MapCatalog.cpp ecs/map/MapRoutes.cpp ecs/map/MapLocations.cpp ecs/map/SectorQueries.cpp ecs/map/SectorMembership.cpp ecs/map/SectorTerrain.cpp ecs/map/TerrainRegion.cpp ecs/map/MapLifecycle.cpp ecs/map/MapBootstrap.cpp ecs/map/PrivateMaps.cpp ecs/map/SpawnRuntime.cpp ecs/map/MapActivityRuntime.cpp)
+target_link_libraries(AurigaMapRuntime PUBLIC EnTT::EnTT Threads::Threads)
+target_link_libraries(GameServer PRIVATE AurigaMapRuntime)
+add_library(AurigaTimers STATIC ecs/services/TimerService.cpp)
+target_link_libraries(AurigaTimers PRIVATE SERVER EnTT::EnTT S_Core S_Base AurigaMapRuntime)
+target_link_libraries(GameServer PRIVATE AurigaTimers)
+add_library(AurigaCharacterTimers STATIC ecs/services/CharacterTimerService.cpp)
+target_link_libraries(AurigaCharacterTimers PRIVATE SERVER EnTT::EnTT S_Core S_Base AurigaMapRuntime)
+target_link_libraries(GameServer PRIVATE AurigaCharacterTimers)
+add_executable(CharacterTimerServiceTests EXCLUDE_FROM_ALL ${CMAKE_SOURCE_DIR}/tests/server/CharacterTimerServiceTests.cpp)
+target_link_libraries(CharacterTimerServiceTests PRIVATE SERVER EnTT::EnTT AurigaCharacterTimers)
+add_test(NAME character_timer_service COMMAND CharacterTimerServiceTests)
+set_tests_properties(character_timer_service PROPERTIES LABELS "server;character;timers" TIMEOUT 60)
+add_executable(MapRuntimeTests EXCLUDE_FROM_ALL ${CMAKE_SOURCE_DIR}/tests/server/MapRuntimeTests.cpp)
+target_link_libraries(MapRuntimeTests PRIVATE AurigaMapRuntime)
+add_test(NAME map_runtime COMMAND MapRuntimeTests)
+add_executable(MapLocationTests EXCLUDE_FROM_ALL ${CMAKE_SOURCE_DIR}/tests/server/MapLocationTests.cpp)
+target_link_libraries(MapLocationTests PRIVATE AurigaMapRuntime)
+add_test(NAME map_locations COMMAND MapLocationTests)
+set_tests_properties(map_locations PROPERTIES LABELS "server;map;location" TIMEOUT 60)
+add_executable(MapFileServiceTests EXCLUDE_FROM_ALL
+    ${CMAKE_SOURCE_DIR}/tests/server/MapFileServiceTests.cpp
+    ecs/services/MapMetadataFiles.cpp
+    ecs/services/MapTerrainFiles.cpp
+    ecs/services/MapWorldFiles.cpp
+    core/JsonFile.cpp
+    core/lzo_manager.cpp
+)
+target_link_libraries(MapFileServiceTests PRIVATE SERVER EnTT::EnTT S_Core S_Base AurigaMapRuntime AurigaItemCatalog)
+add_test(NAME map_file_service COMMAND MapFileServiceTests)
+set_tests_properties(map_file_service PROPERTIES LABELS "server;map;files" TIMEOUT 120)
+add_executable(SectorCoordinateTests EXCLUDE_FROM_ALL ${CMAKE_SOURCE_DIR}/tests/server/SectorCoordinateTests.cpp)
+add_test(NAME sector_coordinates COMMAND SectorCoordinateTests)
+set_tests_properties(sector_coordinates PROPERTIES LABELS "server;map;coordinates" TIMEOUT 60)
+add_executable(MapRouteTests EXCLUDE_FROM_ALL ${CMAKE_SOURCE_DIR}/tests/server/MapRouteTests.cpp)
+target_link_libraries(MapRouteTests PRIVATE AurigaMapRuntime)
+add_test(NAME map_routes COMMAND MapRouteTests)
+foreach(_route_target IN ITEMS MapRoutingServiceTests MapRoutingGeneralServiceTests)
+    add_executable(${_route_target} EXCLUDE_FROM_ALL ${CMAKE_SOURCE_DIR}/tests/server/MapRoutingServiceTests.cpp ecs/services/MapRoutingService.cpp)
+    target_link_libraries(${_route_target} PRIVATE SERVER EnTT::EnTT LUA S_Core S_Base AurigaMapRuntime)
+    if(WIN32)
+        target_link_libraries(${_route_target} PRIVATE ws2_32)
+    endif()
+    if(MSVC)
+        target_compile_options(${_route_target} PRIVATE /Gy)
+        target_link_options(${_route_target} PRIVATE /OPT:REF /OPT:NOICF)
+    endif()
+endforeach()
+target_compile_definitions(MapRoutingGeneralServiceTests PRIVATE ENABLE_GENERAL_CH=1)
+add_test(NAME map_routing_service COMMAND MapRoutingServiceTests)
+add_test(NAME map_routing_general_service COMMAND MapRoutingGeneralServiceTests)
+foreach(_route_target IN ITEMS MapRouteAnnouncementTests MapRouteAnnouncementGeneralTests)
+    add_executable(${_route_target} EXCLUDE_FROM_ALL ${CMAKE_SOURCE_DIR}/tests/server/MapRouteAnnouncementTests.cpp ecs/services/MapRoutingService.cpp)
+    target_link_libraries(${_route_target} PRIVATE SERVER EnTT::EnTT LUA S_Core S_Base AurigaMapRuntime)
+    if(WIN32)
+        target_link_libraries(${_route_target} PRIVATE ws2_32)
+    endif()
+    if(MSVC)
+        target_compile_options(${_route_target} PRIVATE /Gy)
+        target_link_options(${_route_target} PRIVATE /OPT:REF /OPT:NOICF)
+    endif()
+endforeach()
+target_compile_definitions(MapRouteAnnouncementGeneralTests PRIVATE ENABLE_GENERAL_CH=1)
+add_test(NAME map_route_announcements COMMAND MapRouteAnnouncementTests)
+add_test(NAME map_route_general_announcements COMMAND MapRouteAnnouncementGeneralTests)
+set_tests_properties(map_routes map_routing_service map_routing_general_service map_route_announcements map_route_general_announcements PROPERTIES LABELS "server;map;routing" TIMEOUT 60)
+add_executable(TerrainRegionTests EXCLUDE_FROM_ALL ${CMAKE_SOURCE_DIR}/tests/server/TerrainRegionTests.cpp)
+target_link_libraries(TerrainRegionTests PRIVATE AurigaMapRuntime)
+add_test(NAME terrain_region COMMAND TerrainRegionTests)
+set_tests_properties(terrain_region PROPERTIES LABELS "server;map;terrain" TIMEOUT 60)
+add_executable(BuildingCollisionServiceTests EXCLUDE_FROM_ALL ${CMAKE_SOURCE_DIR}/tests/server/BuildingCollisionServiceTests.cpp ecs/services/BuildingCollisionService.cpp ecs/services/MapActivityService.cpp)
+target_link_libraries(BuildingCollisionServiceTests PRIVATE SERVER EnTT::EnTT LUA S_Core S_Base AurigaMapRuntime)
+if(MSVC)
+    target_compile_options(BuildingCollisionServiceTests PRIVATE /Gy)
+    target_link_options(BuildingCollisionServiceTests PRIVATE /OPT:REF /OPT:NOICF)
+endif()
+add_test(NAME building_collision_service COMMAND BuildingCollisionServiceTests)
+set_tests_properties(building_collision_service PROPERTIES LABELS "server;map;terrain" TIMEOUT 60)
+add_executable(MapActivityRuntimeTests EXCLUDE_FROM_ALL ${CMAKE_SOURCE_DIR}/tests/server/MapActivityRuntimeTests.cpp)
+target_link_libraries(MapActivityRuntimeTests PRIVATE AurigaMapRuntime)
+add_test(NAME map_activity_runtime COMMAND MapActivityRuntimeTests)
+set_tests_properties(map_activity_runtime PROPERTIES LABELS "server;map" TIMEOUT 60)
+add_executable(MapPopulationServiceTests EXCLUDE_FROM_ALL
+    ${CMAKE_SOURCE_DIR}/tests/server/MapPopulationServiceTests.cpp
+    ecs/services/MapPopulationService.cpp
+)
+target_link_libraries(MapPopulationServiceTests PRIVATE SERVER EnTT::EnTT AurigaMapRuntime AurigaItemCatalog)
+add_test(NAME map_population_service COMMAND MapPopulationServiceTests)
+set_tests_properties(map_population_service PROPERTIES LABELS "server;map" TIMEOUT 60)
+add_executable(MissionDungeonRunTests EXCLUDE_FROM_ALL ${CMAKE_SOURCE_DIR}/tests/server/MissionDungeonRunTests.cpp)
+target_link_libraries(MissionDungeonRunTests PRIVATE AurigaMapRuntime)
+add_test(NAME mission_dungeon_runs COMMAND MissionDungeonRunTests)
+add_executable(LostCastleCloneStateTests EXCLUDE_FROM_ALL ${CMAKE_SOURCE_DIR}/tests/server/LostCastleCloneStateTests.cpp)
+target_link_libraries(LostCastleCloneStateTests PRIVATE AurigaMapRuntime)
+add_test(NAME lost_castle_clone_state COMMAND LostCastleCloneStateTests)
+add_executable(CaravanStateTests EXCLUDE_FROM_ALL ${CMAKE_SOURCE_DIR}/tests/server/CaravanStateTests.cpp)
+target_link_libraries(CaravanStateTests PRIVATE AurigaMapRuntime)
+add_test(NAME caravan_state COMMAND CaravanStateTests)
+add_executable(DungeonUiRuntimeTests EXCLUDE_FROM_ALL ${CMAKE_SOURCE_DIR}/tests/server/DungeonUiRuntimeTests.cpp)
+target_link_libraries(DungeonUiRuntimeTests PRIVATE AurigaMapRuntime)
+add_test(NAME dungeon_ui_runtime COMMAND DungeonUiRuntimeTests)
+add_executable(SpyQuestStateTests EXCLUDE_FROM_ALL ${CMAKE_SOURCE_DIR}/tests/server/SpyQuestStateTests.cpp)
+target_link_libraries(SpyQuestStateTests PRIVATE AurigaMapRuntime)
+add_test(NAME spy_quest_state COMMAND SpyQuestStateTests)
+add_executable(EclipseRaidStateTests EXCLUDE_FROM_ALL ${CMAKE_SOURCE_DIR}/tests/server/EclipseRaidStateTests.cpp)
+target_link_libraries(EclipseRaidStateTests PRIVATE AurigaMapRuntime)
+add_test(NAME eclipse_raid_state COMMAND EclipseRaidStateTests)
+add_executable(MapWarpLifecycleTests EXCLUDE_FROM_ALL ${CMAKE_SOURCE_DIR}/tests/server/MapWarpLifecycleTests.cpp ecs/services/MapWarpService.cpp ecs/services/MapActivityService.cpp)
+target_link_libraries(MapWarpLifecycleTests PRIVATE SERVER EnTT::EnTT LUA S_Core S_Base AurigaMapRuntime AurigaItemCatalog AurigaItemDomain)
+add_test(NAME map_warp_lifecycle COMMAND MapWarpLifecycleTests)
+add_executable(WarpTriggerLifecycleTests EXCLUDE_FROM_ALL ${CMAKE_SOURCE_DIR}/tests/server/WarpTriggerLifecycleTests.cpp ecs/services/WarpTriggerService.cpp ecs/services/MapActivityService.cpp)
+target_link_libraries(WarpTriggerLifecycleTests PRIVATE SERVER EnTT::EnTT LUA S_Core S_Base AurigaMapRuntime AurigaItemCatalog AurigaItemDomain)
+if(MSVC)
+    target_compile_options(WarpTriggerLifecycleTests PRIVATE /Gy)
+    target_link_options(WarpTriggerLifecycleTests PRIVATE /OPT:REF /OPT:NOICF)
+endif()
+add_test(NAME warp_trigger_lifecycle COMMAND WarpTriggerLifecycleTests)
+set_tests_properties(warp_trigger_lifecycle PROPERTIES LABELS "server;map" TIMEOUT 60)
+add_executable(ActorLifetimeLifecycleTests EXCLUDE_FROM_ALL ${CMAKE_SOURCE_DIR}/tests/server/ActorLifetimeLifecycleTests.cpp ecs/services/ActorLifetimeService.cpp ecs/services/MapActivityService.cpp)
+target_link_libraries(ActorLifetimeLifecycleTests PRIVATE SERVER EnTT::EnTT LUA S_Core S_Base AurigaMapRuntime AurigaItemCatalog AurigaItemDomain)
+if(MSVC)
+    target_compile_options(ActorLifetimeLifecycleTests PRIVATE /Gy)
+    target_link_options(ActorLifetimeLifecycleTests PRIVATE /OPT:REF /OPT:NOICF)
+endif()
+add_test(NAME actor_lifetime_lifecycle COMMAND ActorLifetimeLifecycleTests)
+set_tests_properties(actor_lifetime_lifecycle PROPERTIES LABELS "server;map" TIMEOUT 60)
+add_executable(GroundLootLifecycleTests EXCLUDE_FROM_ALL ${CMAKE_SOURCE_DIR}/tests/server/GroundLootLifecycleTests.cpp ecs/services/GroundLootService.cpp ecs/services/MapActivityService.cpp)
+target_link_libraries(GroundLootLifecycleTests PRIVATE SERVER EnTT::EnTT LUA S_Core S_Base AurigaMapRuntime AurigaItemCatalog AurigaItemDomain)
+if(MSVC)
+    target_compile_options(GroundLootLifecycleTests PRIVATE /Gy)
+    target_link_options(GroundLootLifecycleTests PRIVATE /OPT:REF /OPT:NOICF)
+endif()
+add_test(NAME ground_loot_lifecycle COMMAND GroundLootLifecycleTests)
+set_tests_properties(ground_loot_lifecycle PROPERTIES LABELS "server;map;item" TIMEOUT 60)
+add_executable(GroundLootIntegrationTests EXCLUDE_FROM_ALL ${CMAKE_SOURCE_DIR}/tests/server/GroundLootIntegrationTests.cpp item/TypedLoot.cpp ecs/services/GroundLootService.cpp ecs/services/MapActivityService.cpp ecs/services/SpatialService.cpp)
+target_link_libraries(GroundLootIntegrationTests PRIVATE SERVER EnTT::EnTT LUA S_Core S_Base S_SQL AurigaMapRuntime AurigaItemCatalog AurigaItemDomain)
+if(MSVC)
+    target_compile_options(GroundLootIntegrationTests PRIVATE /Gy)
+    target_link_options(GroundLootIntegrationTests PRIVATE /OPT:REF /OPT:NOICF)
+endif()
+add_test(NAME ground_loot_integration COMMAND GroundLootIntegrationTests)
+set_tests_properties(ground_loot_integration PROPERTIES LABELS "server;map;item" TIMEOUT 60)
+add_executable(HeartTimingTests EXCLUDE_FROM_ALL ${CMAKE_SOURCE_DIR}/tests/server/HeartTimingTests.cpp)
+add_test(NAME heart_timing COMMAND HeartTimingTests)
+set_tests_properties(heart_timing PROPERTIES LABELS server TIMEOUT 60)
+add_executable(WarMapLifecycleTests EXCLUDE_FROM_ALL ${CMAKE_SOURCE_DIR}/tests/server/WarMapLifecycleTests.cpp world/war_map.cpp ecs/services/MapActivityService.cpp)
+target_link_libraries(WarMapLifecycleTests PRIVATE SERVER EnTT::EnTT LUA S_Core S_Base AurigaMapRuntime AurigaItemCatalog AurigaItemDomain)
+add_test(NAME war_map_lifecycle COMMAND WarMapLifecycleTests)
+add_executable(ArenaLifecycleTests EXCLUDE_FROM_ALL ${CMAKE_SOURCE_DIR}/tests/server/ArenaLifecycleTests.cpp world/arena.cpp world/BattleArena.cpp ecs/services/MapActivityService.cpp)
+target_link_libraries(ArenaLifecycleTests PRIVATE SERVER EnTT::EnTT LUA S_Core S_Base AurigaMapRuntime AurigaItemCatalog AurigaItemDomain)
+add_test(NAME arena_lifecycle COMMAND ArenaLifecycleTests)
+if(MSVC)
+    target_compile_options(MapWarpLifecycleTests PRIVATE /Gy)
+    target_link_options(MapWarpLifecycleTests PRIVATE /OPT:REF /OPT:NOICF)
+    target_compile_options(WarMapLifecycleTests PRIVATE /Gy)
+    target_compile_options(ArenaLifecycleTests PRIVATE /Gy)
+    target_link_options(WarMapLifecycleTests PRIVATE /OPT:REF /OPT:NOICF)
+    target_link_options(ArenaLifecycleTests PRIVATE /OPT:REF /OPT:NOICF)
+endif()
+if(WIN32)
+    target_link_libraries(MapWarpLifecycleTests PRIVATE ws2_32 bcrypt secur32 crypt32 shlwapi)
+    target_link_libraries(WarMapLifecycleTests PRIVATE ws2_32 bcrypt secur32 crypt32 shlwapi)
+    target_link_libraries(ArenaLifecycleTests PRIVATE ws2_32 bcrypt secur32 crypt32 shlwapi)
+endif()
+add_executable(SpawnRuntimeTests EXCLUDE_FROM_ALL ${CMAKE_SOURCE_DIR}/tests/server/SpawnRuntimeTests.cpp)
+target_link_libraries(SpawnRuntimeTests PRIVATE AurigaMapRuntime)
+add_test(NAME spawn_runtime COMMAND SpawnRuntimeTests)
+set_tests_properties(spawn_runtime PROPERTIES LABELS "server;map" TIMEOUT 60)
+add_test(NAME spawn_lifecycle_native COMMAND GameServer --test-map-runtime ${CMAKE_BINARY_DIR}/spawn-lifecycle-fixture)
+set_tests_properties(spawn_lifecycle_native PROPERTIES ENVIRONMENT "AURIGA_SPAWN_LIFECYCLE_VERIFY=1" LABELS "server;map" TIMEOUT 120)
+add_executable(MapCatalogTests EXCLUDE_FROM_ALL ${CMAKE_SOURCE_DIR}/tests/server/MapCatalogTests.cpp)
+target_link_libraries(MapCatalogTests PRIVATE AurigaMapRuntime)
+add_test(NAME map_catalog COMMAND MapCatalogTests)
+add_executable(SectorQueryTests EXCLUDE_FROM_ALL ${CMAKE_SOURCE_DIR}/tests/server/SectorQueryTests.cpp)
+target_link_libraries(SectorQueryTests PRIVATE AurigaMapRuntime)
+add_test(NAME sector_queries COMMAND SectorQueryTests)
+add_executable(SectorMembershipTests EXCLUDE_FROM_ALL ${CMAKE_SOURCE_DIR}/tests/server/SectorMembershipTests.cpp)
+target_link_libraries(SectorMembershipTests PRIVATE AurigaMapRuntime)
+add_test(NAME sector_membership COMMAND SectorMembershipTests)
+add_executable(SectorTerrainTests EXCLUDE_FROM_ALL ${CMAKE_SOURCE_DIR}/tests/server/SectorTerrainTests.cpp)
+target_link_libraries(SectorTerrainTests PRIVATE AurigaMapRuntime)
+add_test(NAME sector_terrain COMMAND SectorTerrainTests)
+add_executable(MapBootstrapTests EXCLUDE_FROM_ALL ${CMAKE_SOURCE_DIR}/tests/server/MapBootstrapTests.cpp)
+target_link_libraries(MapBootstrapTests PRIVATE AurigaMapRuntime)
+add_test(NAME map_bootstrap COMMAND MapBootstrapTests)
+add_executable(PrivateMapTests EXCLUDE_FROM_ALL ${CMAKE_SOURCE_DIR}/tests/server/PrivateMapTests.cpp)
+target_link_libraries(PrivateMapTests PRIVATE AurigaMapRuntime)
+add_test(NAME private_maps COMMAND PrivateMapTests)
+set_tests_properties(private_maps PROPERTIES LABELS "server;map" TIMEOUT 60)
+find_package(Python3 REQUIRED COMPONENTS Interpreter)
+add_test(NAME map_ecs_boundary COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/server/MapEcsBoundary.py --root ${CMAKE_SOURCE_DIR})
+set_tests_properties(map_ecs_boundary PROPERTIES LABELS "server;map" TIMEOUT 30)
+add_test(NAME pure_map_world COMMAND GameServer --test-map-runtime ${CMAKE_BINARY_DIR}/pure-map-world-fixture)
+set_tests_properties(pure_map_world PROPERTIES ENVIRONMENT "AURIGA_PURE_MAP_WORLD_VERIFY=1" LABELS "server;map" TIMEOUT 60)
+add_test(NAME map_bootstrap_native COMMAND GameServer --test-map-runtime ${CMAKE_BINARY_DIR}/map-bootstrap-native-fixture)
+set_tests_properties(map_bootstrap_native PROPERTIES ENVIRONMENT "AURIGA_MAP_BOOTSTRAP_VERIFY=1")
+add_test(NAME published_terrain_native COMMAND GameServer --test-map-runtime ${CMAKE_BINARY_DIR}/published-terrain-native-fixture)
+set_tests_properties(published_terrain_native PROPERTIES ENVIRONMENT "AURIGA_PUBLISHED_TERRAIN_BENCHMARK=verify")
+add_executable(MapAtlasTests EXCLUDE_FROM_ALL ${CMAKE_SOURCE_DIR}/tests/server/MapAtlasTests.cpp world/MapAtlasCodec.cpp)
+target_link_libraries(MapAtlasTests PRIVATE SERVER S_Core AurigaMapRuntime)
+add_test(NAME map_atlas COMMAND MapAtlasTests)
+add_executable(SpatialHelperTests EXCLUDE_FROM_ALL ${CMAKE_SOURCE_DIR}/tests/server/SpatialHelperTests.cpp)
+target_link_libraries(SpatialHelperTests PRIVATE SERVER S_Core AurigaMapRuntime)
+add_test(NAME spatial_helpers COMMAND SpatialHelperTests)
+set_tests_properties(spatial_helpers PROPERTIES LABELS "server;map" TIMEOUT 60)
+
+add_test(NAME map_runtime_native COMMAND GameServer --test-map-runtime ${CMAKE_BINARY_DIR}/map-runtime-native-fixture)
+set_tests_properties(map_runtime map_runtime_native PROPERTIES LABELS "server;map" TIMEOUT 120)
+add_executable(AISearchBatchTests EXCLUDE_FROM_ALL ${CMAKE_SOURCE_DIR}/tests/server/AISearchBatchTests.cpp ecs/ai/AISearchBatch.cpp)
+target_link_libraries(AISearchBatchTests PRIVATE EnTT::EnTT Threads::Threads)
+add_test(NAME ai_search_batch COMMAND AISearchBatchTests)
+add_executable(AIDueQueueTests EXCLUDE_FROM_ALL ${CMAKE_SOURCE_DIR}/tests/server/AIDueQueueTests.cpp)
+target_link_libraries(AIDueQueueTests PRIVATE EnTT::EnTT)
+add_test(NAME ai_due_queue COMMAND AIDueQueueTests)
+add_test(NAME ai_search_native COMMAND GameServer --test-ai-search ${CMAKE_BINARY_DIR}/ai-search-native-fixture)
+add_test(NAME ai_runtime_native COMMAND GameServer --test-ai-runtime ${CMAKE_BINARY_DIR}/ai-runtime-native-fixture)
+set_tests_properties(ai_search_batch ai_search_native PROPERTIES LABELS "server;experimental" TIMEOUT 120)
 target_include_directories(GameServer PRIVATE ${AURIGA_MISSION_JSON_INCLUDE})
 add_executable(MissionCoreTests EXCLUDE_FROM_ALL
     ${CMAKE_SOURCE_DIR}/tests/server/MissionCoreTests.cpp
@@ -271,10 +497,11 @@ if(NOT MSVC)
 add_executable(OXEventTests EXCLUDE_FROM_ALL
     ${CMAKE_SOURCE_DIR}/tests/server/OXEventTests.cpp
     world/OXEvent.cpp
-    world/event.cpp
-    world/event_queue.cpp
+    ecs/services/TimerService.cpp
 )
 target_link_libraries(OXEventTests PRIVATE SERVER EnTT::EnTT LUA S_Core AurigaItemCatalog)
+target_link_libraries(OXEventTests PRIVATE AurigaMapRuntime)
+target_sources(OXEventTests PRIVATE ecs/services/MapActivityService.cpp)
 if(MSVC)
     target_compile_options(OXEventTests PRIVATE /Gy)
     target_link_options(OXEventTests PRIVATE /OPT:REF /OPT:NOICF)
@@ -298,11 +525,11 @@ add_executable(QuestRuntimeTests EXCLUDE_FROM_ALL
     quest/trigger.cpp
     ecs/VIDRegistry.cpp
     ecs/systems/QuestSystem.cpp
-    world/event.cpp
-    world/event_queue.cpp
+    ecs/services/TimerService.cpp
     core/utils.cpp
 )
 target_link_libraries(QuestRuntimeTests PRIVATE SERVER EnTT::EnTT LUA S_Core S_Poly AurigaItemDomain)
+target_sources(QuestRuntimeTests PRIVATE ecs/services/MapActivityService.cpp)
 if(MSVC)
     target_compile_options(QuestRuntimeTests PRIVATE /Gy)
     target_link_options(QuestRuntimeTests PRIVATE /OPT:REF /OPT:NOICF)
@@ -311,6 +538,23 @@ if(WIN32)
     target_link_libraries(QuestRuntimeTests PRIVATE ws2_32 bcrypt secur32 crypt32 shlwapi)
 endif()
 add_test(NAME quest_runtime COMMAND QuestRuntimeTests)
+
+add_executable(QuestTargetLifecycleTests EXCLUDE_FROM_ALL
+    ${CMAKE_SOURCE_DIR}/tests/server/QuestTargetLifecycleTests.cpp
+    entity/target.cpp
+    quest/quest_runtime.cpp
+    ecs/services/MapActivityService.cpp
+)
+target_link_libraries(QuestTargetLifecycleTests PRIVATE SERVER EnTT::EnTT LUA S_Core AurigaMapRuntime AurigaItemCatalog)
+if(MSVC)
+    target_compile_options(QuestTargetLifecycleTests PRIVATE /Gy)
+    target_link_options(QuestTargetLifecycleTests PRIVATE /OPT:REF /OPT:NOICF)
+endif()
+if(WIN32)
+    target_link_libraries(QuestTargetLifecycleTests PRIVATE ws2_32 bcrypt secur32 crypt32 shlwapi)
+endif()
+add_test(NAME quest_target_lifecycle COMMAND QuestTargetLifecycleTests)
+set_tests_properties(quest_target_lifecycle PROPERTIES LABELS server TIMEOUT 60)
 if(Python3_Interpreter_FOUND)
     add_test(NAME quest_hotreload COMMAND ${Python3_EXECUTABLE} -B ${CMAKE_SOURCE_DIR}/tests/server/QuestHotreloadTests.py
         --core $<TARGET_FILE:QuestRuntimeTests> --checker $<TARGET_FILE:ServerPackageCheck>)
@@ -325,7 +569,7 @@ add_executable(LuaSourceTests EXCLUDE_FROM_ALL
     quest/quest_runtime.cpp
     quest/quest_snapshot.cpp
 )
-target_link_libraries(LuaSourceTests PRIVATE LUA SERVER EnTT::EnTT S_Core)
+target_link_libraries(LuaSourceTests PRIVATE LUA SERVER EnTT::EnTT S_Core AurigaItemCatalog)
 if(MSVC)
     target_compile_options(LuaSourceTests PRIVATE /Gy)
     target_link_options(LuaSourceTests PRIVATE /OPT:REF /OPT:NOICF)
@@ -345,8 +589,7 @@ add_test(NAME quest_data COMMAND QuestDataTests)
 add_executable(HorseRuntimeTests EXCLUDE_FROM_ALL
     ${CMAKE_SOURCE_DIR}/tests/server/HorseRuntimeTests.cpp
     pet/horse_rider.cpp
-    world/event.cpp
-    world/event_queue.cpp
+    ecs/services/TimerService.cpp
 )
 target_link_libraries(HorseRuntimeTests PRIVATE SERVER EnTT::EnTT LUA AurigaItemCatalog)
 add_test(NAME horse_runtime COMMAND HorseRuntimeTests)
@@ -359,7 +602,8 @@ add_executable(WeddingLifecycleTests EXCLUDE_FROM_ALL
     ${CMAKE_SOURCE_DIR}/tests/server/WeddingLifecycleTests.cpp
     social/wedding.cpp
 )
-target_link_libraries(WeddingLifecycleTests PRIVATE SERVER EnTT::EnTT LUA AurigaItemDomain)
+target_link_libraries(WeddingLifecycleTests PRIVATE SERVER EnTT::EnTT LUA S_Core AurigaItemDomain)
+target_sources(WeddingLifecycleTests PRIVATE ecs/services/MapActivityService.cpp)
 add_test(NAME wedding_lifecycle COMMAND WeddingLifecycleTests)
 
 # The guild member rows over the production guild.cpp: the player-id
@@ -369,7 +613,7 @@ add_executable(GuildMemberLifecycleTests EXCLUDE_FROM_ALL
     guild/guild.cpp
     ecs/PIDRegistry.cpp
 )
-target_link_libraries(GuildMemberLifecycleTests PRIVATE SERVER EnTT::EnTT LUA S_Core)
+target_link_libraries(GuildMemberLifecycleTests PRIVATE SERVER EnTT::EnTT LUA S_Core AurigaItemCatalog)
 if(WIN32)
     target_link_libraries(GuildMemberLifecycleTests PRIVATE ws2_32 bcrypt secur32 crypt32 shlwapi)
 endif()
@@ -579,6 +823,16 @@ if(WIN32)
 endif()
 add_test(NAME tls_session COMMAND TlsSessionTests)
 
+# Queued TCP/TLS writes must progress while the game completion pump is idle.
+add_executable(PeerSessionWriteTests EXCLUDE_FROM_ALL
+    ${CMAKE_SOURCE_DIR}/tests/server/PeerSessionWriteTests.cpp
+)
+target_link_libraries(PeerSessionWriteTests PRIVATE SERVER S_Core)
+if(WIN32)
+    target_link_libraries(PeerSessionWriteTests PRIVATE ws2_32 bcrypt secur32 crypt32 shlwapi)
+endif()
+add_test(NAME peer_session_writes COMMAND PeerSessionWriteTests)
+
 # The server-to-server MAC, pinned to the value the previous implementation
 # produced, plus nonces and timestamps.
 add_executable(PeerAuthTests EXCLUDE_FROM_ALL
@@ -715,6 +969,7 @@ add_executable(DungeonLifecycleTests EXCLUDE_FROM_ALL
     dungeon/VikingDungeon.cpp
 )
 target_link_libraries(DungeonLifecycleTests PRIVATE SERVER EnTT::EnTT LUA S_Core AurigaItemCatalog AurigaItemDomain)
+target_sources(DungeonLifecycleTests PRIVATE ecs/services/MapActivityService.cpp ecs/services/DungeonActivityService.cpp)
 add_test(NAME dungeon_lifecycle COMMAND DungeonLifecycleTests)
 
 
@@ -728,8 +983,7 @@ add_test(NAME mount_lifecycle COMMAND MountLifecycleTests)
 add_executable(SocialRelationTests EXCLUDE_FROM_ALL
     ${CMAKE_SOURCE_DIR}/tests/server/SocialRelationTests.cpp
     ecs/systems/SocialSystem.cpp
-    world/event.cpp
-    world/event_queue.cpp
+    ecs/services/TimerService.cpp
 )
 target_link_libraries(SocialRelationTests PRIVATE SERVER EnTT::EnTT LUA AurigaItemCatalog)
 if(MSVC)
@@ -753,13 +1007,12 @@ add_test(NAME quickslots COMMAND QuickslotTests)
 add_executable(SpatialLifecycleTests EXCLUDE_FROM_ALL
     ${CMAKE_SOURCE_DIR}/tests/server/SpatialLifecycleTests.cpp
     entity/movement_input.cpp
-    world/sectree.cpp
+    ecs/services/MapWorldHooks.cpp
     ecs/CBuildingRegistry.cpp
     ecs/services/SpatialService.cpp
     ecs/systems/VisibilitySystem.cpp
     ecs/systems/MovementSystem.cpp
-    world/event.cpp
-    world/event_queue.cpp
+    ecs/services/TimerService.cpp
 )
 target_link_libraries(SpatialLifecycleTests PRIVATE SERVER EnTT::EnTT LUA S_Core S_Base AurigaItemCatalog)
 if(WIN32)
@@ -773,14 +1026,20 @@ else()
     target_link_options(SpatialLifecycleTests PRIVATE -Wl,--gc-sections)
 endif()
 add_test(NAME spatial_lifecycle COMMAND SpatialLifecycleTests)
-add_test(NAME sectree_attribute_sharing COMMAND SpatialLifecycleTests --attribute-sharing)
+add_test(NAME sector_attribute_sharing COMMAND SpatialLifecycleTests --attribute-sharing)
+add_test(NAME sector_membership_native COMMAND SpatialLifecycleTests --verify-membership)
+add_test(NAME sector_terrain_native COMMAND SpatialLifecycleTests --verify-terrain)
+add_test(NAME dense_map_native COMMAND SpatialLifecycleTests --verify-dense-map)
+add_test(NAME visibility_load_native COMMAND SpatialLifecycleTests --verify-visibility-load)
 
 add_executable(BuildingLifecycleTests EXCLUDE_FROM_ALL
     ${CMAKE_SOURCE_DIR}/tests/server/BuildingLifecycleTests.cpp
     world/building.cpp
     ecs/CBuildingRegistry.cpp
+    ecs/services/BuildingCollisionService.cpp
+    ecs/services/MapActivityService.cpp
 )
-target_link_libraries(BuildingLifecycleTests PRIVATE SERVER EnTT::EnTT LUA S_Core AurigaItemDomain)
+target_link_libraries(BuildingLifecycleTests PRIVATE SERVER EnTT::EnTT LUA S_Core AurigaItemDomain AurigaMapRuntime)
 if(MSVC)
     target_compile_options(BuildingLifecycleTests PRIVATE /Gy)
     target_link_options(BuildingLifecycleTests PRIVATE /OPT:REF /OPT:NOICF)
@@ -828,7 +1087,7 @@ add_executable(AIStateTests EXCLUDE_FROM_ALL
     ecs/systems/AISystem.cpp
     ecs/Registry.cpp
 )
-target_link_libraries(AIStateTests PRIVATE SERVER EnTT::EnTT LUA)
+target_link_libraries(AIStateTests PRIVATE SERVER EnTT::EnTT LUA AurigaItemCatalog)
 if(WIN32)
     target_link_libraries(AIStateTests PRIVATE ws2_32 bcrypt secur32 crypt32 shlwapi)
 endif()
@@ -847,25 +1106,38 @@ add_test(NAME affect_lifecycle COMMAND AffectLifecycleTests)
 
 add_executable(EventLifecycleTests EXCLUDE_FROM_ALL
     ${CMAKE_SOURCE_DIR}/tests/server/EventLifecycleTests.cpp
-    world/event.cpp
-    world/event_queue.cpp
+    ecs/services/TimerService.cpp
 )
-target_link_libraries(EventLifecycleTests PRIVATE SERVER EnTT::EnTT)
+target_link_libraries(EventLifecycleTests PRIVATE SERVER EnTT::EnTT AurigaItemCatalog)
 add_test(NAME event_lifecycle COMMAND EventLifecycleTests)
 
 add_executable(CharacterManagerTests EXCLUDE_FROM_ALL
     ${CMAKE_SOURCE_DIR}/tests/server/CharacterManagerTests.cpp
     entity/char_manager.cpp
+    ecs/services/MapWaveService.cpp
+    ecs/services/ActorLifetimeService.cpp
+    ecs/services/MapActivityService.cpp
     ecs/VIDRegistry.cpp
     ecs/PIDRegistry.cpp
-    world/event.cpp
-    world/event_queue.cpp
+    ecs/services/TimerService.cpp
 )
 target_link_libraries(CharacterManagerTests PRIVATE SERVER EnTT::EnTT LUA AurigaItemCatalog)
 if(WIN32)
     target_link_libraries(CharacterManagerTests PRIVATE ws2_32 bcrypt secur32 crypt32 shlwapi)
 endif()
 add_test(NAME character_manager COMMAND CharacterManagerTests)
+
+add_executable(MapWaveLifecycleTests EXCLUDE_FROM_ALL
+    ${CMAKE_SOURCE_DIR}/tests/server/MapWaveLifecycleTests.cpp
+    ecs/services/MapWaveService.cpp
+)
+target_link_libraries(MapWaveLifecycleTests PRIVATE SERVER EnTT::EnTT LUA S_Core AurigaMapRuntime AurigaItemCatalog)
+if(MSVC)
+    target_compile_options(MapWaveLifecycleTests PRIVATE /Gy)
+    target_link_options(MapWaveLifecycleTests PRIVATE /OPT:REF /OPT:NOICF)
+endif()
+add_test(NAME map_wave_lifecycle COMMAND MapWaveLifecycleTests)
+set_tests_properties(map_wave_lifecycle PROPERTIES LABELS server TIMEOUT 60)
 
 
 add_executable(GmCommandTests EXCLUDE_FROM_ALL
@@ -886,6 +1158,34 @@ if(WIN32)
     target_link_libraries(GmCommandTests PRIVATE ws2_32 bcrypt secur32 crypt32 shlwapi)
 endif()
 add_test(NAME gm_commands COMMAND GmCommandTests)
+
+add_executable(PvpDisconnectLifecycleTests EXCLUDE_FROM_ALL
+    ${CMAKE_SOURCE_DIR}/tests/server/PvpDisconnectLifecycleTests.cpp
+)
+target_link_libraries(PvpDisconnectLifecycleTests PRIVATE SERVER EnTT::EnTT LUA S_Core AurigaItemCatalog)
+if(MSVC)
+    target_compile_options(PvpDisconnectLifecycleTests PRIVATE /Gy)
+    target_link_options(PvpDisconnectLifecycleTests PRIVATE /OPT:REF /OPT:NOICF)
+endif()
+if(WIN32)
+    target_link_libraries(PvpDisconnectLifecycleTests PRIVATE ws2_32 bcrypt secur32 crypt32 shlwapi)
+endif()
+add_test(NAME pvp_disconnect_lifecycle COMMAND PvpDisconnectLifecycleTests)
+set_tests_properties(pvp_disconnect_lifecycle PROPERTIES LABELS server TIMEOUT 60)
+
+add_executable(WarriorMobilityLifecycleTests EXCLUDE_FROM_ALL
+    ${CMAKE_SOURCE_DIR}/tests/server/WarriorMobilityLifecycleTests.cpp
+)
+target_link_libraries(WarriorMobilityLifecycleTests PRIVATE SERVER EnTT::EnTT LUA S_Core AurigaMapRuntime AurigaItemCatalog)
+if(MSVC)
+    target_compile_options(WarriorMobilityLifecycleTests PRIVATE /Gy)
+    target_link_options(WarriorMobilityLifecycleTests PRIVATE /OPT:REF /OPT:NOICF)
+endif()
+if(WIN32)
+    target_link_libraries(WarriorMobilityLifecycleTests PRIVATE ws2_32 bcrypt secur32 crypt32 shlwapi)
+endif()
+add_test(NAME warrior_mobility_lifecycle COMMAND WarriorMobilityLifecycleTests)
+set_tests_properties(warrior_mobility_lifecycle PROPERTIES LABELS server TIMEOUT 60)
 
 
 # These suites replace the SQL connection/worker, but SQLMsg destruction still
@@ -910,7 +1210,7 @@ foreach(_ecs_test  MountLifecycleTests   QuickslotTests PointCalculationTests Co
 endforeach()
 
 if(ENABLE_ASAN AND EXISTS "${AURIGA_ASAN_RUNTIME_DLL}")
-    foreach(_asan_target LuaSourceTests GameServer ServerConfigTests DatabaseTimeTests PrivilegeTimeTests OXEventTests QuestRuntimeTests QuestDataTests HorseRuntimeTests  MountLifecycleTests    QuickslotTests SpatialLifecycleTests BuildingLifecycleTests  EntityNetworkDispatchTests PointCalculationTests CombatStateTests AffectLifecycleTests EventLifecycleTests CharacterManagerTests GmCommandTests  SocialRelationTests AsyncSqlPreparedTests AsyncSqlMariaDbTests)
+    foreach(_asan_target LuaSourceTests GameServer MapLocationTests MapFileServiceTests ServerConfigTests DatabaseTimeTests PrivilegeTimeTests OXEventTests QuestRuntimeTests QuestDataTests HorseRuntimeTests  MountLifecycleTests    QuickslotTests SpatialLifecycleTests BuildingLifecycleTests  EntityNetworkDispatchTests PointCalculationTests CombatStateTests AffectLifecycleTests EventLifecycleTests CharacterManagerTests GmCommandTests PvpDisconnectLifecycleTests WarriorMobilityLifecycleTests SocialRelationTests AsyncSqlPreparedTests AsyncSqlMariaDbTests)
         add_custom_command(TARGET ${_asan_target} POST_BUILD
             COMMAND ${CMAKE_COMMAND} -E copy_if_different
                 "${AURIGA_ASAN_RUNTIME_DLL}"
@@ -925,7 +1225,7 @@ endif()
 # EntityNetworkDispatch::BuildCharacterInsert. Removed in LPENTITY.6.
 # It was on for RelWithDebInfo as well, which is the configuration the live
 # server runs: DriftSweep walks every character entity every five seconds and
-# recomputes its viewer set from the sectree, and the same flag adds a parity
+# recomputes its viewer set from nearby sectors, and the same flag adds a parity
 # check inside BuildCharacterInsert, on the path every insert packet takes.
 target_compile_definitions(GameServer PRIVATE
     $<$<CONFIG:Debug>:AURIGA_LPENTITY_FIXUP_AUDIT>
@@ -955,7 +1255,7 @@ add_test(NAME mission_pass_rules COMMAND MissionPassRulesTests
 # Build every registered server test explicitly, including EXCLUDE_FROM_ALL
 # executables. CTest is enabled at the root, also for a fresh checkout.
 add_executable(SpyQuestRulesTests EXCLUDE_FROM_ALL ${CMAKE_SOURCE_DIR}/tests/server/SpyQuestRulesTests.cpp)
-target_link_libraries(SpyQuestRulesTests PRIVATE EnTT::EnTT)
+target_link_libraries(SpyQuestRulesTests PRIVATE AurigaMapRuntime)
 add_test(NAME spy_quest_rules COMMAND SpyQuestRulesTests)
 add_executable(CaravanRulesTests EXCLUDE_FROM_ALL ${CMAKE_SOURCE_DIR}/tests/server/CaravanRulesTests.cpp)
 add_test(NAME caravan_rules COMMAND CaravanRulesTests)
@@ -1020,6 +1320,11 @@ endif()
 
 get_property(_server_test_targets DIRECTORY PROPERTY BUILDSYSTEM_TARGETS)
 list(FILTER _server_test_targets INCLUDE REGEX "Tests$")
+# Header-side spatial helpers use published ECS generations in server fixtures.
+# Unused static objects are not linked.
+foreach(_map_runtime_fixture IN LISTS _server_test_targets)
+    target_link_libraries(${_map_runtime_fixture} PRIVATE AurigaMapRuntime)
+endforeach()
 add_custom_target(ServerTests DEPENDS ${_server_test_targets})
 add_dependencies(ServerTests ContainerOpeningTests)
 add_dependencies(ServerTests TokenRedemptionTests SocketMaintenanceTests SocketInsertionTests)
@@ -1117,7 +1422,7 @@ add_test(NAME account_collection_bonuses COMMAND PetInventoryBonusTests)
 set_tests_properties(account_collection_bonuses PROPERTIES LABELS server TIMEOUT 60)
 add_dependencies(ServerTests PetInventoryBonusTests)
 
-add_dependencies(ServerTests WarriorSkillRulesTests)
+add_dependencies(ServerTests WarriorSkillRulesTests SpawnRuntimeTests MapActivityRuntimeTests WarMapLifecycleTests ArenaLifecycleTests MapWarpLifecycleTests MissionDungeonRunTests LostCastleCloneStateTests CaravanStateTests DungeonUiRuntimeTests SpyQuestStateTests EclipseRaidStateTests)
 
 # Compiles the real feature source without the enable definition.
 add_executable(WarriorSkillMacroOffTests EXCLUDE_FROM_ALL
@@ -1152,3 +1457,38 @@ add_executable(WikiCatalogPolicyTests EXCLUDE_FROM_ALL
     ${CMAKE_SOURCE_DIR}/tests/server/WikiCatalogPolicyTests.cpp)
 add_test(NAME native_wiki_catalog_policy COMMAND WikiCatalogPolicyTests)
 add_dependencies(ServerTests WikiCatalogPolicyTests WikiItemDetailsTests)
+
+# Native fixtures that compile actual character runtime paths need the same
+# scheduler implementation; isolated external-service doubles remain explicit.
+get_property(_character_timer_targets DIRECTORY PROPERTY BUILDSYSTEM_TARGETS)
+foreach(_timer_target IN LISTS _character_timer_targets)
+    get_target_property(_timer_type ${_timer_target} TYPE)
+    if(_timer_type STREQUAL "EXECUTABLE")
+        get_target_property(_timer_sources ${_timer_target} SOURCES)
+        if("${_timer_sources}" MATCHES "(CombatSystem|MovementSystem|PlayerRuntimeSystem|MountSystem|CharacterManagerTests|MountLifecycleTests)\\.cpp")
+            target_link_libraries(${_timer_target} PRIVATE AurigaCharacterTimers)
+        endif()
+    endif()
+endforeach()
+add_dependencies(ServerTests CharacterTimerServiceTests)
+add_dependencies(ServerTests PvpDisconnectLifecycleTests)
+add_dependencies(ServerTests WarriorMobilityLifecycleTests)
+add_dependencies(ServerTests MapPopulationServiceTests)
+add_dependencies(ServerTests MapLocationTests)
+add_dependencies(ServerTests MapFileServiceTests)
+
+# Native fixtures that used the retired event implementation now exercise the
+# production ECS timer service. Fixtures with explicit external scheduler doubles
+# keep those controlled definitions and do not link this implementation twice.
+get_property(_ecs_timer_targets DIRECTORY PROPERTY BUILDSYSTEM_TARGETS)
+foreach(_timer_target IN LISTS _ecs_timer_targets)
+    get_target_property(_timer_type ${_timer_target} TYPE)
+    if(_timer_type STREQUAL "EXECUTABLE")
+        get_target_property(_timer_sources ${_timer_target} SOURCES)
+        if("${_timer_sources}" MATCHES "ecs/services/TimerService\\.cpp")
+            list(FILTER _timer_sources EXCLUDE REGEX "ecs/services/TimerService\\.cpp$")
+            set_property(TARGET ${_timer_target} PROPERTY SOURCES ${_timer_sources})
+            target_link_libraries(${_timer_target} PRIVATE AurigaTimers)
+        endif()
+    endif()
+endforeach()

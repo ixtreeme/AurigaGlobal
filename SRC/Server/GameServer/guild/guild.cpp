@@ -212,6 +212,9 @@ void CGuild::Initialize()
 
 CGuild::~CGuild()
 {
+    auto invitations = std::move(m_GuildInviteEventMap);
+    m_GuildInviteEventMap.clear();
+    for (auto& [pid, timer] : invitations) ecs::timers::Cancel(timer);
 	// The member rows are this guild's and go with it.
 	for (const auto& [pid, row] : m_member)
 		DestroyRow(row);
@@ -1101,10 +1104,6 @@ bool CGuild::OfferExp(entt::entity character, int amount)
 void CGuild::Disband()
 {
 	LOG_INFO("GUILD: Disband {}:{}", GetName(), GetID());
-
-	//building::CLand* pLand = building::CManager::instance().FindLandByGuild(GetID());
-	//if (pLand)
-	//pLand->SetOwner(0);
 
 	for (TGuildMemberOnlineContainer::iterator it = m_memberOnline.begin(); it != m_memberOnline.end(); ++it)
 	{
@@ -2143,11 +2142,11 @@ void CGuild::RecvWithdrawMoneyGive(int64_t iChangeGold)
 
 bool CGuild::HasLand()
 {
-	return building::CManager::instance().FindLandByGuild(GetID()) != nullptr;
+	return building::CManager::instance().FindLandByGuild(GetID()) != entt::null;
 }
 
 // GUILD_JOIN_BUG_FIX
-EVENTINFO(TInviteGuildEventInfo)
+struct TInviteGuildEventInfo : ecs::timers::Data
 {
 	uint32_t	dwInviteePID;
 	uint32_t	dwGuildID;
@@ -2159,9 +2158,14 @@ EVENTINFO(TInviteGuildEventInfo)
 	}
 };
 
-EVENTFUNC( GuildInviteEvent )
+bool CGuild::IsInviteTimer(uint32_t pid, ecs::timers::Handle value) const {
+    const auto it = m_GuildInviteEventMap.find(pid);
+    return it != m_GuildInviteEventMap.end() && it->second == value;
+}
+
+int32_t GuildInviteEvent(ecs::timers::Context event, int32_t processing_time)
 {
-	TInviteGuildEventInfo *pInfo = dynamic_cast<TInviteGuildEventInfo*>( event->info );
+	TInviteGuildEventInfo *pInfo = dynamic_cast<TInviteGuildEventInfo*>( event.Info() );
 
 	if ( pInfo == nullptr)
 	{
@@ -2171,6 +2175,7 @@ EVENTFUNC( GuildInviteEvent )
 
 	CGuild* pGuild = CGuildManager::instance().FindGuild( pInfo->dwGuildID );
 
+    if (!ecs::timers::Valid(event.handle) || !pGuild || !pGuild->IsInviteTimer(pInfo->dwInviteePID, event.handle)) return 0;
 	if ( pGuild )
 	{
 		LOG_INFO("GuildInviteEvent {}", pGuild->GetName());
@@ -2262,11 +2267,15 @@ void CGuild::Invite( entt::entity inviter, entt::entity invitee )
 
 	//
 	//
-	TInviteGuildEventInfo* pInfo = AllocEventInfo<TInviteGuildEventInfo>();
+	auto pInfo = ecs::timers::MakeData<TInviteGuildEventInfo>();
 	pInfo->dwInviteePID = ecs::PlayerRuntime::GetPlayerID(invitee);
 	pInfo->dwGuildID = GetID();
 
-	m_GuildInviteEventMap.insert(EventMap::value_type(ecs::PlayerRuntime::GetPlayerID(invitee), event_create(GuildInviteEvent, pInfo, PASSES_PER_SEC(10))));
+    const auto inviteePID = pInfo->dwInviteePID;
+    const auto guildID = pInfo->dwGuildID;
+    auto task = ecs::timers::Schedule(GuildInviteEvent, std::move(pInfo), PASSES_PER_SEC(10));
+    if (!task || CGuildManager::instance().FindGuild(guildID) != this || !ecs::IsCharacter(invitee)) { ecs::timers::Cancel(task); return; }
+    if (!m_GuildInviteEventMap.emplace(inviteePID, task).second) { ecs::timers::Cancel(task); return; }
 
 	//
 	//
@@ -2295,8 +2304,11 @@ void CGuild::InviteAccept( entt::entity invitee )
 		return;
 	}
 
-	event_cancel( &itFind->second );
-	m_GuildInviteEventMap.erase( itFind );
+    auto task = itFind->second;
+    const auto guildID = GetID();
+    m_GuildInviteEventMap.erase(itFind);
+    ecs::timers::Cancel(task);
+    if (CGuildManager::instance().FindGuild(guildID) != this) return;
 
 	GuildJoinErrCode errcode = VerifyGuildJoinableCondition( invitee );
 	switch ( errcode )
@@ -2350,8 +2362,11 @@ void CGuild::InviteDeny( uint32_t dwPID )
 		return;
 	}
 
-	event_cancel( &itFind->second );
-	m_GuildInviteEventMap.erase( itFind );
+    auto task = itFind->second;
+    const auto guildID = GetID();
+    m_GuildInviteEventMap.erase(itFind);
+    ecs::timers::Cancel(task);
+    if (CGuildManager::instance().FindGuild(guildID) != this) return;
 }
 
 CGuild::GuildJoinErrCode CGuild::VerifyGuildJoinableCondition(const entt::entity invitee)

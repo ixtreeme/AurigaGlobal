@@ -1,5 +1,7 @@
 #include "stdafx.h"
 #include "../dungeon/DungeonUiEvents.hpp"
+#include "../ecs/map/MapIndex.hpp"
+#include "../ecs/components/dungeon_admission.hpp"
 #include "../ecs/systems/CombatSystem.hpp"
 #include "../ecs/systems/ChatSystem.hpp"
 #include "../ecs/systems/MovementSystem.hpp"
@@ -46,6 +48,23 @@
 #endif
 namespace quest
 {
+// The Lua success API names the template. Publish the result for the private
+// instance occupied by the caller.
+static void CompletePlayerDungeon(entt::entity actor, int templateIndex)
+{
+    if (!g_registry.valid(actor) || !ecs::PlayerRuntime::IsPC(actor) ||
+        ecs::PlayerRuntime::IsObserverMode(actor) || g_registry.all_of<ecs::PendingDungeonAdmission>(actor))
+        return;
+    const auto index = ecs::PlayerRuntime::GetMapIndex(actor);
+    if (!ecs::map::IsPrivateIndex(index) || ecs::map::TemplateIndex(index) != templateIndex) return;
+    const auto dungeon = CDungeonManager::instance().FindByMapIndex(index);
+    const auto* state = DungeonSystem::Find(dungeon);
+    if (!state || state->originalMapIndex != templateIndex) return;
+    auto& maps = ecs::MapWorld::instance().MapRuntime();
+    const auto sector = maps.ReadSector(ecs::map::queries::Owner(maps, g_registry, actor));
+    if (sector && sector.map == state->mapHandle)
+        DungeonUi::Events::Complete(sector.map, index);
+}
 #if defined(__DUNGEON_INFO_SYSTEM__)
 	// Non blocking ranking write: the read runs on the DB worker, the write is
 // issued from the result callback.
@@ -270,44 +289,21 @@ ALUA(dungeon_update_rank)
 
 	ALUA(dungeon_join_coords)
 	{
-		// migrated from CHARACTER::GetDungeon()
-		// DUAL-PATH: ECS update + legacy call during migration window
-		if (!lua_isnumber(L, 1) || !lua_isnumber(L, 2) || !lua_isnumber(L, 3))
+		int validMap{}, validX{}, validY{};
+		const auto map = lua_tointegerx(L, 1, &validMap);
+		const auto x = lua_tointegerx(L, 2, &validX);
+		const auto y = lua_tointegerx(L, 3, &validY);
+		if (!validMap || !validX || !validY || map <= 0 || map > INT32_MAX ||
+			x < 0 || x > INT32_MAX / 100 || y < 0 || y > INT32_MAX / 100)
 		{
-			sys_err("not enough arguments.");
+			sys_err("Invalid dungeon entry arguments");
 			return 0;
 		}
 
-		entt::entity e = CQuestManager::instance().GetPCEntity(L);
-		auto* dm = ECS_TryGet<ecs::DungeonMembership>(e);
-		int32_t mapidx = (int32_t)lua_tonumber(L, 1);
-		const entt::entity pDungeon = CDungeonManager::instance().Create(mapidx);
-		if (pDungeon == entt::null) {
-			sys_err("dungeon {} cannot be started.", mapidx);
-			return 0;
-		}
-
-		if (dm)
-		{
-			dm->dungeon = pDungeon;
-			g_registry.emplace_or_replace<ecs::DirtyTag>(e);
-		}
-
-		const entt::entity chEntity = CQuestManager::instance().GetCurrentPCEntity();
-
-		int32_t index = chEntity != entt::null && g_registry.valid(chEntity) ? ecs::PlayerRuntime::GetMapIndex(chEntity) : -1;
-		if (index != -1) {
-			const entt::entity party = ecs::SocialSystem::GetParty(chEntity);
-			if (party == entt::null)
-			{
-				DungeonSystem::Join_Coords(pDungeon, chEntity, (int32_t)lua_tonumber(L, 2), (int32_t)lua_tonumber(L, 3), index);
-			}
-			else if (PartySystem::GetLeaderPID(party) == (ecs::PlayerRuntime::GetPlayerID(chEntity)))
-			{
-				DungeonSystem::JoinParty_Coords(pDungeon, party, (int32_t)lua_tonumber(L, 2), (int32_t)lua_tonumber(L, 3), index);
-			}
-		}
-
+		const auto player = CQuestManager::instance().GetCurrentPCEntity();
+		if (!DungeonSystem::CreateAndJoinAt(player, static_cast<int32_t>(map),
+			static_cast<int32_t>(x), static_cast<int32_t>(y)))
+			sys_err("Could not enter dungeon {}", map);
 		return 0;
 	}
 
@@ -1038,7 +1034,7 @@ ALUA(dungeon_update_rank)
 		const auto player = quest.GetCurrentPCEntity();
 		const auto mapIndex = ecs::PlayerRuntime::GetMapIndex(player);
 		const auto dungeon = CDungeonManager::instance().FindByMapIndex(mapIndex);
-		auto* map = g_registry.valid(dungeon) ? ecs::GetMap(mapIndex) : nullptr;
+		const auto map = g_registry.valid(dungeon) ? ecs::MapHandleForIndex(mapIndex) : ecs::map::MapHandle{};
 		if (!map || !state || state->co != L || !state->typedItemUse.id || quest.IsInOtherPCBlock() ||
 			race <= 0 || race > UINT32_MAX || vid < 0 || vid > UINT32_MAX)
 		{
@@ -1064,7 +1060,7 @@ ALUA(dungeon_update_rank)
 				target = npc;
 			}
 		};
-		map->for_each(findTarget);
+		ecs::ForEachInMap(g_registry, map, findTarget);
 		if (target == entt::null)
 			ecs::ChatSystem::Send(player, CHAT_TYPE_INFO, "Állj a megfelelő kazamataobjektum mellé.");
 		if (!ecs::PlayerRuntime::SetQuestNPC(player, target) || target == entt::null)
@@ -1164,33 +1160,23 @@ ALUA(dungeon_update_rank)
 			TypedDungeonEntryPlan plan;
 			plan.dungeon=dungeon;
 			plan.cancel=[dungeon]{CancelTypedDungeonPreflight(dungeon);};
-			plan.publish=[=]{
-				auto& manager=CQuestManager::instance();
-				const auto now=get_global_time();
-				if (!limiter.empty())
-				{
-					manager.SetEventFlag(limiter,now+5);
-					manager.RequestSetEventFlag(limiter,now+5);
+			plan.x = entrance->x;
+			plan.y = entrance->y;
+			plan.entered = [=](entt::entity member) {
+				const auto now = get_global_time();
+				if (auto* flags = EntranceParticipant(member)) {
+					flags->SetFlag(std::string(entrance->quest) + ".enter_time", now);
+					flags->SetFlag(cooldown, now + entrance->cooldown);
 				}
-				const auto prepareMember=[&](entt::entity member){
-					if(auto* flags=EntranceParticipant(member))
-					{
-						flags->SetFlag(std::string(entrance->quest)+".enter_time",now);
-						flags->SetFlag(cooldown,now+entrance->cooldown);
-					}
-					for (const auto code : entrance->cleanup)
-						if (!code.empty())
-							QueueTypedDungeonCleanup(member, code);
-				};
-				if(party==entt::null)
-				{
-					prepareMember(character);
-					DungeonSystem::Join_Coords(dungeon,character,entrance->x,entrance->y,sourceMap);
-				}
-				else
-				{
-					PartySystem::ForEachOnMapMember(party,prepareMember,sourceMap);
-					DungeonSystem::JoinParty_Coords(dungeon,party,entrance->x,entrance->y,sourceMap);
+				for (const auto code : entrance->cleanup)
+					if (!code.empty()) QueueTypedDungeonCleanup(member, code);
+			};
+			plan.handedOff = [=] {
+				if (!limiter.empty()) {
+					const auto until = get_global_time() + 5;
+					auto& manager = CQuestManager::instance();
+					manager.SetEventFlag(limiter, until);
+					manager.RequestSetEventFlag(limiter, until);
 				}
 			};
 			return plan;
@@ -1207,9 +1193,7 @@ ALUA(dungeon_update_rank)
 				PartySystem::ForEachOnMapMember(party, checkMember, sourceMap);
 			}
 			const auto plan = ready ? prepare() : std::nullopt;
-			if (plan)
-				plan->publish();
-			lua_pushboolean(L, plan.has_value());
+			lua_pushboolean(L, plan && plan->PublishFree(character));
 			return 1;
 		}
 		TypedDungeonQuestEntry request{L,binding->alternateTicketCode,
@@ -1247,7 +1231,7 @@ ALUA(dungeon_update_rank)
 		const int32_t cooldown = (int32_t)lua_tonumber(L, 2);
 		const int32_t idx = (int32_t)lua_tonumber(L, 3);
 		const std::string questname = lua_tostring(L, 4);
-		DungeonUi::Events::Complete(ecs::PlayerRuntime::GetMapIndex(chEntity));
+		CompletePlayerDungeon(chEntity, idx);
 
 		const entt::entity party = ecs::SocialSystem::GetParty(chEntity);
 		if (party != entt::null)

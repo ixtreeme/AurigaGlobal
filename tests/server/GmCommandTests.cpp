@@ -23,6 +23,9 @@ bool DeferTypedBookMutation(entt::entity,std::function<void()>) { return false; 
 #include "../../SRC/Server/GameServer/ecs/systems/PointSystem.hpp"
 #include "../../SRC/Server/GameServer/ecs/systems/SkillSystem.hpp"
 #include "../../SRC/Server/GameServer/ecs/systems/PlayerItemActions.hpp"
+#include "../../SRC/Server/GameServer/ecs/services/SpatialService.hpp"
+#include "../../SRC/Server/GameServer/ecs/services/MapInstanceService.hpp"
+#include "../../SRC/Server/GameServer/ecs/services/MapFileService.hpp"
 #include <functional>
 #include <iostream>
 #include <stdexcept>
@@ -39,7 +42,7 @@ bool DeferTypedBookMutation(entt::entity,std::function<void()>) { return false; 
 #include "../../SRC/Server/GameServer/network/desc_manager.h"
 #include "../../SRC/Server/GameServer/entity/char_interface.hpp"
 #include "../../SRC/Server/GameServer/entity/char_manager.h"
-#include "../../SRC/Server/GameServer/world/sectree_manager.h"
+#include "../../SRC/Server/GameServer/ecs/services/MapWorld.hpp"
 #include "../../SRC/Server/GameServer/entity/mob_manager.h"
 #include "../../SRC/Server/GameServer/world/regen.h"
 #include "../../SRC/Server/GameServer/guild/guild.h"
@@ -708,9 +711,9 @@ bool QueueSkillPaletteReset(entt::entity e, std::function<void(bool)>)
 std::expected<void, auriga::item::ItemMissionError> RequestTypedGuildExchange(entt::entity,
     std::vector<auriga::item::MissionItemAmount>, uint64_t, uint16_t, std::vector<uint8_t>,
     std::function<void(bool)>, std::optional<auriga::item::ItemInstanceId>, bool) { Unexpected(); }
-std::optional<TPacketGDCreateObject> building::CLand::PrepareCreateObject(uint32_t, int32_t, int32_t,
+std::optional<TPacketGDCreateObject> building::LandSystem::PrepareCreateObject(entt::entity, uint32_t, int32_t, int32_t,
     int32_t, float, float, float, bool) { Unexpected(); }
-std::pair<uint32_t, uint32_t> building::CLand::ObjectRevision() const { Unexpected(); }
+std::pair<uint32_t, uint32_t> building::LandSystem::ObjectRevision(entt::entity) { Unexpected(); }
 bool WarriorExpansion::IsCasting(entt::entity) { return false; }
 bool WarriorExpansion::IsServerHit(entt::entity, uint32_t) { return false; }
 int WarriorExpansion::ScaleHit(entt::entity, uint32_t, int damage) { return damage; }
@@ -733,7 +736,7 @@ bool ecs::PlayerRuntime::SetRace(entt::entity,unsigned char) { Unexpected(); }
 int ecs::PlayerRuntime::GetX(entt::entity) { Unexpected(); }
 int ecs::PlayerRuntime::GetY(entt::entity) { Unexpected(); }
 int ecs::PlayerRuntime::GetZ(entt::entity) { Unexpected(); }
-SECTREE * ecs::PlayerRuntime::GetSectree(entt::entity) { Unexpected(); }
+ecs::map::SectorHandle ecs::SpatialService::Owner(const entt::registry&, entt::entity) { Unexpected(); }
 bool ecs::PlayerRuntime::IsNPC(entt::entity) { Unexpected(); }
 void ecs::PlayerRuntime::SetGold(entt::entity,int64_t) { Unexpected(); }
 bool ecs::PlayerRuntime::IsStone(entt::entity) { Unexpected(); }
@@ -821,15 +824,8 @@ void CPartyManager::DeleteParty(entt::entity) { Unexpected(); }
 void PartySystem::Quit(entt::entity, unsigned int) { Unexpected(); }
 unsigned int PartySystem::GetMemberCount(entt::entity) { Unexpected(); }
 unsigned int PartySystem::GetNearMemberCount(entt::entity) { Unexpected(); }
-unsigned int SECTREE::GetAttribute(int,int) { Unexpected(); }
-bool SectreeMember(entt::entity, const SECTREE*) { Unexpected(); }
-void SECTREE::Collect(FCollectEntity&) const { Unexpected(); }
-FCollectEntity SECTREE::SnapshotAround(int) const { Unexpected(); }
-SECTREE_MAP * SECTREE_MANAGER::GetMap(int) { Unexpected(); }
-SECTREE * SECTREE_MANAGER::Get(int,int,int) { Unexpected(); }
-bool SECTREE_MANAGER::GetMapBasePosition(int,int,pixel_position_s &) { Unexpected(); }
-int SECTREE_MANAGER::CreatePrivateMap(int) { Unexpected(); }
-bool SECTREE_MANAGER::SaveAttributeToImage(int,char const *,SECTREE_MAP *) { Unexpected(); }
+
+bool ecs::map_files::WriteTerrainImage(const ecs::map::Runtime&,ecs::map::MapHandle,char const *) { Unexpected(); }
 void MountSystem::SummonHorse(entt::entity,bool,bool,unsigned int,char const *) { Unexpected(); }
 void MountSystem::SetMountVnum(entt::entity,unsigned int) { Unexpected(); }
 void NetworkSyncSystem::UpdatePacket(entt::entity e) {
@@ -859,8 +855,8 @@ void DESC_MANAGER::GetUserCount(int &,int * *,int &) { Unexpected(); }
 void CHARACTER_MANAGER::DestroyCharacter(entt::entity) { Unexpected(); }
 entt::entity CHARACTER_MANAGER::SpawnMobEntity(unsigned int,int,int,int,int,bool,int,bool) { Unexpected(); }
 entt::entity CHARACTER_MANAGER::SpawnMobRange(unsigned int,int,int,int,int,int,bool,bool,bool) { Unexpected(); }
-entt::entity CHARACTER_MANAGER::SpawnGroup(unsigned int,int,int,int,int,int,regen *,bool,entt::entity) { Unexpected(); }
-bool CHARACTER_MANAGER::SpawnGroupGroup(unsigned int,int,int,int,int,int,regen *,bool,entt::entity) { Unexpected(); }
+entt::entity CHARACTER_MANAGER::SpawnGroup(unsigned int,int,int,int,int,int,ecs::spawn::Handle,bool,entt::entity) { Unexpected(); }
+bool CHARACTER_MANAGER::SpawnGroupGroup(unsigned int,int,int,int,int,int,ecs::spawn::Handle,bool,entt::entity) { Unexpected(); }
 entt::entity CHARACTER_MANAGER::SpawnMobRandomPosition(unsigned int,int) { Unexpected(); }
 entt::entity CHARACTER_MANAGER::FindEntity(unsigned int) { Unexpected(); }
 entt::entity CHARACTER_MANAGER::FindPCEntity(char const *) { Unexpected(); }
@@ -906,15 +902,19 @@ int CPrivManager::GetPriv(entt::entity,unsigned char) { Unexpected(); }
 int CPrivManager::GetPrivByEmpire(unsigned char,unsigned char) { Unexpected(); }
 int CPrivManager::GetPrivByGuild(unsigned int,unsigned char) { Unexpected(); }
 int CPrivManager::GetPrivByCharacter(unsigned int,unsigned char) { Unexpected(); }
-entt::entity building::CLand::FindObjectByGroup(unsigned int) { Unexpected(); }
-bool building::CLand::RequestCreateObject(unsigned int,int,int,int,float,float,float,bool) { Unexpected(); }
-void building::CLand::RequestDeleteObjectByVID(unsigned int) { Unexpected(); }
-bool building::CLand::RequestCreateWall(int,float) { Unexpected(); }
-void building::CLand::RequestDeleteWall(void) { Unexpected(); }
-bool building::CLand::RequestCreateWallBlocks(unsigned int,int,char,bool,bool,bool,bool) { Unexpected(); }
-void building::CLand::RequestDeleteWallBlocks(unsigned int) { Unexpected(); }
+std::optional<building::LandSnapshot> building::LandSystem::Capture(entt::entity) { Unexpected(); }
+bool building::LandSystem::Current(const building::LandSnapshot&, bool) { Unexpected(); }
+std::optional<building::TLand> building::LandSystem::GetData(entt::entity) { Unexpected(); }
+entt::entity building::LandSystem::FindObjectByGroup(entt::entity, unsigned int) { Unexpected(); }
+bool building::LandSystem::RequestCreateObject(entt::entity,unsigned int,int,int,int,float,float,float,bool) { Unexpected(); }
+void building::LandSystem::RequestDeleteObjectByVID(entt::entity,unsigned int) { Unexpected(); }
+bool building::LandSystem::RequestCreateWall(entt::entity,int,float) { Unexpected(); }
+void building::LandSystem::RequestDeleteWall(entt::entity) { Unexpected(); }
+bool building::LandSystem::RequestCreateWallBlocks(entt::entity,unsigned int,int,char,bool,bool,bool,bool) { Unexpected(); }
+void building::LandSystem::RequestDeleteWallBlocks(entt::entity,unsigned int) { Unexpected(); }
+void building::LandSystem::ClearLand(entt::entity) { Unexpected(); }
 building::SObjectProto * building::CManager::GetObjectProto(unsigned int) { Unexpected(); }
-building::CLand * building::CManager::FindLand(int,int,int) { Unexpected(); }
+entt::entity building::CManager::FindLand(int,int,int) { Unexpected(); }
 void building::CManager::ClearLand(unsigned int) { Unexpected(); }
 bool CArenaManager::StartDuel(entt::entity,entt::entity,int,int) { Unexpected(); }
 void CArenaManager::SendArenaMapListTo(entt::entity) { Unexpected(); }
@@ -942,10 +942,10 @@ void LogManager::CharLog(entt::entity,unsigned int,char const *,char const *) { 
 
 
 
-void intrusive_ptr_add_ref(event *) { Unexpected(); }
-void intrusive_ptr_release(event *) { Unexpected(); }
-boost::intrusive_ptr<event> event_create_ex(int (__cdecl*)(boost::intrusive_ptr<event>,int),event_info_data *,int) { Unexpected(); }
-void event_cancel(boost::intrusive_ptr<event> *) { Unexpected(); }
+ecs::timers::Handle ecs::timers::Schedule(ecs::timers::Callback, std::unique_ptr<ecs::timers::Data>, int64_t) { Unexpected(); }
+bool ecs::timers::Cancel(ecs::timers::Handle*) { Unexpected(); }
+bool ecs::timers::Cancel(ecs::timers::Handle& value) { return Cancel(&value); }
+bool ecs::timers::Valid(ecs::timers::Handle) { Unexpected(); }
 unsigned int ecs::PlayerRuntime::GetAIFlag(entt::entity) { Unexpected(); }
 unsigned char CombatSystem::ToggleComboIndex(entt::entity,unsigned char) { Unexpected(); }
 void CSkillProto::SetPointVar(std::string_view,double) { Unexpected(); }
@@ -983,7 +983,7 @@ void ecs::PlayerRuntime::SetQuestFlag(entt::entity,std::string const &,int) { Un
 int ecs::PlayerRuntime::GetSkillPowerByLevel(entt::entity,int,bool) { Unexpected(); }
 
 entt::entity PartySystem::GetNextOwnership(entt::entity, entt::entity, int, int) { Unexpected(); }
-bool SECTREE_MANAGER::GetRecallPositionByEmpire(int,unsigned char,pixel_position_s &) { Unexpected(); }
+
 bool MountSystem::IsRiding(entt::entity) { Unexpected(); }
 unsigned int MountSystem::GetMountVnum(entt::entity) { Unexpected(); }
 void NetworkSyncSystem::BroadcastSyncPacket(entt::basic_registry<entt::entity,std::allocator<entt::entity> > &,entt::entity) { Unexpected(); }
@@ -1022,3 +1022,5 @@ int main() {
         return 0;
     } catch (const std::exception& error) { std::cerr << error.what() << '\n'; return 1; }
 }
+
+ecs::map::Instances ecs::MapInstances() { Unexpected(); }

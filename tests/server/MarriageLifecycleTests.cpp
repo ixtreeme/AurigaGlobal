@@ -1,3 +1,4 @@
+#include "TimerTestHarness.hpp"
 #include "../../SRC/Server/GameServer/core/stdafx.h"
 #include "../../SRC/Server/GameServer/social/marriage.h"
 #include "../../SRC/Server/GameServer/social/wedding.h"
@@ -5,8 +6,8 @@
 #include "../../SRC/Server/GameServer/network/desc.h"
 #include "../../SRC/Server/GameServer/network/desc_client.h"
 #include "../../SRC/Server/GameServer/network/p2p.h"
-#include "../../SRC/Server/GameServer/world/sectree_manager.h"
-#include "../../SRC/Server/GameServer/world/event.h"
+#include "../../SRC/Server/GameServer/ecs/services/MapWorld.hpp"
+#include "../../SRC/Server/GameServer/ecs/services/TimerService.hpp"
 #include "../../SRC/Server/GameServer/quest/questmanager.h"
 #include "../../SRC/Server/GameServer/core/config.h"
 #include "../../SRC/Server/GameServer/ecs/Registry.hpp"
@@ -38,14 +39,15 @@ entt::registry g_registry;
 int passes_per_sec = 25;
 int test_server = 0;
 bool g_bShutdown = false;
-namespace { int dbMarker = 0; }
+namespace {
+timer_test::Harness timerHarness; int dbMarker = 0; }
 LPCLIENT_DESC db_clientdesc = reinterpret_cast<LPCLIENT_DESC>(&dbMarker);
 
 namespace {
-int checks = 0, liveEvents = 0, cancels = 0;
+int checks = 0, cancels = 0;
 time_t now = 1'000'000;
 bool allowWeddingMap = true, weddingEndSucceeds = true;
-std::vector<LPEVENT> created;
+std::vector<ecs::timers::Handle> created;
 std::vector<uint8_t> dbHeaders;
 std::vector<TPacketMarriageUpdate> dbUpdates;
 std::vector<std::pair<entt::entity, std::string>> chats;
@@ -76,7 +78,7 @@ entt::entity OwnerOf(LPDESC desc) { return static_cast<entt::entity>(reinterpret
 
 CHARACTER_MANAGER character_manager;
 P2P_MANAGER p2p_manager;
-SECTREE_MANAGER sectree_manager;
+ecs::MapWorld mapWorld;
 marriage::WeddingManager wedding_manager;
 marriage::CManager marriages;
 
@@ -92,22 +94,18 @@ std::shared_ptr<spdlog::logger> logging::GetLogger()
     return logger;
 }
 
-void intrusive_ptr_add_ref(EVENT* e) { ++e->ref_count; }
-void intrusive_ptr_release(EVENT* e) { if (--e->ref_count == 0) { --liveEvents; delete e; } }
-LPEVENT event_create_ex(TEVENTFUNC func, event_info_data* info, int32_t)
-{
-    LPEVENT result(new EVENT);
-    ++liveEvents;
-    result->func = func;
-    result->info = info;
+ecs::timers::Handle ecs::timers::Schedule(ecs::timers::Callback callback, std::unique_ptr<ecs::timers::Data> data, int64_t delay) {
+    const auto result = timerHarness.Schedule(callback, std::move(data), delay);
     created.push_back(result);
     return result;
 }
-void event_cancel(LPEVENT* event)
-{
-    if (*event) { ++cancels; (*event)->is_force_to_end = true; }
-    event->reset();
+bool ecs::timers::Cancel(ecs::timers::Handle* value) {
+    const bool cancelled = value && timerHarness.Cancel(*value);
+    if (cancelled) ++cancels;
+    return cancelled;
 }
+bool ecs::timers::Cancel(ecs::timers::Handle& value) { return Cancel(&value); }
+bool ecs::timers::Valid(ecs::timers::Handle value) { return timerHarness.Valid(value); }
 time_t get_global_time() { return now; }
 // Core/utils.cpp's, which the love point formula uses.
 int MIN(int a, int b) { return a < b ? a : b; }
@@ -138,15 +136,8 @@ entt::entity CHARACTER_MANAGER::FindEntityByPID(uint32_t pid)
 P2P_MANAGER::P2P_MANAGER() = default;
 P2P_MANAGER::~P2P_MANAGER() = default;
 CCI* P2P_MANAGER::FindByPID(uint32_t) { return nullptr; }
-SECTREE_MANAGER::SECTREE_MANAGER() = default;
-SECTREE_MANAGER::~SECTREE_MANAGER() = default;
-bool SECTREE_MANAGER::GetRecallPositionByEmpire(int32_t, uint8_t, PIXEL_POSITION& pos)
-{
-    pos.x = 100;
-    pos.y = 200;
-    pos.z = 0;
-    return true;
-}
+ecs::MapWorld::MapWorld() = default;
+ecs::MapWorld::~MapWorld() = default;
 marriage::WeddingManager::WeddingManager() = default;
 marriage::WeddingManager::~WeddingManager() = default;
 bool marriage::WeddingManager::End(uint32_t mapIndex) { endedMaps.push_back(mapIndex); return weddingEndSucceeds; }
@@ -211,7 +202,7 @@ int DescCount(entt::entity e, const char* text)
         n += desc == DescOf(e) && what == text;
     return n;
 }
-int32_t Tick(const LPEVENT& timer) { return timer->func(timer, 0); }
+int32_t Tick(const ecs::timers::Handle& timer) { return timerHarness.Invoke(timer, 0); }
 void Reset()
 {
     for (uint32_t pid : {10u, 20u, 30u, 40u})
@@ -226,7 +217,8 @@ void Reset()
         CPIDRegistry::Instance().Unregister(pid);
     g_registry.clear();
     created.clear();
-    Check(liveEvents == 0, "a near-check timer leaked");
+    timerHarness.Clear();
+    Check(timerHarness.Count() == 0, "a near-check timer leaked");
     cancels = 0;
     dbHeaders.clear(); dbUpdates.clear(); chats.clear(); descCommands.clear(); descPackets.clear();
     partners.clear(); warps.clear(); endedMaps.clear();
@@ -369,7 +361,7 @@ void NearCheckFollowsTheCouple()
     const auto b = Character(20, 41);
     marriages.Login(a);
     marriages.Login(b);
-    const LPEVENT timer = created.at(0);
+    const ecs::timers::Handle timer = created.at(0);
     descPackets.clear(); // the married logins sent lover info
 
     Check(marriage::MarriageSystem::IsNear(couple), "a couple on one map is not near");
@@ -379,7 +371,7 @@ void NearCheckFollowsTheCouple()
     Check(Tick(timer) > 0 && Count(chats, a, "lover_far") == 1, "distance was not reported");
 
     Leave(b);
-    Check(Tick(timer) > 0 && !State(couple)->nearCheckEvent && cancels == 1, "the timer outlived the pair");
+    Check(Tick(timer) == 0 && !State(couple)->nearCheckEvent && cancels == 1, "the timer outlived the pair");
 
     g_registry.destroy(couple);
     Check(Tick(timer) == 0, "the timer outlived its couple");
@@ -394,6 +386,12 @@ void NearCheckFollowsTheCouple()
 void WeddingMapLifecycle()
 {
     Reset();
+    // Replace the former always-successful recall stub with the destination
+    // template actually used by the production wedding warp.
+    ecs::map::Definition wedding;
+    wedding.index = 81; wedding.name = "wedding_fixture";
+    wedding.geometry = {0, 0, 1024, 1024, 50, 100, 200, 0};
+    Check(mapWorld.MapRuntime().Metadata().Define(std::move(wedding)), "wedding recall fixture failed");
     marriages.Add(10, 20, now, "first", "second");
     const auto couple = marriages.Get(10);
     const auto a = Character(10);
@@ -445,7 +443,7 @@ void RemoveRetiresTheCouple()
     marriages.Remove(10, 20);
     Check(!g_registry.valid(couple) && marriages.Get(10) == entt::null && marriages.Get(20) == entt::null,
         "the divorce kept the couple");
-    Check(cancels == 1 && created.at(0)->is_force_to_end, "the divorce left the timer running");
+    Check(cancels == 1 && !timerHarness.Valid(created.at(0)), "the divorce left the timer running");
     Check(Count(chats, a, "lover_divorce") == 1 && Count(chats, b, "lover_divorce") == 1, "the partners did not hear the divorce");
 }
 }

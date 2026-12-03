@@ -4,6 +4,7 @@
 // else, and the AI entity being retired from inside a callback the state body
 // invokes.
 #include "../../SRC/Server/GameServer/core/stdafx.h"
+#include "../../SRC/Server/GameServer/ecs/services/MapLocationService.hpp"
 #include "../../SRC/Server/GameServer/entity/char.h"
 #include "../../SRC/Server/GameServer/core/config.h"
 #include "../../SRC/Server/GameServer/core/packet.h"
@@ -215,7 +216,7 @@ entt::entity GetPartyLeader(entt::entity) { return entt::null; }
 } // namespace ecs::SocialSystem
 
 namespace ecs::PointSystem {
-int GetLimitPoint(entt::entity, uint8_t) { return 100; }
+double GetLimitPoint(entt::entity, uint8_t) { return 100; }
 } // namespace ecs::PointSystem
 
 // --- globals and free functions the pump touches ----------------------------
@@ -237,9 +238,9 @@ void GetDeltaByDegree(float, float distance, float* x, float* y)
     if (y) *y = 0.0f;
 }
 
-SECTREE_MANAGER::SECTREE_MANAGER() = default;
-SECTREE_MANAGER::~SECTREE_MANAGER() = default;
-bool SECTREE_MANAGER::IsMovablePosition(int, int, int) { return true; }
+ecs::MapWorld::MapWorld() = default;
+ecs::MapWorld::~MapWorld() = default;
+bool ecs::map_location::IsMovable(int, int, int) { return true; }
 
 
 // Motion, party and attack-speed services are controlled at the AI boundary.
@@ -677,7 +678,7 @@ int main()
 {
     CHARACTER_MANAGER characters;
     CMotionManager motions;
-    SECTREE_MANAGER sectrees;
+    ecs::MapWorld mapWorld;
     try {
         AWaitingStateIsNotRunEarly();
         ADeadCharacterDoesNotRunItsState();

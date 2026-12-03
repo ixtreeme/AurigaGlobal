@@ -11,10 +11,11 @@ flow. State clearly which checks were actually run and what remains untested.
 
 ## Active workspaces
 
-- Server: `D:/AurigaGlobal/LiveWork/AurigaGlobal`, Git branch
-  `20261103`.
+- Primary server workspace: `D:/AurigaGlobal/LiveWork/AurigaGlobal`, Git branch
+  `main`; preserve its pending changes and do not switch its branch.
+- Continue map ECS, tick scheduler and adaptive multithreading work on `main`.
 - Unity: `D:/Auriga-Unity6/SRC/AurigaUnity-20261103`, Unity Version Control branch
-  `/main/unity63-integration-20261103`. Use the project's pinned Unity 6.3 Editor
+  `/main`. Use the project's pinned Unity 6.3 Editor
   (currently `6000.3.27f1`). Use `cm` for this workspace's version control.
 - Continue server and Unity development on the branches listed above. The
   mission engine branches are the source history for the 20261103 transition.
@@ -27,9 +28,11 @@ server/client integration work.
 
 ## Deferred architecture context
 
-The user agreed on a future channel-scoped map runtime inspired by
+The user agreed on a channel-scoped map runtime inspired by
 `D:/IxtreemeWorld`: one GameServer process per CH, dynamic simulation zones
-and a worker pool, replacing manual map-to-core assignment. The user asked
-to store this direction and revisit it when relevant; it is not an active
-implementation task. See [the saved context](docs/adr/channel_zone_runtime_direction.md)
-for the intent, source references, current limitations and open decisions.
+and a worker pool, replacing manual map-to-core assignment. The map ECS migration and its tick scheduler and adaptive multithreading
+are integrated into the server's `main` branch. CH process consolidation, dynamic zone
+split/merge and parallel world mutation remain later checkpoints. See
+[the migration checkpoint](docs/adr/map_system_ecs_migration.md) and
+[the saved direction](docs/adr/channel_zone_runtime_direction.md) for scope,
+source references, current limitations and open decisions.

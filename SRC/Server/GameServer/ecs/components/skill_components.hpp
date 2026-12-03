@@ -1,4 +1,5 @@
 #pragma once
+#include "../services/TimerService.hpp"
 
 #include <array>
 #include <cstdint>
@@ -34,7 +35,7 @@ struct SkillCooldowns {
 // Mob skill hits that have been scheduled but not landed yet, keyed by the
 // splash index so a repeat use of the same slot cancels the one in flight.
 struct MobSkillEvents {
-    std::map<int, LPEVENT> pending;
+    std::map<int, ecs::timers::Handle> pending;
 };
 
 struct SkillDamageBonus {
@@ -62,8 +63,8 @@ struct ChainLightningState {
 // The muyeong and gyeonggong pulses, scheduled while their skill affect lasts.
 // CHARACTER::Destroy stops both; no component means neither is running.
 struct SkillTimers {
-    LPEVENT muyeong { nullptr };
-    LPEVENT gyeongGong { nullptr };
+    ecs::timers::Handle muyeong { nullptr };
+    ecs::timers::Handle gyeongGong { nullptr };
 };
 
 struct SkillColorChangeInProgress {};

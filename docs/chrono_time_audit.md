@@ -141,6 +141,22 @@ adattipus-elteresekbol szarmazo bugok megszuntetese.
   kivezetve.
 - Build: GameServer/Database/LoginServer Debug + Release zold.
 
+### Heartbeat utemtartas javitasa (2026-12-02)
+
+A monoton ora onmagaban nem tartotta a beallitott frekvenciat: a regi ciklus
+minden korben az aktualis idotol vart egy teljes periodust, igy a tulalvas es
+a feldolgozasi ido felhalmozodott. A tenyleges Core/heart.cpp mereseben a
+beallitott 25 Hz helyett 21 Hz adodott; egy 40 masodperces tabortuz 47,723
+masodperc utan tunt el.
+
+A `heart_idle` most az elozo elfogyasztott tickhatarhoz igazitott
+`sleep_until` varakozast hasznal. Ebredes utan ujra olvas, a teljes eltelt
+periodusokat egyszer szamolja el, es megtartja a tort idot. A 30 masodperces
+felzarkozasi korlat megmarad. A javitott izolalt meres 24,976/24,987 Hz;
+az elo Unity-probaban a tuz 40,031 s, az idle NPC 300,017 s utan jart le.
+A kozos Core miatt a GameServer, Database es LoginServer is ujrafordult.
+Reszletek es korlatok: [actor lifetime ECS jelentés](reports/actor_lifetime_ecs_retirement_2026-12-02.md).
+
 ### Megjegyzes a pulse-okhoz
 
 A `heart.pulse` es a `thecore_pulse()` tovabbra is `int` (a hivashelyek

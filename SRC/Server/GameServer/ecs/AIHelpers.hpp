@@ -28,7 +28,8 @@ inline void SetStateDuration(entt::entity e, uint32_t duration)
 inline void SetNextStatePulse(entt::entity e, uint32_t pulse)
 {
     if (!g_registry.valid(e)) return;
-    if (auto* state = g_registry.try_get<ecs::AIState>(e)) state->nextStatePulse = pulse;
+    if (g_registry.all_of<ecs::AIState>(e))
+        g_registry.patch<ecs::AIState>(e, [pulse](auto& state) { state.nextStatePulse = pulse; });
     else g_registry.insert<ecs::AIState>(&e, &e + 1, ecs::AIState {0, pulse, 1});
 }
 

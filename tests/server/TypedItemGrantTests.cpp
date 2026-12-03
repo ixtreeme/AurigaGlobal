@@ -15,7 +15,7 @@
 #include "../../SRC/Server/GameServer/quest/questmanager.h"
 #include "../../SRC/Server/GameServer/world/arena.h"
 #include "../../SRC/Server/GameServer/world/war_map.h"
-#include "../../SRC/Server/GameServer/world/sectree_manager.h"
+#include "../../SRC/Server/GameServer/ecs/services/MapWorld.hpp"
 #include "../../SRC/Server/GameServer/item/ItemCatalogRuntime.hpp"
 #include "../../SRC/Server/GameServer/item/ItemStore.hpp"
 #include "../../SRC/Server/GameServer/item/TypedItemOps.hpp"
@@ -76,8 +76,6 @@ void PumpTypedItemGrants(entt::entity) { ++pumps; }
 int64_t get_global_time() { Unexpected(); }
 const char* one_argument(const char*, char*, size_t) { Unexpected(); }
 const char* two_arguments(const char*, char*, size_t, char*, size_t) { Unexpected(); }
-void SECTREE::VisitAround(void (*)(void*, entt::entity), void*) const { Unexpected(); }
-LPSECTREE SECTREE_MANAGER::Get(int32_t, int32_t, int32_t) { Unexpected(); }
 uint8_t ecs::PlayerRuntime::GetGMLevel(entt::entity) { Unexpected(); }
 uint32_t ecs::PlayerRuntime::GetRaceNum(entt::entity) { Unexpected(); }
 uint8_t ecs::PlayerRuntime::GetSex(entt::entity) { Unexpected(); }

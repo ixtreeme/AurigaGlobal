@@ -1,12 +1,15 @@
+#include "TimerTestHarness.hpp"
+#include "../../SRC/Server/GameServer/ecs/services/MapLocationService.hpp"
 #include "../../SRC/Server/GameServer/core/stdafx.h"
 #include "../../SRC/Server/GameServer/social/party.h"
 #include "../../SRC/Server/GameServer/network/desc_client.h"
 #include "../../SRC/Server/GameServer/network/desc.h"
 #include "../../SRC/Server/GameServer/entity/char_manager.h"
 #include "../../SRC/Server/GameServer/network/p2p.h"
-#include "../../SRC/Server/GameServer/world/sectree_manager.h"
+#include "../../SRC/Server/GameServer/ecs/services/MapWorld.hpp"
+#include "../../SRC/Server/GameServer/ecs/services/ActorLifetimeService.hpp"
 #include "../../SRC/Server/GameServer/dungeon/dungeon.h"
-#include "../../SRC/Server/GameServer/world/event.h"
+#include "../../SRC/Server/GameServer/ecs/services/TimerService.hpp"
 #include "../../SRC/Server/GameServer/core/config.h"
 #include "../../SRC/Server/GameServer/ecs/Registry.hpp"
 #include "../../SRC/Server/GameServer/ecs/components/social_components.hpp"
@@ -28,21 +31,21 @@
 entt::registry g_registry;
 int passes_per_sec = 25;
 uint8_t g_bChannel = 1;
-namespace { int dbMarker = 0; }
+namespace {
+timer_test::Harness timerHarness; int dbMarker = 0; }
 LPCLIENT_DESC db_clientdesc = reinterpret_cast<LPCLIENT_DESC>(&dbMarker);
 
 // Production singletons the manager and walk code resolve.
 CPartyManager cparty_manager;
 CHARACTER_MANAGER character_manager;
 P2P_MANAGER p2p_manager;
-SECTREE_MANAGER sectree_manager;
+ecs::MapWorld mapWorld;
 
 namespace {
 int checks = 0;
 int dbPackets = 0;
 int lastDbHeader = 0;
 std::vector<int> dbHeaders;
-int liveEvents = 0;
 int cancels = 0;
 int idleDestroyRequests = 0;
 int teardowns = 0;
@@ -53,8 +56,8 @@ std::function<void(entt::entity, entt::entity)> onSetParty;
 std::function<void(entt::entity)> onTeardown;
 std::vector<entt::entity> warped, shown, stopped;
 std::vector<std::pair<int32_t, int32_t>> gotoRequests;
-LPEVENT scheduled;
-std::vector<LPEVENT> retainedEvents;
+ecs::timers::Handle scheduled;
+std::vector<ecs::timers::Handle> retainedEvents;
 entt::entity trackParty = entt::null;
 
 struct Actor {
@@ -85,6 +88,9 @@ int CountDbPacket(int header) {
 
 entt::entity ActorEntity(uint32_t pid, uint32_t vid, bool pc = true, bool hasDesc = false) {
     const auto entity = g_registry.create();
+    // Match CHARACTER_MANAGER's stable character identity; the Actor component
+    // only supplies controlled gameplay accessor values for this fixture.
+    g_registry.emplace<ecs::TagCharacter>(entity);
     auto& actor = g_registry.emplace<Actor>(entity);
     actor.pid = pid;
     actor.vid = vid;
@@ -117,7 +123,8 @@ void Reset() {
     g_registry.clear();
     scheduled.reset();
     retainedEvents.clear();
-    Check(liveEvents == 0, "event leaked");
+    timerHarness.Clear();
+    Check(timerHarness.Count() == 0, "event leaked");
     onSetParty = {};
     onTeardown = {};
     warped.clear();
@@ -158,22 +165,18 @@ void CLIENT_DESC::DBPacket(uint8_t header, uint32_t, const void*, uint32_t) {
 }
 
 // Event scheduler doubles: the test drives callbacks explicitly.
-void intrusive_ptr_add_ref(EVENT* e) { ++e->ref_count; }
-void intrusive_ptr_release(EVENT* e) { if (--e->ref_count == 0) { --liveEvents; delete e; } }
-LPEVENT event_create_ex(TEVENTFUNC func, event_info_data* info, int32_t) {
-    LPEVENT result(new EVENT);
-    ++liveEvents;
-    result->func = func;
-    result->info = info;
-    scheduled = result;
-    retainedEvents.push_back(result);
+ecs::timers::Handle ecs::timers::Schedule(ecs::timers::Callback callback, std::unique_ptr<ecs::timers::Data> data, int64_t delay) {
+    const auto result = timerHarness.Schedule(callback, std::move(data), delay);
+    scheduled = result; retainedEvents.push_back(result);
     return result;
 }
-void event_cancel(LPEVENT* event) {
-    if (*event) { ++cancels; (*event)->is_force_to_end = true; }
-    event->reset();
+bool ecs::timers::Cancel(ecs::timers::Handle* value) {
+    const bool cancelled = value && timerHarness.Cancel(*value);
+    if (cancelled) ++cancels;
+    return cancelled;
 }
-
+bool ecs::timers::Cancel(ecs::timers::Handle& value) { return Cancel(&value); }
+bool ecs::timers::Valid(ecs::timers::Handle value) { return timerHarness.Valid(value); }
 int number_ex(int from, int to, const char*, int) {
     if (from > to) { const int tmp = from; from = to; to = tmp; }
     return from;
@@ -195,8 +198,8 @@ CHARACTER_MANAGER::CHARACTER_MANAGER() = default;
 CHARACTER_MANAGER::~CHARACTER_MANAGER() = default;
 P2P_MANAGER::P2P_MANAGER() = default;
 P2P_MANAGER::~P2P_MANAGER() = default;
-SECTREE_MANAGER::SECTREE_MANAGER() = default;
-SECTREE_MANAGER::~SECTREE_MANAGER() = default;
+ecs::MapWorld::MapWorld() = default;
+ecs::MapWorld::~MapWorld() = default;
 
 entt::entity CHARACTER_MANAGER::FindEntity(uint32_t vid) {
     for (const auto e : g_registry.view<Actor>())
@@ -209,7 +212,7 @@ entt::entity CHARACTER_MANAGER::FindEntityByPID(uint32_t pid) {
     return entt::null;
 }
 CCI* P2P_MANAGER::FindByPID(uint32_t) { return nullptr; }
-bool SECTREE_MANAGER::GetMovablePosition(int32_t, int32_t x, int32_t y, PIXEL_POSITION& pos) {
+bool ecs::map_location::FindMovable(int32_t, int32_t x, int32_t y, PIXEL_POSITION& pos) {
     pos.x = x;
     pos.y = y;
     pos.z = 0;
@@ -237,7 +240,10 @@ const TMobTable* GetMobTable(entt::entity e) {
     table.dwVnum = a->mobVnum;
     return &table;
 }
-void StartDestroyWhenIdleEvent(entt::entity) { ++idleDestroyRequests; }
+}
+
+namespace ecs::actor_lifetime {
+bool StartIdle(entt::entity) { ++idleDestroyRequests; return true; }
 }
 
 namespace ecs::SocialSystem {
@@ -329,7 +335,7 @@ void CreateLinkAndIndex() {
     Check(State(party).isPCParty, "PC party flag missing");
     Check(CountDbPacket(HEADER_GD_PARTY_CREATE) == 1 && CountDbPacket(HEADER_GD_PARTY_ADD) == 1,
         "party create sequence missing");
-    Check(liveEvents == 1 && State(party).updateEvent != nullptr, "update event was not armed");
+    Check(timerHarness.Count() == 1 && State(party).updateEvent != nullptr, "update event was not armed");
 
     // Asking again hands back the same party.
     Check(CreatePartyFor(leader) == party, "second create made another party");
@@ -460,17 +466,17 @@ void UpdateEventStateMachine() {
     Reset();
     const auto leader = ActorEntity(9, 9, true, true);
     const auto party = CreatePartyFor(leader);
-    Check(liveEvents == 1, "update event missing");
-    LPEVENT event = State(party).updateEvent;
+    Check(timerHarness.Count() == 1, "update event missing");
+    ecs::timers::Handle event = State(party).updateEvent;
     Check(event != nullptr, "update event handle missing");
 
-    Check(event->func(event, 0) == PASSES_PER_SEC(3), "live update event did not reschedule");
+    Check(timerHarness.Invoke(event, 0) == PASSES_PER_SEC(3), "live update event did not reschedule");
 
     // A replaced or cancelled lease is stale: the callback must not act on the
     // party that carries a successor lease.
     State(party).updateEvent = nullptr;
-    Check(event->func(event, 0) == 0, "stale update event kept running");
-    event_cancel(&event);
+    Check(timerHarness.Invoke(event, 0) == 0, "stale update event kept running");
+    ecs::timers::Cancel(&event);
     Check(event == nullptr, "stale event handle was not released");
 
     // Destroy cancels the lease that is registered.

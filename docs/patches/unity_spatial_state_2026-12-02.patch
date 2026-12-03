@@ -1,0 +1,64 @@
+--- a/Assets/Metin2/Editor/Metin2MapRuntimeLiveValidator.cs
++++ b/Assets/Metin2/Editor/Metin2MapRuntimeLiveValidator.cs
+@@ -49,6 +49,8 @@
+             public bool TerrainRegionsRequired;
+             public bool RoutingRequired;
+             public int RoutingBootstrapPort;
++            public bool SpatialStateRequired;
++            public int[] SpatialStartZ;
+             public int TerrainProbeX, TerrainProbeY;
+             public uint LandId, OtherLandId, LandGuildId;
+             public int LandBuildVnum, LandBuildX, LandBuildY;
+@@ -62,6 +64,7 @@
+             public int LandOwnerUpdates, LandBuildingAdds, LandBuildingDeletes;
+             public int TerrainProbes, TerrainOverlapRequests;
+             public int RouteRedirects, RouteCharacterLists;
++            public List<int> SpatialMainHeights = new List<int>(), SpatialObservedHeights = new List<int>();
+             public List<int> RouteBootstrapPorts = new List<int>(), RouteSelectedPorts = new List<int>();
+             public List<int> TerrainRotations = new List<int>();
+             public List<uint> TerrainAttributes = new List<uint>();
+@@ -142,6 +145,8 @@
+                     "Observer is outside the movement fixture");
+                 await Task.Delay(1000, token);
+                 Stage("two independent sessions entered");
++                if (config.SpatialStateRequired)
++                    await VerifySpatialState(actor, observer, token);
+                 if (config.GroundLootRequired)
+                     await VerifyGroundLoot(actor, observer, token);
+                 if (config.ActorLifetimesRequired)
+@@ -1331,6 +1336,35 @@
+             ++proof.PrivateMapWarps;
+             await Task.Delay(1000, token);
+         }
++        static async Task VerifySpatialState(Client actor, Client observer, CancellationToken token)
++        {
++            Check(config.SpatialStartZ != null && config.SpatialStartZ.Length == 2,
++                "Two owned initial heights required");
++            var clients = new[] { actor, observer };
++            for (int i = 0; i < clients.Length; ++i)
++            {
++                Check(clients[i].Main.Z == config.SpatialStartZ[i], "Main-character height differs from the seeded position");
++                proof.SpatialMainHeights.Add(clients[i].Main.Z);
++            }
++            await VerifyVisibleHeight(actor, observer.Main.Vid, config.SpatialStartZ[1], token);
++            await VerifyVisibleHeight(observer, actor.Main.Vid, config.SpatialStartZ[0], token);
++            Stage("spatial main-character and peer heights verified");
++        }
++        static async Task VerifyVisibleHeight(Client receiver, uint vid, int height, CancellationToken token)
++        {
++            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
++            timeout.CancelAfter(TimeSpan.FromSeconds(8));
++            while (true)
++            {
++                var packet = await receiver.Game.ReceiveGamePacketAsync(timeout.Token);
++                if (packet[0] != 1) continue;
++                var value = Metin2GamePacketCodec.ReadEntityAdd(packet);
++                if (value.Vid != vid) continue;
++                Check(value.Z == height, "Peer character-add height differs from the seeded position");
++                proof.SpatialObservedHeights.Add(value.Z);
++                return;
++            }
++        }
+         static async Task Login(Client client, CancellationToken token)
+         {
+             var clock = Stopwatch.StartNew();

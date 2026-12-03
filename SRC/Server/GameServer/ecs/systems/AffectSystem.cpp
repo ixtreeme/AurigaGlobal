@@ -58,7 +58,7 @@
 #include "../EventDispatcher.hpp"
 #include <Core/Logging.hpp>
 
-EVENTFUNC(affect_event);
+int32_t affect_event(ecs::timers::Context event, int32_t processing_time);
 
 void SendAffectRemovePacket(LPDESC d, uint32_t pid, uint32_t type, uint8_t point);
 
@@ -78,7 +78,7 @@ int GetPoisonDamageRate(entt::entity character)
     return iRate;
 }
 
-EVENTINFO(TPoisonEventInfo)
+struct TPoisonEventInfo : ecs::timers::Data
 {
     entt::entity character { entt::null };
     entt::entity attacker { entt::null };
@@ -90,16 +90,29 @@ EVENTINFO(TPoisonEventInfo)
     }
 };
 
-EVENTFUNC(poison_event)
+bool OwnsDamageTimer(entt::entity character, ecs::timers::Handle timer, bool fire)
 {
-    TPoisonEventInfo* info = dynamic_cast<TPoisonEventInfo*>(event->info);
+    const auto* state = g_registry.valid(character) ? g_registry.try_get<ecs::AffectEventState>(character) : nullptr;
+    return state && (fire ? state->fireEvent : state->poisonEvent) == timer && ecs::timers::Valid(timer);
+}
+
+void FinishDamageTimer(entt::entity character, ecs::timers::Handle timer, bool fire)
+{
+    if (auto* state = g_registry.valid(character) ? g_registry.try_get<ecs::AffectEventState>(character) : nullptr;
+        state && (fire ? state->fireEvent : state->poisonEvent) == timer)
+        (fire ? state->fireEvent : state->poisonEvent).reset();
+}
+
+int32_t poison_event(ecs::timers::Context event, int32_t processing_time)
+{
+    TPoisonEventInfo* info = dynamic_cast<TPoisonEventInfo*>(event.Info());
     if (info == nullptr) {
         LOG_ERROR("poison_event> <Factor> Null pointer");
         return 0;
     }
 
     const entt::entity character = info->character;
-    if (character == entt::null || !g_registry.valid(character)) {
+    if (!OwnsDamageTimer(character, event.handle, false)) {
         return 0;
     }
 
@@ -107,14 +120,17 @@ EVENTFUNC(poison_event)
     if (test_server) {
         ecs::ChatSystem::Send(character, CHAT_TYPE_NOTICE, "Poison Damage %lld", static_cast<long long>(dam));
     }
+    if (!OwnsDamageTimer(character, event.handle, false)) return 0;
 
     if (character != entt::null) {
         g_dispatcher.trigger(ecs::EvPoisonApplied { character, dam });
     }
+    if (!OwnsDamageTimer(character, event.handle, false)) return 0;
 
-    if (CombatSystem::Damage(character, info->attacker, dam, DAMAGE_TYPE_POISON)) {
-        if (auto* state = g_registry.try_get<ecs::AffectEventState>(character))
-            state->poisonEvent = nullptr;
+    const bool dead = CombatSystem::Damage(character, info->attacker, dam, DAMAGE_TYPE_POISON);
+    if (!OwnsDamageTimer(character, event.handle, false)) return 0;
+    if (dead) {
+        FinishDamageTimer(character, event.handle, false);
         return 0;
     }
 
@@ -123,13 +139,12 @@ EVENTFUNC(poison_event)
         return PASSES_PER_SEC(3);
     }
 
-    if (auto* state = g_registry.try_get<ecs::AffectEventState>(character))
-        state->poisonEvent = nullptr;
+    FinishDamageTimer(character, event.handle, false);
     return 0;
 }
 
 
-EVENTINFO(TFireEventInfo)
+struct TFireEventInfo : ecs::timers::Data
 {
     entt::entity character { entt::null };
     entt::entity attacker { entt::null };
@@ -143,16 +158,16 @@ EVENTINFO(TFireEventInfo)
     }
 };
 
-EVENTFUNC(fire_event)
+int32_t fire_event(ecs::timers::Context event, int32_t processing_time)
 {
-    TFireEventInfo* info = dynamic_cast<TFireEventInfo*>(event->info);
+    TFireEventInfo* info = dynamic_cast<TFireEventInfo*>(event.Info());
     if (info == nullptr) {
         LOG_ERROR("fire_event> <Factor> Null pointer");
         return 0;
     }
 
     const entt::entity character = info->character;
-    if (character == entt::null || !g_registry.valid(character)) {
+    if (!OwnsDamageTimer(character, event.handle, true)) {
         return 0;
     }
 
@@ -160,15 +175,18 @@ EVENTFUNC(fire_event)
     if (test_server) {
         ecs::ChatSystem::Send(character, CHAT_TYPE_NOTICE, "Fire Damage %d", dam);
     }
+    if (!OwnsDamageTimer(character, event.handle, true)) return 0;
 
     if (character != entt::null) {
         g_dispatcher.trigger(ecs::EvFireApplied { character, dam });
     }
+    if (!OwnsDamageTimer(character, event.handle, true)) return 0;
 
     DeathRecap::Events::PeriodicScope recapPeriodic;
-    if (CombatSystem::Damage(character, info->attacker, dam, DAMAGE_TYPE_FIRE)) {
-        if (auto* state = g_registry.try_get<ecs::AffectEventState>(character))
-            state->fireEvent = nullptr;
+    const bool dead = CombatSystem::Damage(character, info->attacker, dam, DAMAGE_TYPE_FIRE);
+    if (!OwnsDamageTimer(character, event.handle, true)) return 0;
+    if (dead) {
+        FinishDamageTimer(character, event.handle, true);
         return 0;
     }
 
@@ -177,8 +195,7 @@ EVENTFUNC(fire_event)
         return PASSES_PER_SEC(3);
     }
 
-    if (auto* state = g_registry.try_get<ecs::AffectEventState>(character))
-        state->fireEvent = nullptr;
+    FinishDamageTimer(character, event.handle, true);
     return 0;
 }
 
@@ -334,8 +351,9 @@ bool IsNoSaveAffect(uint32_t type)
 
 namespace AffectSystem {
 
-EVENTINFO(load_affect_login_event_info)
+struct load_affect_login_event_info : ecs::timers::Data
 {
+	entt::entity actor { entt::null };
 	uint32_t pid;
 	uint32_t count;
 	char* data;
@@ -346,11 +364,13 @@ EVENTINFO(load_affect_login_event_info)
 	, data( nullptr )
 	{
 	}
+	~load_affect_login_event_info() override { delete[] data; }
 };
 
-EVENTFUNC(load_affect_login_event)
+int32_t load_affect_login_event(ecs::timers::Context event, int32_t processing_time)
 {
-	load_affect_login_event_info* info = dynamic_cast<load_affect_login_event_info*>( event->info );
+	if (!ecs::timers::Valid(event.handle)) return 0;
+	load_affect_login_event_info* info = dynamic_cast<load_affect_login_event_info*>( event.Info() );
 
 	if ( info == nullptr)
 	{
@@ -361,7 +381,7 @@ EVENTFUNC(load_affect_login_event)
 	uint32_t dwPID = info->pid;
 	const entt::entity character = CHARACTER_MANAGER::instance().FindEntityByPID(dwPID);
 
-	if (!ecs::IsCharacter(character))
+	if (character != info->actor || !ecs::IsCharacter(character))
 	{
 		delete[] info->data;
 		info->data = nullptr;
@@ -393,16 +413,17 @@ EVENTFUNC(load_affect_login_event)
 	}
 	else if (d->IsPhase(PHASE_GAME))
 	{
+		const std::string name(ecs::PlayerRuntime::GetName(character));
 		LOG_INFO("Affect Load by Event");
 		LOG_ERROR("AFFECT_EVENT_LOAD_BEGIN pid={} name={} count={} data={} entity={}",
 			ecs::PlayerRuntime::GetPlayerID(character), ecs::PlayerRuntime::GetName(character).data(), info->count, static_cast<const void*>(info->data), entt::to_integral(character));
 		AffectSystem::LoadAffect(character, info->count, (TPacketAffectElement*)info->data);
 		LOG_ERROR("AFFECT_EVENT_LOAD_END pid={} name={} count={} data={}",
-			ecs::PlayerRuntime::GetPlayerID(character), ecs::PlayerRuntime::GetName(character).data(), info->count, static_cast<const void*>(info->data));
-		LOG_ERROR("AFFECT_EVENT_DATA_DELETE_BEGIN pid={} data={}", ecs::PlayerRuntime::GetPlayerID(character), static_cast<const void*>(info->data));
+			dwPID, name, info->count, static_cast<const void*>(info->data));
+		LOG_ERROR("AFFECT_EVENT_DATA_DELETE_BEGIN pid={} data={}", dwPID, static_cast<const void*>(info->data));
 		delete[] info->data;
 		info->data = nullptr;
-		LOG_ERROR("AFFECT_EVENT_DATA_DELETE_END pid={} data={}", ecs::PlayerRuntime::GetPlayerID(character), static_cast<const void*>(info->data));
+		LOG_ERROR("AFFECT_EVENT_DATA_DELETE_END pid={} data={}", dwPID, static_cast<const void*>(info->data));
 		return 0;
 	}
 	else
@@ -429,17 +450,26 @@ void ApplyFire(entt::entity target, entt::entity attacker, int amount, int count
 
     MarkFire(target, true);
     AddAffect(target, AFFECT_FIRE, POINT_NONE, 0, AFF_FIRE, count * 3 + 1, 0, true);
+    auto* current = g_registry.valid(target) ? g_registry.try_get<ecs::AffectEventState>(target) : nullptr;
+    if (!current || current->fireEvent || !IsAffectFlag(target, AFF_FIRE)) return;
 
-    TFireEventInfo* info = AllocEventInfo<TFireEventInfo>();
+    auto info = ecs::timers::MakeData<TFireEventInfo>();
     info->character = target;
     info->attacker = attacker;
     info->count = count;
     info->amount = amount;
-    events.fireEvent = event_create(fire_event, info, 1);
+    auto timer = ecs::timers::Schedule(fire_event, std::move(info), 1);
+    current = g_registry.valid(target) ? g_registry.try_get<ecs::AffectEventState>(target) : nullptr;
+    if (current && !current->fireEvent && IsAffectFlag(target, AFF_FIRE) && ecs::timers::Valid(timer))
+        current->fireEvent = timer;
+    else
+        ecs::timers::Cancel(timer);
 }
 
 void RemoveFire(entt::entity e)
 {
+    const auto* previous = g_registry.valid(e) ? g_registry.try_get<ecs::AffectEventState>(e) : nullptr;
+    auto timer = previous ? previous->fireEvent : ecs::timers::Handle{};
     MarkFire(e, false);
 
     if (e == entt::null || !g_registry.valid(e)) {
@@ -447,8 +477,8 @@ void RemoveFire(entt::entity e)
     }
 
     AffectSystem::RemoveAffect(e, AFFECT_FIRE);
-    if (auto* events = g_registry.try_get<ecs::AffectEventState>(e))
-        event_cancel(&events->fireEvent);
+    FinishDamageTimer(e, timer, true);
+    ecs::timers::Cancel(timer);
 }
 
 void ApplyPoison(entt::entity target, entt::entity attacker)
@@ -479,14 +509,21 @@ void ApplyPoison(entt::entity target, entt::entity attacker)
 
     MarkPoison(target, true);
     AddAffect(target, AFFECT_POISON, POINT_NONE, 0, AFF_POISON, POISON_LENGTH + 1, 0, true);
+    auto* current = g_registry.valid(target) ? g_registry.try_get<ecs::AffectEventState>(target) : nullptr;
+    if (!current || current->poisonEvent || !IsAffectFlag(target, AFF_POISON)) return;
 
-    TPoisonEventInfo* info = AllocEventInfo<TPoisonEventInfo>();
+    auto info = ecs::timers::MakeData<TPoisonEventInfo>();
     info->character = target;
     info->attacker = attacker;
     info->count = 10;
-    events.poisonEvent = event_create(poison_event, info, 1);
+    auto timer = ecs::timers::Schedule(poison_event, std::move(info), 1);
+    current = g_registry.valid(target) ? g_registry.try_get<ecs::AffectEventState>(target) : nullptr;
+    if (current && !current->poisonEvent && IsAffectFlag(target, AFF_POISON) && ecs::timers::Valid(timer))
+        current->poisonEvent = timer;
+    else
+        ecs::timers::Cancel(timer);
 
-    if (test_server && hasAttacker) {
+    if (test_server && hasAttacker && g_registry.valid(attacker) && g_registry.valid(target)) {
         char buf[256];
         snprintf(buf, sizeof(buf), "POISON %s -> %s", ecs::PlayerRuntime::GetName(attacker).data(), ecs::PlayerRuntime::GetName(target).data());
         ecs::ChatSystem::Send(attacker, CHAT_TYPE_INFO, "%s", buf);
@@ -495,6 +532,8 @@ void ApplyPoison(entt::entity target, entt::entity attacker)
 
 void RemovePoison(entt::entity e)
 {
+    const auto* previous = g_registry.valid(e) ? g_registry.try_get<ecs::AffectEventState>(e) : nullptr;
+    auto timer = previous ? previous->poisonEvent : ecs::timers::Handle{};
     MarkPoison(e, false);
 
     if (e == entt::null || !g_registry.valid(e)) {
@@ -502,8 +541,8 @@ void RemovePoison(entt::entity e)
     }
 
     AffectSystem::RemoveAffect(e, AFFECT_POISON);
-    if (auto* events = g_registry.try_get<ecs::AffectEventState>(e))
-        event_cancel(&events->poisonEvent);
+    FinishDamageTimer(e, timer, false);
+    ecs::timers::Cancel(timer);
 }
 
 void ApplyBleeding(entt::entity, entt::entity)
@@ -520,8 +559,10 @@ void CancelDamageEvents(entt::entity e)
         return;
 
     if (auto* events = g_registry.try_get<ecs::AffectEventState>(e)) {
-        event_cancel(&events->poisonEvent);
-        event_cancel(&events->fireEvent);
+        auto poison = std::exchange(events->poisonEvent, {});
+        auto fire = std::exchange(events->fireEvent, {});
+        ecs::timers::Cancel(poison);
+        ecs::timers::Cancel(fire);
     }
 }
 
@@ -1004,17 +1045,17 @@ void LoadAffect(entt::entity e, uint32_t dwCount, TPacketAffectElement * pElemen
 		if (test_server)
 			LOG_INFO("LOAD_AFFECT: Creating Event", ecs::PlayerRuntime::GetName(e).data(), dwCount);
 
-		load_affect_login_event_info* info = AllocEventInfo<load_affect_login_event_info>();
+		auto info = ecs::timers::MakeData<load_affect_login_event_info>();
 
+		info->actor = entity;
 		info->pid = ecs::PlayerRuntime::GetPlayerID(e);
 		info->count = dwCount;
 		info->data = new char[sizeof(TPacketAffectElement) * dwCount];
 		memcpy(info->data, pElements, sizeof(TPacketAffectElement) * dwCount);
 
-		event_create(load_affect_login_event, info, PASSES_PER_SEC(1));
-
 		LOG_ERROR("LOAD_AFFECT_REQUEUE pid={} name={} count={} data={}",
 			ecs::PlayerRuntime::GetPlayerID(e), ecs::PlayerRuntime::GetName(e).data(), dwCount, static_cast<const void*>(info->data));
+		ecs::timers::Schedule(load_affect_login_event, std::move(info), PASSES_PER_SEC(1));
 		return;
 	}
 
@@ -1179,8 +1220,9 @@ bool StartAffectEvent(entt::entity e)
     if (!AffectState(e))
         return false;
     auto& state = g_registry.get_or_emplace<ecs::AffectTickState>(e);
-    if (state.timer)
+    if (ecs::timers::Valid(state.timer))
         return true;
+    state.timer.reset();
     // A pending reservation is not an installed timer. In particular, a nested
     // add must not grant an affect if the outer creation is later cancelled.
     if (state.startingToken)
@@ -1196,14 +1238,14 @@ bool StartAffectEvent(entt::entity e)
                 current->startingToken = 0;
         }
     } guard{e, token};
-    auto* info = AllocEventInfo<char_event_info>();
+    auto info = ecs::timers::MakeData<char_event_info>();
     info->ch = e;
-    auto timer = event_create(affect_event, info, passes_per_sec);
+    auto timer = ecs::timers::Schedule(affect_event, std::move(info), passes_per_sec);
     // No registry references survive event creation, including nested start,
     // stop, owner destruction or replacement of the timer component.
     auto* current = AffectState(e) ? g_registry.try_get<ecs::AffectTickState>(e) : nullptr;
     if (!current || current->startingToken != token) {
-        event_cancel(&timer);
+        ecs::timers::Cancel(&timer);
         return false;
     }
     current->timer = std::move(timer);
@@ -1217,7 +1259,7 @@ void StopAffectEvent(entt::entity e)
     if (auto* state = g_registry.try_get<ecs::AffectTickState>(e)) {
         state->startingToken = 0;
         auto timer = std::exchange(state->timer, {});
-        event_cancel(&timer);
+        ecs::timers::Cancel(&timer);
     }
 }
 
@@ -1712,16 +1754,16 @@ void SendAffectAddPacket(LPDESC d, CAffect * pkAff)
 }
 ////////////////////////////////////////////////////////////////////
 // Affect
-EVENTFUNC(affect_event)
+int32_t affect_event(ecs::timers::Context event, int32_t processing_time)
 {
-    const auto* info = dynamic_cast<char_event_info*>(event->info);
+    const auto* info = dynamic_cast<char_event_info*>(event.Info());
     if (!info)
         return 0;
     const auto entity = info->ch;
     const auto matches = [&] {
         if (!g_registry.valid(entity)) return false;
         const auto* state = g_registry.try_get<ecs::AffectTickState>(entity);
-        return state && state->timer == event;
+        return state && state->timer == event.handle && ecs::timers::Valid(event.handle);
     };
     if (!matches())
         return 0;

@@ -20,7 +20,7 @@
 #include "char_interface.hpp"
 #include "char_manager.h"
 #include "config.h"
-#include "sectree_manager.h"
+#include "../ecs/services/MapWorld.hpp"
 #include "buffer_manager.h"
 #include "locale_service.h"
 #include "../ecs/CharacterAccessors.hpp"
@@ -40,17 +40,17 @@ using namespace std;
 
 #ifdef ENABLE_PVP_ADVANCED
 
-EVENTINFO(TPVPDuelEventInfo)
+struct TPVPDuelEventInfo : ecs::timers::Data
 {
 	entt::entity ch { entt::null };
 	entt::entity victim { entt::null };
-	CPVP * pvp;
+	uint32_t crc{};
 	uint8_t state;
 
 	TPVPDuelEventInfo() : ch(), victim(), state(0) {}
 };
 
-EVENTINFO(TPVPCheckDisconnect)
+struct TPVPCheckDisconnect : ecs::timers::Data
 {
 	entt::entity ch { entt::null };
 	entt::entity victim { entt::null };
@@ -58,17 +58,17 @@ EVENTINFO(TPVPCheckDisconnect)
 	TPVPCheckDisconnect() : ch(), victim() {}
 };
 
-static LPEVENT m_pCheckDisconnect = nullptr;
+static ecs::timers::Handle m_pCheckDisconnect = nullptr;
 
-EVENTFUNC(pvp_check_disconnect)
+int32_t pvp_check_disconnect(ecs::timers::Context event, int32_t processing_time)
 {
-	if (event == nullptr)
+	if (!event || !ecs::timers::Valid(event.handle))
 		return 0;
 
-	if (event->info == nullptr)
+	if (event.Info() == nullptr)
 		return 0;
 
-	TPVPCheckDisconnect* info = dynamic_cast<TPVPCheckDisconnect*>(event->info);
+	TPVPCheckDisconnect* info = dynamic_cast<TPVPCheckDisconnect*>(event.Info());
 
 	if (info == nullptr)
 	{
@@ -78,6 +78,9 @@ EVENTFUNC(pvp_check_disconnect)
 
 	const entt::entity characterA = ecs::IsCharacter(info->ch) ? info->ch : entt::null;
 	const entt::entity characterB = ecs::IsCharacter(info->victim) ? info->victim : entt::null;
+    const auto current = [&] { return ecs::timers::Valid(event.handle) && m_pCheckDisconnect == event.handle &&
+        (characterA == entt::null || ecs::IsCharacter(characterA)) && (characterB == entt::null || ecs::IsCharacter(characterB)); };
+    if (!current()) return 0;
 
 	if (characterA == entt::null && characterB == entt::null)
 	{
@@ -93,24 +96,28 @@ EVENTFUNC(pvp_check_disconnect)
 		if (betMoney > 0)
 		{
 			ecs::PointSystem::Change(characterB, POINT_GOLD, betMoney, true);
+			if (!current()) return 0;
 #ifdef TEXTS_IMPROVEMENT
 			ecs::ChatSystem::SendNew(characterB, CHAT_TYPE_INFO, 514, "");
+            if (!current()) return 0;
 #endif
 		}
 
 		char buf[CHAT_MAX_LEN + 1];
 		snprintf(buf, sizeof(buf), "BINARY_Duel_Delete");
 		ecs::ChatSystem::Send(characterB, CHAT_TYPE_COMMAND, "%s", buf);
+		if (!current()) return 0;
 
 		for (unsigned int i = 0; i < _countof(szTableStaticPvP); i++) {
 			ecs::QuestSystem::SetFlag(characterB, szTableStaticPvP[i], 0);
+			if (!current()) return 0;
 		}
 
 #ifdef TEXTS_IMPROVEMENT
 		ecs::ChatSystem::SendNew(characterB, CHAT_TYPE_INFO, 513, "");
+        if (!current()) return 0;
 #endif
-		event_cancel(&m_pCheckDisconnect);
-		m_pCheckDisconnect = nullptr;
+		if (m_pCheckDisconnect == event.handle) ecs::timers::Cancel(&m_pCheckDisconnect);
 		return 0;
 	}
 
@@ -123,40 +130,44 @@ EVENTFUNC(pvp_check_disconnect)
 		if (betMoney > 0)
 		{
 			ecs::PointSystem::Change(characterA, POINT_GOLD, betMoney, true);
+			if (!current()) return 0;
 #ifdef TEXTS_IMPROVEMENT
 			ecs::ChatSystem::SendNew(characterA, CHAT_TYPE_INFO, 514, "");
+            if (!current()) return 0;
 #endif
 		}
 
 		char buf[CHAT_MAX_LEN + 1];
 		snprintf(buf, sizeof(buf), "BINARY_Duel_Delete");
 		ecs::ChatSystem::Send(characterA, CHAT_TYPE_COMMAND, "%s", buf);
+		if (!current()) return 0;
 
 		for (unsigned int i = 0; i < _countof(szTableStaticPvP); i++) {
 			ecs::QuestSystem::SetFlag(characterA, szTableStaticPvP[i], 0);
+			if (!current()) return 0;
 		}
 
 #ifdef TEXTS_IMPROVEMENT
 		ecs::ChatSystem::SendNew(characterA, CHAT_TYPE_INFO, 513, "");
+        if (!current()) return 0;
 #endif
-		event_cancel(&m_pCheckDisconnect);
-		m_pCheckDisconnect = nullptr;
+		if (m_pCheckDisconnect == event.handle) ecs::timers::Cancel(&m_pCheckDisconnect);
 		return 0;
 	}
 
 	return PASSES_PER_SEC(1);
 }
 
-EVENTFUNC(pvp_duel_counter)
+int32_t pvp_duel_counter(ecs::timers::Context event, int32_t processing_time)
 {
 
-	if (event == nullptr)
+	if (!event || !ecs::timers::Valid(event.handle))
 		return 0;
 
-	if (event->info == nullptr)
+	if (event.Info() == nullptr)
 		return 0;
 
-	TPVPDuelEventInfo* info = dynamic_cast<TPVPDuelEventInfo*>(event->info);
+	TPVPDuelEventInfo* info = dynamic_cast<TPVPDuelEventInfo*>(event.Info());
 
 	if (info == nullptr)
 	{
@@ -164,6 +175,11 @@ EVENTFUNC(pvp_duel_counter)
 		return 0;
 	}
 
+    const auto owner = [&]() -> CPVP* {
+        if (!ecs::timers::Valid(event.handle)) return nullptr;
+        auto* duel = CPVPManager::instance().Find(info->crc);
+        return duel && duel->OwnsDuelTimer(event.handle) ? duel : nullptr;
+    };
 	const entt::entity characterA = ecs::IsCharacter(info->ch) ? info->ch : entt::null;
 	const entt::entity characterB = ecs::IsCharacter(info->victim) ? info->victim : entt::null;
 
@@ -179,12 +195,16 @@ EVENTFUNC(pvp_duel_counter)
 		return 0;
 	}
 
+    const auto current = [&] { return owner() && ecs::IsCharacter(characterA) && ecs::IsCharacter(characterB); };
+    if (!current()) return 0;
 	switch (info->state)
 	{
 		case 0:
 		{
 			NetworkSyncSystem::BroadcastSpecificEffect(g_registry, characterA, "D:/ymir work/ui/game/pvp_advanced/3.mse");
+			if (!current()) return 0;
 			NetworkSyncSystem::BroadcastSpecificEffect(g_registry, characterB, "D:/ymir work/ui/game/pvp_advanced/3.mse");
+			if (!current()) return 0;
 
 			info->state++;
 			return PASSES_PER_SEC(1); break;
@@ -192,7 +212,9 @@ EVENTFUNC(pvp_duel_counter)
 		case 1:
 		{
 			NetworkSyncSystem::BroadcastSpecificEffect(g_registry, characterA, "D:/ymir work/ui/game/pvp_advanced/2.mse");
+			if (!current()) return 0;
 			NetworkSyncSystem::BroadcastSpecificEffect(g_registry, characterB, "D:/ymir work/ui/game/pvp_advanced/2.mse");
+			if (!current()) return 0;
 			info->state++;
 			return PASSES_PER_SEC(1);
 			break;
@@ -206,16 +228,20 @@ EVENTFUNC(pvp_duel_counter)
 
 				if (chParty != entt::null)
 					PartySystem::Quit(chParty, (ecs::PlayerRuntime::GetPlayerID(characterA)));
+				if (!current()) return 0;
 
 				if (victimParty != entt::null)
 					PartySystem::Quit(victimParty, (ecs::PlayerRuntime::GetPlayerID(characterB)));
+				if (!current()) return 0;
 			}
 
 			if ((ecs::PlayerRuntime::GetDuelOption(characterA, "BlockPet")) && (ecs::PlayerRuntime::GetDuelOption(characterB, "BlockPet")))
 			{
 #ifdef __PET_SYSTEM__
 				PetSystem::UnsummonAll(characterA);
+				if (!current()) return 0;
 				PetSystem::UnsummonAll(characterB);
+				if (!current()) return 0;
 #endif
 			}
 
@@ -223,12 +249,16 @@ EVENTFUNC(pvp_duel_counter)
 			{
 				if (AffectSystem::IsPolymorphed(characterA)) {
 					AffectSystem::SetPolymorph(characterA, 0);
+					if (!current()) return 0;
 					AffectSystem::RemoveAffect(characterA, AFFECT_POLYMORPH);
+					if (!current()) return 0;
 				}
 
 				if (AffectSystem::IsPolymorphed(characterB)) {
 					AffectSystem::SetPolymorph(characterB, 0);
+					if (!current()) return 0;
 					AffectSystem::RemoveAffect(characterB, AFFECT_POLYMORPH);
+					if (!current()) return 0;
 				}
 			}
 
@@ -236,27 +266,37 @@ EVENTFUNC(pvp_duel_counter)
 			{
 				if (AffectSystem::FindAffect(characterA, AFFECT_MOUNT)) {
 					AffectSystem::RemoveAffect(characterA, AFFECT_MOUNT);
+					if (!current()) return 0;
 					AffectSystem::RemoveAffect(characterA, AFFECT_MOUNT_BONUS);
+					if (!current()) return 0;
 					MountSystem::SetMountVnum(characterA, 0);
+					if (!current()) return 0;
 				}
 
 				if (AffectSystem::FindAffect(characterB, AFFECT_MOUNT)) {
 					AffectSystem::RemoveAffect(characterB, AFFECT_MOUNT);
+					if (!current()) return 0;
 					AffectSystem::RemoveAffect(characterB, AFFECT_MOUNT_BONUS);
+					if (!current()) return 0;
 					MountSystem::SetMountVnum(characterB, 0);
+					if (!current()) return 0;
 				}
 
 				if (MountSystem::IsHorseRiding(characterA))
 					MountSystem::StopRiding(characterA);
+				if (!current()) return 0;
 
 				if (MountSystem::IsHorseRiding(characterB))
 					MountSystem::StopRiding(characterB);
+				if (!current()) return 0;
 
 				if (MountSystem::GetSummonedHorse(characterA) != entt::null)
 					MountSystem::SummonHorse(characterA, false);
+				if (!current()) return 0;
 
 				if (MountSystem::GetSummonedHorse(characterB) != entt::null)
 					MountSystem::SummonHorse(characterB, false);
+				if (!current()) return 0;
 			}
 
 			int m_nTableSkill[] = {94,95,96,109,110,111};
@@ -267,14 +307,18 @@ EVENTFUNC(pvp_duel_counter)
 				{
 					if (ecs::PlayerRuntime::GetJob(characterA) != JOB_SHAMAN)
 						AffectSystem::RemoveAffect(characterA, m_nTableSkill[i]);
+					if (!current()) return 0;
 
 					if (ecs::PlayerRuntime::GetJob(characterB) != JOB_SHAMAN)
 						AffectSystem::RemoveAffect(characterB, m_nTableSkill[i]);
+					if (!current()) return 0;
 				}
 			}
 
 			NetworkSyncSystem::BroadcastSpecificEffect(g_registry, characterA, "D:/ymir work/ui/game/pvp_advanced/1.mse");
+			if (!current()) return 0;
 			NetworkSyncSystem::BroadcastSpecificEffect(g_registry, characterB, "D:/ymir work/ui/game/pvp_advanced/1.mse");
+			if (!current()) return 0;
 
 			info->state++;
 			return PASSES_PER_SEC(1);
@@ -283,7 +327,9 @@ EVENTFUNC(pvp_duel_counter)
 		case 3:
 		{
 			NetworkSyncSystem::BroadcastSpecificEffect(g_registry, characterA, "D:/ymir work/ui/game/pvp_advanced/go.mse");
+			if (!current()) return 0;
 			NetworkSyncSystem::BroadcastSpecificEffect(g_registry, characterB, "D:/ymir work/ui/game/pvp_advanced/go.mse");
+			if (!current()) return 0;
 
 			info->state++;
 			return PASSES_PER_SEC(1);
@@ -309,12 +355,16 @@ EVENTFUNC(pvp_duel_counter)
 			const auto chBCommand = fmt::format("BINARY_Duel_LiveInterface {} {} {} {} {} {} {} {} {} {} {} {}", chA_Name, chA_Level, chA_Race, chB_[0], chB_[1], chB_[2], chB_[3], chB_[4], chB_[5], chB_[6], chB_[7], chB_[8]);
 
 			ecs::ChatSystem::Send(characterA, CHAT_TYPE_COMMAND, "%s", chACommand.c_str());
+			if (!current()) return 0;
 			ecs::ChatSystem::Send(characterB, CHAT_TYPE_COMMAND, "%s", chBCommand.c_str());
+			if (!current()) return 0;
 
 			ecs::PlayerRuntime::SetHP(characterA, ecs::PointSystem::GetMaxHP(characterA));
+			if (!current()) return 0;
 			ecs::PlayerRuntime::SetHP(characterB, ecs::PointSystem::GetMaxHP(characterB));
+			if (!current()) return 0;
 
-			info->pvp->Packet();
+			owner()->Packet();
 			return 0;
 			break;
 		}
@@ -364,6 +414,9 @@ CPVP::CPVP(CPVP & k)
 
 CPVP::~CPVP()
 {
+#ifdef ENABLE_PVP_ADVANCED
+    ecs::timers::Cancel(m_pAdvancedDuelTimer);
+#endif
 }
 
 void CPVP::Packet(bool bDelete)
@@ -430,12 +483,12 @@ bool CPVP::Agree(uint32_t dwPID)
 	{
 		if (m_pAdvancedDuelTimer != nullptr)
 		{
-			event_cancel(&m_pAdvancedDuelTimer);
+			ecs::timers::Cancel(&m_pAdvancedDuelTimer);
 		}
 
 		if (m_pCheckDisconnect != nullptr)
 		{
-			event_cancel(&m_pCheckDisconnect);
+			ecs::timers::Cancel(&m_pCheckDisconnect);
 		}
 
 		const entt::entity characterA = CHARACTER_MANAGER::Instance().FindEntityByPID(dwPID);
@@ -455,21 +508,21 @@ bool CPVP::Agree(uint32_t dwPID)
 		}
 
 		{
-			TPVPDuelEventInfo* info = AllocEventInfo<TPVPDuelEventInfo>();
+			auto info = ecs::timers::MakeData<TPVPDuelEventInfo>();
 			info->ch = characterA;
 			info->victim = characterB;
 			info->state = 0;
-			info->pvp = this;
+			info->crc = GetCRC();
 
-			m_pAdvancedDuelTimer = event_create(pvp_duel_counter, info, PASSES_PER_SEC(1));
+			m_pAdvancedDuelTimer = ecs::timers::Schedule(pvp_duel_counter, std::move(info), PASSES_PER_SEC(1));
 		}
 
 		{
-			TPVPCheckDisconnect* info = AllocEventInfo<TPVPCheckDisconnect>();
+			auto info = ecs::timers::MakeData<TPVPCheckDisconnect>();
 			info->ch = characterA;
 			info->victim = characterB;
 
-			m_pCheckDisconnect = event_create(pvp_check_disconnect, info, PASSES_PER_SEC(1));
+			m_pCheckDisconnect = ecs::timers::Schedule(pvp_check_disconnect, std::move(info), PASSES_PER_SEC(1));
 		}
 
 		return true;
@@ -871,7 +924,7 @@ bool CPVPManager::CanAttack(entt::entity character, entt::entity victim, bool bI
 		return false;
 
 	{
-		uint8_t bMapEmpire = SECTREE_MANAGER::instance().GetEmpireFromMapIndex(ecs::PlayerRuntime::GetMapIndex(character));
+		uint8_t bMapEmpire = ecs::MapWorld::instance().MapRuntime().Metadata().Empire(ecs::PlayerRuntime::GetMapIndex(character));
 
 		if ( ((CombatSystem::GetPKMode(character) == PK_MODE_PROTECT) && ((ecs::PlayerRuntime::GetEmpire(character)) == bMapEmpire)) ||
 				((CombatSystem::GetPKMode(victim) == PK_MODE_PROTECT) && ((ecs::PlayerRuntime::GetEmpire(victim)) == bMapEmpire)) )

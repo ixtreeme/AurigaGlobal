@@ -1,4 +1,5 @@
 #include "../../core/stdafx.h"
+#include "../services/MapLocationService.hpp"
 #include "MovementSystem.hpp"
 #include "PlayerRuntimeSystem.hpp"
 
@@ -12,7 +13,7 @@
 #include "../../entity/char_manager.h"
 #include "../../core/packet.h"
 #include "../../social/party.h"
-#include "../../world/sectree_manager.h"
+#include "../services/MapWorld.hpp"
 #include "../../entity/motion.h"
 #include "../../core/vector.h"
 #include "../VIDRegistry.hpp"
@@ -219,8 +220,8 @@ void StateIdle_NPC(entt::entity e)
     const int32_t mapIndex = ecs::PlayerRuntime::GetMapIndex(e);
     const int32_t destX = x + static_cast<int>(fx);
     const int32_t destY = y + static_cast<int>(fy);
-    if (!(ecs::IsMovablePosition(mapIndex, destX, destY) &&
-          ecs::IsMovablePosition(mapIndex, x + static_cast<int>(fx) / 2, y + static_cast<int>(fy) / 2)))
+    if (!(ecs::map_location::IsMovable(mapIndex, destX, destY) &&
+          ecs::map_location::IsMovable(mapIndex, x + static_cast<int>(fx) / 2, y + static_cast<int>(fy) / 2)))
         return;
 
     ecs::MovementSystem::SetNowWalking(e, true);
@@ -263,7 +264,7 @@ void StateIdle_Monster(entt::entity e)
     }
 
     // The search result gets the same treatment: it was chosen during a
-    // sectree scan, and a callback in between can have retired it.
+    // sector query, and a callback in between can have retired it.
     if (victim != entt::null && g_registry.valid(victim) && !CombatSystem::IsDead(victim)) {
         if (CombatSystem::CanBeginFight(e))
             CombatSystem::BeginFight(e, victim);
@@ -300,8 +301,8 @@ void StateIdle_Monster(entt::entity e)
     const int32_t mapIndex = ecs::PlayerRuntime::GetMapIndex(e);
     const int32_t destX = x + static_cast<int>(fx);
     const int32_t destY = y + static_cast<int>(fy);
-    if (!(ecs::IsMovablePosition(mapIndex, destX, destY) &&
-          ecs::IsMovablePosition(mapIndex, x + static_cast<int>(fx) / 2, y + static_cast<int>(fy) / 2)))
+    if (!(ecs::map_location::IsMovable(mapIndex, destX, destY) &&
+          ecs::map_location::IsMovable(mapIndex, x + static_cast<int>(fx) / 2, y + static_cast<int>(fy) / 2)))
         return;
 
     if (test_server)

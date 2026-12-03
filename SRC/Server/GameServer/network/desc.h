@@ -1,4 +1,5 @@
 #ifndef __INC_METIN_II_GAME_DESC_H__
+#include "../ecs/services/TimerService.hpp"
 #define __INC_METIN_II_GAME_DESC_H__
 
 #include <entt/entt.hpp>
@@ -90,9 +91,10 @@ typedef std::vector<seq_t>	seq_vector_t;
 class DESC : public PeerSession
 {
 	public:
-		EVENTINFO(desc_event_info)
+		struct desc_event_info : ecs::timers::Data
 		{
 			LPDESC desc;
+            uint32_t handle{};
 
 			desc_event_info()
 			: desc(nullptr)
@@ -128,6 +130,9 @@ class DESC : public PeerSession
 		void			LargePacket(const void * c_pvData, int iSize);
 
 		int			ProcessInput();		// parses the input buffer, returns -1 if error
+		bool DungeonInputPaused() const { return dungeonInputPaused_; }
+		void PauseDungeonInput() { dungeonInputPaused_ = true; }
+		void ResumeDungeonInput();
 		int			ProcessOutput();	// queues the output buffer, returns 0
 
 		CInputProcessor	*	GetInputProcessor()	{ return m_pInputProcessor; }
@@ -208,6 +213,8 @@ class DESC : public PeerSession
 
 	protected:
 		CInputProcessor *	m_pInputProcessor;
+		bool dungeonInputPaused_ = false;
+		bool processingInput_ = false;
 		CInputClose		m_inputClose;
 		CInputHandshake	m_inputHandshake;
 		CInputLogin		m_inputLogin;
@@ -232,7 +239,7 @@ class DESC : public PeerSession
 
 		LPBUFFER		m_lpBufferedOutputBuffer;
 
-		LPEVENT			m_pkPingEvent;
+		ecs::timers::Handle			m_pkPingEvent;
 		entt::entity	m_lpCharacter{ entt::null };
         entt::entity        m_entity { entt::null };
 		TAccountTable		m_accountTable;
@@ -274,7 +281,7 @@ class DESC : public PeerSession
 
 
 	public:
-		LPEVENT			m_pkDisconnectEvent;
+		ecs::timers::Handle			m_pkDisconnectEvent;
 
 	public:
 		void SetLogin( const std::string & login ) { m_Login = login; }

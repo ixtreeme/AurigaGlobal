@@ -283,33 +283,40 @@ void ItemStore::Run(GameSqlConfig player, std::shared_ptr<std::promise<std::stri
 	}
 }
 
-bool RequestPlayerLoginLoad(std::uint32_t pid,std::function<void(LoginLoad)> done)
+bool RequestPlayerLoginLoad(std::uint32_t pid,std::function<void(LoginLoad)> done, DungeonLoginProbe probe)
 {
-    return ItemStore::Instance().Submit([pid,done=std::move(done)](CAsyncSQL& sql,const ItemCatalog& catalog)->ItemStore::Completion{
+    return ItemStore::Instance().Submit([pid,done=std::move(done),probe](CAsyncSQL& sql,const ItemCatalog& catalog)->ItemStore::Completion{
         auto ready=persistence::EnsureFreshCharacterOwner(sql,catalog,pid);
         if(ready && *ready && !characterBirth.empty()) {
             const auto now=std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count();
             if(auto birth=persistence::IssueFreshCharacterItems(sql,catalog,pid,characterBirth,now);!birth)ready=std::unexpected(birth.error());
         }
-        return [pid,done,ready]{
+        return [pid,done,ready,probe]{
             if(!ready){done(LoginLoad{{ItemOwnerKind::Character,pid},0,std::unexpected(ready.error())});return;}
-            if(!RequestLoginLoad(pid,done))done(LoginLoad{{ItemOwnerKind::Character,pid},0,std::unexpected(ItemPersistenceError::SqlFailure)});
+            if(!RequestLoginLoad(pid,done,probe))done(LoginLoad{{ItemOwnerKind::Character,pid},0,std::unexpected(ItemPersistenceError::SqlFailure)});
         };
     });
 }
-bool RequestLoginLoad(std::uint32_t pid, std::function<void(LoginLoad)> done)
+bool RequestLoginLoad(std::uint32_t pid, std::function<void(LoginLoad)> done, DungeonLoginProbe probe)
 {
-    if(DeferDungeonEntryLogin(pid,[pid,done]{RequestLoginLoad(pid,done);}))return true;
-    if(DeferTypedBookLogin(pid,[pid,done]{RequestLoginLoad(pid,done);})){return true;}
-    if(DeferRecoveryLogin(pid,[pid,done]{RequestLoginLoad(pid,done);})){TickTypedRecovery();return true;}
-    if(DeferAccessoryLogin(pid,[pid,done]{RequestLoginLoad(pid,done);})){TickTypedAccessoryClocks();return true;}
-    if(DeferGrowthPetLogin(pid,[pid,done]{RequestLoginLoad(pid,done);}))return true;
-    if(DeferPetSkinLogin(pid,[pid,done]{RequestLoginLoad(pid,done);}))return true;
-    if(DeferSoulLogin(pid,[pid,done]{RequestLoginLoad(pid,done);}))return true;
-    if(DeferCostumeLogin(pid,[pid,done]{RequestLoginLoad(pid,done);}))return true;
-    if(DeferFixedCompanionLogin(pid,[pid,done]{RequestLoginLoad(pid,done);}))return true;
-	const ItemOwner owner { ItemOwnerKind::Character, pid };
-	return ItemStore::Instance().Submit([owner, done = std::move(done)](CAsyncSQL& sql, const ItemCatalog& catalog) mutable -> ItemStore::Completion {
+    const auto retry = [pid, done, probe] {
+        if (!RequestLoginLoad(pid, done, probe))
+            done(LoginLoad{{ItemOwnerKind::Character,pid}, 0, std::unexpected(ItemPersistenceError::SqlFailure)});
+    };
+    if(DeferDungeonEntryLogin(pid,retry))return true;
+    if(DeferTypedBookLogin(pid,retry)){return true;}
+    if(DeferRecoveryLogin(pid,retry)){TickTypedRecovery();return true;}
+    if(DeferAccessoryLogin(pid,retry)){TickTypedAccessoryClocks();return true;}
+    if(DeferGrowthPetLogin(pid,retry))return true;
+    if(DeferPetSkinLogin(pid,retry))return true;
+    if(DeferSoulLogin(pid,retry))return true;
+    if(DeferCostumeLogin(pid,retry))return true;
+    if(DeferFixedCompanionLogin(pid,retry))return true;
+	std::optional<DungeonEntryDestination> keep;
+    std::int32_t savedMap = 0;
+    if (probe && !probe(keep, savedMap)) return false;
+    const ItemOwner owner { ItemOwnerKind::Character, pid };
+	return ItemStore::Instance().Submit([owner, keep, savedMap, done = std::move(done)](CAsyncSQL& sql, const ItemCatalog& catalog) mutable -> ItemStore::Completion {
 		LoginLoad result { owner, 0, std::unexpected(ItemPersistenceError::InvalidOwner) };
 		const auto session = persistence::ClaimOwnerSession(sql, catalog, owner);
 		if (!session)
@@ -321,7 +328,12 @@ bool RequestLoginLoad(std::uint32_t pid, std::function<void(LoginLoad)> done)
 			// inventory); a missing owner stays missing (ClaimOwnerSession above).
 			if (const auto ensured = persistence::EnsureRuntimeStorageOwner(sql, catalog, owner); !ensured)
 				LOG_ERROR("TypedItems: pid {} storages could not be completed (error {})", owner.id, static_cast<int>(ensured.error()));
-            const auto released=persistence::RecoverDungeonEntries(sql,catalog,owner,*session);
+            const auto released=persistence::RecoverDungeonEntryForLogin(sql,catalog,owner,*session,keep,savedMap);
+            result.dungeonDestination = keep;
+            if (released) {
+                result.dungeonTicketValid = released->preserved.has_value() || released->alreadyConsumed;
+                result.releasedDungeonMap = released->releasedMap;
+            }
             if(!released && released.error()!=ItemPersistenceError::MissingOwner)result.loaded=std::unexpected(released.error());
             else {
                 const auto recovered=persistence::RecoverPrivateShop(sql,catalog,owner,*session);

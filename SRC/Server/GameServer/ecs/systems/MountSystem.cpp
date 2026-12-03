@@ -3,6 +3,7 @@
 #include "ViewSystem.hpp"
 #include "PlayerRuntimeSystem.hpp"
 #include "CombatSystem.hpp"
+#include "../services/HorseCorpseTimer.hpp"
 
 #include "MountSystem.hpp"
 #include "MountFlightSystem.hpp"
@@ -70,10 +71,7 @@ void MountSystem::UpdateMountCountOverheadToViewers(entt::entity owner)
     MountSystem::UpdateMountInventoryCountOverhead(owner, owner);
     if (!g_registry.valid(owner)) return;
 
-    // The ECS ViewMap, not m_map_view: this is a CHARACTER, and for characters
-    // the legacy map stopped being maintained when D.6 disabled the polling in
-    // UpdateSectree. It is frozen at whatever it held then, so this loop was
-    // walking stale contents.
+    // Read the character's authoritative ECS visibility graph.
     const entt::entity selfEntity = owner;
     if (const auto* viewMap = g_registry.try_get<ecs::ViewMap>(selfEntity))
     {
@@ -173,8 +171,6 @@ void SetMountVnum(entt::entity rider, uint32_t vnum)
 
 } // namespace MountSystem
 
-EVENTFUNC(horse_dead_event);
-
 namespace MountSystem {
 
 void SummonHorse(entt::entity rider, bool bSummon, bool bFromFar, uint32_t dwVnum, const char* pPetName)
@@ -229,14 +225,10 @@ void SummonHorse(entt::entity rider, bool bSummon, bool bFromFar, uint32_t dwVnu
 			return;
 		}
 
-		if (GetHorseHealth(rider) <= 0)
+		const bool deadHorse = GetHorseHealth(rider) <= 0;
+		if (deadHorse)
 		{
 			ecs::PlayerRuntime::SetPosition(horse, POS_DEAD);
-
-			char_event_info* info = AllocEventInfo<char_event_info>();
-			info->ch = rider;
-			ecs::PlayerRuntime::SetCharEvent(horse, ecs::PlayerRuntime::CharEvent::Dead,
-				event_create(horse_dead_event, info, PASSES_PER_SEC(60)));
 		}
 
 		ecs::PlayerRuntime::SetLevel(horse, GetHorseLevel(rider));
@@ -276,6 +268,16 @@ void SummonHorse(entt::entity rider, bool bSummon, bool bFromFar, uint32_t dwVnu
 		}
 
 		SetRider(horse, rider);
+        if(deadHorse&&g_registry.valid(horse)&&g_registry.valid(rider)&&
+            GetRider(horse)==rider&&GetSummonedHorse(rider)==horse) {
+            try {
+                if(!ecs::horse_corpse::Start(horse,rider)&&ecs::horse_corpse::Matches(horse,rider))
+                    SummonHorse(rider,false);
+            }catch(...){
+                if(ecs::horse_corpse::Matches(horse,rider))SummonHorse(rider,false);
+                throw;
+            }
+        }
 	}
 	else
 	{
@@ -432,20 +434,6 @@ void ForceClearRidingState(entt::entity rider)
 }
 
 } // namespace MountSystem
-
-EVENTFUNC(horse_dead_event)
-{
-	char_event_info* info = dynamic_cast<char_event_info*>( event->info );
-
-	if ( info == nullptr)
-	{
-		LOG_ERROR("horse_dead_event> <Factor> Null pointer");
-		return 0;
-	}
-
-	MountSystem::SummonHorse(info->ch, false);
-	return 0;
-}
 
 namespace MountSystem {
 

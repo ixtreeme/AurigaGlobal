@@ -1,7 +1,8 @@
 #ifndef __INC_METIN_II_GAME_DUNGEON_H
 #define __INC_METIN_II_GAME_DUNGEON_H
 
-#include "sectree_manager.h"
+#include "../ecs/services/MapWorld.hpp"
+#include "../ecs/map/MapActivityHandle.hpp"
 #include "../ecs/Registry.hpp"
 
 #include <entt/entt.hpp>
@@ -25,6 +26,7 @@ namespace ecs
 		uint32_t id { 0 };
 		int32_t originalMapIndex { 0 };
 		int32_t mapIndex { 0 };
+		map::MapHandle mapHandle{};
 
 		// Characters counted into the instance (IncMember/IncPartyMember); the
 		// set is what arms the dead event when it becomes empty.
@@ -37,12 +39,10 @@ namespace ecs
 		std::unordered_map<entt::entity, int> partyCounts;
 		std::map<std::string, entt::entity> uniqueMobs;
 
-		std::vector<LPREGEN> regens;
-		size_t regenId { 0 };
-
-		LPEVENT deadEvent { nullptr };
+		activity::Handle deadEvent{};
 
 		bool completed { false };
+		bool destroying { false };
 #ifdef __DEFENSE_WAVE__
 		entt::entity mast { entt::null };
 #endif
@@ -80,7 +80,8 @@ namespace DungeonSystem
 	// Membership. Entering through the warps registers the members so the
 	// instance can actually retire; leaving the map clears the membership
 	// through SocialSystem::SetDungeon.
-	void Join_Coords(entt::entity dungeon, entt::entity character, int32_t X, int32_t Y, int32_t index);
+	bool CreateAndJoinAt(entt::entity character, int32_t templateIndex, int32_t x, int32_t y);
+	bool Join_Coords(entt::entity dungeon, entt::entity character, int32_t X, int32_t Y, int32_t index);
 	void JoinParty_Coords(entt::entity dungeon, entt::entity pParty, int32_t X, int32_t Y, int32_t index);
 	void JoinParty(entt::entity dungeon, entt::entity pParty);
 	void QuitParty(entt::entity dungeon, entt::entity pParty);
@@ -115,9 +116,7 @@ namespace DungeonSystem
 	entt::entity SpawnMob(entt::entity dungeon, int32_t vnum, int32_t x, int32_t y, int32_t dir = 0);
 
 	void SpawnRegen(entt::entity dungeon, const char* filename, bool once = true);
-	void AddRegen(entt::entity dungeon, LPREGEN regen);
 	void ClearRegen(entt::entity dungeon);
-	bool IsValidRegen(entt::entity dungeon, LPREGEN regen, size_t regen_id);
 
 	void SetUnique(entt::entity dungeon, const char* key, uint32_t vid);
 	void KillUnique(entt::entity dungeon, std::string_view key);

@@ -1,4 +1,8 @@
 #include "stdafx.h"
+#include "DungeonArrival.hpp"
+#include "../item/TypedDungeonEntry.hpp"
+#include "../ecs/services/MapLocationService.hpp"
+#include "../ecs/services/MapFileService.hpp"
 #include "../item/TypedBooks.hpp"
 #include <common/character_creation.h>
 #include <Core/packet_string.h>
@@ -24,7 +28,7 @@
 #include "packet.h"
 #include "protocol.h"
 #include "mob_manager.h"
-#include "sectree_manager.h"
+#include "../ecs/services/MapWorld.hpp"
 #include "skill.h"
 #include "questmanager.h"
 #include "p2p.h"
@@ -50,7 +54,8 @@
 #include "horsename_manager.h"
 #include "../ecs/CharacterAccessors.hpp"
 #include "gm.h"
-#include "map_location.h"
+#include "../ecs/services/MapRoutingService.hpp"
+#include "MapRouteAnnouncements.hpp"
 
 
 #include "shutdown_manager.h"
@@ -87,9 +92,11 @@ bool GetServerLocation(TAccountTable & rTab, uint8_t bEmpire)
 		bFound = true;
 		int32_t lIndex = 0;
 
-		if (!CMapLocation::instance().Get(
+		if (!ecs::map_routing::ResolveAt(
 #ifdef ENABLE_GENERAL_CH
 rTab.bChannel,
+#else
+0,
 #endif
 player.x,
 player.y,
@@ -104,9 +111,11 @@ player.wPort))
 
 			lIndex = 0;
 
-			if (!CMapLocation::instance().Get(
+			if (!ecs::map_routing::ResolveAt(
 #ifdef ENABLE_GENERAL_CH
 rTab.bChannel,
+#else
+0,
 #endif
 player.x, player.y, lIndex, player.lAddr, player.wPort))
 			{
@@ -224,9 +233,11 @@ void CInputDB::PlayerCreateSuccess(LPDESC d, const char * data)
 
 	int32_t lIndex;
 
-	if (!CMapLocation::instance().Get(
+	if (!ecs::map_routing::ResolveAt(
 #ifdef ENABLE_GENERAL_CH
 d->GetAccountTable().bChannel,
+#else
+0,
 #endif
 				pPacketDB->player.x,
 				pPacketDB->player.y,
@@ -308,7 +319,7 @@ void CInputDB::ChangeName(LPDESC d, const char * data)
 // Typed items (item system F4, IC-034): claim a new session and load the
 // character's typed state on the item store thread. A provisioned character
 // exclusively uses typed equipment. Every character must load native state before entering the world.
-static void LoadTypedItems(entt::entity character)
+static void LoadTypedItems(entt::entity character, int savedMap)
 {
 	namespace items = auriga::item::runtime;
 	static uint64_t s_lastToken = 0;
@@ -337,6 +348,7 @@ static void LoadTypedItems(entt::entity character)
             StartTypedAccessoryClock(entity);StartTypedRecoveryClock(entity);
 			PlayerItemActions::SetItemLoaded(entity);
 			SendTypedInventory(entity); // only once the client is in game
+            dungeon_arrival::InventoryLoaded(entity, result);
 		}
         else
         {
@@ -344,7 +356,14 @@ static void LoadTypedItems(entt::entity character)
             LOG_ERROR("TypedItems: pid {} load failed (error {})", pid, static_cast<int>(result.loaded.error()));
             if (auto* desc = ecs::PlayerRuntime::GetDesc(entity)) desc->SetPhase(PHASE_CLOSE);
         }
-	});
+	}, [character, token, pid, savedMap](auto& keep, std::int32_t& storedMap) {
+        const auto* login = g_registry.valid(character) ? g_registry.try_get<ecs::TypedItemLogin>(character) : nullptr;
+        const auto* desc = ecs::PlayerRuntime::GetDesc(character);
+        if (!login || login->token != token || !desc || desc->IsPhase(PHASE_CLOSE)) return false;
+        storedMap = savedMap;
+        keep = PendingDungeonArrival(pid, ecs::PlayerRuntime::GetMapIndex(character));
+        return true;
+    });
 	if (!queued)
     {
         LOG_ERROR("TypedItems: pid {} load could not be queued", pid);
@@ -359,12 +378,13 @@ void CInputDB::PlayerLoad(LPDESC d, const char * data)
 	if (!d)
 		return;
 
-	int32_t lMapIndex = pTab->lMapIndex;
+	const auto savedMap = pTab->lMapIndex;
+	int32_t lMapIndex = savedMap;
 	PIXEL_POSITION pos;
 
 	if (lMapIndex == 0)
 	{
-		lMapIndex = SECTREE_MANAGER::instance().GetMapIndex(pTab->x, pTab->y);
+		lMapIndex = ecs::MapWorld::instance().MapRuntime().Metadata().IndexAt(pTab->x, pTab->y);
 
 		if (lMapIndex == 0)
 		{
@@ -382,7 +402,7 @@ void CInputDB::PlayerLoad(LPDESC d, const char * data)
 
 	// ----
 	// by rtsummit
-	if (!SECTREE_MANAGER::instance().GetValidLocation(pTab->lMapIndex, pTab->x, pTab->y, lMapIndex, pos, d->GetEmpire()))
+	if (!ecs::map_location::ValidateLogin(pTab->lMapIndex, pTab->x, pTab->y, lMapIndex, pos))
 	{
 		LOG_ERROR("InputDB::PlayerLoad : cannot find valid location {} x {} (name: {})", pTab->x, pTab->y, pTab->name);
 #ifdef ENABLE_GOHOME_IF_MAP_NOT_EXIST
@@ -423,7 +443,8 @@ void CInputDB::PlayerLoad(LPDESC d, const char * data)
 	d->BindCharacter(chEntity);
 	g_registry.get<ecs::Experience>(chEntity).next = ecs::PlayerRuntime::GetNextExp(chEntity);
 	LOG_INFO("ECS: PC entity created VID={} pid={}", ecs::PlayerRuntime::GetPacketVID(chEntity), ecs::PlayerRuntime::GetPlayerID(chEntity));
-	LoadTypedItems(chEntity);
+	dungeon_arrival::PrepareLogin(chEntity, savedMap, {pTab->lExitX, pTab->lExitY, pTab->lExitMapIndex});
+	LoadTypedItems(chEntity, savedMap);
 
 	{
 		// P2P Login
@@ -433,7 +454,7 @@ void CInputDB::PlayerLoad(LPDESC d, const char * data)
 		strlcpy(p.szName, ecs::PlayerRuntime::GetName(chEntity).data(), sizeof(p.szName));
 		p.dwPID = (ecs::PlayerRuntime::GetPlayerID(chEntity));
 		p.bEmpire = ecs::PlayerRuntime::GetEmpire(chEntity);
-		p.lMapIndex = SECTREE_MANAGER::instance().GetMapIndex(ecs::PlayerRuntime::GetX(chEntity), ecs::PlayerRuntime::GetY(chEntity));
+		p.lMapIndex = ecs::MapWorld::instance().MapRuntime().Metadata().IndexAt(ecs::PlayerRuntime::GetX(chEntity), ecs::PlayerRuntime::GetY(chEntity));
 		p.bChannel = g_bChannel;
 
 		P2P_MANAGER::instance().Send(&p, sizeof(TPacketGGLogin));
@@ -686,7 +707,7 @@ void CInputDB::Boot(const char* data)
 
     const std::string szMapIndexFileName = LocaleService_GetMapPath() + "/index.json";
 	LOG_INFO("LoadLocaleFile: MapIndex: {}", szMapIndexFileName);
-	if (!SECTREE_MANAGER::instance().Build(szMapIndexFileName.c_str(), LocaleService_GetMapPath().c_str()))
+	if (!ecs::map_files::LoadWorld(szMapIndexFileName.c_str(), LocaleService_GetMapPath().c_str()))
 	{
 		LOG_ERROR("cannot load MapIndex: {}", szMapIndexFileName);
 		thecore_shutdown();
@@ -767,32 +788,6 @@ void CInputDB::EmpireSelect(LPDESC d, const char * c_pData)
 	GetServerLocation(d->GetAccountTable(), rTable.bEmpire);
 
 	d->SendLoginSuccessPacket();
-}
-
-void CInputDB::MapLocations(const char * c_pData)
-{
-	uint8_t bCount = *(uint8_t *) (c_pData++);
-
-	LOG_TRACE("InputDB::MapLocations {}", bCount);
-
-	TMapLocation * pLoc = (TMapLocation *) c_pData;
-
-	while (bCount--)
-	{
-		for (int i = 0; i < MAP_ALLOW_LIMIT; ++i)
-		{
-			if (0 == pLoc->alMaps[i])
-				break;
-
-			CMapLocation::instance().Insert(pLoc->alMaps[i], pLoc->szHost, pLoc->wPort
-#ifdef ENABLE_GENERAL_CH
-			                                , pLoc->bChannel
-#endif
-			);
-		}
-
-		pLoc++;
-	}
 }
 
 void CInputDB::P2P(const char * c_pData)
@@ -1080,8 +1075,9 @@ int CInputDB::Analyze(LPDESC d, uint8_t bHeader, const char * c_pData)
 		break;
 
 	case HEADER_DG_MAP_LOCATIONS:
-		MapLocations(c_pData);
-		break;
+        // Only Process owns the payload size needed to validate this frame.
+        LOG_ERROR("Map-location payload requires bounded Database dispatch");
+        return -1;
 
 	case HEADER_DG_P2P:
 		P2P(c_pData);
@@ -1368,7 +1364,17 @@ bool CInputDB::Process(LPDESC d, const void * orig, int bytes, int & r_iBytesPro
 		const char * pRealData = (c_pData + 9);
 
         int analyzed = 0;
-        if (bHeader == HEADER_DG_PLAYER_SESSION_HELLO)
+        if (bHeader == HEADER_DG_MAP_LOCATIONS)
+        {
+            if (d != db_clientdesc || !ecs::map_routing::RegisterAnnouncements(
+                {reinterpret_cast<const std::byte*>(pRealData), size_t(iSize)}))
+            {
+                LOG_ERROR("Invalid Database map-location payload refused");
+                d->SetPhase(PHASE_CLOSE);
+                return false;
+            }
+        }
+        else if (bHeader == HEADER_DG_PLAYER_SESSION_HELLO)
         {
             auto link = auriga::player_session::DecodeHello(
                 {reinterpret_cast<const uint8_t*>(pRealData), size_t(iSize)}, true);

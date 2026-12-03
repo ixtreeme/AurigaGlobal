@@ -43,11 +43,13 @@ def apply_known_dungeon_fixes(data, resources=None):
             report['missing'].append(relative)
             continue
         raw = target.read_bytes()
-        if checksum(raw.replace(b'\r\n', b'\n')) == entry['fixed_sha256']:
+        previous = entry.get('previous_fixed_sha256', [])
+        if isinstance(previous, str):
+            previous = [previous]
+        normalized = checksum(raw.replace(b'\r\n', b'\n'))
+        if normalized == entry['fixed_sha256']:
             report['current'].append(relative)
-        elif (checksum(raw) == entry['previous_sha256'] or
-              checksum(raw.replace(b'\r\n', b'\n')) in
-              (entry['previous_lf_sha256'], entry.get('previous_fixed_sha256'))):
+        elif checksum(raw) == entry['previous_sha256'] or normalized in (entry['previous_lf_sha256'], *previous):
             pending.append((target, replacement))
             report['applied'].append(relative)
         else:

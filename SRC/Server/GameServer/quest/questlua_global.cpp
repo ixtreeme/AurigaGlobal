@@ -1,5 +1,7 @@
 #include "stdafx.h"
+#include "../ecs/SpatialHelpers.hpp"
 #include "../ecs/services/SpatialService.hpp"
+#include "../ecs/services/MapWarpService.hpp"
 #include <Core/Logging.hpp>
 #include <Core/Time.h>
 #include <ctime>
@@ -28,7 +30,7 @@
 #include "cmd.h"
 #include "guild.h"
 #include "guild_manager.h"
-#include "sectree_manager.h"
+#include "../ecs/services/MapWorld.hpp"
 
 #include "desc.h"
 #include "../ecs/EntityFactory.hpp"
@@ -192,7 +194,7 @@ namespace quest
 
 		int timernpc = q.LoadTimerScript(name);
 
-		LPEVENT event = quest_create_server_timer_event(name, t, timernpc, false, arg);
+		const auto event = quest_create_server_timer_event(name, t, timernpc, false, arg);
 		q.AddServerTimer(name, arg, event);
 		return 0;
 	}
@@ -218,7 +220,7 @@ namespace quest
 
 		int timernpc = q.LoadTimerScript(name);
 
-		LPEVENT event = quest_create_server_timer_event(name, t, timernpc, true, arg);
+		const auto event = quest_create_server_timer_event(name, t, timernpc, true, arg);
 		q.AddServerTimer(name, arg, event);
 		return 0;
 	}
@@ -909,8 +911,6 @@ namespace quest
 
 	ALUA(_big_notice_in_map)
 	{
-		// migrated from CHARACTER::big_notice_in_map
-		// DUAL-PATH: legacy only during migration window
 		const entt::entity pChar = CQuestManager::instance().GetCurrentCharacter();
 		if (ecs::PlayerRuntime::IsValid(pChar)) {
 			SendNoticeMap(lua_tostring(L,1), ecs::PlayerRuntime::GetMapIndex(pChar), true);
@@ -986,71 +986,13 @@ namespace quest
 		return 1;
 	}
 
-	EVENTINFO(warp_all_to_village_event_info)
-	{
-		uint32_t dwWarpMapIndex;
-
-		warp_all_to_village_event_info()
-		: dwWarpMapIndex( 0 )
-		{
-		}
-	};
-
-	struct FWarpAllToVillage
-	{
-		FWarpAllToVillage() {};
-		void operator()(entt::entity character)
-		{
-			if (!ecs::IsCharacter(character))
-				return;
-
-			if ((ecs::PlayerRuntime::IsPC(character)))
-			{
-				uint8_t bEmpire =  ecs::PlayerRuntime::GetEmpire(character);
-				if ( bEmpire == 0 )
-				{
-					sys_err("Unkonwn Empire {} {} ", ecs::PlayerRuntime::GetName(character).data(), (ecs::PlayerRuntime::GetPlayerID(character)));
-					return;
-				}
-
-				ecs::MovementSystem::WarpSet(character,  g_start_position[bEmpire][0], g_start_position[bEmpire][1] );
-			}
-		}
-	};
-
-	EVENTFUNC(warp_all_to_village_event)
-	{
-		warp_all_to_village_event_info * info = dynamic_cast<warp_all_to_village_event_info *>(event->info);
-
-		if ( info == nullptr)
-		{
-			sys_err("warp_all_to_village_event> <Factor> Null pointer");
-			return 0;
-		}
-
-		LPSECTREE_MAP pSecMap = SECTREE_MANAGER::instance().GetMap( info->dwWarpMapIndex );
-
-		if (nullptr != pSecMap)
-		{
-			FWarpAllToVillage f;
-			pSecMap->for_each( f );
-		}
-
-		return 0;
-	}
 
 	ALUA(_warp_all_to_village)
 	{
-		// migrated from CHARACTER::warp_all_to_village
-		// DUAL-PATH: legacy only during migration window
 		int iMapIndex 	= static_cast<int>(lua_tonumber(L, 1));
 		int iSec		= static_cast<int>(lua_tonumber(L, 2));
 
-		warp_all_to_village_event_info* info = AllocEventInfo<warp_all_to_village_event_info>();
-
-		info->dwWarpMapIndex = iMapIndex;
-
-		event_create(warp_all_to_village_event, info, PASSES_PER_SEC(iSec));
+        ecs::QueueVillageWarp(ecs::MapHandleForIndex(iMapIndex), int64_t(iSec) * passes_per_sec);
 #ifdef TEXTS_IMPROVEMENT
 		SendNoticeNew(CHAT_TYPE_NOTICE, 0, iMapIndex, 586, "");
 #endif
@@ -1059,8 +1001,6 @@ namespace quest
 
 	ALUA(_warp_to_village)
 	{
-		// migrated from CHARACTER::warp_to_village
-		// DUAL-PATH: legacy only during migration window
 		const entt::entity chEntity = CQuestManager::instance().GetCurrentPCEntity();
 		if (chEntity != entt::null && g_registry.valid(chEntity))
 		{
@@ -1073,8 +1013,6 @@ namespace quest
 
 	ALUA(_say_in_map)
 	{
-		// migrated from CHARACTER::say_in_map
-		// DUAL-PATH: legacy only during migration window
 		int32_t iMapIndex 		= static_cast<int32_t>(lua_tonumber( L, 1 ));
 		std::string Script(lua_tostring( L, 2 ));
 
@@ -1092,17 +1030,17 @@ namespace quest
 		f.buf.write(&packet_script, sizeof(struct packet_script));
 		f.buf.write(&Script[0], Script.size());
 
-		LPSECTREE_MAP pSecMap = SECTREE_MANAGER::instance().GetMap( iMapIndex );
+		const auto mapHandle = ecs::MapHandleForIndex( iMapIndex );
 
-		if ( pSecMap )
+		if ( mapHandle )
 		{
-			pSecMap->for_each( f );
+			ecs::ForEachInMap(g_registry, mapHandle, f);
 		}
 
 		return 0;
 	}
 
-	struct FKillSectree2
+	struct KillMapCharacter
 	{
 		void operator () (entt::entity character)
 		{
@@ -1120,14 +1058,12 @@ namespace quest
 
 	ALUA(_kill_all_in_map)
 	{
-		// migrated from CHARACTER::kill_all_in_map
-		// DUAL-PATH: legacy only during migration window
-		LPSECTREE_MAP pSecMap = SECTREE_MANAGER::instance().GetMap( lua_tonumber(L,1) );
+		const auto mapHandle = ecs::MapHandleForIndex( lua_tonumber(L,1) );
 
-		if (nullptr != pSecMap)
+		if (mapHandle)
 		{
-			FKillSectree2 f;
-			pSecMap->for_each( f );
+			KillMapCharacter f;
+			ecs::ForEachInMap(g_registry, mapHandle, f);
 		}
 
 		return 0;
@@ -1135,16 +1071,14 @@ namespace quest
 
 	ALUA(_regen_in_map)
 	{
-		// migrated from CHARACTER::regen_in_map
-		// DUAL-PATH: legacy only during migration window
 		int32_t iMapIndex = static_cast<int32_t>(lua_tonumber(L, 1));
 		std::string szFilename(lua_tostring(L, 2));
 
-		LPSECTREE_MAP pkMap = SECTREE_MANAGER::instance().GetMap(iMapIndex);
+		const ecs::map::Geometry* pkMap = ecs::MapWorld::instance().MapRuntime().GeometryOf(iMapIndex);
 
 		if (pkMap != nullptr)
 		{
-			regen_load_in_file( szFilename.c_str(), iMapIndex, pkMap->m_setting.iBaseX ,pkMap->m_setting.iBaseY );
+			regen_load_in_file( szFilename.c_str(), iMapIndex, pkMap->baseX ,pkMap->baseY );
 		}
 
 		return 0;
@@ -1168,32 +1102,6 @@ namespace quest
 		return 1;
 	}
 
-	EVENTFUNC(warp_all_to_map_my_empire_event)
-	{
-		warp_all_to_map_my_empire_event_info * info = dynamic_cast<warp_all_to_map_my_empire_event_info *>(event->info);
-
-		if ( info == nullptr)
-		{
-			sys_err("warp_all_to_map_my_empire_event> <Factor> Null pointer");
-			return 0;
-		}
-
-		LPSECTREE_MAP pSecMap = SECTREE_MANAGER::instance().GetMap( info->m_lMapIndexFrom );
-
-		if (pSecMap)
-		{
-			FWarpEmpire f;
-
-			f.m_lMapIndexTo = info->m_lMapIndexTo;
-			f.m_x			= info->m_x;
-			f.m_y			= info->m_y;
-			f.m_bEmpire		= info->m_bEmpire;
-
-			pSecMap->for_each(f);
-		}
-
-		return 0;
-	}
 
 	ALUA(_block_chat)
 	{
@@ -1243,13 +1151,13 @@ namespace quest
 			lua_pushnumber(L, -2);
 			return 1;
 		}
-		LPSECTREE_MAP pkSectreeMap = SECTREE_MANAGER::instance().GetMap(lMapIndex);
-		if (!pkSectreeMap)
+		const ecs::map::Geometry* geometry = ecs::MapWorld::instance().MapRuntime().GeometryOf(lMapIndex);
+		if (!geometry)
 		{
 			lua_pushnumber(L, -3);
 			return 1;
 		}
-		const entt::entity mob = CHARACTER_MANAGER::instance().SpawnMobEntity(dwVnum, lMapIndex, pkSectreeMap->m_setting.iBaseX+dwX*100, pkSectreeMap->m_setting.iBaseY+dwY*100, 0, false, -1);
+		const entt::entity mob = CHARACTER_MANAGER::instance().SpawnMobEntity(dwVnum, lMapIndex, geometry->baseX+dwX*100, geometry->baseY+dwY*100, 0, false, -1);
 		lua_pushnumber(L, mob != entt::null ? ecs::PlayerRuntime::GetPacketVID(mob) : 0);
 		return 1;
 	}
@@ -1320,7 +1228,7 @@ namespace quest
 		LOG_INFO("QUEST _spawn_mob_in_map: VNUM({}) COUNT({}) isAggressive(%b) MapIndex({}) MapX({}) MapY({})", dwVnum, count, isAggressive, iMapIndex, iMapX, iMapY);
 
 		PIXEL_POSITION pos;
-		if (!SECTREE_MANAGER::instance().GetMapBasePositionByMapIndex(iMapIndex, pos))
+		if (!ecs::MapWorld::instance().MapRuntime().Metadata().Base(iMapIndex, pos))
 		{
 			sys_err("QUEST _spawn_mob_in_map: cannot find base position in this map {}", iMapIndex);
 			lua_pushnumber(L, 0);
@@ -1359,8 +1267,6 @@ namespace quest
 
 	ALUA(_notice_in_map)
 	{
-		// migrated from CHARACTER::notice_in_map
-		// DUAL-PATH: legacy only during migration window
 		const entt::entity pChar = CQuestManager::instance().GetCurrentCharacter();
 
 
@@ -1419,7 +1325,7 @@ namespace quest
 		int32_t x2 = (int32_t)lua_tonumber(L, 3);
 		int32_t y2 = (int32_t)lua_tonumber(L, 4);
 
-		const int32_t mapIndex = SECTREE_MANAGER::instance().GetMapIndex( x1, y1 );
+		const int32_t mapIndex = ecs::MapWorld::instance().MapRuntime().Metadata().IndexAt( x1, y1 );
 
 		if (0 == mapIndex)
 		{
@@ -1465,8 +1371,6 @@ namespace quest
 
 	ALUA(_warp_all_in_area_to_area)
 	{
-		// migrated from CHARACTER::warp_all_in_area_to_area
-		// DUAL-PATH: legacy only during migration window
 		int32_t from_x1 = (int32_t)lua_tonumber(L, 1);
 		int32_t from_y1 = (int32_t)lua_tonumber(L, 2);
 		int32_t from_x2 = (int32_t)lua_tonumber(L, 3);
@@ -1477,7 +1381,7 @@ namespace quest
 		int32_t to_x2 = (int32_t)lua_tonumber(L, 7);
 		int32_t to_y2 = (int32_t)lua_tonumber(L, 8);
 
-		const int32_t mapIndex = SECTREE_MANAGER::instance().GetMapIndex( from_x1, from_y1 );
+		const int32_t mapIndex = ecs::MapWorld::instance().MapRuntime().Metadata().IndexAt( from_x1, from_y1 );
 
 		if (0 == mapIndex)
 		{
@@ -1486,13 +1390,13 @@ namespace quest
 			return 1;
 		}
 
-		LPSECTREE_MAP pSectree = SECTREE_MANAGER::instance().GetMap(mapIndex);
+		const auto mapHandle = ecs::MapHandleForIndex(mapIndex);
 
-		if (nullptr != pSectree)
+		if (mapHandle)
 		{
 			FWarpAllInAreaToArea func(from_x1, from_y1, from_x2, from_y2, to_x1, to_y1, to_x2, to_y2);
 
-			pSectree->for_each(func);
+			ecs::ForEachInMap(g_registry, mapHandle, func);
 
 			lua_pushnumber(L, func.warpCount);
 			LOG_INFO("_warp_all_in_area_to_area: {} character warp", func.warpCount);
@@ -1501,7 +1405,7 @@ namespace quest
 		else
 		{
 			lua_pushnumber(L, 0);
-			sys_err("_warp_all_in_area_to_area: no sectree");
+			sys_err("_warp_all_in_area_to_area: map not found");
 			return 1;
 		}
 	}
@@ -1621,7 +1525,7 @@ namespace quest
 		int iX = (int)lua_tonumber(L, 3);
 		int iY = (int)lua_tonumber(L, 4);
 		int iZ = (int)lua_tonumber(L, 5);
-		SECTREE_MANAGER::instance().AddRestartCityPos(iMapIndex, iEmpire, iX, iY, iZ);
+		ecs::MapWorld::instance().MapRuntime().Metadata().SetRestart(iMapIndex, iEmpire, {iX, iY, iZ});
 		return 0;
 	}
 #endif

@@ -4,6 +4,7 @@
 #include "../core/config.h"
 #include "../entity/char.h" // EPointTypes: POINT_HP, POINT_SP
 #include "BenchmarkSession.hpp"
+#include "CrowdMetrics.hpp"
 
 #include "../ecs/systems/PlayerRuntimeSystem.hpp"
 #include "../ecs/systems/PointSystem.hpp"
@@ -296,6 +297,7 @@ void RecordDamage(entt::entity attacker, entt::entity victim,
                   int64_t hpBefore, int64_t hpAfter, uint8_t damageType,
                   bool critical, bool penetrate) noexcept {
     try {
+        auriga::crowd::RecordDamage(hpBefore,hpAfter);
         if (!test_server || attacker == entt::null || victim == entt::null ||
             !ecs::PlayerRuntime::IsPC(attacker) || !ecs::PlayerRuntime::IsPC(victim)) return;
         std::lock_guard<std::mutex> lock(sessionsMutex);

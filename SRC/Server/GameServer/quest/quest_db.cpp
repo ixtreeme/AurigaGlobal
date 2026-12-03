@@ -1,4 +1,5 @@
 #include "stdafx.h"
+#include "../network/DungeonArrival.hpp"
 #include <Core/Logging.hpp>
 #include "input.h"
 #include "../ecs/Registry.hpp"
@@ -12,12 +13,13 @@
 #include "../ecs/CharacterAccessors.hpp"
 #include "char_manager.h"
 #include "desc.h"
-#include "event.h"
+#include "ecs/services/TimerService.hpp"
 
 
-EVENTINFO(quest_login_event_info)
+struct quest_login_event_info : ecs::timers::Data
 {
 	uint32_t dwPID;
+    entt::entity actor{entt::null};
 
 	quest_login_event_info()
 	: dwPID( 0 )
@@ -25,9 +27,9 @@ EVENTINFO(quest_login_event_info)
 	}
 };
 
-EVENTFUNC(quest_login_event)
+int32_t quest_login_event(ecs::timers::Context event, int32_t processing_time)
 {
-	quest_login_event_info* info = dynamic_cast<quest_login_event_info*>( event->info );
+	quest_login_event_info* info = dynamic_cast<quest_login_event_info*>( event.Info() );
 
 	if ( info == nullptr)
 	{
@@ -39,8 +41,8 @@ EVENTFUNC(quest_login_event)
 
 	const entt::entity ch = CHARACTER_MANAGER::instance().FindEntityByPID(dwPID);
 
-	if (ch == entt::null)
-		return 0;
+	if (!ecs::timers::Valid(event.handle) || ch == entt::null || ch != info->actor)
+			return 0;
 
 	LPDESC d = ecs::PlayerRuntime::GetDesc(ch);
 
@@ -51,7 +53,8 @@ EVENTFUNC(quest_login_event)
 		d->IsPhase(PHASE_LOGIN) ||
 		d->IsPhase(PHASE_SELECT) ||
 		d->IsPhase(PHASE_DEAD) ||
-		d->IsPhase(PHASE_LOADING))
+		d->IsPhase(PHASE_LOADING) ||
+		(!d->IsPhase(PHASE_CLOSE) && dungeon_arrival::ReturningToPublicMap(ch)))
 	{
 		return PASSES_PER_SEC(1);
 	}
@@ -107,7 +110,10 @@ void CInputDB::QuestLoad(LPDESC d, const char * c_pData)
 		}
 
 		if (pkPC->IsLoaded())
+		{
+			dungeon_arrival::QuestLoaded(chEntity);
 			return;
+		}
 
 		for (unsigned int i = 0; i < dwCount; ++i)
 		{
@@ -143,18 +149,22 @@ void CInputDB::QuestLoad(LPDESC d, const char * c_pData)
 		pkPC->SetLoaded();
 		pkPC->Build();
 
-		if (ecs::PlayerRuntime::GetDesc(chEntity)->IsPhase(PHASE_GAME))
+		if (ecs::PlayerRuntime::GetDesc(chEntity)->IsPhase(PHASE_GAME) &&
+			!dungeon_arrival::ReturningToPublicMap(chEntity))
 		{
-			LOG_INFO("QUEST_LOAD: Login pc {}", pQuestTable[0].dwPID);
-			quest::CQuestManager::instance().Login(pQuestTable[0].dwPID);
+			const auto pid = ecs::PlayerRuntime::GetPlayerID(chEntity);
+			LOG_INFO("QUEST_LOAD: Login pc {}", pid);
+			quest::CQuestManager::instance().Login(pid);
 		}
 		else
 		{
-			quest_login_event_info* info = AllocEventInfo<quest_login_event_info>();
+			auto info = ecs::timers::MakeData<quest_login_event_info>();
 			info->dwPID = (ecs::PlayerRuntime::GetPlayerID(chEntity));
+            info->actor = chEntity;
 
-			event_create(quest_login_event, info, PASSES_PER_SEC(1));
+			ecs::timers::Schedule(quest_login_event, std::move(info), PASSES_PER_SEC(1));
 		}
+		dungeon_arrival::QuestLoaded(chEntity);
 	}
 }
 

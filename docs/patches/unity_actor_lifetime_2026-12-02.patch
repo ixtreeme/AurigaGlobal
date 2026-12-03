@@ -1,0 +1,167 @@
+--- a/Assets/Metin2/Editor/Metin2MapRuntimeLiveValidator.cs
++++ b/Assets/Metin2/Editor/Metin2MapRuntimeLiveValidator.cs
+@@ -32,6 +32,10 @@
+             public bool SpyRequired;
+             public bool WavesRequired;
+             public bool WarpTriggersRequired;
++            public bool ActorLifetimesRequired;
++            public int LifetimeLeaderVnum, LifetimeIdleVnum, LifetimeOreVnum, LifetimeFireVnum;
++            public ushort LifetimeFireCategory;
++            public uint LifetimeFireLocal;
+             public int TriggerWarpVnum, TriggerGotoVnum, TriggerGotoApproachX, TriggerWarpApproachX, TriggerGotoTargetX, TriggerGotoTargetY;
+             public int TriggerWarpWorldX, TriggerGotoWorldX, TriggerWorldY;
+             public ushort TanakaEventId, FrogEventId;
+@@ -50,6 +54,8 @@
+             public int LandOwnerUpdates, LandBuildingAdds, LandBuildingDeletes;
+             public int WaveInitialMembers, WaveRefillMembers, WaveReloads, WaveStops, WaveStatusUpdates;
+             public int NpcGotoTriggers, NpcWarpTriggers, NpcWarpReturns;
++            public int LifetimeIdleDeletes, LifetimeOreDeletes, LifetimeFireDeletes, LifetimeItemUses;
++            public double LifetimeIdleMs, LifetimeOreMs, LifetimeFireMs;
+             public double NpcGotoMs, NpcWarpMs;
+             public int QuestTargetCreates, QuestTargetUpdates, QuestTargetDeletes, QuestTargetArrivals, QuestTargetClicks, QuestTargetDeaths, QuestTargetReplacements;
+             public int PrivateMapCreations, PrivateMapWarps;
+@@ -106,7 +112,7 @@
+                 for (int i = 0; i < 2; ++i)
+                     Check(config.Accounts[i].Login == "codexnet" + config.Token + i, "Dedicated account required");
+                 Check(Application.unityVersion == "6000.3.27f1", "Pinned Unity Editor required");
+-                using var deadline = new CancellationTokenSource(TimeSpan.FromMinutes(4));
++                using var deadline = new CancellationTokenSource(TimeSpan.FromMinutes(config.ActorLifetimesRequired ? 20 : 4));
+                 var token = deadline.Token;
+                 using var actor = new Client { Account = config.Accounts[0] };
+                 using var observer = new Client { Account = config.Accounts[1] };
+@@ -117,6 +123,8 @@
+                     "Observer is outside the movement fixture");
+                 await Task.Delay(1000, token);
+                 Stage("two independent sessions entered");
++                if (config.ActorLifetimesRequired)
++                    await VerifyActorLifetimes(actor, observer, token);
+                 if (config.WarpTriggersRequired)
+                     await VerifyWarpTriggers(actor, observer, token);
+                 if (config.WavesRequired)
+@@ -213,6 +221,126 @@
+                     File.WriteAllText(Path.Combine(config.OutputRoot, "result.json"), JsonUtility.ToJson(proof, true));
+                 EditorApplication.Exit(exit);
+             }
++        }
++        sealed class LifetimeCapture : IDisposable
++        {
++            public readonly GameObject Root = new GameObject("OwnedActorLifetimeCapture");
++            public readonly Metin2GameRuntime Runtime;
++            public readonly Metin2TypedInventoryState Inventory = new Metin2TypedInventoryState();
++            public readonly Dictionary<uint,ushort> Visible = new Dictionary<uint,ushort>();
++            public readonly Dictionary<ushort,uint> ByRace = new Dictionary<ushort,uint>();
++            public readonly Dictionary<uint,int> Deletes = new Dictionary<uint,int>();
++            public readonly Dictionary<uint,long> FirstAdd = new Dictionary<uint,long>(), LastDelete = new Dictionary<uint,long>();
++            public uint Leader, Ore;
++            public long IdleArmed;
++            public LifetimeCapture()
++            {
++                Runtime = Root.AddComponent<Metin2GameRuntime>();
++                Runtime.TypedInventoryReceived += Inventory.Apply;
++            }
++            public void Dispose() => UnityEngine.Object.DestroyImmediate(Root);
++        }
++        static bool LifetimeRace(ushort race) => race == config.LifetimeLeaderVnum || race == config.LifetimeIdleVnum || race == config.LifetimeOreVnum || race == config.LifetimeFireVnum;
++        static int LifetimeDeletes(LifetimeCapture capture,uint vid) => capture.Deletes.TryGetValue(vid,out int count) ? count : 0;
++        static uint LifetimeVid(LifetimeCapture capture,int race) => capture.ByRace.TryGetValue((ushort)race,out uint vid) ? vid : 0;
++        static ulong LifetimeFireCount(LifetimeCapture capture)
++        {
++            ulong count=0;
++            if(capture.Inventory.Snapshot!=null)
++                foreach(var item in capture.Inventory.Snapshot.Items)
++                    if(item.Key.Category==config.LifetimeFireCategory && item.Key.Local==config.LifetimeFireLocal)count+=item.Count;
++            return count;
++        }
++        static async Task CaptureLifetimes(Client client,LifetimeCapture capture,Stopwatch clock,CancellationToken token)
++        {
++            try
++            {
++                while(!token.IsCancellationRequested)
++                {
++                    var packet=await client.Game.ReceiveGamePacketAsync(token);
++                    if(packet[0]==1)
++                    {
++                        var add=Metin2GamePacketCodec.ReadEntityAdd(packet);
++                        if(!LifetimeRace(add.Race))continue;
++                        Check(!capture.ByRace.TryGetValue(add.Race,out uint previous) || previous==add.Vid,"Lifetime fixture duplicated or replaced a one-shot actor");
++                        capture.ByRace[add.Race]=add.Vid;capture.Visible[add.Vid]=add.Race;
++                        if(!capture.FirstAdd.ContainsKey(add.Vid))
++                        {
++                            capture.FirstAdd[add.Vid]=clock.ElapsedMilliseconds;
++                            Stage("lifetime actor race="+add.Race+" vid="+add.Vid+" pos="+add.X+","+add.Y+" client="+client.Account.Login);
++                        }
++                    }
++                    else if(packet[0]==2)
++                    {
++                        uint vid=Metin2GamePacketCodec.ReadEntityDelete(packet);
++                        capture.Deletes[vid]=LifetimeDeletes(capture,vid)+1;
++                        if(capture.Visible.Remove(vid))
++                        {
++                            capture.LastDelete[vid]=clock.ElapsedMilliseconds;
++                            Stage("lifetime actor delete vid="+vid+" client="+client.Account.Login);
++                        }
++                    }
++                    else if(packet[0]==225)
++                        Check(capture.Runtime.DispatchPacket(packet),"Production inventory dispatch rejected a lifetime fixture snapshot");
++                    else if(packet[0]==4)
++                    {
++                        string text=Metin2GamePacketCodec.ReadChat(packet).Text;
++                        if(text.StartsWith("ecs_life_spawn ",StringComparison.Ordinal))
++                        {
++                            var parts=text.Split(' ');capture.Leader=uint.Parse(parts[1]);capture.Ore=uint.Parse(parts[2]);
++                            Stage("lifetime quest spawned leader="+capture.Leader+" ore="+capture.Ore);
++                        }
++                        else if(text.StartsWith("ecs_life_idle ",StringComparison.Ordinal))
++                        {capture.IdleArmed=clock.ElapsedMilliseconds;Stage("lifetime NPC party teardown armed idle deadline");}
++                    }
++                }
++            }
++            catch(OperationCanceledException) when(token.IsCancellationRequested) { }
++        }
++        static async Task<double> WaitLifetimeExpiry(LifetimeCapture a,LifetimeCapture b,uint vid,int deletedA,int deletedB,long started,int minimumSeconds,int maximumSeconds,Stopwatch clock,Task ar,Task br,CancellationToken token)
++        {
++            using var timeout=CancellationTokenSource.CreateLinkedTokenSource(token);
++            timeout.CancelAfter((int)Math.Max(1,started+maximumSeconds*1000L-clock.ElapsedMilliseconds));
++            await WaitSpawn(()=>LifetimeDeletes(a,vid)>deletedA && LifetimeDeletes(b,vid)>deletedB && !a.Visible.ContainsKey(vid) && !b.Visible.ContainsKey(vid),ar,br,timeout.Token);
++            long first=Math.Min(a.LastDelete[vid],b.LastDelete[vid]);
++            Check(first-started>=minimumSeconds*1000L,"World actor expired before its original lifetime");
++            return Math.Max(a.LastDelete[vid],b.LastDelete[vid])-started;
++        }
++        static async Task VerifyActorLifetimes(Client actor,Client observer,CancellationToken token)
++        {
++            using var readers=CancellationTokenSource.CreateLinkedTokenSource(token);
++            using var a=new LifetimeCapture();using var b=new LifetimeCapture();var clock=Stopwatch.StartNew();
++            var ar=CaptureLifetimes(actor,a,clock,readers.Token);var br=CaptureLifetimes(observer,b,clock,readers.Token);
++            try
++            {
++                using var initial=CancellationTokenSource.CreateLinkedTokenSource(token);initial.CancelAfter(TimeSpan.FromSeconds(60));
++                await WaitSpawn(()=>a.Leader!=0 && a.Ore!=0 && LifetimeVid(a,config.LifetimeIdleVnum)!=0 && LifetimeVid(a,config.LifetimeLeaderVnum)==a.Leader && LifetimeVid(a,config.LifetimeOreVnum)==a.Ore && LifetimeVid(b,config.LifetimeIdleVnum)==LifetimeVid(a,config.LifetimeIdleVnum) && LifetimeVid(b,config.LifetimeLeaderVnum)==a.Leader && LifetimeVid(b,config.LifetimeOreVnum)==a.Ore && a.Inventory.Snapshot!=null,ar,br,initial.Token);
++                uint idle=LifetimeVid(a,config.LifetimeIdleVnum),ore=a.Ore;
++                int idleA=LifetimeDeletes(a,idle),idleB=LifetimeDeletes(b,idle),oreA=LifetimeDeletes(a,ore),oreB=LifetimeDeletes(b,ore);
++                await actor.Game.SendNpcClickAsync(a.Leader,initial.Token);
++                await WaitSpawn(()=>a.IdleArmed>0 && !a.Visible.ContainsKey(a.Leader) && !b.Visible.ContainsKey(a.Leader),ar,br,initial.Token);
++                Check(a.Visible.ContainsKey(idle)&&b.Visible.ContainsKey(idle),"NPC party teardown removed its idle survivor immediately");
++                ulong before=LifetimeFireCount(a);
++                await actor.Game.SendChatAsync(0,"/typed_give "+config.LifetimeFireCategory+" "+config.LifetimeFireLocal+" 1",initial.Token);
++                await WaitSpawn(()=>LifetimeFireCount(a)==before+1,ar,br,initial.Token);
++                ulong source=0;
++                foreach(var item in a.Inventory.Snapshot.Items)
++                    if(item.Key.Category==config.LifetimeFireCategory && item.Key.Local==config.LifetimeFireLocal){source=item.Id;break;}
++                Check(source!=0,"Granted campfire has no owned typed item identity");
++                await actor.Game.SendTypedItemUseAsync(source,initial.Token);
++                await WaitSpawn(()=>LifetimeVid(a,config.LifetimeFireVnum)!=0 && LifetimeVid(a,config.LifetimeFireVnum)==LifetimeVid(b,config.LifetimeFireVnum) && LifetimeFireCount(a)==before,ar,br,initial.Token);
++                ++proof.LifetimeItemUses;
++                uint fire=LifetimeVid(a,config.LifetimeFireVnum);int fireA=LifetimeDeletes(a,fire),fireB=LifetimeDeletes(b,fire);
++                proof.LifetimeFireMs=await WaitLifetimeExpiry(a,b,fire,fireA,fireB,Math.Min(a.FirstAdd[fire],b.FirstAdd[fire]),38,70,clock,ar,br,token);proof.LifetimeFireDeletes=2;
++                Stage("natural campfire expiry and committed item consumption verified ms="+proof.LifetimeFireMs);
++                proof.LifetimeIdleMs=await WaitLifetimeExpiry(a,b,idle,idleA,idleB,a.IdleArmed,298,330,clock,ar,br,token);proof.LifetimeIdleDeletes=2;
++                Stage("natural idle NPC expiry verified ms="+proof.LifetimeIdleMs);
++                proof.LifetimeOreMs=await WaitLifetimeExpiry(a,b,ore,oreA,oreB,Math.Min(a.FirstAdd[ore],b.FirstAdd[ore]),418,930,clock,ar,br,token);proof.LifetimeOreDeletes=2;
++                await Task.Delay(1500,token);
++                Check(a.Visible.Count==0&&b.Visible.Count==0&&a.ByRace.Count==4&&b.ByRace.Count==4,"Expired world actor respawned or exceeded fixture population");
++                Stage("natural ore expiry verified ms="+proof.LifetimeOreMs);
++            }
++            finally {readers.Cancel();await Task.WhenAll(ar,br);}
+         }
+         sealed class TriggerCapture
+         {

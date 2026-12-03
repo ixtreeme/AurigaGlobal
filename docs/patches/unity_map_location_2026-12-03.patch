@@ -1,0 +1,129 @@
+--- a/Assets/Metin2/Editor/Metin2MapRuntimeLiveValidator.cs
++++ b/Assets/Metin2/Editor/Metin2MapRuntimeLiveValidator.cs
+@@ -50,6 +50,8 @@
+             public bool RoutingRequired;
+             public int RoutingBootstrapPort;
+             public bool SpatialStateRequired;
++            public bool LocationValidationRequired;
++            public int LocationSeedMapIndex;
+             public bool CharacterTimersRequired;
+             public bool EcsAffectTimerRequired;
+             public uint EcsAffectTimerType;
+@@ -69,6 +71,8 @@
+             public int Checks, MovementBroadcasts, Warps;
+             public int LandOwnerUpdates, LandBuildingAdds, LandBuildingDeletes;
+             public int TerrainProbes, TerrainOverlapRequests;
++            public int LocationFallbacks, LocationSeedMapIndex, LocationResolvedMapIndex, LocationObserverMapIndex;
++            public int LocationX, LocationY, LocationMainX, LocationMainY;
+             public int RouteRedirects, RouteCharacterLists;
+             public int CharacterRecoveryTicks, CharacterDeathNotices, CharacterDeathDeletes, CharacterPositiveDamagePackets;
+             public uint CharacterDeathVid;
+@@ -118,7 +122,7 @@
+             public Account Account;
+             public readonly uint[] Cipher = { 0x12233445, 0x45566778, 0x78899aab, 0xabbddeef };
+             public Metin2GamePacketCodec.MainCharacter Main;
+-            public readonly Metin2TypedInventoryState CharacterTimerInventory = (config.CharacterTimersRequired || config.EcsAffectTimerRequired) ? new Metin2TypedInventoryState() : null;
++            public readonly Metin2TypedInventoryState CharacterTimerInventory = (config.CharacterTimersRequired || config.EcsAffectTimerRequired || config.LocationValidationRequired) ? new Metin2TypedInventoryState() : null;
+             public void Dispose() { Game?.Dispose(); Game = null; }
+         }
+         static Config config;
+@@ -166,6 +170,8 @@
+                 Stage("two independent sessions entered");
+                 if (config.SpatialStateRequired)
+                     await VerifySpatialState(actor, observer, token);
++                if (config.LocationValidationRequired)
++                    await VerifyLocationValidation(actor, observer, token);
+                 if (config.CharacterTimersRequired)
+                     await VerifyCharacterTimers(actor, observer, token);
+                 if (config.EcsAffectTimerRequired)
+@@ -1035,7 +1041,8 @@
+             public readonly Dictionary<uint, Vector2Int> Positions = new Dictionary<uint, Vector2Int>();
+             public readonly List<double> RecoveryAt = new List<double>();
+             public readonly List<long> RecoveryGains = new List<long>();
+-            public int MobVnum, StateReads, StateX, StateY;
++            public int MobVnum, StateReads, StateX, StateY, StateMap;
++            public bool StateMapReady;
+             public bool TrackRecovery, HpReady;
+             public long Hp, MaxHp;
+             public bool TrackEcsAffect, EcsAffectRemovedBeforeAdd;
+@@ -1110,9 +1117,17 @@
+                             }
+                             else if (text.StartsWith("Coordinate "))
+                             {
+-                                var fields = text.Split(' '); var xy = fields[1].Split('x');
++                                var fields = text.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
++                                if (fields.Length < 2) continue;
++                                var xy = fields[1].Split('x');
+                                 if (xy.Length == 2 && int.TryParse(xy[0], out int x) && int.TryParse(xy[1], out int y))
+-                                { timer.StateX = x; timer.StateY = y; ++timer.StateReads; }
++                                {
++                                    timer.StateX = x; timer.StateY = y; ++timer.StateReads;
++                                    int map = Array.IndexOf(fields, "MapIndex");
++                                    timer.StateMapReady = false;
++                                    if (map >= 0 && map + 1 < fields.Length && int.TryParse(fields[map + 1], out int index))
++                                    { timer.StateMap = index; timer.StateMapReady = true; }
++                                }
+                             }
+                         }
+                         else if (timer != null && timer.TrackEcsAffect && packet[0] == 126)
+@@ -1728,6 +1743,60 @@
+             ++proof.PrivateMapWarps;
+             await Task.Delay(1000, token);
+         }
++        static async Task VerifyLocationValidation(Client actor, Client observer, CancellationToken token)
++        {
++            Check(config.Host == "127.0.0.1" && config.PrivateTemplateIndex > 0 && config.PrivateTemplateIndex < 10000 &&
++                config.LocationSeedMapIndex >= 10000 && config.LocationSeedMapIndex / 10000 == config.PrivateTemplateIndex,
++                "Location probe requires the owned missing-private/template map pair");
++            proof.LocationSeedMapIndex = config.LocationSeedMapIndex;
++            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
++            timeout.CancelAfter(TimeSpan.FromSeconds(15));
++            using var readers = CancellationTokenSource.CreateLinkedTokenSource(timeout.Token);
++            var a = new SpawnCapture(); var b = new SpawnCapture();
++            var at = new CharacterTimerCapture(actor.CharacterTimerInventory);
++            var bt = new CharacterTimerCapture(observer.CharacterTimerInventory);
++            var ar = CaptureSpawnPackets(actor, a, readers.Token, at);
++            var br = CaptureSpawnPackets(observer, b, readers.Token, bt);
++            try
++            {
++                // The harness seeds only the first account's missing private
++                // index before starting Database/GameServer. Query the actual
++                // server location after entry; Main alone has no map index.
++                await actor.Game.SendChatAsync(0, "/state " + actor.Account.Name, timeout.Token);
++                await WaitSpawn(() => { lock (a.Gate) return at.StateMapReady && at.HpReady; }, ar, br, timeout.Token);
++                lock (a.Gate)
++                {
++                    proof.LocationResolvedMapIndex = at.StateMap;
++                    proof.LocationX = at.StateX; proof.LocationY = at.StateY;
++                    proof.LocationMainX = actor.Main.X; proof.LocationMainY = actor.Main.Y;
++                    Check(at.StateMap == config.PrivateTemplateIndex && at.StateMap != config.LocationSeedMapIndex,
++                        "Missing private login did not resolve to its public template");
++                    Check(at.StateX == actor.Main.X && at.StateY == actor.Main.Y,
++                        "Authoritative fallback coordinates differ from the main-character packet");
++                    Check(actor.Main.X == config.StartX * 100 && actor.Main.Y == config.StartY * 100,
++                        "Valid seeded fallback coordinates were changed");
++                    at.StateMapReady = false; at.HpReady = false;
++                }
++                // Use the known GM actor for both state queries; the observer
++                // does not need GM permissions. Its ordinary public login is
++                // the control for the normal nearest-location path.
++                await actor.Game.SendChatAsync(0, "/state " + observer.Account.Name, timeout.Token);
++                await WaitSpawn(() => { lock (a.Gate) return at.StateMapReady && at.HpReady; }, ar, br, timeout.Token);
++                lock (a.Gate)
++                {
++                    proof.LocationObserverMapIndex = at.StateMap;
++                    Check(at.StateMap == config.PrivateTemplateIndex && at.StateX == observer.Main.X && at.StateY == observer.Main.Y,
++                        "Ordinary observer login location differs from its public map/main-character packet");
++                    Check(observer.Main.X == config.StartX * 100 && observer.Main.Y == config.StartY * 100,
++                        "Ordinary observer login changed its valid seeded coordinates");
++                }
++                proof.LocationFallbacks = 1;
++                Stage("owned login missing-private fallback verified seed_map=" + config.LocationSeedMapIndex +
++                    " resolved_map=" + proof.LocationResolvedMapIndex + " x=" + proof.LocationX + " y=" + proof.LocationY +
++                    " ordinary_observer_map=" + proof.LocationObserverMapIndex);
++            }
++            finally { readers.Cancel(); await Task.WhenAll(ar, br); }
++        }
+         static async Task VerifySpatialState(Client actor, Client observer, CancellationToken token)
+         {
+             Check(config.SpatialStartZ != null && config.SpatialStartZ.Length == 2,

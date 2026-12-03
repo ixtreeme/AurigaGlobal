@@ -49,16 +49,13 @@ std::shared_ptr<spdlog::logger> GetErrorLogger() { return GetLogger(); }
 }
 
 // The services the relation validation resolves against. The singleton base
-// records them so SocialSystem::GetGuild/GetWarMap can call instance().
+// records them so SocialSystem::GetGuild can call instance().
 CGuildManager guildManager;
-CWarMapManager warMapManager;
 
 namespace {
 
 std::map<uint32_t, CGuild*> guildRegistry;
-std::map<int32_t, CWarMap*> warMapRegistry;
 uint32_t lastGuildQuery = 0;
-int32_t lastWarMapQuery = 0;
 
 int checks = 0;
 void Check(bool condition, const char* why) { ++checks; if (!condition) throw std::runtime_error(why); }
@@ -78,18 +75,11 @@ CGuild* CGuildManager::FindGuild(uint32_t guild_id)
     return it == guildRegistry.end() ? nullptr : it->second;
 }
 
-CWarMapManager::CWarMapManager() {}
-CWarMapManager::~CWarMapManager() {}
-CWarMap* CWarMapManager::Find(int32_t lMapIndex)
-{
-    lastWarMapQuery = lMapIndex;
-    const auto it = warMapRegistry.find(lMapIndex);
-    return it == warMapRegistry.end() ? nullptr : it->second;
+bool WarMapSystem::IsValid(entt::entity war) {
+    const auto* state = g_registry.valid(war) ? g_registry.try_get<ecs::WarMapState>(war) : nullptr;
+    return state && !state->destroying;
 }
-
-int CWarMap::GetMapIndex() { Unexpected("war map index read from a fixture pointer"); }
-void CWarMap::IncMember(entt::entity) { Unexpected("war map membership entered"); }
-void CWarMap::DecMember(entt::entity) { Unexpected("war map membership left"); }
+void WarMapSystem::SetMemberMap(entt::entity, entt::entity) { Unexpected("war membership mutation belongs to the controller integration tests"); }
 
 // Unrelated service leaves: compile-only doubles for paths these tests never
 // select. The fixture is the relation validation, not those subsystems.
@@ -218,35 +208,23 @@ void GuildRelation() {
 
 void WarMapRelation() {
     g_registry.clear();
-    const auto e = g_registry.create();
-    auto* stored = reinterpret_cast<CWarMap*>(static_cast<uintptr_t>(0x30));
-    auto& membership = g_registry.emplace<ecs::DungeonMembership>(e);
-    membership.warMap = stored;
-    membership.warMapIndex = 0;
-    Check(!ecs::SocialSystem::GetWarMap(e), "war map without a durable index was trusted");
-
-    membership.warMapIndex = 111;
-    warMapRegistry.clear();
-    Check(!ecs::SocialSystem::GetWarMap(e) && lastWarMapQuery == 111,
-        "destroyed war map pointer was trusted after a lookup miss");
-
-    warMapRegistry[111] = stored;
-    Check(ecs::SocialSystem::GetWarMap(e) == stored, "live war map relation was rejected");
-
-    warMapRegistry[111] = reinterpret_cast<CWarMap*>(static_cast<uintptr_t>(0x40));
-    Check(!ecs::SocialSystem::GetWarMap(e), "stale war map pointer was trusted after a replacement");
-
-    // Releasing the relation must not call into the stale map and must reset
-    // the durable index with the pointer.
-    warMapRegistry.clear();
-    membership.warMap = stored;
-    membership.warMapIndex = 111;
-    ecs::SocialSystem::SetWarMap(e, nullptr);
-    const auto* after = g_registry.try_get<ecs::DungeonMembership>(e);
-    Check(after && after->warMap == nullptr && after->warMapIndex == 0,
-        "clearing the war map relation left stale state");
-
-    warMapRegistry.clear();
+    const auto actor = g_registry.create();
+    g_registry.emplace<ecs::DungeonMembership>(actor);
+    Check(ecs::SocialSystem::GetWarMap(actor) == entt::null, "empty war relation was accepted");
+    const auto war = g_registry.create();
+    g_registry.emplace<ecs::WarMapState>(war).info.lMapIndex = 111;
+    g_registry.get<ecs::DungeonMembership>(actor).warMap = war;
+    Check(ecs::SocialSystem::GetWarMap(actor) == war, "live controller generation was rejected");
+    g_registry.get<ecs::WarMapState>(war).destroying = true;
+    Check(ecs::SocialSystem::GetWarMap(actor) == entt::null, "destroying war controller was trusted");
+    g_registry.destroy(war);
+    Check(ecs::SocialSystem::GetWarMap(actor) == entt::null, "retired war generation was trusted");
+    const auto replacement = g_registry.create();
+    g_registry.emplace<ecs::WarMapState>(replacement).info.lMapIndex = 111;
+    Check(replacement != war && ecs::SocialSystem::GetWarMap(actor) == entt::null,
+        "same map index revived a retired controller relation");
+    g_registry.get<ecs::DungeonMembership>(actor).warMap = replacement;
+    Check(ecs::SocialSystem::GetWarMap(actor) == replacement, "replacement relation was rejected");
     g_registry.clear();
 }
 

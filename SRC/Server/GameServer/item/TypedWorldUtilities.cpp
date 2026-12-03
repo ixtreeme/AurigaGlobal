@@ -1,5 +1,6 @@
 #include "stdafx.h"
 #include "TypedWorldUtilities.hpp"
+#include "PreparedCampfire.hpp"
 #include "TypedRecovery.hpp"
 #include "TypedTools.hpp"
 #include "TypedFishProcessing.hpp"
@@ -21,11 +22,10 @@
 #include "../ecs/systems/SocialSystem.hpp"
 #include "../entity/char_manager.h"
 #include "../network/desc.h"
-#include "../world/sectree_manager.h"
-#include "../world/map_location.h"
+#include "../ecs/services/MapWorld.hpp"
+#include "../ecs/services/MapRoutingService.hpp"
 #include "../world/arena.h"
 #include "../world/fishing.h"
-#include "../world/event.h"
 #include "../quest/questpc.h"
 #include "../combat/pvp.h"
 #include "../core/utils.h"
@@ -36,24 +36,6 @@
 #include <cmath>
 
 bool IS_SUMMONABLE_ZONE(int);
-EVENTFUNC(kill_campfire_event)
-{
-	char_event_info* info = dynamic_cast<char_event_info*>(event->info);
-
-	if (info == nullptr)
-	{
-		LOG_ERROR("kill_campfire_event> <Factor> Null pointer");
-		return 0;
-	}
-
-	if (!ecs::IsCharacter(info->ch)) { // <Factor>
-		return 0;
-	}
-	ecs::PlayerRuntime::SetCharEvent(
-		info->ch, ecs::PlayerRuntime::CharEvent::Mining, nullptr);
-	CHARACTER_MANAGER::instance().DestroyCharacter(info->ch);
-	return 0;
-}
 namespace {
 namespace item=auriga::item;namespace store=item::runtime;namespace P=ecs::PlayerRuntime;
 void Tell(entt::entity e,const char* text){ecs::ChatSystem::Send(e,CHAT_TYPE_INFO,"%s",text);}
@@ -62,18 +44,13 @@ entt::entity Current(std::uint32_t pid,std::uint64_t token){const auto e=CHARACT
 bool Route(const item::RecallPosition& p,entt::entity e){std::int32_t map=0;std::uint32_t address=0;std::uint16_t port=0;
 #ifdef ENABLE_GENERAL_CH
     const auto* desc=P::GetDesc(e);if(!desc)return false;
-    const bool found=CMapLocation::instance().Get(desc->GetAccountTable().bChannel,p.x,p.y,map,address,port);
+    const bool found=ecs::map_routing::ResolveAt(desc->GetAccountTable().bChannel,p.x,p.y,map,address,port);
 #else
-    const bool found=CMapLocation::instance().Get(p.x,p.y,map,address,port);
+    const bool found=ecs::map_routing::ResolveAt(0,p.x,p.y,map,address,port);
 #endif
     return found && map==p.map && address && port;
 }
-struct PreparedCampfire {
-    entt::entity entity=entt::null;std::int32_t map=0,x=0,y=0;bool published=false;
-    ~PreparedCampfire(){if(!published && g_registry.valid(entity))CHARACTER_MANAGER::instance().DestroyCharacter(entity);}
-    void Publish(){if(published || !g_registry.valid(entity))return;published=true;ecs::MovementSystem::Show(entity,map,x,y,0);if(!g_registry.valid(entity))return;
-        auto* info=AllocEventInfo<char_event_info>();info->ch=entity;P::SetCharEvent(entity,P::CharEvent::Mining,event_create(kill_campfire_event,info,PASSES_PER_SEC(40)));}
-};
+using PreparedCampfire=typed_world::PreparedCampfire;
 struct WarpAttempt {item::WorldWarpIntent intent;bool issued=false;};
 item::WorldUtilityFacts Facts(entt::entity e,const item::PersistentItem& source){
     item::WorldUtilityFacts f;const auto admission=TypedRecoveryAdmission(e,{},source.count);
@@ -81,14 +58,14 @@ item::WorldUtilityFacts Facts(entt::entity e,const item::PersistentItem& source)
     f.position={P::GetMapIndex(e),P::GetX(e),P::GetY(e)};f.empire=P::GetEmpire(e);f.hp=std::max<std::int64_t>(0,P::GetHP(e));f.maximumHp=std::max<std::int64_t>(0,ecs::PointSystem::GetMaxHP(e));
     const auto* q=g_registry.try_get<ecs::QuestPCState>(e);auto* d=P::GetDesc(e);
     f.admitted=d && d->IsPhase(PHASE_GAME) && TypedGatheringAdmitted(e) && !TypedGatheringActive(e) && !g_registry.all_of<ecs::TypedItemBusy>(e) && q && q->pc && !q->pc->IsRunning();
-    f.alive=!CombatSystem::IsDead(e) && f.hp>0;f.mapLoaded=ecs::GetMap(f.position.map)!=nullptr;f.arena=CArenaManager::instance().IsArenaMap(f.position.map);
+    f.alive=!CombatSystem::IsDead(e) && f.hp>0;f.mapLoaded=bool(ecs::MapHandleForIndex(f.position.map));f.arena=CArenaManager::instance().IsArenaMap(f.position.map);
     f.inDungeon=ecs::SocialSystem::GetDungeon(e)!=entt::null;f.warping=P::IsWarping(e);f.warpReady=P::CanWarp(e);f.summonZoneAllowed=IS_SUMMONABLE_ZONE(f.position.map);
 #ifdef ENABLE_NEWSTUFF
     f.pvpPotionsBlocked=g_NoPotionsOnPVP && admission.inPvp;
 #endif
     PIXEL_POSITION town{};if(ecs::GetRecallPosition(f.position.map,f.empire,town)){item::RecallPosition p{ecs::MapIndexAt(town.x,town.y),town.x,town.y};if(Route(p,e))f.town=p;}
     if(source.recall && source.recall->destination)f.savedDestinationAvailable=Route(*source.recall->destination,e);
-    if(source.tool){std::map<std::uint32_t,entt::entity> stones;auto collect=[&](entt::entity stone){if(ecs::IsCharacter(stone) && P::IsStone(stone))stones.emplace(P::GetPacketVID(stone),stone);};if(auto* map=ecs::GetMap(f.position.map))map->for_each(collect);
+    if(source.tool){std::map<std::uint32_t,entt::entity> stones;auto collect=[&](entt::entity stone){if(ecs::IsCharacter(stone) && P::IsStone(stone))stones.emplace(P::GetPacketVID(stone),stone);};if(const auto map=ecs::MapHandleForIndex(f.position.map))ecs::ForEachInMap(g_registry, map, collect);
         std::uint64_t nearest=UINT64_MAX;entt::entity target=entt::null;for(const auto& [vid,stone]:stones){const auto dx=std::int64_t(f.position.x)-P::GetX(stone),dy=std::int64_t(f.position.y)-P::GetY(stone);const auto distance=static_cast<std::uint64_t>(std::hypot(double(dx),double(dy)));if(distance && distance<nearest){nearest=distance;target=stone;f.stoneVid=vid;}}
         if(target!=entt::null){f.stoneRange=nearest<10000 ? 2 : nearest<70000 ? 1 : 3;f.stoneBearing=static_cast<std::uint16_t>(static_cast<int>(GetDegreeFromPositionXY(f.position.x,P::GetY(target),P::GetX(target),f.position.y))%360);}}
     return f;
@@ -101,11 +78,11 @@ bool TryUseTypedWorldUtility(entt::entity e,const item::PersistentItem& source,c
     std::shared_ptr<PreparedCampfire> fire;
     const auto* entry=catalog.Find(source.key);const auto* quest=entry ? std::get_if<item::ItemQuestRow>(&entry->category) : nullptr;
     if(quest && quest->groupCode=="utility.campfire"){
-        float dx=0,dy=0;GetDeltaByDegree(P::GetRotation(e),100.0f,&dx,&dy);const auto x=static_cast<std::int32_t>(facts.position.x+dx),y=static_cast<std::int32_t>(facts.position.y+dy);auto* sector=ecs::SectorAt(facts.position.map,x,y);
-        facts.campfireSpotAllowed=sector && !sector->IsAttr(x,y,ATTR_WATER);
+        float dx=0,dy=0;GetDeltaByDegree(P::GetRotation(e),100.0f,&dx,&dy);const auto x=static_cast<std::int32_t>(facts.position.x+dx),y=static_cast<std::int32_t>(facts.position.y+dy);const auto sector=ecs::SectorHandleAt(facts.position.map,x,y);
+        facts.campfireSpotAllowed=sector && !(ecs::MapWorld::instance().TerrainOps().Get(sector,x,y)&ATTR_WATER);
         const auto quote=item::QuoteWorldUtility(catalog,state.fence.owner,source,state.recovery,facts,now);if(!quote){Tell(e,"Itt még nem állítható tábortűz (hely vagy újrahasználati idő).");return true;}
-        fire=std::make_shared<PreparedCampfire>();fire->map=facts.position.map;fire->x=x;fire->y=y;
-        fire->entity=CHARACTER_MANAGER::instance().SpawnMobEntity(fishing::CAMPFIRE_MOB,fire->map,x,y,0,false,number(0,359),false);facts.campfirePrepared=g_registry.valid(fire->entity);
+        fire=std::make_shared<PreparedCampfire>();fire->source=ecs::MapWorld::instance().MapRuntime().ReadSector(sector).map;fire->map=facts.position.map;fire->x=x;fire->y=y;
+        fire->entity=CHARACTER_MANAGER::instance().SpawnMobEntity(fishing::CAMPFIRE_MOB,fire->map,x,y,0,false,number(0,359),false);facts.campfirePrepared=fire->Pending();
     }
     const auto ids=store::PeekInstanceIds(1);item::ItemCommit operation;if(!Operation(operation)){Tell(e,"A tárgyművelet nem indítható.");return true;}
     const auto plan=item::MakeWorldUtilityCommit(catalog,operation.operationId,state.fence,state.storages,state.items,state.recovery,source.id,facts,elapsed,now,ids.empty() ? std::nullopt : std::optional(ids[0]));

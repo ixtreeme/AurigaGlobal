@@ -74,7 +74,6 @@
 #include "../../core/dev_log.h"
 #include "../../pet/horsename_manager.h"
 #include "../../command/gm.h"
-#include "../../world/map_location.h"
 #include "../../combat/skill_power.h"
 #include "../../core/constants.h"
 

@@ -12,7 +12,10 @@ ItemCommit Base(const ItemCatalog& c,std::array<std::uint8_t,16> operation,Dunge
 }
 std::vector<std::uint8_t> EncodeDungeonEntryMutation(const DungeonEntryMutation& m){
  std::vector<std::uint8_t> b{'D','E','M',1};const auto put=[&](std::uint64_t v,unsigned n){for(unsigned i=0;i<n;++i)b.push_back(static_cast<std::uint8_t>(v>>(8*i)));};put(static_cast<unsigned>(m.kind),1);b.insert(b.end(),m.reservation.begin(),m.reservation.end());put(m.gate.size(),1);b.insert(b.end(),m.gate.begin(),m.gate.end());put(m.tickets.size(),1);
- auto tickets=m.tickets;std::ranges::sort(tickets,{},&DungeonEntryTicket::owner);for(const auto& t:tickets){put(static_cast<unsigned>(t.key.Category()),2);put(t.key.LocalId(),4);put(t.level,2);for(auto n:{t.owner,t.session,t.instance,t.revision,t.createdAtMs})put(n,8);put(t.count,4);put(t.units,4);b.insert(b.end(),t.stateHash.begin(),t.stateHash.end());}return b;
+ auto tickets=m.tickets;std::ranges::sort(tickets,{},&DungeonEntryTicket::owner);for(const auto& t:tickets){put(static_cast<unsigned>(t.key.Category()),2);put(t.key.LocalId(),4);put(t.level,2);for(auto n:{t.owner,t.session,t.instance,t.revision,t.createdAtMs})put(n,8);put(t.count,4);put(t.units,4);b.insert(b.end(),t.stateHash.begin(),t.stateHash.end());}
+ // Preserve the receipt digest of unbound, pre-migration operations.
+ if(m.destinationMap)put(static_cast<std::uint32_t>(m.destinationMap),4);
+ return b;
 }
 std::uint64_t DungeonEntryCleanupLimit(const ItemCatalog& c,std::string_view gate,ItemKey key){
  const auto* e=c.Find(key);if(!e)return 0;const auto& code=e->base.contentCode;
@@ -29,9 +32,10 @@ bool ValidDungeonEntryMutation(const ItemCatalog& c,const ItemCommit& r){
  if(!r.dungeonEntry)return r.outcomeCode<DungeonEntryReserveOutcome || r.outcomeCode>DungeonEntryReleaseOutcome;
  const auto& m=*r.dungeonEntry;const bool reserve=m.kind==DungeonEntryMutationKind::Reserve,consume=m.kind==DungeonEntryMutationKind::Consume;
  if(m.kind<DungeonEntryMutationKind::Reserve || m.kind>DungeonEntryMutationKind::Release || !Nonzero(m.reservation) || !Gate(m.gate) || m.tickets.empty() || m.tickets.size()>8 || r.owners.size()!=m.tickets.size() || r.kind!=ItemOperationKind::Service || r.outcomeCode!=DungeonEntryReserveOutcome+static_cast<unsigned>(m.kind)-1 || r.result!=std::vector<std::uint8_t>{'D','E','N',1,static_cast<std::uint8_t>(m.kind)} || (reserve?m.reservation!=r.operationId:m.reservation==r.operationId) || !r.wallets.empty() || r.recovery || r.learning || r.ground || r.currencyDrop || r.currencyAward || r.privateShop || r.petStudyCooldown)return false;
+ if(m.destinationMap && (reserve || m.destinationMap<10000 || m.destinationMap>99999999))return false;
  std::set<std::uint64_t> owners,ids;
  for(const auto& t:m.tickets){const auto* e=c.Find(t.key);if(!e || !c.FindRefinement(e->base.refinementProfile) || !c.FindRefinement(e->base.refinementProfile)->FindLevel(t.level) || e->base.retired || !t.owner || t.owner>UINT32_MAX || !t.session || !t.instance || !t.revision || t.revision==UINT64_MAX || !t.createdAtMs || t.createdAtMs>INT64_MAX || !t.units || t.units>50000 || t.units>t.count || t.count>e->base.maxStack || !Nonzero(t.stateHash) || !owners.insert(t.owner).second || !ids.insert(t.instance).second)return false;
-  const auto f=std::ranges::find_if(r.owners,[&](const auto& f){return f.owner==ItemOwner{ItemOwnerKind::Character,t.owner};});if(f==r.owners.end() || (m.kind==DungeonEntryMutationKind::Release?f->sessionGeneration<t.session:f->sessionGeneration!=t.session))return false;
+  const auto f=std::ranges::find_if(r.owners,[&](const auto& f){return f.owner==ItemOwner{ItemOwnerKind::Character,t.owner};});if(f==r.owners.end() || ((m.kind==DungeonEntryMutationKind::Release || (consume && m.destinationMap!=0))?f->sessionGeneration<t.session:f->sessionGeneration!=t.session))return false;
   const auto ch=std::ranges::find_if(r.items,[&](const auto& ch){return ch.after.id.Value()==t.instance;});
   if(!consume){if(ch!=r.items.end())return false;continue;}
   if(ch==r.items.end() || !ch->before)return false;const auto& b=*ch->before;const auto hash=PersistentItemDigest(c,b);if(!hash || *hash!=t.stateHash || b.owner!=f->owner || b.key!=t.key || b.refinementLevel!=t.level || b.revision!=t.revision || b.count!=t.count || !PlainInventoryItem(b,f->owner))return false;auto after=b;++after.revision;after.count-=t.units;if(!after.count){after.destroyed=true;after.placement.reset();}if(after!=ch->after)return false;

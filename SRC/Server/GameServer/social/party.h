@@ -1,4 +1,5 @@
 // Parties are ECS state now: ecs::PartyState on a registry-owned party entity,
+#include "../ecs/services/TimerService.hpp"
 // indexed by CPartyManager through the durable player id (and the packet VID
 // for mob parties). There is no heap CParty object and no raw party pointer on
 // the character; the character relation is a generation-checked entity handle
@@ -75,7 +76,7 @@ namespace ecs
 		// The round-robin loot ownership position, kept as a member pid so
 		// membership changes cannot dangle it the way an iterator would.
 		uint32_t nextOwnerPID { 0 };
-		LPEVENT updateEvent { nullptr };
+		ecs::timers::Handle updateEvent { nullptr };
 
 		int expDistributionMode { PARTY_EXP_DISTRIBUTION_NON_PARITY };
 		uint32_t startTime { 0 };

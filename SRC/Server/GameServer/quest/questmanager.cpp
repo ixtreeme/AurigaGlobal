@@ -17,6 +17,7 @@
 #include "questmanager.h"
 #include "quest_runtime.h"
 #include "questevent.h"
+#include "../ecs/services/MapWorld.hpp"
 #include "quest_data.h"
 #include "../ecs/components/quest_components.hpp"
 #include "../ecs/EntityFactory.hpp"
@@ -80,8 +81,10 @@ namespace quest
 
     void CQuestManager::Destroy()
     {
-        for (auto& [key, event] : m_mapServerTimer) CancelTimerEvent(&event);
-        m_mapServerTimer.clear();
+        while (!m_mapServerTimer.empty()) {
+            const auto key = m_mapServerTimer.begin()->first;
+            ClearServerTimer(key.first, key.second);
+        }
         if (!m_runtimes.empty()) {
             for (const auto& runtime : m_runtimes) CloseRuntime(runtime);
             SwitchRuntime(nullptr);
@@ -770,17 +773,22 @@ namespace quest
 				return false;
 			}
 
-			TargetInfo * pInfo = CTargetManager::instance().GetTargetInfo(playerID, TARGET_TYPE_VID, ecs::PlayerRuntime::GetPacketVID(chrTarget));
+			const auto targetInfo = CTargetManager::instance().GetTargetInfo(pc, chrTarget);
 			if (test_server)
 			{
-				LOG_INFO("CQuestManager::Click(pid={}, npc_name={}) - target_info({:x})", playerID, ecs::PlayerRuntime::GetName(chrTarget).data(), reinterpret_cast<uintptr_t>(pInfo));
+				LOG_INFO("CQuestManager::Click(pid={}, npc_name={}) - target_id({})", playerID, ecs::PlayerRuntime::GetName(chrTarget).data(), targetInfo ? targetInfo->id : 0);
 			}
 
-			if (pInfo)
+			if (targetInfo && CTargetManager::instance().Current(*targetInfo))
 			{
-				bool bRet;
-				if (GetNPC(QUEST_NO_NPC).OnTarget(*pPC, pInfo->dwQuestIndex, pInfo->szTargetName, "click", bRet))
-					return bRet;
+				bool result = false, handled = false;
+				{
+					RuntimeScope runtime(*this, targetInfo->runtime, true);
+					if (!CTargetManager::instance().Current(*targetInfo)) return false;
+					handled = GetNPC(QUEST_NO_NPC).OnTarget(*pPC, targetInfo->questIndex, targetInfo->name.c_str(), "click", result);
+				}
+				if (handled) return result;
+				if (!CTargetManager::instance().Current(*targetInfo)) return false;
 			}
 
 			if (GetCurrentPCEntity() != causer || !ecs::PlayerRuntime::IsValid(chrTarget) || m_pCurrentPC != pPC) return false;
@@ -1358,7 +1366,7 @@ namespace quest
 					{
 						PIXEL_POSITION pos;
 
-						if (!SECTREE_MANAGER::instance().GetMapBasePositionByMapIndex(pPosition->lMapIndex, pos))
+						if (!ecs::MapWorld::instance().MapRuntime().Metadata().Base(pPosition->lMapIndex, pos))
 						{
 							LOG_ERROR("cannot get map base position {}", pPosition->lMapIndex);
 							++pPosition;
@@ -1584,56 +1592,42 @@ namespace quest
 		QuestErrorImpl(func, line, szMsg);
 	}
 
-	void CQuestManager::AddServerTimer(const std::string& name, uint32_t arg, LPEVENT event)
-	{
-		LOG_INFO("XXX AddServerTimer {} {} {}", name.c_str(), arg, static_cast<const void*>(event.get()));
-		if (m_mapServerTimer.contains(std::make_pair(name, arg)))
-		{
-			LOG_ERROR("already registered server timer name:{} arg:{}", name.c_str(), arg);
-            CancelTimerEvent(&event);
-			return;
-		}
-		m_mapServerTimer.insert(std::make_pair(make_pair(name, arg), event));
-	}
-
-	void CQuestManager::ClearServerTimerNotCancel(const std::string& name, uint32_t arg)
-	{
-		m_mapServerTimer.erase(std::make_pair(name, arg));
-	}
-
-	//	itertype(m_mapServerTimer) it = m_mapServerTimer.find(std::make_pair(name, arg));
-	//		m_mapServerTimer.erase(it);
-
-	void CQuestManager::ClearServerTimer(const std::string& name, uint32_t arg)
-	{
-		auto it = m_mapServerTimer.find(std::make_pair(name, arg));
-		if (it != m_mapServerTimer.end())
-		{
-			auto event = it->second;
-			CancelTimerEvent(&event);
-			m_mapServerTimer.erase(it);
-		}
-	}
-
-	void CQuestManager::CancelServerTimers(uint32_t arg)
-	{
-		//		++it;
-		//		it = m_mapServerTimer.erase(it);
-		for (auto it = m_mapServerTimer.begin(); it != m_mapServerTimer.end();) {
-			if (it->first.second == arg) {
-				LPEVENT event = it->second;
-				CancelTimerEvent(&event);
-				m_mapServerTimer.erase(it++);
-			}
-			else {
-				++it;
-			}
-		}
-	}
-
-	//	itertype(m_mapServerTimer) it = m_mapServerTimer.begin();
-	//			m_mapServerTimer.erase(it++);
-	//			++it;
+    void CQuestManager::AddServerTimer(const std::string& name, uint32_t arg, entt::entity timer) {
+        if (timer == entt::null || !g_registry.valid(timer) || !g_registry.all_of<ServerTimerState>(timer)) return;
+        const auto key = std::make_pair(name, arg);
+        if (auto found = m_mapServerTimer.find(key); found != m_mapServerTimer.end()) {
+            if (found->second == timer) return;
+            const auto* old = g_registry.valid(found->second) ? g_registry.try_get<ServerTimerState>(found->second) : nullptr;
+            auto* world = ecs::MapWorld::instance_ptr();
+            if (old && world && world->Activities().Valid(old->activity)) {
+                LOG_ERROR("already registered server timer name:{} arg:{}", name, arg);
+                CancelServerTimerEvent(timer); return;
+            }
+            const auto stale = found->second;
+            m_mapServerTimer.erase(found); CancelServerTimerEvent(stale);
+        }
+        m_mapServerTimer.emplace(key, timer);
+    }
+    void CQuestManager::ClearServerTimerNotCancel(const std::string& name, uint32_t arg, entt::entity expected) {
+        const auto found = m_mapServerTimer.find(std::make_pair(name, arg));
+        if (found != m_mapServerTimer.end() && (expected == entt::null || found->second == expected))
+            m_mapServerTimer.erase(found);
+    }
+    void CQuestManager::ClearServerTimer(const std::string& name, uint32_t arg) {
+        const auto found = m_mapServerTimer.find(std::make_pair(name, arg));
+        if (found == m_mapServerTimer.end()) return;
+        const auto timer = found->second;
+        m_mapServerTimer.erase(found);
+        CancelServerTimerEvent(timer);
+    }
+    void CQuestManager::CancelServerTimers(uint32_t arg) {
+        std::vector<std::pair<std::string, entt::entity>> timers;
+        for (auto it = m_mapServerTimer.begin(); it != m_mapServerTimer.end();) {
+            if (it->first.second != arg) { ++it; continue; }
+            timers.emplace_back(it->first.first, it->second); it = m_mapServerTimer.erase(it);
+        }
+        for (const auto& timer : timers) CancelServerTimerEvent(timer.second);
+    }
 
 	void CQuestManager::SetServerTimerArg(uint32_t dwArg)
 	{

@@ -26,17 +26,9 @@ struct EvEntityMoved {
     int32_t newY { 0 };
 };
 
-// Phase 15E-final.LPENTITY.4-architect.D.1:
-// PositionChangedEvent fires whenever an entity's authoritative ECS Position
-// changes. Carries both the old and the new (x, y, z, mapIndex) so the
-// VisibilitySystem (Phase D.4) can run a symmetric-diff against the sectree
-// and incrementally maintain ViewMap / ViewerMap without polling.
-//
-// Map-warp case: oldMapIndex and newMapIndex differ; the handler treats
-// this as a full leave-old / enter-new visibility transition.
-//
-// Movement ticks publish after the native sectree membership is committed.
-// VisibilitySystem subscribes to reconcile the directed view graph.
+// Movement ticks publish the previous and current positions after committing
+// sector membership. VisibilitySystem uses the map indices to reconcile viewers
+// across a map change. A zero old map index requests a fresh visibility query.
 struct PositionChangedEvent {
     entt::entity entity { entt::null };
     int32_t      oldX { 0 };

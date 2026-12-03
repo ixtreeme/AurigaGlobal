@@ -10,7 +10,7 @@
 #define sys_err(fmt, ...) quest::CQuestManager::instance().QuestErrorFmt(__FUNCTION__, __LINE__, FMT_STRING(fmt), __VA_ARGS__)
 #endif
 #include "char_interface.hpp"
-#include "sectree_manager.h"
+#include "../ecs/services/MapWorld.hpp"
 #include "target.h"
 
 namespace quest
@@ -21,7 +21,6 @@ namespace quest
 	ALUA(target_pos)
 	{
 		// migrated from CHARACTER::Target position lookup
-		// DUAL-PATH: legacy only during migration window
 		const entt::entity chEntity = CQuestManager::instance().GetCurrentPCEntity();
 		uint32_t iQuestIndex = CQuestManager::instance().GetCurrentPC()->GetCurrentQuestIndex();
 
@@ -33,7 +32,7 @@ namespace quest
 
 		PIXEL_POSITION pos;
 
-		if (!SECTREE_MANAGER::instance().GetMapBasePositionByMapIndex(ecs::PlayerRuntime::GetMapIndex(chEntity), pos))
+		if (!ecs::MapWorld::instance().MapRuntime().Metadata().Base(ecs::PlayerRuntime::GetMapIndex(chEntity), pos))
 		{
 			sys_err("cannot find base position in this map {}", ecs::PlayerRuntime::GetMapIndex(chEntity));
 			return 0;
@@ -42,7 +41,7 @@ namespace quest
 		int x = pos.x + (int) lua_tonumber(L, 2) * 100;
 		int y = pos.y + (int) lua_tonumber(L, 3) * 100;
 
-		CTargetManager::instance().CreateTarget(ecs::PlayerRuntime::GetPlayerID(chEntity),
+		CTargetManager::instance().CreateTarget(chEntity,
 				iQuestIndex,
 				lua_tostring(L, 1),
 				TARGET_TYPE_POS,
@@ -58,7 +57,6 @@ namespace quest
 	ALUA(target_vid)
 	{
 		// migrated from CHARACTER::Target VID lookup
-		// DUAL-PATH: legacy only during migration window
 		const entt::entity chEntity = CQuestManager::instance().GetCurrentPCEntity();
 		uint32_t iQuestIndex = CQuestManager::instance().GetCurrentPC()->GetCurrentQuestIndex();
 
@@ -69,7 +67,7 @@ namespace quest
 		}
 
 
-		CTargetManager::instance().CreateTarget(ecs::PlayerRuntime::GetPlayerID(chEntity),
+		CTargetManager::instance().CreateTarget(chEntity,
 				iQuestIndex,
 				lua_tostring(L, 1),
 				TARGET_TYPE_VID,
@@ -85,7 +83,6 @@ namespace quest
 	ALUA(target_delete)
 	{
 		// migrated from CHARACTER::DeleteTarget
-		// DUAL-PATH: legacy only during migration window
 		const entt::entity chEntity = CQuestManager::instance().GetCurrentPCEntity();
 		uint32_t iQuestIndex = CQuestManager::instance().GetCurrentPC()->GetCurrentQuestIndex();
 
@@ -95,7 +92,7 @@ namespace quest
 			return 0;
 		}
 
-		CTargetManager::instance().DeleteTarget(ecs::PlayerRuntime::GetPlayerID(chEntity), iQuestIndex, lua_tostring(L, 1));
+		CTargetManager::instance().DeleteTarget(chEntity, iQuestIndex, lua_tostring(L, 1));
 
 		return 0;
 	}
@@ -103,19 +100,17 @@ namespace quest
 	ALUA(target_clear)
 	{
 		// migrated from CHARACTER::DeleteTarget
-		// DUAL-PATH: legacy only during migration window
 		const entt::entity chEntity = CQuestManager::instance().GetCurrentPCEntity();
 		uint32_t iQuestIndex = CQuestManager::instance().GetCurrentPC()->GetCurrentQuestIndex();
 
-		CTargetManager::instance().DeleteTarget(ecs::PlayerRuntime::GetPlayerID(chEntity), iQuestIndex, nullptr);
+		CTargetManager::instance().DeleteTarget(chEntity, iQuestIndex, nullptr);
 
 		return 0;
 	}
 
 	ALUA(target_id)
 	{
-		// migrated from CHARACTER::GetTargetEvent
-		// DUAL-PATH: legacy only during migration window
+		// Resolve the marker value without exposing scheduler state.
 		const entt::entity chEntity = CQuestManager::instance().GetCurrentPCEntity();
 		uint32_t dwQuestIndex = CQuestManager::instance().GetCurrentPC()->GetCurrentQuestIndex();
 
@@ -126,24 +121,11 @@ namespace quest
 			return 1;
 		}
 
-		LPEVENT pkEvent = CTargetManager::instance().GetTargetEvent(ecs::PlayerRuntime::GetPlayerID(chEntity), dwQuestIndex, (const char *) lua_tostring(L, 1));
-
-		if (pkEvent)
+		const auto target = CTargetManager::instance().FindTarget(chEntity, dwQuestIndex, lua_tostring(L, 1));
+		if (target && target->type == TARGET_TYPE_VID && CTargetManager::instance().Current(*target))
 		{
-			const auto pInfo = dynamic_cast<TargetInfo *>(pkEvent->info);
-
-			if ( pInfo == nullptr)
-			{
-				sys_err("target_id> <Factor> Null pointer");
-				lua_pushnumber(L, 0);
-				return 1;
-			}
-
-			if (pInfo->iType == TARGET_TYPE_VID)
-			{
-				lua_pushnumber(L, pInfo->iArg1);
-				return 1;
-			}
+			lua_pushnumber(L, target->arg1);
+			return 1;
 		}
 
 		lua_pushnumber(L, 0);

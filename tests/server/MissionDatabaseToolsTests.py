@@ -132,6 +132,7 @@ class MissionDatabaseTests(unittest.TestCase):
             return types.SimpleNamespace(returncode=int(error), stdout=response, stderr='PRIVATE_SQL_ERROR')
         module = types.SimpleNamespace(**mission.__dict__)
         module.install_sql = lambda folder, name: mission.install_sql(ROOT / 'db', name)
+        module.dungeon_sql = lambda folder, name: mission.dungeon_sql(ROOT / 'db', name)
         output = io.StringIO()
         with mock.patch.object(manage, 'mission_module', return_value=module), \
              mock.patch.object(manage.shutil, 'which', return_value='/private/mariadb'), \
@@ -146,9 +147,10 @@ class MissionDatabaseTests(unittest.TestCase):
 
     def test_explicit_install_uses_private_options_and_additive_qualified_ddl(self):
         calls, output = self.install()
-        self.assertEqual(len(calls), 2)
+        self.assertEqual(len(calls), 4)
         self.assertIn('information_schema.TABLES', calls[0])
         self.assertIn('CREATE DATABASE IF NOT EXISTS `mission`', calls[1])
+        self.assertIn('ALTER TABLE `player`.dungeon_ui_member', calls[1])
         self.assertNotIn('DROP TABLE', calls[1])
         self.assertIn('MISSION_DATABASE_INITIALIZED mission', output)
 
@@ -189,13 +191,31 @@ class OwnedBootstrapTests(unittest.TestCase):
                 self.assertEqual(manage.sql('SELECT COUNT(*) FROM player.item_proto;').strip(),'0')
                 self.assertEqual(manage.sql('SELECT schema_version FROM mission.mission_engine_schema;').strip(), '5')
                 self.assertEqual(manage.sql("SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA='mission';").strip(), '12')
+                self.assertEqual(manage.sql("SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA='player' AND TABLE_NAME='dungeon_ui_member' AND COLUMN_NAME IN ('mission_mode','mission_delivered');").strip(), '2')
+                manage.sql("ALTER TABLE player.dungeon_ui_member DROP INDEX mission_pending, DROP COLUMN mission_mode, DROP COLUMN mission_delivered;")
+                manage.sql("INSERT INTO player.dungeon_ui_run VALUES(UNHEX(REPEAT('01',16)),216,NOW(),NOW(),60,10,0,1);"
+                           "INSERT INTO player.dungeon_ui_member VALUES(UNHEX(REPEAT('01',16)),7,'old',1,0,0,0,0,0,0,0,0,0);")
                 manage.sql('INSERT INTO mission.mission_engine_characters(character_id) VALUES(7);')
                 manage.sql("INSERT INTO mission.mission_engine_operations(operation_id,character_id,operation_kind,request_digest,owner_epoch,storage_revision) VALUES(UNHEX(REPEAT('ab',16)),7,5,UNHEX(REPEAT('cd',32)),1,0);")
                 manage.sql("INSERT INTO mission.mission_engine_operations(operation_id,character_id,operation_kind,request_digest,owner_epoch,storage_revision) VALUES(UNHEX(REPEAT('ef',16)),7,8,UNHEX(REPEAT('cd',32)),1,0);")
                 manage.sql('CREATE TABLE player.item_wallet(id INT PRIMARY KEY) ENGINE=InnoDB;')
+                guard_tables = ('item_persistence_format', 'item_soul_strike_event', 'item_ammo_shot_event')
+                for table in guard_tables:
+                    manage.sql('CREATE TABLE player.' + table + '(id INT PRIMARY KEY) ENGINE=InnoDB;')
                 cfg['common']['sql']['mission'].update(user='mission_upgrade_writer', password="quoted\\and'password")
                 (root / 'server.json').write_text(json.dumps(cfg), encoding='utf-8')
                 manage.init_mission_db()
+                for table in guard_tables:
+                    self.assertEqual(manage.sql("SELECT PRIVILEGE_TYPE FROM information_schema.TABLE_PRIVILEGES WHERE TABLE_SCHEMA='player' AND TABLE_NAME='" + table + "' AND GRANTEE LIKE '%mission_upgrade_writer%';").strip(), 'SELECT')
+                self.assertEqual(manage.sql('SELECT pid,mission_mode,mission_delivered FROM player.dungeon_ui_member;').strip(), '7\t0\t0')
+                self.assertEqual(manage.sql("SELECT COLUMN_NAME FROM information_schema.COLUMN_PRIVILEGES WHERE TABLE_SCHEMA='player' AND TABLE_NAME='dungeon_ui_member' AND GRANTEE LIKE '%mission_upgrade_writer%' AND PRIVILEGE_TYPE='UPDATE';").strip(), 'mission_delivered')
+                # Exercise the external package path against the same isolated server and actual MariaDB principals.
+                admin = manage.db_folder() / 'admin.cnf'
+                manage.sql("REVOKE UPDATE (mission_delivered) ON player.dungeon_ui_member FROM 'mission_upgrade_writer'@'127.0.0.1';")
+                with mock.patch.object(manage, 'db_folder', return_value=root / 'external'), \
+                     mock.patch.object(manage.shutil, 'which', return_value=str(BINARIES / 'mariadb.exe')):
+                    manage.init_mission_db(admin)
+                self.assertEqual(manage.sql("SELECT COLUMN_NAME FROM information_schema.COLUMN_PRIVILEGES WHERE TABLE_SCHEMA='player' AND TABLE_NAME='dungeon_ui_member' AND GRANTEE LIKE '%mission_upgrade_writer%' AND PRIVILEGE_TYPE='UPDATE';").strip(), 'mission_delivered')
                 self.assertEqual(manage.sql('SELECT COUNT(*) FROM mission.mission_engine_characters;').strip(), '1')
                 self.assertEqual(manage.sql('SELECT COUNT(*) FROM mission.mission_engine_operations WHERE operation_kind=5;').strip(), '1')
                 self.assertEqual(manage.sql('SELECT COUNT(*) FROM mission.mission_engine_operations WHERE operation_kind=8;').strip(), '1')

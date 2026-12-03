@@ -1,4 +1,5 @@
 #pragma once
+#include "../ecs/services/TimerService.hpp"
 
 #include "quest.h"
 
@@ -83,8 +84,8 @@ namespace quest
 			uint32_t			GetCurrentQuestIndex() const;
 
 			void		RemoveTimer(const string& name);
-			void		RemoveTimerNotCancel(const string& name);
-			void		AddTimer(const string& name, LPEVENT pEvent);
+			void		RemoveTimerNotCancel(const string& name, ecs::timers::Handle expected = {});
+			void		AddTimer(const string& name, ecs::timers::Handle pEvent);
 			void		ClearTimer();
 
 			void		SetCurrentQuestStartFlag();
@@ -150,7 +151,7 @@ namespace quest
 
 			TFlagMap		m_FlagSaveMap;
 
-			typedef map<string, LPEVENT> TTimerMap;
+			typedef map<string, ecs::timers::Handle> TTimerMap;
 			TTimerMap		m_TimerMap;
 
 			int			m_iSendToClient;

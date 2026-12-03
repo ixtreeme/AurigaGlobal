@@ -38,6 +38,11 @@
 #include "../VIDRegistry.hpp"
 #include "../components/visibility_components.hpp"
 #include "../services/SpatialService.hpp"
+#include "../services/MapWorld.hpp"
+#include "../services/WarpTriggerService.hpp"
+#include "../services/ActorLifetimeService.hpp"
+#include "../services/CharacterTimerService.hpp"
+#include "../map/SectorQueries.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -573,10 +578,6 @@ float GetRotation(entt::entity e)
 	return 0.0f;
 }
 
-LPSECTREE GetSectree(entt::entity e)
-{
-	return ecs::SpatialService::GetSectree(g_registry, e);
-}
 
 bool IsValid(entt::entity e)
 {
@@ -857,41 +858,32 @@ bool GetArenaObserverMode(entt::entity e)
 
 
 
-CArena* GetArena(entt::entity e)
+entt::entity GetArena(entt::entity e)
 {
-	if (e == entt::null || !g_registry.valid(e))
-		return nullptr;
-
-	const auto* membership = g_registry.try_get<ecs::ArenaMembership>(e);
-	if (!membership || membership->arena == nullptr)
-		return nullptr;
-
-	// A relation that outlived its arena reads as no arena.
-	if (!CArenaManager::instance().IsLiveArena(membership->arena))
-		return nullptr;
-
-	return membership->arena;
+    if (e == entt::null || !g_registry.valid(e)) return entt::null;
+    const auto* membership = g_registry.try_get<ecs::ArenaMembership>(e);
+    return membership && ArenaSystem::IsLive(membership->arena) ? membership->arena : entt::null;
 }
 
 namespace {
 
-LPEVENT* CharEventSlot(entt::entity e, ecs::PlayerRuntime::CharEvent slot)
+ecs::timers::Handle* CharEventSlot(entt::entity e, ecs::PlayerRuntime::CharEvent slot, bool create = false)
 {
     if (e == entt::null || !g_registry.valid(e))
         return nullptr;
 
-    auto& events = g_registry.get_or_emplace<ecs::LegacyCharEvents>(e);
+    auto* stored = g_registry.try_get<ecs::LegacyCharEvents>(e);
+    if (!stored && create) {
+        g_registry.emplace<ecs::LegacyCharEvents>(e);
+        stored = g_registry.valid(e) ? g_registry.try_get<ecs::LegacyCharEvents>(e) : nullptr;
+    }
+    if (!stored) return nullptr;
+    auto& events = *stored;
     switch (slot) {
-    case ecs::PlayerRuntime::CharEvent::Dead:     return &events.dead;
-    case ecs::PlayerRuntime::CharEvent::Stun:     return &events.stun;
-    case ecs::PlayerRuntime::CharEvent::Recovery: return &events.recovery;
     case ecs::PlayerRuntime::CharEvent::Fishing:  return &events.fishing;
     case ecs::PlayerRuntime::CharEvent::Timed:    return &events.timed;
     case ecs::PlayerRuntime::CharEvent::Warp:     return &events.warp;
-    case ecs::PlayerRuntime::CharEvent::WarpNPC:  return &events.warpNPC;
     case ecs::PlayerRuntime::CharEvent::Drop: return &events.drop;
-    case ecs::PlayerRuntime::CharEvent::Mining: return &events.mining;
-    case ecs::PlayerRuntime::CharEvent::DestroyWhenIdle: return &events.destroyWhenIdle;
     case ecs::PlayerRuntime::CharEvent::Save: return &events.save;
     }
     // An enumerator without a case above has nowhere to be stored or cancelled.
@@ -901,28 +893,31 @@ LPEVENT* CharEventSlot(entt::entity e, ecs::PlayerRuntime::CharEvent slot)
 
 } // namespace
 
-LPEVENT GetCharEvent(entt::entity e, CharEvent slot)
+ecs::timers::Handle GetCharEvent(entt::entity e, CharEvent slot)
 {
-    LPEVENT* p = CharEventSlot(e, slot);
+    ecs::timers::Handle* p = CharEventSlot(e, slot);
     return p ? *p : nullptr;
 }
 
-void SetCharEvent(entt::entity e, CharEvent slot, LPEVENT ev)
+void SetCharEvent(entt::entity e, CharEvent slot, ecs::timers::Handle value)
 {
-    if (LPEVENT* p = CharEventSlot(e, slot))
-    {
-        if (slot == CharEvent::Timed && *p != ev)
-            event_cancel(p);
-        *p = ev;
-    }
+    auto* stored = CharEventSlot(e, slot, true);
+    if (!stored) { ecs::timers::Cancel(value); return; }
+    if (*stored == value) return;
+    auto previous = std::exchange(*stored, {});
+    ecs::timers::Cancel(previous);
+    // Cancellation may reenter and publish another task, or retire the actor.
+    stored = CharEventSlot(e, slot);
+    if (!stored || *stored) { ecs::timers::Cancel(value); return; }
+    *stored = value;
 }
 
 void CancelCharEvent(entt::entity e, CharEvent slot)
 {
-    // event_cancel takes the address of the slot and nulls it, which is why
-    // this hands out the address rather than a copy.
-    if (LPEVENT* p = CharEventSlot(e, slot))
-        event_cancel(p);
+    if (auto* stored = CharEventSlot(e, slot)) {
+        auto value = std::exchange(*stored, {});
+        ecs::timers::Cancel(value);
+    }
 }
 
 void MonsterLog(entt::entity e, const char* text)
@@ -973,7 +968,7 @@ int GetPotionLimit(entt::entity e)
     return membership ? membership->potionLimit : 0;
 }
 
-void SetArena(entt::entity e, CArena* arena)
+void SetArena(entt::entity e, entt::entity arena)
 {
 	if (e == entt::null || !g_registry.valid(e))
 		return;
@@ -1411,7 +1406,7 @@ bool SetVoteCoin(entt::entity e, int64_t amount)
 #endif
 
 extern bool RaceToJob(unsigned race, unsigned* ret_job);
-EVENTFUNC(drop_event);
+int32_t drop_event(ecs::timers::Context event, int32_t processing_time);
 
 namespace
 {
@@ -2094,20 +2089,47 @@ void ecs::PlayerRuntime::SetWheelDestiny(entt::entity e, std::shared_ptr<CWheelD
 
 namespace ecs::PlayerRuntime {
 
-// CHARACTER::SetRegen also stored the spawn position and rotation, which
-// nothing read. A null regen leaves the mob owned by no regen, as before.
-void SetRegen(entt::entity e, LPREGEN regen)
+// Population is reserved by the spawn runtime before creating the mob. This
+// relation owns that reservation; removing it releases the old slot exactly once.
+bool SetRegen(entt::entity e, spawn::Handle regen)
 {
 	if (e == entt::null || !g_registry.valid(e))
-		return;
+		return false;
 
+	// A rejected stale/foreign source must not release an existing live owner.
+	if (regen && !ecs::MapWorld::instance().SpawnRuntime().Valid(regen))
+		return false;
+	if (const auto* origin = g_registry.try_get<ecs::RegenOrigin>(e); origin && origin->regen == regen)
+		return true;
+
+	// Observers may retire the actor or install a different relation. Resolve
+	// everything again after removal rather than keeping a component reference.
+	ecs::map::queries::RequireMutable();
+	g_registry.remove<ecs::RegenOrigin>(e);
+	if (!g_registry.valid(e))
+		return false;
+	if (const auto* origin = g_registry.try_get<ecs::RegenOrigin>(e))
+		return origin->regen == regen && ecs::MapWorld::instance().SpawnRuntime().Valid(regen);
 	if (!regen)
-	{
-		g_registry.remove<ecs::RegenOrigin>(e);
-		return;
+		return true;
+	auto& spawns = ecs::MapWorld::instance().SpawnRuntime();
+	if (!spawns.Valid(regen))
+		return false;
+	spawns.BeginLink(regen, e);
+	try {
+		g_registry.emplace<ecs::RegenOrigin>(e, regen);
+	} catch (...) {
+		// A construction observer may throw after linking the live actor. A
+		// destroyed actor was already confirmed by MapWorld's removal hook.
+		if (g_registry.valid(e)) {
+			const auto* origin = g_registry.try_get<ecs::RegenOrigin>(e);
+			if (origin && origin->regen == regen) spawns.ConfirmLink(regen, e);
+		}
+		throw;
 	}
-
-	g_registry.emplace_or_replace<ecs::RegenOrigin>(e, regen, static_cast<std::size_t>(regen->id));
+	spawns.ConfirmLink(regen, e);
+	// Do not inspect the actor/component after construction observers ran.
+	return true;
 }
 
 int GetGoToXYTime(entt::entity e)
@@ -2252,19 +2274,7 @@ void DestroyCharacterStatePre(entt::entity character)
 
     if (entityToDestroy != entt::null && g_registry.valid(entityToDestroy))
     {
-        if (const auto* origin = g_registry.try_get<ecs::RegenOrigin>(entityToDestroy))
-        {
-            const entt::entity dungeon = ecs::SocialSystem::GetDungeon(entityToDestroy);
-            if (dungeon != entt::null) {
-                if (DungeonSystem::IsValidRegen(dungeon, origin->regen, origin->id)) {
-                    --origin->regen->count;
-                }
-            }
-            else {
-                --origin->regen->count;
-            }
-            g_registry.remove<ecs::RegenOrigin>(entityToDestroy);
-        }
+        g_registry.remove<ecs::RegenOrigin>(entityToDestroy);
     }
 
     if (ecs::SocialSystem::GetDungeon(character) != entt::null)
@@ -2346,12 +2356,11 @@ void DestroyCharacterStatePre(entt::entity character)
 #ifdef ENABLE_NEW_GYEONGGONG_SKILL
     SkillSystem::StopGyeongGongEvent(character);
 #endif
-    ecs::PlayerRuntime::CancelCharEvent(character, ecs::PlayerRuntime::CharEvent::WarpNPC);
-    ecs::PlayerRuntime::CancelCharEvent(character, ecs::PlayerRuntime::CharEvent::Recovery);
-    ecs::PlayerRuntime::CancelCharEvent(character, ecs::PlayerRuntime::CharEvent::Dead);
+    ecs::warp_trigger::Stop(character);
+    ecs::actor_lifetime::Stop(character);
+    ecs::character_timers::CancelAll(character);
     ecs::PlayerRuntime::CancelCharEvent(character, ecs::PlayerRuntime::CharEvent::Save);
     ecs::PlayerRuntime::CancelCharEvent(character, ecs::PlayerRuntime::CharEvent::Timed);
-    ecs::PlayerRuntime::CancelCharEvent(character, ecs::PlayerRuntime::CharEvent::Stun);
     ecs::PlayerRuntime::CancelCharEvent(character, ecs::PlayerRuntime::CharEvent::Fishing);
     AffectSystem::CancelDamageEvents(character);
     ecs::SocialSystem::CancelPartyRequest(character);
@@ -2360,7 +2369,6 @@ void DestroyCharacterStatePre(entt::entity character)
     ActivitySystem::StopFishing(character);
 #endif
 
-    ecs::PlayerRuntime::CancelCharEvent(character, ecs::PlayerRuntime::CharEvent::Mining);
 #ifdef ENABLE_BLOCK_MULTIFARM
     ecs::PlayerRuntime::CancelCharEvent(character, ecs::PlayerRuntime::CharEvent::Drop);
 #endif
@@ -2368,7 +2376,6 @@ void DestroyCharacterStatePre(entt::entity character)
     SkillSystem::CancelAllMobSkillEvents(character);
     AffectSystem::ClearAffect(character, false);
 
-    ecs::PlayerRuntime::CancelCharEvent(character, ecs::PlayerRuntime::CharEvent::DestroyWhenIdle);
 
 
 
@@ -2377,8 +2384,8 @@ void DestroyCharacterStatePre(entt::entity character)
 void DestroyCharacterStatePost(entt::entity character)
 {
     const entt::entity e = character;
-    if (ecs::PlayerRuntime::GetSectree(e))
-        ecs::PlayerRuntime::GetSectree(e)->RemoveEntity(e);
+    if (ecs::SpatialService::Owner(g_registry, e))
+        ecs::RemoveFromSector(g_registry, e);
     if (e != entt::null && g_registry.valid(e))
     {
         g_registry.remove<ecs::SectorPlacement>(e);
@@ -2620,12 +2627,12 @@ void ecs::PlayerRuntime::SetProto(entt::entity e, const CMob* pkMob)
 
     if (ecs::PlayerRuntime::IsWarp(e) || ecs::PlayerRuntime::IsGoto(e))
     {
-        ecs::MovementSystem::StartWarpNPCEvent(e);
+        ecs::warp_trigger::Start(e);
     }
 
     CHARACTER_MANAGER::instance().RegisterRaceNumMap(e);
 
-    ecs::PlayerRuntime::StartOreDespawnEvent(e);
+    ecs::actor_lifetime::StartOre(e);
 }
 
 const CMob* ecs::PlayerRuntime::GetProto(entt::entity e)
@@ -2722,9 +2729,7 @@ void ecs::PlayerRuntime::RestartAtSamePos(entt::entity e)
     if (self == entt::null || !g_registry.valid(self))
         return;
 
-    // The ECS ViewMap, not m_map_view: this is a CHARACTER, and the legacy map
-    // stopped being maintained for characters when D.6 disabled the polling in
-    // UpdateSectree, so this walk was reading whatever it was frozen with.
+    // Read the character's authoritative ECS visibility graph.
     //
     // Unlike ViewReencode this keeps BOTH packet directions. Fixup-5 dropped
     // the peer direction there because a moving character's animation was
@@ -2792,9 +2797,9 @@ bool ecs::MovementSystem::SwitchChannel(entt::entity e, int32_t newAddr, uint16_
     ecs::MovementSystem::Stop(e);
     ecs::SessionSystem::Save(e);
 
-    if (ecs::PlayerRuntime::GetSectree(e))
+    if (ecs::SpatialService::Owner(g_registry, e))
     {
-        ecs::PlayerRuntime::GetSectree(e)->RemoveEntity(e);
+        ecs::RemoveFromSector(g_registry, e);
         if (e != entt::null && g_registry.valid(e))
         {
             g_registry.remove<ecs::SectorPlacement>(e);
@@ -2825,7 +2830,7 @@ bool ecs::MovementSystem::SwitchChannel(entt::entity e, int32_t newAddr, uint16_
     return true;
 }
 
-EVENTINFO(switch_channel_info)
+struct switch_channel_info : ecs::timers::Data
 {
     entt::entity ch { entt::null };
     int secs;
@@ -2840,9 +2845,9 @@ EVENTINFO(switch_channel_info)
     }
 };
 
-EVENTFUNC(switch_channel)
+int32_t switch_channel(ecs::timers::Context event, int32_t processing_time)
 {
-    switch_channel_info* info = dynamic_cast<switch_channel_info*>(event->info);
+    switch_channel_info* info = dynamic_cast<switch_channel_info*>(event.Info());
     if (!info)
     {
         LOG_ERROR("No switch channel event info!");
@@ -2856,7 +2861,7 @@ EVENTFUNC(switch_channel)
     }
 	const entt::entity character = info->ch;
 
-    if (ecs::PlayerRuntime::GetCharEvent(character, ecs::PlayerRuntime::CharEvent::Timed) != event)
+    if (!ecs::timers::Valid(event.handle) || ecs::PlayerRuntime::GetCharEvent(character, ecs::PlayerRuntime::CharEvent::Timed) != event.handle)
         return 0;
 
     if (!ecs::PlayerRuntime::GetDesc(character))
@@ -2872,6 +2877,7 @@ EVENTFUNC(switch_channel)
     }
 
     ecs::PlayerRuntime::SetCharEvent(character, ecs::PlayerRuntime::CharEvent::Timed, nullptr);
+    if (!ecs::IsCharacter(character) || ecs::PlayerRuntime::GetCharEvent(character, ecs::PlayerRuntime::CharEvent::Timed)) return 0;
     ecs::MovementSystem::SwitchChannel(character, info->newAddr, info->newPort);
     return 0;
 }
@@ -2884,14 +2890,14 @@ bool ecs::MovementSystem::StartChannelSwitch(entt::entity e, int32_t newAddr, ui
     if (ecs::PlayerRuntime::IsHack(e, false, true, 10))
         return false;
 
-    switch_channel_info* info = AllocEventInfo<switch_channel_info>();
+    auto info = ecs::timers::MakeData<switch_channel_info>();
     info->ch = e;
     info->secs = ecs::PlayerRuntime::CanWarp(e) && ecs::PlayerRuntime::GetPosition(e) != POS_FIGHTING ? 3 : 10;
     info->newAddr = newAddr;
     info->newPort = newPort;
 
     ecs::PlayerRuntime::SetCharEvent(e, ecs::PlayerRuntime::CharEvent::Timed,
-        event_create(switch_channel, info, 1));
+        ecs::timers::Schedule(switch_channel, std::move(info), 1));
     return true;
 }
 #endif
@@ -2936,7 +2942,8 @@ namespace ecs::PlayerRuntime {
 // clear its own slot and said so in a comment.
 void BlockProcessed(entt::entity e)
 {
-    if (!GetCharEvent(e, CharEvent::Drop))
+    const auto expected = GetCharEvent(e, CharEvent::Drop);
+    if (!expected)
     {
         LOG_ERROR("<drop_event> process failed, event is null.");
         return;
@@ -2945,7 +2952,7 @@ void BlockProcessed(entt::entity e)
 #ifdef TEXTS_IMPROVEMENT
     ecs::ChatSystem::SendNew(e, CHAT_TYPE_INFO, 42, "");
 #endif
-    CancelCharEvent(e, CharEvent::Drop);
+    if (ecs::IsCharacter(e) && GetCharEvent(e, CharEvent::Drop) == expected) CancelCharEvent(e, CharEvent::Drop);
     LOG_INFO("<drop_event> processed.");
 }
 
@@ -2972,11 +2979,11 @@ void StartDropStatusChange(entt::entity e, bool drop)
         return;
     }
 
-    drop_event_info* info = AllocEventInfo<drop_event_info>();
+    auto info = ecs::timers::MakeData<drop_event_info>();
     info->ch = e;
     info->time = get_global_time() + 5;
     info->drop = drop;
-    SetCharEvent(e, CharEvent::Drop, event_create(drop_event, info, PASSES_PER_SEC(1)));
+    SetCharEvent(e, CharEvent::Drop, ecs::timers::Schedule(drop_event, std::move(info), PASSES_PER_SEC(1)));
 #ifdef TEXTS_IMPROVEMENT
     ecs::ChatSystem::SendNew(e, CHAT_TYPE_INFO, 43, "%d", 5);
 #endif
@@ -3030,15 +3037,16 @@ void SetDropStatus(entt::entity e)
 
 } // namespace ecs::PlayerRuntime
 
-EVENTFUNC(drop_event)
+int32_t drop_event(ecs::timers::Context event, int32_t processing_time)
 {
-    drop_event_info* info = dynamic_cast<drop_event_info*>(event->info);
+    drop_event_info* info = dynamic_cast<drop_event_info*>(event.Info());
     if (!info) {
         LOG_ERROR("<drop_event> event is null.");
         return 0;
     }
 
-    if (!ecs::IsCharacter(info->ch)) {
+    if (!ecs::timers::Valid(event.handle) || !ecs::IsCharacter(info->ch) ||
+        ecs::PlayerRuntime::GetCharEvent(info->ch, ecs::PlayerRuntime::CharEvent::Drop) != event.handle) {
         LOG_ERROR("<drop_event> ch is null.");
         return 0;
     }
@@ -3050,10 +3058,14 @@ EVENTFUNC(drop_event)
         return 0;
     }
 
+    const auto current = [&] { return ecs::timers::Valid(event.handle) && ecs::IsCharacter(character) &&
+        ecs::PlayerRuntime::GetCharEvent(character, ecs::PlayerRuntime::CharEvent::Drop) == event.handle && ecs::PlayerRuntime::GetDesc(character) == d; };
+    if (!current()) return 0;
     time_t diff = info->time - get_global_time();
     if (diff > 0) {
 #ifdef TEXTS_IMPROVEMENT
         ecs::ChatSystem::SendNew(character, CHAT_TYPE_INFO, 43, "%lld", static_cast<long long>(diff));
+        if (!current()) return 0;
 #endif
     }
     else {
@@ -3070,6 +3082,7 @@ EVENTFUNC(drop_event)
                     already = true;
 #ifdef TEXTS_IMPROVEMENT
                     ecs::ChatSystem::SendNew(character, CHAT_TYPE_INFO, 38, "");
+                    if (!current()) return 0;
 #endif
                 }
                 else {
@@ -3086,13 +3099,17 @@ EVENTFUNC(drop_event)
                         already = true;
 #ifdef TEXTS_IMPROVEMENT
                         ecs::ChatSystem::SendNew(character, CHAT_TYPE_INFO, 37, "");
+                        if (!current()) return 0;
 #endif
                     }
                     else {
                         AffectSystem::RemoveAffect(character, AFFECT_DROP_BLOCK);
+                        if (!current()) return 0;
                         AffectSystem::AddAffect(character, AFFECT_DROP_UNBLOCK, APPLY_NONE, 0, 0, 31536000, 0, true, false);
+                        if (!current()) return 0;
 #ifdef TEXTS_IMPROVEMENT
                         ecs::ChatSystem::SendNew(character, CHAT_TYPE_INFO, 40, "");
+                        if (!current()) return 0;
 #endif
                     }
                 }
@@ -3102,13 +3119,17 @@ EVENTFUNC(drop_event)
                     already = true;
 #ifdef TEXTS_IMPROVEMENT
                     ecs::ChatSystem::SendNew(character, CHAT_TYPE_INFO, 39, "");
+                    if (!current()) return 0;
 #endif
                 }
                 else {
                     AffectSystem::RemoveAffect(character, AFFECT_DROP_UNBLOCK);
+                    if (!current()) return 0;
                     AffectSystem::AddAffect(character, AFFECT_DROP_BLOCK, APPLY_NONE, 0, 0, 31536000, 0, true, false);
+                    if (!current()) return 0;
 #ifdef TEXTS_IMPROVEMENT
                     ecs::ChatSystem::SendNew(character, CHAT_TYPE_INFO, 41, "");
+                    if (!current()) return 0;
 #endif
                 }
             }

@@ -1,4 +1,7 @@
 #include "stdafx.h"
+#include "DungeonArrival.hpp"
+#include "../ecs/services/MapLocationService.hpp"
+#include "../world/MapAtlas.hpp"
 #include "../pet/AccountCollectionSystem.hpp"
 #include "character_selection.h"
 #include <common/character_creation.h>
@@ -8,6 +11,8 @@
 #include "../ecs/systems/AffectSystem.hpp"
 #include "../ecs/systems/SocialSystem.hpp"
 #include "../ecs/systems/QuestSystem.hpp"
+#include "../dungeon/DungeonUiEvents.hpp"
+#include "../ecs/map/MapIndex.hpp"
 #include "../ecs/systems/PointSystem.hpp"
 #include "../ecs/systems/MountSystem.hpp"
 #include "../ecs/systems/MovementSystem.hpp"
@@ -591,36 +596,49 @@ void CInputLogin::CharacterDelete(LPDESC d, const char* data)
 	db_clientdesc->DBPacket(HEADER_GD_PLAYER_DELETE, d->GetHandle(), &player_delete_packet, sizeof(TPlayerDeletePacket));
 }
 
+static void FinishEntergame(LPDESC d, entt::entity ch);
+
 void CInputLogin::Entergame(LPDESC d, const char* data)
 {
 	const entt::entity ch = d->GetEntity();
 
-	if (!ecs::IsCharacter(ch))
+	if (!ecs::IsCharacter(ch) || !d->IsPhase(PHASE_LOADING))
 	{
 		d->SetPhase(PHASE_CLOSE);
 		return;
 	}
+
+	if (dungeon_arrival::WaitForLoginState(ch, [this, ch, d] {
+		if (ecs::PlayerRuntime::GetDesc(ch) == d && d->IsPhase(PHASE_LOADING))
+			Entergame(d, nullptr);
+	})) return;
 
 	PIXEL_POSITION pos;
 	pos.x = ecs::PlayerRuntime::GetX(ch);
 	pos.y = ecs::PlayerRuntime::GetY(ch);
 	pos.z = ecs::PlayerRuntime::GetZ(ch);
 
-	if (!SECTREE_MANAGER::instance().GetMovablePosition(ecs::PlayerRuntime::GetMapIndex(ch), pos.x, pos.y, pos))
+	if (!ecs::map_location::FindMovable(ecs::PlayerRuntime::GetMapIndex(ch), pos.x, pos.y, pos))
 	{
 		PIXEL_POSITION pos2;
-		SECTREE_MANAGER::instance().GetRecallPositionByEmpire(ecs::PlayerRuntime::GetMapIndex(ch), ecs::PlayerRuntime::GetEmpire(ch), pos2);
+		ecs::MapWorld::instance().MapRuntime().Metadata().Recall(ecs::PlayerRuntime::GetMapIndex(ch), ecs::PlayerRuntime::GetEmpire(ch), pos2);
 
 		LOG_ERROR("!GetMovablePosition (name {} {}x{} map {} changed to {}x{})", ecs::PlayerRuntime::GetName(ch).data(), pos.x, pos.y, ecs::PlayerRuntime::GetMapIndex(ch), pos2.x, pos2.y);
 		pos = pos2;
 	}
 
-	CGuildManager::instance().LoginMember(ch);
+	const auto map = ecs::PlayerRuntime::GetMapIndex(ch);
+	dungeon_arrival::Place(ch, map,
+		[ch, map, pos] { return ecs::MovementSystem::Show(ch, map, pos.x, pos.y, pos.z); },
+		[d, ch] { FinishEntergame(d, ch); });
+}
 
-	// ?? ? ?
-	ecs::MovementSystem::Show(ch, ecs::PlayerRuntime::GetMapIndex(ch), pos.x, pos.y, pos.z);
+static void FinishEntergame(LPDESC d, entt::entity ch)
+{
+	CGuildManager::instance().LoginMember(ch);
 	CombatSystem::ReviveInvisible(ch, 5);
-	d->SetPhase(PHASE_GAME);
+	if (!d->IsPhase(PHASE_GAME))
+		d->SetPhase(PHASE_GAME);
 	// Inventory/recall can spawn followers during PHASE_LOADING. Publish the
 	// current scene again after GAME so a loading client's discarded inserts do
 	// not leave stationary mounts/pets invisible until they leave view range.
@@ -628,9 +646,9 @@ void CInputLogin::Entergame(LPDESC d, const char* data)
 	ecs::ViewSystem::ViewReencode(ch);
 	SendTypedInventory(ch); // the typed load may have finished during loading
 	AccountCollectionSystem::Request(ch);
-	SECTREE_MANAGER::instance().SendNPCPosition(ch);
+	ecs::map::PublishNpcAtlas(ecs::MapWorld::instance().MapRuntime().Metadata(), ch);
 #ifdef ENABLE_ATLAS_BOSS
-	SECTREE_MANAGER::instance().SendBossPosition(ch);
+	ecs::map::PublishBossAtlas(ecs::MapWorld::instance().MapRuntime().Metadata(), ch);
 #endif
 #ifdef ENABLE_CPP_DUNGEON_RAZOR93
 
@@ -693,6 +711,9 @@ void CInputLogin::Entergame(LPDESC d, const char* data)
 	MessengerManager::instance().Login(ecs::PlayerRuntime::GetName(ch).data());
 
 	CPartyManager::instance().SetParty(ch);
+	const auto dungeonIndex = ecs::PlayerRuntime::GetMapIndex(ch);
+	if (ecs::map::IsPrivateIndex(dungeonIndex))
+		DungeonUi::Events::Arrive(ch, ecs::MapWorld::instance().MapRuntime().Find(dungeonIndex));
 	CGuildManager::instance().SendGuildWar(d->GetEntity());
 
 	building::CManager::instance().SendLandList(d, ecs::PlayerRuntime::GetMapIndex(ch));
@@ -900,7 +921,7 @@ void CInputLogin::Entergame(LPDESC d, const char* data)
 	ecs::ChatSystem::Send(ch, CHAT_TYPE_COMMAND, "equipview %lld", static_cast<long long>(ecs::QuestSystem::GetFlag(ch, BLOCK_EQUIPMENT_)));
 #endif
 #ifdef BLOCK_RIDING_INSIDE_WAR
-	if (ecs::SocialSystem::GetWarMap(ch)) {
+	if (ecs::SocialSystem::GetWarMap(ch) != entt::null) {
 		const entt::entity rider = ch;
 		if (MountSystem::IsHorseRiding(rider)) {
 			MountSystem::StopRiding(rider);
@@ -990,7 +1011,7 @@ int CInputLogin::GuildSymbolUpload(LPDESC d, const char* c_pData, uint64_t uiByt
 
 	if (!test_server)
 	{
-		if (!building::CManager::instance().FindLandByGuild(p->guild_id))
+		if (building::CManager::instance().FindLandByGuild(p->guild_id) == entt::null)
 		{
 			LOG_ERROR("GuildSymbolUpload: guild {} does not own land", p->guild_id);
 			d->SetPhase(PHASE_CLOSE);

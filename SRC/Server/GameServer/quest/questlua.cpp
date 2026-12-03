@@ -26,7 +26,7 @@
 #include "affect.h"
 #include "guild.h"
 #include "guild_manager.h"
-#include "sectree_manager.h"
+#include "../ecs/services/MapWorld.hpp"
 #include "../ecs/systems/CombatSystem.hpp"
 
 #undef sys_err
@@ -73,13 +73,6 @@ namespace quest
 		}
 	}
 
-	void FWarpEmpire::operator() (entt::entity character) const
-	{
-		if ((ecs::PlayerRuntime::IsPC(character)) && ecs::PlayerRuntime::GetEmpire(character) == m_bEmpire)
-		{
-			ecs::MovementSystem::WarpSet(character, m_x, m_y, m_lMapIndexTo);
-		}
-	}
 	bool FPartyCheckFlagLt::operator() (entt::entity chEntity) const
 	{
 		if (!(ecs::PlayerRuntime::IsPC(chEntity)))
@@ -259,7 +252,7 @@ namespace quest
 
 		const entt::entity ch = CQuestManager::instance().GetCurrentCharacter();
 
-		LPSECTREE_MAP pMap = SECTREE_MANAGER::instance().GetMap(ecs::PlayerRuntime::GetMapIndex(ch));
+		const ecs::map::Geometry* pMap = ecs::MapWorld::instance().MapRuntime().GeometryOf(ecs::PlayerRuntime::GetMapIndex(ch));
 		if (pMap == nullptr) {
 			return 0;
 		}
@@ -275,8 +268,8 @@ namespace quest
 				float angle = number(0, 999) * M_PI * 2 / 1000;
 				float r = number(0, 999) * radius / 1000;
 
-				int32_t x = local_x + pMap->m_setting.iBaseX + (int32_t)(r * cos(angle));
-				int32_t y = local_y + pMap->m_setting.iBaseY + (int32_t)(r * sin(angle));
+				int32_t x = local_x + pMap->baseX + (int32_t)(r * cos(angle));
+				int32_t y = local_y + pMap->baseY + (int32_t)(r * sin(angle));
 
 				mob = CHARACTER_MANAGER::instance().SpawnMobEntity(mob_vnum, ecs::PlayerRuntime::GetMapIndex(ch), x, y, 0);
 
@@ -331,7 +324,7 @@ namespace quest
 
 		const entt::entity ch = CQuestManager::instance().GetCurrentCharacter();
 
-		LPSECTREE_MAP pMap = SECTREE_MANAGER::instance().GetMap(ecs::PlayerRuntime::GetMapIndex(ch));
+		const ecs::map::Geometry* pMap = ecs::MapWorld::instance().MapRuntime().GeometryOf(ecs::PlayerRuntime::GetMapIndex(ch));
 		if (pMap == nullptr) {
 			lua_pushnumber(L, 0);
 			return 1;
@@ -348,10 +341,10 @@ namespace quest
 				float angle = number(0, 999) * M_PI * 2 / 1000;
 				float r = number(0, 999)*radius/1000;
 
-				int32_t x = local_x + pMap->m_setting.iBaseX + static_cast<int32_t>(r * cos(angle));
-				int32_t y = local_y + pMap->m_setting.iBaseY + static_cast<int32_t>(r * sin(angle));
+				int32_t x = local_x + pMap->baseX + static_cast<int32_t>(r * cos(angle));
+				int32_t y = local_y + pMap->baseY + static_cast<int32_t>(r * sin(angle));
 
-				mob = CHARACTER_MANAGER::instance().SpawnGroup(group_vnum, ecs::PlayerRuntime::GetMapIndex(ch), x, y, x, y, nullptr, bAggressive);
+				mob = CHARACTER_MANAGER::instance().SpawnGroup(group_vnum, ecs::PlayerRuntime::GetMapIndex(ch), x, y, x, y, {}, bAggressive);
 
 				if (mob != entt::null)
 					break;
@@ -840,10 +833,11 @@ namespace quest
 		SendScript();
 	}
 
-	EVENTINFO(confirm_timeout_event_info)
+	struct confirm_timeout_event_info : ecs::timers::Data
 	{
 		uint32_t dwWaitPID;
 		uint32_t dwReplyPID;
+        entt::entity actor{entt::null};
 
 		confirm_timeout_event_info()
 		: dwWaitPID( 0 )
@@ -852,9 +846,9 @@ namespace quest
 		}
 	};
 
-	EVENTFUNC(confirm_timeout_event)
+	int32_t confirm_timeout_event(ecs::timers::Context event, int32_t processing_time)
 	{
-		const auto info = dynamic_cast<confirm_timeout_event_info *>(event->info);
+		const auto info = dynamic_cast<confirm_timeout_event_info *>(event.Info());
 
 		if ( info == nullptr)
 		{
@@ -864,7 +858,7 @@ namespace quest
 
 		const entt::entity chWait = CHARACTER_MANAGER::instance().FindEntityByPID(info->dwWaitPID);
 
-		if (ecs::IsCharacter(chWait))
+		if (ecs::timers::Valid(event.handle) && ecs::IsCharacter(chWait) && chWait == info->actor)
 		{
 			CQuestManager::instance().Confirm(info->dwWaitPID, CONFIRM_TIMEOUT);
 		}
@@ -895,12 +889,13 @@ namespace quest
 		AddScript(os.str());
 		SendScript();
 
-		confirm_timeout_event_info* info = AllocEventInfo<confirm_timeout_event_info>();
+		auto info = ecs::timers::MakeData<confirm_timeout_event_info>();
 
 		info->dwWaitPID = ecs::PlayerRuntime::GetPlayerID(GetCurrentCharacter());
+        info->actor = GetCurrentCharacter();
 		info->dwReplyPID = (ch != entt::null && (ecs::PlayerRuntime::IsPC(chEntity))) ? (ecs::PlayerRuntime::GetPlayerID(chEntity)) : 0;
 
-		event_create(confirm_timeout_event, info, PASSES_PER_SEC(iTimeout));
+		ecs::timers::Schedule(confirm_timeout_event, std::move(info), PASSES_PER_SEC(iTimeout));
 	}
 
 	void CQuestManager::GotoSelectItemState(QuestState& qs)
@@ -927,7 +922,7 @@ namespace quest
 		AddScript("[INPUT]");
 		SendScript();
 
-		//event_create(input_timeout_event, dwEI, PASSES_PER_SEC(iTimeout));
+		//ecs::timers::Schedule(input_timeout_event, dwEI, PASSES_PER_SEC(iTimeout));
 	}
 
 	void CQuestManager::GotoPauseState(QuestState & qs)

@@ -1,4 +1,6 @@
 #include "stdafx.h"
+#include "../benchmark/AISearchExperiment.hpp"
+#include "../ecs/ai/AIRuntime.hpp"
 #include "../social/TypedQuiz.hpp"
 #include "GameConfig.h"
 #include "../dungeon/DungeonUi.hpp"
@@ -26,7 +28,7 @@
 #include "constants.h"
 #include "config.h"
 #include "crash_report.h"
-#include "event.h"
+#include "ecs/services/TimerService.hpp"
 #include <lzo/lzo1x.h>
 #include "packet.h"
 #include "desc_manager.h"
@@ -35,13 +37,17 @@
 #include "char_manager.h"
 #include "mob_manager.h"
 #include "motion.h"
-#include "sectree_manager.h"
+#include "../ecs/services/MapWorld.hpp"
 #include "regen.h"
+#include "../ecs/services/SpawnService.hpp"
+#include "../ecs/services/MapActivityService.hpp"
+#include "../ecs/services/CharacterTimerService.hpp"
 #include "skill.h"
 #include "pvp.h"
 #include "party.h"
 #include "questmanager.h"
 #include "profiler.h"
+#include "../benchmark/CrowdMetrics.hpp"
 #include "lzo_manager.h"
 #include "messenger_manager.h"
 #include "db.h"
@@ -255,7 +261,10 @@ void heartbeat(LPHEART ht, int pulse)
 	uint32_t t;
 
 	t = get_dword_time();
-	num_events_called += event_process(pulse);
+	num_events_called += ecs::timers::Update(pulse);
+    ecs::character_timers::Update(pulse);
+    ecs::UpdateMapActivities(pulse);
+    ecs::UpdateSpawns(pulse);
 	s_dwProfiler[PROF_EVENT] += (get_dword_time() - t);
 
 	t = get_dword_time();
@@ -373,6 +382,18 @@ int main(int argc, char **argv)
 	// event behind, because the async syslog queue dies with the process.
 	InstallCrashReporter();
 
+    if (argc == 3 && std::string(argv[1]) == "--test-map-runtime")
+        return nexoria::benchmark::RunMapRuntimeExperiment(argv[2]);
+
+    if(argc==3 && (std::string(argv[1])=="--benchmark-ai-runtime" || std::string(argv[1])=="--test-ai-runtime"))
+        return nexoria::benchmark::RunAIRuntimeExperiment(argv[2],std::string(argv[1])=="--benchmark-ai-runtime");
+
+    if (argc == 3 && (std::string(argv[1]) == "--benchmark-ai-search" ||
+                      std::string(argv[1]) == "--benchmark-ai-search-mobs" ||
+                      std::string(argv[1]) == "--test-ai-search"))
+        return nexoria::benchmark::RunAISearchExperiment(argv[2], std::string(argv[1]) != "--test-ai-search",
+            std::string(argv[1]) == "--benchmark-ai-search-mobs");
+
     // Run the actual game Lua bindings in preparation mode, without opening
     // sockets, connecting to SQL or applying shared C++ registrations.
     if (argc == 3 && std::string(argv[1]) == "--check-quest-runtime") {
@@ -432,7 +453,7 @@ int main(int argc, char **argv)
 #ifdef __NEW_EVENT_HANDLER__
 	CEventFunctionHandler EventFunctionHandler;
 #endif
-	SECTREE_MANAGER	sectree_manager;
+	ecs::MapWorld	mapWorld;
 	CHARACTER_MANAGER	char_manager;
 	CMobManager		mob_manager;
 	CMotionManager	motion_manager;
@@ -504,12 +525,23 @@ int main(int argc, char **argv)
 	// dispatcher. Skeleton in D.3; D.4 fills in the diff handler.
 	ecs::VisibilitySystem::Init(g_registry);
 
+    ecs::ai_runtime::Configure(gameConfig.server.aiWorkers,gameConfig.server.aiBatch,gameConfig.server.aiScheduler);
+    // ECS encounter sources retain map/actor ownership guards. Retire them
+    // before the local world/managers unwind; workers must finish first.
+    struct RaidShutdownGuard { ~RaidShutdownGuard() { EclipseRaid::Clear(); } } raidShutdown;
+    struct AIShutdownGuard { ~AIShutdownGuard() { ecs::ai_runtime::Shutdown(); } } aiShutdown;
+
+	LOG_INFO("AI runtime: scheduler={}, batch={}, workers={}",gameConfig.server.aiScheduler,gameConfig.server.aiBatch,gameConfig.server.aiWorkers);
+
 	while (!auriga::config::ShutdownRequested() && idle());
+
+    ecs::ai_runtime::Shutdown();
 
 	LOG_INFO("<shutdown> Starting...");
 	g_bShutdown = true;
 	AurigaMissionPass::Flush();
 	g_bNoMoreClient = true;
+	EclipseRaid::Clear();
 
 	LOG_INFO("<shutdown> Destroying CArenaManager...");
 	arena_manager.Destroy();
@@ -738,15 +770,17 @@ void destroy()
 
 	LOG_INFO("<shutdown> regen_free()...");
 	regen_free();
+    ecs::character_timers::Clear();
+    ecs::ClearMapActivities();
 
 	LOG_INFO("<shutdown> Closing acceptors...");
 	DESC_MANAGER::instance().CloseAcceptors();
 
-	LOG_INFO("<shutdown> event_destroy()...");
+	LOG_INFO("<shutdown> ecs::timers::Clear()...");
 	// Cancel ECS-owned affect timers while their queue entries still exist,
 	// including any entities not owned by the legacy character manager.
 	g_registry.clear<ecs::AffectTickState>();
-	event_destroy();
+	ecs::timers::Clear();
 	// thecore_destroy() runs from main's ThecoreShutdownGuard, after the managers.
 }
 
@@ -765,6 +799,7 @@ int idle()
 		return 0;
 
 	assert(passed_pulses > 0);
+	auriga::crowd::Frame crowdFrame(passed_pulses);
 
 	uint32_t t;
 
@@ -776,6 +811,7 @@ int idle()
 	}
 
 	t = get_dword_time();
+	crowdFrame.HeartbeatDone();
 	ecs::UpdateCharacterFrame(g_registry, static_cast<uint32_t>(t), [] {
 		CHARACTER_MANAGER::instance().Update(thecore_heart->pulse);
 	});
@@ -808,7 +844,9 @@ int idle()
 	s_dwProfiler[PROF_CHR_UPDATE] += (get_dword_time() - t);
 
 	t = get_dword_time();
+	crowdFrame.WorldDone();
 	if (!io_loop()) return 0;
+	crowdFrame.IoDone();
 	s_dwProfiler[PROF_IO] += (get_dword_time() - t);
 
 	log_rotate();
@@ -821,7 +859,7 @@ int idle()
 		pt_log("[%3d] event %5d/%-5d idle %-4ld event %-4ld heartbeat %-4ld I/O %-4ld chrUpate %-4ld | WRITE: %-7d | PULSE: %d",
 				process_time_count,
 				num_events_called,
-				event_count(),
+				ecs::timers::Count(),
 				thecore_profiler[PF_IDLE],
 				s_dwProfiler[PROF_EVENT],
 				s_dwProfiler[PROF_HEARTBEAT],

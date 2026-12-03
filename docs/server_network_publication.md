@@ -41,6 +41,29 @@ source or changes its spatial revision. The current range/observer-mode rules in
 `VisibilityService::GetViewersOf` remain authoritative; this work does not switch
 to the diagnostic ViewerMap mirror.
 
+## Transport scheduling
+
+`PeerSession::StartWrite` snapshots only the output-buffer suffix which has
+not yet been submitted. Each snapshot is owned by the I/O queue. The I/O thread
+continues and coalesces queued writes after an asynchronous write completes;
+it does not wait for the next simulation tick to submit the next block.
+
+The game-thread buffer retains submitted bytes until their successful write
+completion is accounted. Existing buffer-capacity checks, byte accounting and
+`FlushOutput` therefore still include in-flight output. `OnBytesWritten`,
+`OnOutput` and disconnect callbacks remain on the game thread. A callback is
+not a peer receipt acknowledgement.
+
+Queued posts, active writes and game completions retain the session through
+the pending-work counters. Closing discards unstarted writes on the I/O thread;
+the active write keeps its own bytes alive until cancellation completes.
+Connectors must finish retiring the old generation before resetting or
+reconnecting. `PeerSessionWriteTests` exercises TCP and TLS bursts while the
+game completion pump is paused, callback-driven writes, byte order, close/error
+paths and reuse after pending work retires. Its `--benchmark` mode measures
+loopback delivery with a 40 ms game completion cadence; this does not measure
+input dispatch, simulation or rendering latency.
+
 ## Verification boundary
 
 `EntityNetworkDispatchTests` captures real packet builders and recipient

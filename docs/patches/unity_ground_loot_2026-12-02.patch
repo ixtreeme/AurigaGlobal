@@ -1,0 +1,185 @@
+--- a/Assets/Metin2/Editor/Metin2MapRuntimeLiveValidator.cs
++++ b/Assets/Metin2/Editor/Metin2MapRuntimeLiveValidator.cs
+@@ -33,6 +33,10 @@
+             public bool WavesRequired;
+             public bool WarpTriggersRequired;
+             public bool ActorLifetimesRequired;
++            public bool GroundLootRequired;
++            public ushort GroundCategory, OwnedGroundCategory;
++            public uint GroundLocal, OwnedGroundLocal;
++            public int GroundNpcVnum;
+             public int LifetimeLeaderVnum, LifetimeIdleVnum, LifetimeOreVnum, LifetimeFireVnum;
+             public ushort LifetimeFireCategory;
+             public uint LifetimeFireLocal;
+@@ -56,6 +60,9 @@
+             public int NpcGotoTriggers, NpcWarpTriggers, NpcWarpReturns;
+             public int LifetimeIdleDeletes, LifetimeOreDeletes, LifetimeFireDeletes, LifetimeItemUses;
+             public double LifetimeIdleMs, LifetimeOreMs, LifetimeFireMs;
++            public int GroundClaimRefusals, GroundClaimClears, GroundPickups, GroundOwnedDrops, GroundExpiryDeletes;
++            public double GroundClaimMs, GroundExpiryMs, GroundOwnedExpiryMs;
++            public ulong GroundOwnedItemId;
+             public double NpcGotoMs, NpcWarpMs;
+             public int QuestTargetCreates, QuestTargetUpdates, QuestTargetDeletes, QuestTargetArrivals, QuestTargetClicks, QuestTargetDeaths, QuestTargetReplacements;
+             public int PrivateMapCreations, PrivateMapWarps;
+@@ -112,7 +119,7 @@
+                 for (int i = 0; i < 2; ++i)
+                     Check(config.Accounts[i].Login == "codexnet" + config.Token + i, "Dedicated account required");
+                 Check(Application.unityVersion == "6000.3.27f1", "Pinned Unity Editor required");
+-                using var deadline = new CancellationTokenSource(TimeSpan.FromMinutes(config.ActorLifetimesRequired ? 20 : 4));
++                using var deadline = new CancellationTokenSource(TimeSpan.FromMinutes(config.ActorLifetimesRequired ? 20 : config.GroundLootRequired ? 8 : 4));
+                 var token = deadline.Token;
+                 using var actor = new Client { Account = config.Accounts[0] };
+                 using var observer = new Client { Account = config.Accounts[1] };
+@@ -123,6 +130,8 @@
+                     "Observer is outside the movement fixture");
+                 await Task.Delay(1000, token);
+                 Stage("two independent sessions entered");
++                if (config.GroundLootRequired)
++                    await VerifyGroundLoot(actor, observer, token);
+                 if (config.ActorLifetimesRequired)
+                     await VerifyActorLifetimes(actor, observer, token);
+                 if (config.WarpTriggersRequired)
+@@ -221,6 +230,143 @@
+                     File.WriteAllText(Path.Combine(config.OutputRoot, "result.json"), JsonUtility.ToJson(proof, true));
+                 EditorApplication.Exit(exit);
+             }
++        }
++        sealed class GroundCapture : IDisposable
++        {
++            public readonly GameObject Root = new GameObject("OwnedGroundLootCapture");
++            public readonly Metin2GameRuntime Runtime;
++            public readonly Metin2TypedInventoryState Inventory = new Metin2TypedInventoryState();
++            public readonly Dictionary<uint,Metin2GamePacketCodec.TypedGroundItem> Visible = new Dictionary<uint,Metin2GamePacketCodec.TypedGroundItem>();
++            public readonly Dictionary<uint,string> Owners = new Dictionary<uint,string>();
++            public readonly Dictionary<uint,int> Deletes = new Dictionary<uint,int>();
++            public readonly Dictionary<uint,long> FirstAdd = new Dictionary<uint,long>(), LastDelete = new Dictionary<uint,long>(), ClaimClear = new Dictionary<uint,long>();
++            public uint Npc;
++            public int Refusals;
++            public GroundCapture()
++            {
++                Runtime=Root.AddComponent<Metin2GameRuntime>();
++                Runtime.Initialize(null,null,Root.AddComponent<Metin2GroundItemWorld>());
++                Runtime.TypedInventoryReceived+=Inventory.Apply;
++            }
++            public void Dispose() => UnityEngine.Object.DestroyImmediate(Root);
++        }
++        static ulong GroundUnits(GroundCapture capture,ushort category,uint local)
++        {
++            ulong count=0;
++            if(capture.Inventory.Snapshot!=null)
++                foreach(var item in capture.Inventory.Snapshot.Items)
++                    if(item.StorageKind==1 && item.Key.Category==category && item.Key.Local==local)count+=item.Count;
++            return count;
++        }
++        static uint GroundVid(GroundCapture capture,ushort category,uint local,uint count)
++        {
++            foreach(var pair in capture.Visible)
++                if(pair.Value.Category==category && pair.Value.LocalId==local && pair.Value.Count==count)return pair.Key;
++            return 0;
++        }
++        static int GroundDeletes(GroundCapture capture,uint vid) => capture.Deletes.TryGetValue(vid,out int count)?count:0;
++        static async Task CaptureGround(Client client,GroundCapture capture,Stopwatch clock,CancellationToken token)
++        {
++            try
++            {
++                while(!token.IsCancellationRequested)
++                {
++                    var packet=await client.Game.ReceiveGamePacketAsync(token);
++                    if(packet[0]==225 || packet[0]==226 || packet[0]==27 || packet[0]==31)
++                        Check(capture.Runtime.DispatchPacket(packet),"Production ground/inventory dispatch rejected a frame");
++                    if(packet[0]==226)
++                    {
++                        var add=Metin2GamePacketCodec.ReadTypedGroundItem(packet);
++                        capture.Visible[add.Vid]=add;
++                        if(!capture.FirstAdd.ContainsKey(add.Vid))capture.FirstAdd[add.Vid]=clock.ElapsedMilliseconds;
++                        Stage("ground add vid="+add.Vid+" key="+add.Category+":"+add.LocalId+" count="+add.Count+" client="+client.Account.Login);
++                    }
++                    else if(packet[0]==27)
++                    {
++                        uint vid=Metin2GamePacketCodec.ReadGroundItemDelete(packet);
++                        capture.Deletes[vid]=GroundDeletes(capture,vid)+1;
++                        if(capture.Visible.Remove(vid))capture.LastDelete[vid]=clock.ElapsedMilliseconds;
++                    }
++                    else if(packet[0]==31)
++                    {
++                        var owner=Metin2GamePacketCodec.ReadGroundItemOwnership(packet);
++                        capture.Owners[owner.Vid]=owner.Name;
++                        if(string.IsNullOrEmpty(owner.Name))capture.ClaimClear[owner.Vid]=clock.ElapsedMilliseconds;
++                    }
++                    else if(packet[0]==1)
++                    {
++                        var actor=Metin2GamePacketCodec.ReadEntityAdd(packet);
++                        if(actor.Race==config.GroundNpcVnum)capture.Npc=actor.Vid;
++                    }
++                    else if(packet[0]==4 && Metin2GamePacketCodec.ReadChat(packet).Text.Contains("zsákmány még nem a tiéd"))
++                        ++capture.Refusals;
++                }
++            }
++            catch(OperationCanceledException) when(token.IsCancellationRequested) { }
++        }
++        static async Task<double> WaitGroundExpiry(GroundCapture a,GroundCapture b,uint vid,int deletedA,int deletedB,Stopwatch clock,Task ar,Task br,CancellationToken token)
++        {
++            long born=Math.Min(a.FirstAdd[vid],b.FirstAdd[vid]);
++            using var timeout=CancellationTokenSource.CreateLinkedTokenSource(token);
++            timeout.CancelAfter((int)Math.Max(1,born+330000-clock.ElapsedMilliseconds));
++            await WaitSpawn(()=>GroundDeletes(a,vid)>deletedA && GroundDeletes(b,vid)>deletedB && !a.Visible.ContainsKey(vid) && !b.Visible.ContainsKey(vid),ar,br,timeout.Token);
++            Check(Math.Min(a.LastDelete[vid],b.LastDelete[vid])-born>=298000,"Ground loot expired before its original five-minute lifetime");
++            return Math.Max(a.LastDelete[vid],b.LastDelete[vid])-born;
++        }
++        static async Task VerifyGroundLoot(Client actor,Client observer,CancellationToken token)
++        {
++            using var readers=CancellationTokenSource.CreateLinkedTokenSource(token);
++            using var a=new GroundCapture();using var b=new GroundCapture();var clock=Stopwatch.StartNew();
++            var ar=CaptureGround(actor,a,clock,readers.Token);var br=CaptureGround(observer,b,clock,readers.Token);
++            try
++            {
++                using var setup=CancellationTokenSource.CreateLinkedTokenSource(token);setup.CancelAfter(TimeSpan.FromSeconds(60));
++                await WaitSpawn(()=>a.Npc!=0 && a.Npc==b.Npc && a.Inventory.Snapshot!=null && b.Inventory.Snapshot!=null,ar,br,setup.Token);
++                ulong beforeA=GroundUnits(a,config.GroundCategory,config.GroundLocal),beforeB=GroundUnits(b,config.GroundCategory,config.GroundLocal);
++                Check(GroundUnits(a,config.OwnedGroundCategory,config.OwnedGroundLocal)==0 && GroundUnits(b,config.OwnedGroundCategory,config.OwnedGroundLocal)==0,"Dedicated owned item key must start empty");
++                await actor.Game.SendNpcClickAsync(a.Npc,setup.Token);
++                await WaitSpawn(()=>GroundVid(a,config.GroundCategory,config.GroundLocal,3)!=0 && GroundVid(a,config.GroundCategory,config.GroundLocal,3)==GroundVid(b,config.GroundCategory,config.GroundLocal,3) && GroundVid(a,config.GroundCategory,config.GroundLocal,5)!=0 && GroundVid(a,config.GroundCategory,config.GroundLocal,5)==GroundVid(b,config.GroundCategory,config.GroundLocal,5),ar,br,setup.Token);
++                uint claimed=GroundVid(a,config.GroundCategory,config.GroundLocal,3),expiry=GroundVid(a,config.GroundCategory,config.GroundLocal,5);
++                await WaitSpawn(()=>a.Owners.TryGetValue(claimed,out string ao)&&ao==actor.Account.Name && b.Owners.TryGetValue(claimed,out string bo)&&bo==actor.Account.Name,ar,br,setup.Token);
++                int refusal=b.Refusals;
++                await observer.Game.SendItemPickupAsync(claimed,setup.Token);
++                await WaitSpawn(()=>b.Refusals>refusal,ar,br,setup.Token);
++                Check(GroundUnits(b,config.GroundCategory,config.GroundLocal)==beforeB && a.Visible.ContainsKey(claimed)&&b.Visible.ContainsKey(claimed),"Stranger took claimed loot");
++                ++proof.GroundClaimRefusals;
++                await WaitSpawn(()=>a.ClaimClear.ContainsKey(claimed)&&b.ClaimClear.ContainsKey(claimed),ar,br,setup.Token);
++                long born=Math.Min(a.FirstAdd[claimed],b.FirstAdd[claimed]);
++                Check(Math.Min(a.ClaimClear[claimed],b.ClaimClear[claimed])-born>=8000,"Quest claim cleared before its original ten seconds");
++                proof.GroundClaimMs=Math.Max(a.ClaimClear[claimed],b.ClaimClear[claimed])-born;proof.GroundClaimClears=2;
++                await observer.Game.SendItemPickupAsync(claimed,setup.Token);
++                await WaitSpawn(()=>GroundUnits(b,config.GroundCategory,config.GroundLocal)==beforeB+3 && !a.Visible.ContainsKey(claimed)&&!b.Visible.ContainsKey(claimed),ar,br,setup.Token);
++                Check(GroundUnits(a,config.GroundCategory,config.GroundLocal)==beforeA,"Lapsed-claim pickup credited the previous claimant");
++                ++proof.GroundPickups;
++                Stage("ground stranger refusal, natural claim clear and SQL-backed pickup verified ms="+proof.GroundClaimMs);
++                await actor.Game.SendChatAsync(0,"/typed_give "+config.OwnedGroundCategory+" "+config.OwnedGroundLocal+" 1",setup.Token);
++                await WaitSpawn(()=>GroundUnits(a,config.OwnedGroundCategory,config.OwnedGroundLocal)==1,ar,br,setup.Token);
++                ulong owned=0;
++                foreach(var item in a.Inventory.Snapshot.Items)
++                    if(item.Key.Category==config.OwnedGroundCategory && item.Key.Local==config.OwnedGroundLocal && item.StorageKind==1)owned=item.Id;
++                Check(owned!=0,"Granted owned item has no concrete identity");proof.GroundOwnedItemId=owned;
++                await actor.Game.SendTypedItemDropAsync(owned,0,setup.Token);
++                await WaitSpawn(()=>GroundUnits(a,config.OwnedGroundCategory,config.OwnedGroundLocal)==0 && GroundVid(a,config.OwnedGroundCategory,config.OwnedGroundLocal,1)!=0 && GroundVid(a,config.OwnedGroundCategory,config.OwnedGroundLocal,1)==GroundVid(b,config.OwnedGroundCategory,config.OwnedGroundLocal,1),ar,br,setup.Token);
++                ++proof.GroundOwnedDrops;
++                uint dropped=GroundVid(a,config.OwnedGroundCategory,config.OwnedGroundLocal,1);
++                await observer.Game.SendItemPickupAsync(dropped,setup.Token);
++                await WaitSpawn(()=>b.Inventory.Find(owned)?.StorageKind==1 && !a.Visible.ContainsKey(dropped)&&!b.Visible.ContainsKey(dropped),ar,br,setup.Token);
++                Check(GroundUnits(b,config.OwnedGroundCategory,config.OwnedGroundLocal)==1,"Owned cross-player pickup lost item units");++proof.GroundPickups;
++                await observer.Game.SendTypedItemDropAsync(owned,0,setup.Token);
++                await WaitSpawn(()=>GroundUnits(b,config.OwnedGroundCategory,config.OwnedGroundLocal)==0 && GroundVid(a,config.OwnedGroundCategory,config.OwnedGroundLocal,1)!=0 && GroundVid(a,config.OwnedGroundCategory,config.OwnedGroundLocal,1)==GroundVid(b,config.OwnedGroundCategory,config.OwnedGroundLocal,1),ar,br,setup.Token);
++                ++proof.GroundOwnedDrops;
++                uint ownedExpiry=GroundVid(a,config.OwnedGroundCategory,config.OwnedGroundLocal,1);
++                Check(ownedExpiry!=dropped,"Successive owned drops reused a ground VID");
++                int ea=GroundDeletes(a,expiry),eb=GroundDeletes(b,expiry),oa=GroundDeletes(a,ownedExpiry),ob=GroundDeletes(b,ownedExpiry);
++                proof.GroundExpiryMs=await WaitGroundExpiry(a,b,expiry,ea,eb,clock,ar,br,token);
++                proof.GroundOwnedExpiryMs=await WaitGroundExpiry(a,b,ownedExpiry,oa,ob,clock,ar,br,token);proof.GroundExpiryDeletes=4;
++                Check(GroundUnits(a,config.OwnedGroundCategory,config.OwnedGroundLocal)==0 && GroundUnits(b,config.OwnedGroundCategory,config.OwnedGroundLocal)==0,"Expired owned item reappeared in an inventory");
++                Stage("natural memory and SQL-owned ground expiry verified ms="+proof.GroundExpiryMs+","+proof.GroundOwnedExpiryMs+" item="+owned);
++            }
++            finally {readers.Cancel();await Task.WhenAll(ar,br);}
+         }
+         sealed class LifetimeCapture : IDisposable
+         {

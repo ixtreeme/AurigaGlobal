@@ -568,7 +568,8 @@ OperationResult MissionRuntime::Dispatch(const GameplayEvent &event, Timestamp n
         return Result(ResultCode::WrongOwner);
     if (!event.id.stream || !event.id.sequence || !event.amount || event.occurredAt < 0 ||
         event.occurredAt > now || !IsIdentifier(event.subject) || event.kind < EventKind::MobKilled ||
-        event.kind > EventKind::EscortCompleted ||
+        event.kind > EventKind::DungeonCompleted ||
+        (event.kind == EventKind::DungeonCompleted && (event.amount != 1 || !IsDungeonCompletionSubject(event.subject))) ||
         (event.kind == EventKind::DialogueChoiceCommitted ? (!IsIdentifier(event.choice) || event.amount != 1)
                                                           : !event.choice.empty()))
         return Result(ResultCode::InvalidInput);

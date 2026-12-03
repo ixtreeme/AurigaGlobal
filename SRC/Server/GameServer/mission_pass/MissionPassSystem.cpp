@@ -5,6 +5,8 @@
 #include <item/TypedItemDetails.hpp>
 #include "MissionPassState.hpp"
 #include "MissionPassEvents.hpp"
+#include "DungeonRunState.hpp"
+#include "../ecs/services/MapWorld.hpp"
 #include "../core/JsonFile.h"
 #include "../core/locale_service.h"
 #include "../core/utils.h"
@@ -45,12 +47,6 @@ struct Account {
     std::deque<std::pair<uint32_t,uint32_t>> claims;
 };
 std::map<uint32_t,Account> accounts;
-struct Run {
-    std::set<uint32_t> participants;
-    std::map<uint32_t,uint32_t> guilds;
-    bool completed=false;
-};
-std::map<int32_t,Run> runs;
 uint64_t serial=0;
 std::string contractHash;
 const std::string boot=std::to_string(std::chrono::high_resolution_clock::now().time_since_epoch().count())+"_"+std::to_string(std::random_device{}());
@@ -223,14 +219,22 @@ void OnKill(entt::entity player,entt::entity victim) {
 }
 void DungeonEnter(entt::entity player,int32_t map) {
     if(map<10000 || !ecs::PlayerRuntime::IsPC(player))return;
-    auto& run=runs[map];auto id=ecs::PlayerRuntime::GetPlayerID(player);run.participants.insert(id);
+    const auto owner=DungeonRuns::Ensure(g_registry,ecs::MapWorld::instance().MapRuntime(),map);
+    if(owner==entt::null)return;
+    auto& run=g_registry.get<DungeonRuns::State>(owner);auto id=ecs::PlayerRuntime::GetPlayerID(player);run.participants.insert(id);
     auto* guild=ecs::SocialSystem::GetGuild(player);run.guilds[id]=guild?guild->GetID():0;
 }
+void DungeonEnterMap(entt::entity player,ecs::map::MapHandle source,int32_t index) {
+    auto& maps=ecs::MapWorld::instance().MapRuntime();
+    if(source&&maps.Find(index)==source&&!maps.IsDraining(source))DungeonEnter(player,index);
+}
 void DungeonComplete(int32_t map,uint32_t type) {
-    auto found=runs.find(map);if(found==runs.end() || found->second.completed)return;
-    auto& run=found->second;run.completed=true;
+    const auto snapshot=DungeonRuns::Complete(g_registry,ecs::MapWorld::instance().MapRuntime(),map);
+    if(!snapshot)return;
+    const auto& run=*snapshot;
     std::set<uint32_t> credited;
     for(auto pid:run.participants){auto player=ecs::PlayerRuntime::FindByPlayerID(pid);
+        if(!ecs::MapWorld::instance().MapRuntime().Valid(run.map)||ecs::MapWorld::instance().MapRuntime().IsDraining(run.map))break;
         if(!g_registry.valid(player) || !ecs::PlayerRuntime::GetDesc(player) || ecs::PlayerRuntime::GetMapIndex(player)!=map)continue;
         if(!credited.insert(ecs::PlayerRuntime::GetAccountID(player)).second)continue;
         auto* guild=ecs::SocialSystem::GetGuild(player);auto party=ecs::SocialSystem::GetParty(player);
@@ -244,9 +248,15 @@ void DungeonComplete(int32_t map,uint32_t type) {
         Record(player,Kind::DungeonComplete,type,1,0,static_cast<uint32_t>(run.participants.size()),guildParty,partyEligible);
     }
 }
+void DungeonCompleteMap(ecs::map::MapHandle source,int32_t index,uint32_t type) {
+    auto& maps=ecs::MapWorld::instance().MapRuntime();
+    if(source&&maps.Find(index)==source&&!maps.IsDraining(source))DungeonComplete(index,type);
+}
 void Tick() {
-    Events::record=&Record;Events::kill=&OnKill;Events::enter=&DungeonEnter;Events::complete=&DungeonComplete;
-    Events::reset=+[](int32_t map){runs.erase(map);};
+    Events::record=&Record;Events::kill=&OnKill;
+    Events::resetMap=+[](ecs::map::MapHandle map,int32_t){DungeonRuns::Reset(g_registry,ecs::MapWorld::instance().MapRuntime(),map);};
+    Events::enterMap=&DungeonEnterMap;Events::completeMap=&DungeonCompleteMap;
+    DungeonRuns::Prune(g_registry,ecs::MapWorld::instance().MapRuntime());
     if(!loaded)Load();if(!season.enabled)return;
     const auto now=Now();
     // At most one active-time minute per account; no catch-up burst after lag.
