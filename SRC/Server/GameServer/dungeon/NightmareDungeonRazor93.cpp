@@ -550,36 +550,26 @@ bool CNightmareDungeonRazor93::OnClickNpc(entt::entity character)
     DungeonSystem::SetFlag(d, kFlagFloor, 0); // OnPlayerLogin will initialize to floor 2 and schedule waves/timer
     DungeonSystem::SetFlag(d, kFlagWasCompleted, 0);
 
-        TypedDungeonEntryPlan plan;plan.dungeon=d;plan.cancel=[d]{CancelTypedDungeonPreflight(d);};plan.publish=[=]{
-    // Set cooldown and return location after the ticket has been spent
-    auto applyMember = [&](entt::entity m){
-            if (!ecs::PlayerRuntime::IsPC(m))
-                return;
-
-            SetCooldown(m);
-
-            // Save current position as return point for ExitAllLobby.
-            // When restarting from inside a completed instance, keep the original return point.
+        const auto paidLeaderPid = ecs::PlayerRuntime::GetPlayerID(character);
+        TypedDungeonEntryPlan plan;
+        plan.dungeon = d;
+        plan.x = 2113;
+        plan.y = 1729;
+        plan.cancel = [d] { CancelTypedDungeonPreflight(d); };
+        plan.beforeWarp = [=](entt::entity member) {
             if (!fromCompletedInside)
-                ecs::MovementSystem::SetWarpLocation(m, ecs::PlayerRuntime::GetMapIndex(m), (int32_t)(ecs::PlayerRuntime::GetX(m) / 100), (int32_t)(ecs::PlayerRuntime::GetY(m) / 100));
+                ecs::MovementSystem::SetWarpLocation(member, ecs::PlayerRuntime::GetMapIndex(member),
+                    ecs::PlayerRuntime::GetX(member) / 100, ecs::PlayerRuntime::GetY(member) / 100);
         };
-
-    if (party == entt::null)
-    {
-        applyMember(character);
-        DungeonSystem::Join_Coords(d, character, 2113, 1729, kOriginalMap);
-    }
-    else
-    {
-        PartySystem::ForEachOnMapMember(party, applyMember, originMapForWarp);
-        DungeonSystem::JoinParty_Coords(d, party, 2113, 1729, originMapForWarp);
-    }
-
-    // Clear rejoin flags for the leader (members will be set on logout if needed)
-    ClearRejoinFlags(character);
-
-    ecs::ChatSystem::Send(character, CHAT_TYPE_INFO, "[Nightmare] Entering...");
-        };return plan;
+        plan.entered = [=](entt::entity member) {
+            SetCooldown(member);
+            if (ecs::PlayerRuntime::GetPlayerID(member) == paidLeaderPid)
+            {
+                ClearRejoinFlags(member);
+                ecs::ChatSystem::Send(member, CHAT_TYPE_INFO, "[Nightmare] Entering...");
+            }
+        };
+        return plan;
     };
     if (!BeginTypedDungeonEntry(character,"dungeon.nightmare.entry",kEntryTicketCode,kEntryItemCount,[](entt::entity pc){return CheckLevel(pc) && CooldownRemain(pc)==0;},prepare))
         ecs::ChatSystem::Send(character,CHAT_TYPE_INFO,"A teljes csapatnak készen kell állnia, és a belépőnek a hátizsákban kell lennie.");

@@ -439,26 +439,12 @@ bool CPyramidDungeonRazor93::OnClickNpc(entt::entity character)
 
         TypedDungeonEntryPlan plan;
         plan.dungeon = dungeon;
+        plan.x = kJoinX;
+        plan.y = kJoinY;
         plan.cancel = [dungeon] { CancelTypedDungeonPreflight(dungeon); };
-        // The entry transaction has already spent the tickets and applied the 255-key limit.
-        plan.publish = [=] {
-            const auto initMember = [](entt::entity member) {
-                if (!ecs::PlayerRuntime::IsPC(member))
-                    return;
-                ecs::QuestSystem::SetFlag(member, kQfCooldown, get_global_time() + kCooldownSeconds);
-                ResetRejoinFlags(member);
-            };
-            const auto origin = ecs::PlayerRuntime::GetMapIndex(character);
-            if (party == entt::null)
-            {
-                initMember(character);
-                DungeonSystem::Join_Coords(dungeon, character, kJoinX, kJoinY, origin);
-            }
-            else
-            {
-                PartySystem::ForEachOnMapMember(party, initMember, origin);
-                DungeonSystem::JoinParty_Coords(dungeon, party, kJoinX, kJoinY, origin);
-            }
+        plan.entered = [=](entt::entity member) {
+            ecs::QuestSystem::SetFlag(member, kQfCooldown, get_global_time() + kCooldownSeconds);
+            ResetRejoinFlags(member);
         };
         return plan;
     };

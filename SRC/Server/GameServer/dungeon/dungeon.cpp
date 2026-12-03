@@ -12,6 +12,7 @@
 #include "../ecs/systems/CombatSystem.hpp"
 #include "../ecs/systems/SocialSystem.hpp"
 #include "dungeon.h"
+#include "../item/TypedDungeonEntry.hpp"
 #include "char_interface.hpp"
 #include "char_manager.h"
 #include "../ecs/CharacterAccessors.hpp"
@@ -611,24 +612,27 @@ namespace DungeonSystem
 			ArmDeadEvent(dungeon, *state);
 	}
 
-	void Join_Coords(entt::entity dungeon, entt::entity character, int32_t X, int32_t Y, int32_t index)
+	bool Join_Coords(entt::entity dungeon, entt::entity character, int32_t X, int32_t Y, int32_t index)
 	{
 		ecs::DungeonState* state = Find(dungeon);
 		if (!state)
-			return;
+			return false;
 
 		const auto map = state->mapHandle;
 		if (character == entt::null || !g_registry.valid(character) || !map)
 		{
 			LOG_ERROR("CDungeon: invalid character or missing map handle for map {}", state->mapIndex);
 			ExpireEmptyEntry(dungeon, map);
-			return;
+			return false;
 		}
 
 		if (ecs::MovementSystem::WarpSetWithSavedExit(character, X * 100, Y * 100, state->mapIndex) && IsValid(dungeon))
+		{
 			ecs::SocialSystem::SetDungeon(character, dungeon);
-		else
-			ExpireEmptyEntry(dungeon, map);
+			return IsValid(dungeon) && g_registry.valid(character);
+		}
+		ExpireEmptyEntry(dungeon, map);
+		return false;
 	}
 
 	void JoinParty_Coords(entt::entity dungeon, entt::entity pParty, int32_t X, int32_t Y, int32_t index)
@@ -1204,4 +1208,42 @@ CDungeonManager::CDungeonManager()
 
 CDungeonManager::~CDungeonManager()
 {
+}
+
+bool TypedDungeonEntryPlan::Dispatch(entt::entity member, int32_t origin) const
+{
+    if (!ecs::PlayerRuntime::IsPC(member) || ecs::PlayerRuntime::GetMapIndex(member) != origin ||
+        !DungeonSystem::IsValid(dungeon))
+        return false;
+    const auto oldWarp = ecs::MovementSystem::GetWarpLocation(member);
+    if (beforeWarp) beforeWarp(member);
+    if (DungeonSystem::Join_Coords(dungeon, member, x, y, origin))
+        return true;
+    if (beforeWarp && g_registry.valid(member))
+        ecs::MovementSystem::SetWarpLocationRaw(member, oldWarp.mapIndex, oldWarp.x, oldWarp.y);
+    return false;
+}
+
+bool TypedDungeonEntryPlan::PublishFree(entt::entity leader) const
+{
+    const auto party = ecs::SocialSystem::GetParty(leader);
+    const auto origin = ecs::PlayerRuntime::GetMapIndex(leader);
+    std::vector<entt::entity> group;
+    auto collect = [&](entt::entity member) { group.push_back(member); };
+    if (party != entt::null) PartySystem::ForEachOnMapMember(party, collect, origin);
+    else collect(leader);
+    bool any = false;
+    bool leaderJoined = false;
+    for (const auto member : group) {
+        if (ecs::SocialSystem::GetParty(member) != party || !Dispatch(member, origin)) continue;
+        if (entered) entered(member);
+        any = true;
+        if (member == leader) leaderJoined = true;
+    }
+    if (any && DungeonSystem::IsValid(dungeon)) {
+        if (party != entt::null) PartySystem::SetDungeon(party, dungeon);
+        if (handedOff) handedOff();
+        if (start && DungeonSystem::IsValid(dungeon)) start();
+    } else if (cancel) cancel();
+    return leaderJoined;
 }

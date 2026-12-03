@@ -41,6 +41,7 @@
 #include <algorithm>
 #include "../ecs/EntityFactory.hpp"
 #include "../ecs/Registry.hpp"
+#include "../ecs/components/dungeon_admission.hpp"
 
 #include "db.h"
 //#include <Database/DBManager.h>
@@ -98,6 +99,8 @@ bool timed_event_cancel(entt::entity character)
 
 bool battle_is_attackable(entt::entity character, entt::entity victim)
 {
+    if (g_registry.all_of<ecs::PendingDungeonAdmission>(character) || g_registry.all_of<ecs::PendingDungeonAdmission>(victim))
+        return false;
     if(!SpyQuest::AllowCombat(character,victim))return false;
     if(!CaravanQuest::AllowCombat(character,victim))return false;
     if(!EclipseRaid::AllowCombat(character,victim))return false;

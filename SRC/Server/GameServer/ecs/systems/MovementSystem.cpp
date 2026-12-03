@@ -5,6 +5,7 @@
 #include "../../raid/EclipseRaidSystem.hpp"
 #include "../../story/CaravanQuestSystem.hpp"
 #include "../../mission_pass/MissionPassEvents.hpp"
+#include "../components/dungeon_admission.hpp"
 #include "SessionSystem.hpp"
 #include "ViewSystem.hpp"
 #include "VisibilitySystem.hpp"
@@ -465,7 +466,8 @@ bool Show(entt::entity e, int32_t lMapIndex, int32_t x, int32_t y, int32_t z, bo
     }
     // Commit membership changes only after a real destination was accepted.
     const auto destinationMap = ecs::MapWorld::instance().MapRuntime().ReadSector(destinationSector).map;
-    AurigaMissionPass::Events::Enter(e,destinationMap,lMapIndex);
+    if (!g_registry.all_of<ecs::PendingDungeonAdmission>(e))
+        AurigaMissionPass::Events::Enter(e,destinationMap,lMapIndex);
     if (!IsValid(e) || !ecs::MapWorld::instance().MapRuntime().Valid(destinationSector) ||
         ecs::MapWorld::instance().MapRuntime().IsDraining(destinationMap)) return false;
     // Saving an exit location must leave pc.in_dungeon() true during the run.
@@ -722,17 +724,17 @@ bool WarpSetWithSavedExit(entt::entity e, int32_t x, int32_t y, int32_t privateM
     return WarpSetImpl(e, x, y, privateMap, WarpMode::SaveExit);
 }
 
-void WarpEnd(entt::entity e)
+bool WarpEnd(entt::entity e)
 {
     if (!IsValid(e))
-        return;
+        return false;
 
     if (test_server)
         LOG_INFO("WarpEnd {}", ecs::PlayerRuntime::GetName(e).data());
 
     const auto warp = GetWarpLocation(e);
     if (warp.x == 0 && warp.y == 0)
-        return;
+        return false;
 
     if (!map_allow_find(ecs::map::TemplateIndex(warp.mapIndex)))
     {
@@ -743,12 +745,12 @@ void WarpEnd(entt::entity e)
         if (LPDESC desc = ecs::PlayerRuntime::GetDesc(e))
             desc->SetPhase(PHASE_CLOSE);
 #endif
-        return;
+        return false;
     }
 
     LOG_INFO("WarpEnd {} {} {} {}", ecs::PlayerRuntime::GetName(e).data(), warp.mapIndex, warp.x, warp.y);
 
-    Show(e, warp.mapIndex, warp.x, warp.y, 0);
+    if (!Show(e, warp.mapIndex, warp.x, warp.y, 0) || !IsValid(e)) return false;
     Stop(e);
 
     SetWarpLocationRaw(e, 0, 0, 0);
@@ -768,6 +770,7 @@ void WarpEnd(entt::entity e)
 
         P2P_MANAGER::instance().Send(&p, sizeof(TPacketGGLogin));
     }
+    return true;
 }
 
 

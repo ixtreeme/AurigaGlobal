@@ -36,6 +36,7 @@
 #include "../../SRC/Server/GameServer/ecs/components/social_components.hpp"
 #include "../../SRC/Server/GameServer/ecs/components/character_runtime_components.hpp"
 #include "../../SRC/Server/GameServer/ecs/components/dirty_components.hpp"
+#include "../../SRC/Server/GameServer/ecs/components/dungeon_admission.hpp"
 #include "../../SRC/Server/GameServer/ecs/systems/PlayerRuntimeSystem.hpp"
 #include "../../SRC/Server/GameServer/ecs/systems/AffectSystem.hpp"
 #include "../../SRC/Server/GameServer/ecs/systems/CombatSystem.hpp"
@@ -353,7 +354,19 @@ bool WarpSetWithSavedExit(entt::entity e, int32_t x, int32_t y, int32_t map) {
 }
 bool Show(entt::entity e, int32_t, int32_t, int32_t, int32_t, bool) { warped.push_back(e); return true; }
 void Stop(entt::entity) {}
-void SetWarpLocation(entt::entity, int32_t, int32_t, int32_t) {}
+ecs::WarpPosition GetWarpLocation(entt::entity e) {
+    const auto* warp = g_registry.try_get<ecs::WarpPosition>(e);
+    return warp ? *warp : ecs::WarpPosition{};
+}
+void SetWarpLocationRaw(entt::entity e, int32_t map, int32_t x, int32_t y) {
+    auto& warp = g_registry.get_or_emplace<ecs::WarpPosition>(e);
+    warp.mapIndex = map;
+    warp.x = x;
+    warp.y = y;
+}
+void SetWarpLocation(entt::entity e, int32_t map, int32_t x, int32_t y) {
+    SetWarpLocationRaw(e, map, x * 100, y * 100);
+}
 void ExitToSavedLocation(entt::entity e) { warped.push_back(e); }
 }
 
@@ -417,8 +430,7 @@ bool BeginTypedDungeonEntry(entt::entity leader, std::string_view gate, std::str
     auto plan = preflight();
     if (!plan)
         return false;
-    plan->publish();
-    return true;
+    return plan->PublishFree(leader);
 }
 
 void CancelTypedDungeonPreflight(entt::entity dungeon)
@@ -633,6 +645,51 @@ void QuestEntryAdmission() {
     ecs::UpdateMapActivities(ecs::MapActivityDeadline(PASSES_PER_SEC(3)));
     Check(CDungeonManager::instance().FindByMapIndex(instanceIndex) == entt::null,
           "completed dungeon waited for the abandoned dungeon deadline");
+}
+
+void EntryPlanPreservesRefusedSourceAndDelaysEffects() {
+    Reset();
+    const auto actor = Player(33);
+    const auto origin = ecs::PlayerRuntime::GetMapIndex(actor);
+    TypedDungeonEntryPlan plan;
+    plan.dungeon = CDungeonManager::instance().Create(101);
+    plan.x = 100;
+    plan.y = 100;
+    plan.beforeWarp = [](entt::entity member) { ecs::MovementSystem::SetWarpLocationRaw(member, 219, 600, 800); };
+    int memberEffects = 0, handoffs = 0, starts = 0;
+    plan.entered = [&](entt::entity member) { Check(member == actor, "activated wrong entry participant"); ++memberEffects; };
+    plan.handedOff = [&] { ++handoffs; };
+    plan.start = [&] { ++starts; };
+    ecs::MovementSystem::SetWarpLocationRaw(actor, 41, 12, 34);
+    rejectedWarpActor = actor;
+    Check(!plan.Dispatch(actor, origin), "rejected transfer returned success");
+    const auto saved = ecs::MovementSystem::GetWarpLocation(actor);
+    Check(saved.mapIndex == 41 && saved.x == 12 && saved.y == 34, "failed plan rewrote the source warp");
+    Check(memberEffects == 0 && handoffs == 0 && starts == 0, "dispatch alone applied content effects");
+    rejectedWarpActor = entt::null;
+    Check(plan.Dispatch(actor, origin), "accepted handoff was refused");
+    Check(memberEffects == 0 && handoffs == 0 && starts == 0, "paid handoff ran arrival effects without settlement");
+    Check(plan.PublishFree(actor), "free run stopped using its immediate activation path");
+    Check(memberEffects == 1 && handoffs == 1 && starts == 1, "free run did not activate its content once");
+}
+
+void PaidHandoffStaysBoundToIssuedRun() {
+    using ecs::DungeonHandoffAction;
+    auriga::item::DungeonEntryDestination issued{{}, 1010000};
+    issued.reservation[0] = 1;
+    const ecs::OutgoingDungeonHandoff handoff{issued};
+    auto otherRun = issued;
+    otherRun.reservation[0] = 2;
+    Check(handoff.Check(issued.mapIndex, issued) == DungeonHandoffAction::Continue,
+          "the original paid run did not accept its handoff");
+    Check(handoff.Check(issued.mapIndex, std::nullopt) == DungeonHandoffAction::ReturnToPublic,
+          "recycling the index for a free run admitted a stale paid handoff");
+    Check(handoff.Check(issued.mapIndex, otherRun) == DungeonHandoffAction::ReturnToPublic,
+          "a different reservation reused the issued run's handoff");
+    Check(handoff.Check(issued.mapIndex + 1, std::nullopt) == DungeonHandoffAction::ReturnToPublic,
+          "a warp to another private index reused the issued handoff");
+    Check(handoff.Check(41, std::nullopt) == DungeonHandoffAction::Release,
+          "a superseding public warp did not release the reservation");
 }
 
 void MembershipAndDeadEvent() {
@@ -1172,6 +1229,8 @@ int main() {
         ActivitySlotPublicationReentry();
         CastleLayoutGeometry();
         QuestEntryAdmission();
+        EntryPlanPreservesRefusedSourceAndDelaysEffects();
+        PaidHandoffStaysBoundToIssuedRun();
         MembershipAndDeadEvent();
         MonsterCounting();
         UniqueMobsAndFlags();

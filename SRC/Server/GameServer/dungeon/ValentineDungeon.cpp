@@ -849,39 +849,21 @@ if (!it.ok)
     DungeonSystem::SetFlag(d, kFlagF2Retry, 0);
     DungeonSystem::SetFlag(d, kFlagF1ToF2, 0);
 
-        TypedDungeonEntryPlan plan;plan.dungeon=d;plan.cancel=[d]{CancelTypedDungeonPreflight(d);};plan.publish=[=]{
-    // The entry transaction has already spent the tickets.
-    auto applyMember = [&](entt::entity m){
-            if (!ecs::PlayerRuntime::IsPC(m))
-                return;
-
-            ecs::QuestSystem::SetFlag(m, "valentine_dungeon.disconnect", 0);
-            ecs::QuestSystem::SetFlag(m, "valentine_dungeon.idx", DungeonSystem::GetMapIndex(d));
-            ecs::QuestSystem::SetFlag(m, "valentine_dungeon.ch", (int32_t)g_bChannel);
-            ecs::QuestSystem::SetFlag(m, "valentine_dungeon.enter_time", now);
+        const auto paidLeaderPid = ecs::PlayerRuntime::GetPlayerID(character);
+        TypedDungeonEntryPlan plan;
+        plan.dungeon = d;
+        plan.x = kEnterX;
+        plan.y = kEnterY;
+        plan.cancel = [d] { CancelTypedDungeonPreflight(d); };
+        plan.entered = [=](entt::entity member) {
+            ecs::QuestSystem::SetFlag(member, "valentine_dungeon.disconnect", 0);
+            ecs::QuestSystem::SetFlag(member, "valentine_dungeon.idx", DungeonSystem::GetMapIndex(d));
+            ecs::QuestSystem::SetFlag(member, "valentine_dungeon.ch", (int32_t)g_bChannel);
+            ecs::QuestSystem::SetFlag(member, "valentine_dungeon.enter_time", now);
+            if (ecs::PlayerRuntime::GetPlayerID(member) == paidLeaderPid)
+                ChatToChar(member, "Valentine: The dungeon is starting. Please wait 1 second...");
         };
-
-    if (party == entt::null)
-    {
-        applyMember(character);
-        DungeonSystem::Join_Coords(d, character, kEnterX, kEnterY, kValOriginalMap);
-    }
-    else
-    {
-        ForEachPcOnMap(ecs::PlayerRuntime::GetMapIndex(character), [&](entt::entity m){
-            if (!ecs::PlayerRuntime::IsPC(m) || ecs::SocialSystem::GetParty(m) != party)
-                return;
-            applyMember(m);
-        });
-        DungeonSystem::JoinParty_Coords(d, party, kEnterX, kEnterY, ecs::PlayerRuntime::GetMapIndex(character));
-    }
-
-    // Small hint right after enter
-    ChatToChar(character, "Valentine: The dungeon is starting. Please wait 1 second...");
-
-    // Start floor1 after short delay
-    // OnPlayerLogin starts preparation after the first member reaches GAME.
-        };return plan;
+        return plan;
     };
     if (!BeginTypedDungeonEntry(character,"dungeon.valentine.entry",kEntryTicketCode,1,[](entt::entity pc){const auto level=ecs::PointSystem::GetLevel(pc);return (kMinLevel==0 || level>=kMinLevel) && (kMaxLevel==0 || level<=kMaxLevel) && ecs::QuestSystem::GetFlag(pc,"valentine_dungeon.cooldown")<=get_global_time();},prepare))
         ecs::ChatSystem::Send(character,CHAT_TYPE_INFO,"A teljes csapatnak készen kell állnia, és a belépőnek a hátizsákban kell lennie.");

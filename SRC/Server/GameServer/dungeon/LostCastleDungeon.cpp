@@ -1328,36 +1328,23 @@ bool CLostCastleDungeon::OnClickNpc(entt::entity character)
     DungeonSystem::SetFlag(d, kFlagTileStage, 0);
     DungeonSystem::SetFlag(d, kFlagClonesRemain, 0);
 
-        TypedDungeonEntryPlan plan;plan.dungeon=d;plan.cancel=[d]{CancelTypedDungeonPreflight(d);};plan.publish=[=]{
-    auto applyMember = [&](entt::entity m){
-            if (!ecs::PlayerRuntime::IsPC(m))
-                return;
-
-
-            // rejoin flags reset
-            ecs::QuestSystem::SetFlag(m, kQfDisconnect, 0);
-            ecs::QuestSystem::SetFlag(m, kQfIdx, DungeonSystem::GetMapIndex(d));
-            ecs::QuestSystem::SetFlag(m, kQfCh, (int32_t)g_bChannel);
-
-            // exit/lobby
-            ecs::MovementSystem::SetWarpLocation(m, lobbyMap, lobbyX, lobbyY);
+        TypedDungeonEntryPlan plan;
+        plan.dungeon = d;
+        plan.x = entry.x;
+        plan.y = entry.y;
+        plan.cancel = [d] { CancelTypedDungeonPreflight(d); };
+        plan.beforeWarp = [=](entt::entity member) {
+            ecs::MovementSystem::SetWarpLocation(member, lobbyMap, lobbyX, lobbyY);
         };
-
-    if (party == entt::null)
-    {
-        applyMember(character);
-
-        DungeonSystem::Join_Coords(d, character, entry.x, entry.y, lobbyMap);
-    }
-    else
-    {
-        PartySystem::ForEachOnMapMember(party, applyMember, ecs::PlayerRuntime::GetMapIndex(character));
-
-        DungeonSystem::JoinParty_Coords(d, party, entry.x, entry.y, lobbyMap);
-    }
-
-    s_lc.StartFloor1(DungeonSystem::GetMapIndex(d));
-        };return plan;
+        plan.entered = [=](entt::entity member) {
+            ecs::QuestSystem::SetFlag(member, kQfDisconnect, 0);
+            ecs::QuestSystem::SetFlag(member, kQfIdx, DungeonSystem::GetMapIndex(d));
+            ecs::QuestSystem::SetFlag(member, kQfCh, (int32_t)g_bChannel);
+        };
+        plan.start = [=]() {
+            s_lc.StartFloor1(DungeonSystem::GetMapIndex(d));
+        };
+        return plan;
     }, [&]{if(d!=entt::null)CancelTypedDungeonPreflight(d);});
     };
     if(!BeginTypedDungeonEntry(character,"dungeon.lost_castle.entry",kEntryTicketCode,LostCastleLayout::TicketCount,[character](entt::entity pc){const auto level=ecs::PointSystem::GetLevel(pc);if(level<kMinLevel || level>kMaxLevel)return false;bool together=true;const auto party=ecs::SocialSystem::GetParty(character);if(party!=entt::null){auto check=[&](entt::entity m){if(ecs::PlayerRuntime::IsPC(m) && ecs::PlayerRuntime::GetMapIndex(m)!=ecs::PlayerRuntime::GetMapIndex(character))together=false;};PartySystem::ForEachOnlineMember(party,check);}return together;},prepare))

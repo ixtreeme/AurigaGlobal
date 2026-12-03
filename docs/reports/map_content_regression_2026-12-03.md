@@ -57,6 +57,7 @@ The Unity changes are also stored in
 | BattleArena waves | The production controller and Unity client ran through the opening, monster spawn, four timed stone spawns, purge and return to map 41 in 520.694 s. The local package lacks the authored arena maps and boss 8616. This run used an isolated map 190, a test entry quest and a real monster prototype. Native tests cover the boss/success branch. |
 | Local map smoke | A separate 106-check run covered login, warps, recovery, affects and an attribute export of map 41. The isolated stack shut down cleanly. |
 
-Ticketed dungeon entry debits the ticket before publishing the warp. A
-disconnect in that interval can still cost the player a ticket. Automatic
-refunds remain open. Crowd capacity and VPS stability require separate runs.
+This run identified a ticket loss between warp dispatch and arrival. The
+[dungeon ticket regression](dungeon_ticket_arrival_2026-12-03.md) records
+the reproduction, repair and follow-up checks. Crowd capacity and VPS
+stability require separate runs.

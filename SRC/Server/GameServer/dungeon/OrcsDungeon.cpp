@@ -733,34 +733,14 @@ bool COrcsDungeon::OnClickNpc(entt::entity character)
 
         TypedDungeonEntryPlan plan;
         plan.dungeon = dungeon;
+        plan.x = kEnterX;
+        plan.y = kEnterY;
         plan.cancel = [dungeon] { CancelTypedDungeonPreflight(dungeon); };
-        // The entry transaction consumes the tickets and removes all leftover green keys.
-        plan.publish = [=] {
-            const auto applyMember = [&](entt::entity member) {
-                if (!ecs::PlayerRuntime::IsPC(member))
-                    return;
-                ecs::QuestSystem::SetFlag(member, kQfDisconnect, 0);
-                ecs::QuestSystem::SetFlag(member, kQfIdx, dungeonMapIndex);
-                ecs::QuestSystem::SetFlag(member, kQfCh, (int32_t)g_bChannel);
-                ecs::QuestSystem::SetFlag(member, kQfEnterTime, now);
-            };
-
-            if (party == entt::null)
-            {
-                applyMember(character);
-                DungeonSystem::Join_Coords(dungeon, character, kEnterX, kEnterY, kOrcOriginalMap);
-            }
-            else
-            {
-                // A party starting a new run can still be inside the preceding private map.
-                const auto originMap = ecs::PlayerRuntime::GetMapIndex(character);
-                ForEachPcOnMap(originMap, [&](entt::entity member) {
-                    if (ecs::SocialSystem::GetParty(member) == party)
-                        applyMember(member);
-                });
-                DungeonSystem::JoinParty_Coords(dungeon, party, kEnterX, kEnterY, originMap);
-            }
-            // OnPlayerLogin starts preparation when the first member reaches GAME.
+        plan.entered = [=](entt::entity member) {
+            ecs::QuestSystem::SetFlag(member, kQfDisconnect, 0);
+            ecs::QuestSystem::SetFlag(member, kQfIdx, dungeonMapIndex);
+            ecs::QuestSystem::SetFlag(member, kQfCh, (int32_t)g_bChannel);
+            ecs::QuestSystem::SetFlag(member, kQfEnterTime, now);
         };
         return plan;
     };

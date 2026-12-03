@@ -43,14 +43,18 @@ def main():
         sandbox.client.query("GRANT SELECT ON player.* TO 'game_reader'@'localhost'")
         sandbox.client.query("CREATE TABLE player.player(id INT UNSIGNED PRIMARY KEY) ENGINE=InnoDB")
         sandbox.client.query("CREATE TABLE player.player_deleted LIKE player.player")
-        instance_paths = sorted((ROOT / 'db/migrations/item_instance').glob('[0-9][0-9][0-9]_*.sql'))
-        assert [int(path.name[:3]) for path in instance_paths] == list(range(1,45))
+        # The login worker also loads skill palettes and bound dungeon tickets.
+        versions = [*range(1, 45), 55, 60]
+        instance_paths = sorted(path for path in (ROOT / 'db/migrations/item_instance').glob('[0-9][0-9][0-9]_*.sql')
+                                if int(path.name[:3]) in versions)
+        assert [int(path.name[:3]) for path in instance_paths] == versions
         for path in instance_paths:
             for statement in statements(path.read_text(encoding='utf-8-sig')):
                 sandbox.client.query(statement)
         # The game account may claim sessions; only the importer (root here) provisions.
         sandbox.client.query("GRANT UPDATE ON player.item_owner_fence TO 'game_reader'@'localhost'")
-        # ...and update the runtime registry, but cannot provision owners/storages.
+        # The login worker also provisions a missing character storage layout.
+        sandbox.client.query("GRANT INSERT ON player.item_storage TO 'game_reader'@'localhost'")
         for table in ('item_owner_fence', 'item_wallet', 'item_operation_receipt', 'item_instance',
                       'item_instance_attribute', 'item_instance_socket', 'item_occupied_cell', 'item_ground_core', 'item_ground_entry'):
             sandbox.client.query("GRANT INSERT,UPDATE,DELETE ON player." + table + " TO 'game_reader'@'localhost'")

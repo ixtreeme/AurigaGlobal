@@ -1,4 +1,5 @@
 #include "stdafx.h"
+#include "../network/DungeonArrival.hpp"
 #include <Core/Logging.hpp>
 #include "input.h"
 #include "../ecs/Registry.hpp"
@@ -52,7 +53,8 @@ int32_t quest_login_event(ecs::timers::Context event, int32_t processing_time)
 		d->IsPhase(PHASE_LOGIN) ||
 		d->IsPhase(PHASE_SELECT) ||
 		d->IsPhase(PHASE_DEAD) ||
-		d->IsPhase(PHASE_LOADING))
+		d->IsPhase(PHASE_LOADING) ||
+		(!d->IsPhase(PHASE_CLOSE) && dungeon_arrival::ReturningToPublicMap(ch)))
 	{
 		return PASSES_PER_SEC(1);
 	}
@@ -108,7 +110,10 @@ void CInputDB::QuestLoad(LPDESC d, const char * c_pData)
 		}
 
 		if (pkPC->IsLoaded())
+		{
+			dungeon_arrival::QuestLoaded(chEntity);
 			return;
+		}
 
 		for (unsigned int i = 0; i < dwCount; ++i)
 		{
@@ -144,10 +149,12 @@ void CInputDB::QuestLoad(LPDESC d, const char * c_pData)
 		pkPC->SetLoaded();
 		pkPC->Build();
 
-		if (ecs::PlayerRuntime::GetDesc(chEntity)->IsPhase(PHASE_GAME))
+		if (ecs::PlayerRuntime::GetDesc(chEntity)->IsPhase(PHASE_GAME) &&
+			!dungeon_arrival::ReturningToPublicMap(chEntity))
 		{
-			LOG_INFO("QUEST_LOAD: Login pc {}", pQuestTable[0].dwPID);
-			quest::CQuestManager::instance().Login(pQuestTable[0].dwPID);
+			const auto pid = ecs::PlayerRuntime::GetPlayerID(chEntity);
+			LOG_INFO("QUEST_LOAD: Login pc {}", pid);
+			quest::CQuestManager::instance().Login(pid);
 		}
 		else
 		{
@@ -157,6 +164,7 @@ void CInputDB::QuestLoad(LPDESC d, const char * c_pData)
 
 			ecs::timers::Schedule(quest_login_event, std::move(info), PASSES_PER_SEC(1));
 		}
+		dungeon_arrival::QuestLoaded(chEntity);
 	}
 }
 

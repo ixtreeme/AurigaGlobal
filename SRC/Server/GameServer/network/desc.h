@@ -130,6 +130,9 @@ class DESC : public PeerSession
 		void			LargePacket(const void * c_pvData, int iSize);
 
 		int			ProcessInput();		// parses the input buffer, returns -1 if error
+		bool DungeonInputPaused() const { return dungeonInputPaused_; }
+		void PauseDungeonInput() { dungeonInputPaused_ = true; }
+		void ResumeDungeonInput();
 		int			ProcessOutput();	// queues the output buffer, returns 0
 
 		CInputProcessor	*	GetInputProcessor()	{ return m_pInputProcessor; }
@@ -210,6 +213,8 @@ class DESC : public PeerSession
 
 	protected:
 		CInputProcessor *	m_pInputProcessor;
+		bool dungeonInputPaused_ = false;
+		bool processingInput_ = false;
 		CInputClose		m_inputClose;
 		CInputHandshake	m_inputHandshake;
 		CInputLogin		m_inputLogin;

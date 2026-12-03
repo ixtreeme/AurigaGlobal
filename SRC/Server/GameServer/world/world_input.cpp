@@ -2,6 +2,7 @@
 #include "TypedShop.hpp"
 #include "TypedPrivateShops.hpp"
 #include "stdafx.h"
+#include "../network/DungeonArrival.hpp"
 #include <Core/Logging.hpp>
 #include "input.h"
 #include "../ecs/Registry.hpp"
@@ -42,7 +43,11 @@
 
 void CInputMain::Warp(entt::entity character, const char * pcData)
 {
-	ecs::MovementSystem::WarpEnd(character);
+	const auto warp = ecs::MovementSystem::GetWarpLocation(character);
+	if (!warp.x || !warp.y) return;
+	dungeon_arrival::Place(character, warp.mapIndex, [character] {
+		return ecs::MovementSystem::WarpEnd(character);
+	}, [] {});
 }
 
 #ifdef ENABLE_MAP_TELEPORTER

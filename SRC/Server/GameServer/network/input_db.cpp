@@ -1,4 +1,6 @@
 #include "stdafx.h"
+#include "DungeonArrival.hpp"
+#include "../item/TypedDungeonEntry.hpp"
 #include "../ecs/services/MapLocationService.hpp"
 #include "../ecs/services/MapFileService.hpp"
 #include "../item/TypedBooks.hpp"
@@ -317,7 +319,7 @@ void CInputDB::ChangeName(LPDESC d, const char * data)
 // Typed items (item system F4, IC-034): claim a new session and load the
 // character's typed state on the item store thread. A provisioned character
 // exclusively uses typed equipment. Every character must load native state before entering the world.
-static void LoadTypedItems(entt::entity character)
+static void LoadTypedItems(entt::entity character, int savedMap)
 {
 	namespace items = auriga::item::runtime;
 	static uint64_t s_lastToken = 0;
@@ -346,6 +348,7 @@ static void LoadTypedItems(entt::entity character)
             StartTypedAccessoryClock(entity);StartTypedRecoveryClock(entity);
 			PlayerItemActions::SetItemLoaded(entity);
 			SendTypedInventory(entity); // only once the client is in game
+            dungeon_arrival::InventoryLoaded(entity, result);
 		}
         else
         {
@@ -353,7 +356,14 @@ static void LoadTypedItems(entt::entity character)
             LOG_ERROR("TypedItems: pid {} load failed (error {})", pid, static_cast<int>(result.loaded.error()));
             if (auto* desc = ecs::PlayerRuntime::GetDesc(entity)) desc->SetPhase(PHASE_CLOSE);
         }
-	});
+	}, [character, token, pid, savedMap](auto& keep, std::int32_t& storedMap) {
+        const auto* login = g_registry.valid(character) ? g_registry.try_get<ecs::TypedItemLogin>(character) : nullptr;
+        const auto* desc = ecs::PlayerRuntime::GetDesc(character);
+        if (!login || login->token != token || !desc || desc->IsPhase(PHASE_CLOSE)) return false;
+        storedMap = savedMap;
+        keep = PendingDungeonArrival(pid, ecs::PlayerRuntime::GetMapIndex(character));
+        return true;
+    });
 	if (!queued)
     {
         LOG_ERROR("TypedItems: pid {} load could not be queued", pid);
@@ -368,7 +378,8 @@ void CInputDB::PlayerLoad(LPDESC d, const char * data)
 	if (!d)
 		return;
 
-	int32_t lMapIndex = pTab->lMapIndex;
+	const auto savedMap = pTab->lMapIndex;
+	int32_t lMapIndex = savedMap;
 	PIXEL_POSITION pos;
 
 	if (lMapIndex == 0)
@@ -432,7 +443,8 @@ void CInputDB::PlayerLoad(LPDESC d, const char * data)
 	d->BindCharacter(chEntity);
 	g_registry.get<ecs::Experience>(chEntity).next = ecs::PlayerRuntime::GetNextExp(chEntity);
 	LOG_INFO("ECS: PC entity created VID={} pid={}", ecs::PlayerRuntime::GetPacketVID(chEntity), ecs::PlayerRuntime::GetPlayerID(chEntity));
-	LoadTypedItems(chEntity);
+	dungeon_arrival::PrepareLogin(chEntity, savedMap, {pTab->lExitX, pTab->lExitY, pTab->lExitMapIndex});
+	LoadTypedItems(chEntity, savedMap);
 
 	{
 		// P2P Login

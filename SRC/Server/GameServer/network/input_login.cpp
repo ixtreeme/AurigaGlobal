@@ -1,4 +1,5 @@
 #include "stdafx.h"
+#include "DungeonArrival.hpp"
 #include "../ecs/services/MapLocationService.hpp"
 #include "../world/MapAtlas.hpp"
 #include "../pet/AccountCollectionSystem.hpp"
@@ -593,15 +594,22 @@ void CInputLogin::CharacterDelete(LPDESC d, const char* data)
 	db_clientdesc->DBPacket(HEADER_GD_PLAYER_DELETE, d->GetHandle(), &player_delete_packet, sizeof(TPlayerDeletePacket));
 }
 
+static void FinishEntergame(LPDESC d, entt::entity ch);
+
 void CInputLogin::Entergame(LPDESC d, const char* data)
 {
 	const entt::entity ch = d->GetEntity();
 
-	if (!ecs::IsCharacter(ch))
+	if (!ecs::IsCharacter(ch) || !d->IsPhase(PHASE_LOADING))
 	{
 		d->SetPhase(PHASE_CLOSE);
 		return;
 	}
+
+	if (dungeon_arrival::WaitForLoginState(ch, [this, ch, d] {
+		if (ecs::PlayerRuntime::GetDesc(ch) == d && d->IsPhase(PHASE_LOADING))
+			Entergame(d, nullptr);
+	})) return;
 
 	PIXEL_POSITION pos;
 	pos.x = ecs::PlayerRuntime::GetX(ch);
@@ -617,12 +625,18 @@ void CInputLogin::Entergame(LPDESC d, const char* data)
 		pos = pos2;
 	}
 
-	CGuildManager::instance().LoginMember(ch);
+	const auto map = ecs::PlayerRuntime::GetMapIndex(ch);
+	dungeon_arrival::Place(ch, map,
+		[ch, map, pos] { return ecs::MovementSystem::Show(ch, map, pos.x, pos.y, pos.z); },
+		[d, ch] { FinishEntergame(d, ch); });
+}
 
-	// ?? ? ?
-	ecs::MovementSystem::Show(ch, ecs::PlayerRuntime::GetMapIndex(ch), pos.x, pos.y, pos.z);
+static void FinishEntergame(LPDESC d, entt::entity ch)
+{
+	CGuildManager::instance().LoginMember(ch);
 	CombatSystem::ReviveInvisible(ch, 5);
-	d->SetPhase(PHASE_GAME);
+	if (!d->IsPhase(PHASE_GAME))
+		d->SetPhase(PHASE_GAME);
 	// Inventory/recall can spawn followers during PHASE_LOADING. Publish the
 	// current scene again after GAME so a loading client's discarded inserts do
 	// not leave stationary mounts/pets invisible until they leave view range.

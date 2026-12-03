@@ -763,35 +763,26 @@ bool CHalloween2022Dungeon::OnClickNpc(entt::entity character, entt::entity npc)
 
     const int32_t dungeonMapIdx = DungeonSystem::GetMapIndex(d);
 
-        TypedDungeonEntryPlan plan;plan.dungeon=d;plan.cancel=[d]{CancelTypedDungeonPreflight(d);};plan.publish=[=]{
-    auto prepareMember = [&](entt::entity m){
-        if (!ecs::PlayerRuntime::IsPC(m))
-            return;
-
-        if (!fromCompletedInside)
-            SetOutsideWarpLocation(m);
-
-        ClearRejoinFlags(m);
-        ecs::QuestSystem::SetFlag(m, kQfIdx, dungeonMapIdx);
-        ecs::QuestSystem::SetFlag(m, kQfCh, (int32_t)g_bChannel);
-        SetCooldown(m);
-    };
-
-    if (party == entt::null)
-        prepareMember(character);
-    else
-        PartySystem::ForEachOnMapMember(party, prepareMember, originMapForWarp);
-
-    SetDungeonReady(d);
-    s_hw22.ScheduleTimeout(d);
-
-    if (party != entt::null)
-        DungeonSystem::JoinParty_Coords(d, party, kEnterGlobalX, kEnterGlobalY, originMapForWarp);
-    else
-        DungeonSystem::Join_Coords(d, character, kEnterGlobalX, kEnterGlobalY, kOriginalMap);
-
-    BigNoticeMap(d, "<Bloody cathedral> You have 30 minutes to complete the dungeon.");
-        };return plan;
+        TypedDungeonEntryPlan plan;
+        plan.dungeon = d;
+        plan.x = kEnterGlobalX;
+        plan.y = kEnterGlobalY;
+        plan.cancel = [d] { CancelTypedDungeonPreflight(d); };
+        plan.beforeWarp = [=](entt::entity member) {
+            if (!fromCompletedInside) SetOutsideWarpLocation(member);
+        };
+        plan.entered = [=](entt::entity member) {
+            ClearRejoinFlags(member);
+            ecs::QuestSystem::SetFlag(member, kQfIdx, dungeonMapIdx);
+            ecs::QuestSystem::SetFlag(member, kQfCh, (int32_t)g_bChannel);
+            SetCooldown(member);
+        };
+        plan.start = [=]() {
+            SetDungeonReady(d);
+            s_hw22.ScheduleTimeout(d);
+            BigNoticeMap(d, "<Bloody cathedral> You have 30 minutes to complete the dungeon.");
+        };
+        return plan;
     };
     if(!BeginTypedDungeonEntry(character,"dungeon.halloween.entry",kEntryTicketCode,kEntryItemCount,[](entt::entity pc){const auto level=ecs::PointSystem::GetLevel(pc);return level>=kMinLevel && level<=kMaxLevel && CooldownRemain(pc)==0;},prepare))
         ecs::ChatSystem::Send(character,CHAT_TYPE_INFO,"A teljes csapatnak készen kell állnia, és a belépőnek a hátizsákban kell lennie.");

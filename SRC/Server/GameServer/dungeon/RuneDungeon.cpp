@@ -1268,34 +1268,17 @@ bool CRuneDungeon::OnClickNpc(entt::entity character)
 
         TypedDungeonEntryPlan plan;
         plan.dungeon = dungeon;
+        plan.x = kEnterFloor1X;
+        plan.y = kEnterFloor1Y;
         plan.cancel = [dungeon] { CancelTypedDungeonPreflight(dungeon); };
-        // The entry transaction spends one ticket and clears prior run items before publication.
-        plan.publish = [=] {
-            const auto setupMember = [&](entt::entity pc) {
-                if (!ecs::PlayerRuntime::IsPC(pc))
-                    return;
-                ecs::QuestSystem::SetFlag(pc, kQfDisconnect, 0);
-                ecs::QuestSystem::SetFlag(pc, kQfIdx, dungeonMapIndex);
-                ecs::QuestSystem::SetFlag(pc, kQfCh, (int32_t)g_bChannel);
-                ecs::QuestSystem::SetFlag(pc, kQfEnterTime, now);
-                ecs::MovementSystem::SetWarpLocation(pc, 219, 5369, 14292);
-            };
-
-            if (party != entt::null)
-            {
-                const auto originMap = ecs::PlayerRuntime::GetMapIndex(character);
-                ForEachPcOnMap(originMap, [&](entt::entity pc) {
-                    if (ecs::SocialSystem::GetParty(pc) == party)
-                        setupMember(pc);
-                });
-                DungeonSystem::JoinParty_Coords(dungeon, party, kEnterFloor1X, kEnterFloor1Y, originMap);
-            }
-            else
-            {
-                setupMember(character);
-                DungeonSystem::Join_Coords(dungeon, character, kEnterFloor1X, kEnterFloor1Y,
-                    ecs::PlayerRuntime::GetMapIndex(character));
-            }
+        plan.beforeWarp = [=](entt::entity member) {
+            ecs::MovementSystem::SetWarpLocation(member, 219, 5369, 14292);
+        };
+        plan.entered = [=](entt::entity member) {
+            ecs::QuestSystem::SetFlag(member, kQfDisconnect, 0);
+            ecs::QuestSystem::SetFlag(member, kQfIdx, dungeonMapIndex);
+            ecs::QuestSystem::SetFlag(member, kQfCh, (int32_t)g_bChannel);
+            ecs::QuestSystem::SetFlag(member, kQfEnterTime, now);
         };
         return plan;
     };

@@ -1141,33 +1141,23 @@ ALUA(dungeon_update_rank)
 			TypedDungeonEntryPlan plan;
 			plan.dungeon=dungeon;
 			plan.cancel=[dungeon]{CancelTypedDungeonPreflight(dungeon);};
-			plan.publish=[=]{
-				auto& manager=CQuestManager::instance();
-				const auto now=get_global_time();
-				if (!limiter.empty())
-				{
-					manager.SetEventFlag(limiter,now+5);
-					manager.RequestSetEventFlag(limiter,now+5);
+			plan.x = entrance->x;
+			plan.y = entrance->y;
+			plan.entered = [=](entt::entity member) {
+				const auto now = get_global_time();
+				if (auto* flags = EntranceParticipant(member)) {
+					flags->SetFlag(std::string(entrance->quest) + ".enter_time", now);
+					flags->SetFlag(cooldown, now + entrance->cooldown);
 				}
-				const auto prepareMember=[&](entt::entity member){
-					if(auto* flags=EntranceParticipant(member))
-					{
-						flags->SetFlag(std::string(entrance->quest)+".enter_time",now);
-						flags->SetFlag(cooldown,now+entrance->cooldown);
-					}
-					for (const auto code : entrance->cleanup)
-						if (!code.empty())
-							QueueTypedDungeonCleanup(member, code);
-				};
-				if(party==entt::null)
-				{
-					prepareMember(character);
-					DungeonSystem::Join_Coords(dungeon,character,entrance->x,entrance->y,sourceMap);
-				}
-				else
-				{
-					PartySystem::ForEachOnMapMember(party,prepareMember,sourceMap);
-					DungeonSystem::JoinParty_Coords(dungeon,party,entrance->x,entrance->y,sourceMap);
+				for (const auto code : entrance->cleanup)
+					if (!code.empty()) QueueTypedDungeonCleanup(member, code);
+			};
+			plan.handedOff = [=] {
+				if (!limiter.empty()) {
+					const auto until = get_global_time() + 5;
+					auto& manager = CQuestManager::instance();
+					manager.SetEventFlag(limiter, until);
+					manager.RequestSetEventFlag(limiter, until);
 				}
 			};
 			return plan;
@@ -1184,9 +1174,7 @@ ALUA(dungeon_update_rank)
 				PartySystem::ForEachOnMapMember(party, checkMember, sourceMap);
 			}
 			const auto plan = ready ? prepare() : std::nullopt;
-			if (plan)
-				plan->publish();
-			lua_pushboolean(L, plan.has_value());
+			lua_pushboolean(L, plan && plan->PublishFree(character));
 			return 1;
 		}
 		TypedDungeonQuestEntry request{L,binding->alternateTicketCode,

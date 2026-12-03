@@ -1,0 +1,235 @@
+--- a/Assets/Metin2/Editor/Metin2SocialLiveValidator.cs
++++ b/Assets/Metin2/Editor/Metin2SocialLiveValidator.cs
+@@ -45,7 +45,7 @@
+                 await Task.Delay(25,token);
+             }Check(true,what);
+         }
+-        private static async Task Login(Peer p,CancellationToken token)
++        private static async Task Login(Peer p,CancellationToken token,bool allowEarlyWarp=false)
+         {
+             var account=config.Accounts[p.Index];var tls=new Metin2TlsOptions{ServerName=config.ServerName,PinnedCertificateSha256=config.Pin};uint[] keys={0x12233445,0x45566778,0x78899aab,0xabbddeef};uint key=0;
+             for(int attempt=0;attempt<30 && key==0;attempt++){
+@@ -62,7 +62,7 @@
+             Set(p.Ui.Bootstrap,"typedInventoryWindow",p.Inventory);Set(p.Ui.Bootstrap,"typedTradeWindow",p.Trade);
+             if(p.Index==0)p.Trade.Requested+=(action,peer,session,request,revision,subject,count)=>Call(p.Ui.Bootstrap,"SendTypedTrade",action,peer,session,request,revision,subject,count);
+             p.Stop=CancellationTokenSource.CreateLinkedTokenSource(token);p.Reader=Read(p,p.Stop.Token);p.Ui.State.IsVisible=true;
+-            await Wait(()=>p.Inventory.HasSnapshot,"typed inventory for Social peer "+p.Index,token);
++            await Wait(()=>p.Inventory.HasSnapshot || (allowEarlyWarp && p.Warp.HasValue),"inventory or expected arrival redirect for Social peer "+p.Index,token);
+         }
+         private static async Task Read(Peer p,CancellationToken token)
+         {
+--- a/Assets/Metin2/Editor/Metin2SocialLiveValidator.Dungeon.cs
++++ b/Assets/Metin2/Editor/Metin2SocialLiveValidator.Dungeon.cs
+@@ -31,17 +31,46 @@
+             Check(warp.X!=377400||warp.Y!=2704000||warp.Port==config.GamePort,"private instance uses the actual owning core endpoint");
+             p.PartyMembers.Clear();
+             p.Stop.Cancel();p.Game.Dispose();if(p.Reader!=null)await p.Reader;p.Stop.Dispose();p.Error=null;p.DungeonQuest=0;p.FixtureMap=0;int snapshots=p.Snapshots;
+-            var tls=new Metin2TlsOptions{ServerName=config.ServerName,PinnedCertificateSha256=config.Pin};p.Game=new Metin2AuthSession(tls);
+-            await p.Game.ConnectGameEndpointAsync(config.Host,warp.Port,token);await p.Game.SendLoginByKeyAsync(config.Accounts[p.Index].Login,p.LoginKey,new uint[]{0x12233445,0x45566778,0x78899aab,0xabbddeef},"hu",token);
+-            var login=await p.Game.ReceiveGameLoginAsync(token);Check(login.Success,"warp reuses the authenticated login key");
++            var tls = new Metin2TlsOptions { ServerName = config.ServerName, PinnedCertificateSha256 = config.Pin };
++            async Task<Metin2AuthSession.GameLoginResult> Open()
++            {
++                p.Game?.Dispose();
++                p.Game = new Metin2AuthSession(tls);
++                await p.Game.ConnectGameEndpointAsync(config.Host, warp.Port, token);
++                await p.Game.SendLoginByKeyAsync(config.Accounts[p.Index].Login, p.LoginKey,
++                    new uint[] { 0x12233445, 0x45566778, 0x78899aab, 0xabbddeef }, "hu", token);
++                return await p.Game.ReceiveGameLoginAsync(token);
++            }
++            var login = await Metin2AuthSession.ConnectAfterWarpAsync(Open, token);
++            Check(login.Success && login.CharacterList.Characters[0].Id == config.Accounts[p.Index].Pid, "warp reuses the authenticated character");
+             await p.Game.SendCharacterSelectAsync(0,token);await p.Game.WaitForGamePhaseAsync(Metin2ProtocolCodec.PhaseLoading,token);var main=Metin2GamePacketCodec.ReadMainCharacter(await p.Game.WaitForMainCharacterAsync(token));p.Vid=main.Vid;p.MainX=main.X;p.MainY=main.Y;
+             await p.Game.SendClientVersion2Async("metin2client.exe",config.Version,token);await p.Game.SendEnterGameAsync(token);await p.Game.WaitForGamePhaseAsync(Metin2ProtocolCodec.PhaseGame,token);
+             Set(p.Ui.Bootstrap,"gameSession",p.Game);p.Stop=CancellationTokenSource.CreateLinkedTokenSource(token);p.Reader=Read(p,p.Stop.Token);
+             await Wait(()=>p.Snapshots>snapshots,"native inventory restored at the actual warp destination",token);
+         }
+         private static bool typedDungeonQuestLive;
+-
+-        public static async Task RunTypedDungeonQuest(string fixture)
++        [Serializable] private sealed class TicketRecoveryReturn { public int ReturnX, ReturnY; }
++
++        public static async void RunTicketRecoveryFromCommandLine()
++        {
++            if (!Application.isBatchMode) return;
++            try
++            {
++                string phase = Environment.GetEnvironmentVariable("AURIGA_TICKET_PHASE");
++                if (phase != "drop" && phase != "ack" && phase != "mixed" && phase != "recover" && phase != "retry" && phase != "relogin")
++                    throw new ArgumentException("Unknown ticket recovery test phase");
++                await RunTypedDungeonQuest(Environment.GetEnvironmentVariable("AURIGA_TICKET_FIXTURE"), phase);
++                Debug.Log("DUNGEON_TICKET_PHASE_PASSED " + phase);
++                UnityEditor.EditorApplication.Exit(0);
++            }
++            catch (Exception error)
++            {
++                Debug.LogException(error);
++                UnityEditor.EditorApplication.Exit(1);
++            }
++        }
++
++        public static async Task RunTypedDungeonQuest(string fixture, string recoveryPhase = null)
+         {
+             config = JsonUtility.FromJson<Config>(File.ReadAllText(fixture));
+             Check(config.Host == "127.0.0.1" && config.AuthPort == 43122 && config.GamePort == 43128 &&
+@@ -57,13 +86,61 @@
+             typedDungeonQuestLive = true;
+             try
+             {
+-                await Login(leader, token);
+-                await Login(member, token);
+-                await Wait(() => leader.QuestExchangeNpc != 0 && member.QuestExchangeNpc == leader.QuestExchangeNpc,
+-                    "both peers are at the real Catacomb NPC", token);
++                await Login(leader, token, allowEarlyWarp: recoveryPhase == "recover");
+                 ulong Count(Peer peer, ushort category, uint local) => peer.Inventory.State.Snapshot.Items
+                     .Where(item => item.Key.Category == category && item.Key.Local == local)
+                     .Aggregate(0UL, (sum, item) => sum + item.Count);
++
++                bool OriginalInventory() => Count(leader, 10, 907) == 1 && Count(leader, 10, 908) == 1 &&
++                    Count(leader, 3, 680) == 3 && Count(leader, 10, 895) == 1;
++                bool DebitedOnce() => Count(leader, 10, 907) == 1 && Count(leader, 10, 908) == 0 &&
++                    Count(leader, 3, 680) == 0 && Count(leader, 10, 895) == 1;
++                if (recoveryPhase == "recover" || recoveryPhase == "relogin")
++                {
++                    if (recoveryPhase == "recover")
++                    {
++                        var exit = JsonUtility.FromJson<TicketRecoveryReturn>(File.ReadAllText(fixture));
++                        Check(exit.ReturnX > 0 && exit.ReturnY > 0, "configured public return position");
++                        if (leader.Warp.HasValue || leader.MainX != exit.ReturnX || leader.MainY != exit.ReturnY)
++                        {
++                            await Wait(() => leader.Warp.HasValue, "server returns the disconnected entrant to the public map", token);
++                            // An entrance quest on the rejected map must not overwrite a slow client's return point.
++                            await Task.Delay(1500, token);
++                            await DungeonTransfer(leader, token);
++                        }
++                        Check(leader.MainX == exit.ReturnX && leader.MainY == exit.ReturnY && OriginalInventory(),
++                            "reconnected at the saved public position with intact inventory");
++                    }
++                    else Check(DebitedOnce(), "new login preserves exactly one successful debit");
++                    return;
++                }
++                bool mixedParty = recoveryPhase == "mixed";
++                if (mixedParty) await Login(member, token);
++                if (recoveryPhase == "drop" || recoveryPhase == "ack" || mixedParty)
++                {
++                    async Task Stock(Peer peer, ushort category, uint item, uint total)
++                    {
++                        ulong current = Count(peer, category, item);
++                        Check(current <= total, "dedicated account started with expected stock");
++                        if (current == total) return;
++                        await peer.Game.SendChatAsync(0, $"/typed_give {category} {item} {total-current}", token);
++                        await Wait(() => Count(peer, category, item) == total, "GM fixture grant reaches inventory", token);
++                    }
++                    await Stock(leader, 10, 907, 1); await Stock(leader, 10, 908, 1);
++                    await Stock(leader, 3, 680, 3); await Stock(leader, 10, 895, 1);
++                    if (mixedParty) await Stock(member, 10, 908, 1);
++                }
++                if (recoveryPhase == null)
++                {
++                    await Login(member, token);
++                    await Wait(() => leader.QuestExchangeNpc != 0 && member.QuestExchangeNpc == leader.QuestExchangeNpc,
++                        "both peers are at the real Catacomb NPC", token);
++                }
++                else
++                {
++                    Check(OriginalInventory(), "solo entry starts with both original tickets and quest items");
++                    await Wait(() => leader.QuestExchangeNpc != 0, "entrant sees the Catacomb NPC", token);
++                }
+
+                 async Task SelectFirst()
+                 {
+@@ -93,30 +170,76 @@
+                 await leader.Game.SendChatAsync(0, "/dungeon_ui info", token);
+                 await Wait(() => leader.Commands.Contains("nx_dungeon_item 1 216 2"),
+                     "dungeon panel receives the sum of both eligible ticket kinds", token);
+-                await leader.Game.SendPartyInviteAsync(member.Vid, token);
+-                await Wait(() => member.PartyInvite == leader.Vid, "real party invitation", token);
+-                await member.Game.SendPartyInviteAnswerAsync(leader.Vid, true, token);
+-                await Wait(() => leader.PartyMembers.Contains(config.Accounts[1].Pid),
+-                    "party with a missing ticket", token);
+-                await CheckEntrance();
+-                await Wait(() => leader.QuestExchangeScript != null &&
+-                    leader.QuestExchangeScript.Options.Count == 0 && !leader.QuestExchangeScript.HasNext,
+-                    "missing ticket terminates the leader's entrance dialog", token);
+-                Check(leader.QuestExchangeScript.Text.Contains(config.Accounts[1].Name) &&
+-                    leader.QuestExchangeScript.Text.Contains("Zsugorított fej"),
+-                    "the leader receives the affected member and the missing ticket name");
+-                Check(!leader.Warp.HasValue && !member.Warp.HasValue && Count(leader, 10, 907) == 1 &&
+-                    Count(leader, 10, 908) == 1 && Count(leader, 3, 680) == 3 && Count(member, 10, 907) == 0,
+-                    "party refusal preserves both ticket kinds and leftovers");
+-                leader.Ui.Ui.Close("questdialog");
+-                await Stop(member, true, token);
++                if (recoveryPhase == null || mixedParty)
++                {
++                    await leader.Game.SendPartyInviteAsync(member.Vid, token);
++                    await Wait(() => member.PartyInvite == leader.Vid, "real party invitation", token);
++                    await member.Game.SendPartyInviteAnswerAsync(leader.Vid, true, token);
++                    await Wait(() => leader.PartyMembers.Contains(config.Accounts[1].Pid),
++                        "dungeon entry party formed", token);
++                }
++                if (recoveryPhase == null)
++                {
++                    await CheckEntrance();
++                    await Wait(() => leader.QuestExchangeScript != null &&
++                        leader.QuestExchangeScript.Options.Count == 0 && !leader.QuestExchangeScript.HasNext,
++                        "missing ticket terminates the leader's entrance dialog", token);
++                    Check(leader.QuestExchangeScript.Text.Contains(config.Accounts[1].Name) &&
++                        leader.QuestExchangeScript.Text.Contains("Zsugorított fej"),
++                        "the leader receives the affected member and the missing ticket name");
++                    Check(!leader.Warp.HasValue && !member.Warp.HasValue && Count(leader, 10, 907) == 1 &&
++                        Count(leader, 10, 908) == 1 && Count(leader, 3, 680) == 3 && Count(member, 10, 907) == 0,
++                        "party refusal preserves both ticket kinds and leftovers");
++                    leader.Ui.Ui.Close("questdialog");
++                    await Stop(member, true, token);
++                }
+                 await CheckEntrance();
+                 await Wait(() => leader.QuestExchangeScript?.HasNext == true, "eligible entrance reaches final confirmation", token);
+                 await SelectFirst();
+                 await Wait(() => leader.Warp.HasValue, "committed ticket produces a real Catacomb warp", token);
+                 Check(leader.Warp.Value.X == 443400 && leader.Warp.Value.Y == 1269800 &&
+-                    leader.Warp.Value.Port == config.GamePort && !member.Warp.HasValue, "original Catacomb destination");
++                    leader.Warp.Value.Port == config.GamePort && (mixedParty || !member.Warp.HasValue), "original Catacomb destination");
++                if (recoveryPhase == "ack")
++                {
++                    var destination = leader.Warp.Value;
++                    await leader.Reader;
++                    leader.Warp = null;
++                    await leader.Game.SendWarpRequestAsync(token);
++                    await leader.Game.SendChatAsync(0, "/state " + config.Accounts[0].Name, token);
++                    bool located = false;
++                    while (!located || !DebitedOnce())
++                    {
++                        byte[] packet = await leader.Game.ReceiveGamePacketAsync(token);
++                        if (packet[0] == 65) throw new InvalidOperationException("Accepted ticket acknowledgement sent a second warp");
++                        if (packet[0] == 225) leader.Inventory.Apply(Metin2TypedInventoryCodec.Read(packet));
++                        if (packet[0] != 4) continue;
++                        string text = Metin2GamePacketCodec.ReadChat(packet).Text;
++                        if (!text.StartsWith("Coordinate ", StringComparison.Ordinal)) continue;
++                        var fields = text.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
++                        int idx = Array.IndexOf(fields, "MapIndex");
++                        Check(idx >= 0 && idx + 1 < fields.Length && int.TryParse(fields[idx + 1], out int map) &&
++                            map >= 2160000 && map < 2170000 && fields[1] == destination.X + "x" + destination.Y,
++                            "acknowledgement placed the player in the Catacomb at the requested coordinates");
++                        located = true;
++                    }
++                    return;
++                }
++                if (mixedParty)
++                {
++                    await Wait(() => member.Warp.HasValue, "other party member received their own warp", token);
++                    await Stop(leader, false, token);
++                    await DungeonTransfer(member, token);
++                    await Wait(() => Count(member, 10, 908) == 0, "arrived party member spent one ticket", token);
++                    return;
++                }
++                if (recoveryPhase == "drop")
++                {
++                    // Simulate a lost connection after the warp packet, before connecting to the destination.
++                    await Stop(leader, false, token);
++                    return;
++                }
+                 await DungeonTransfer(leader, token);
++                await Wait(DebitedOnce, "confirmed destination owns exactly one ticket debit", token);
+                 Check(Count(leader, 10, 907) == 1 && Count(leader, 10, 908) == 0 &&
+                     Count(leader, 3, 680) == 0 && Count(leader, 10, 895) == 1,
+                     "alternate ticket debited first, all Catacomb leftovers removed, other items retained");

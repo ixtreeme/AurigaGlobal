@@ -6,7 +6,12 @@
 #include "TypedDrops.hpp"
 #include "TypedRecovery.hpp"
 #include "../ecs/Registry.hpp"
+#include "../ecs/components/dungeon_admission.hpp"
 #include "../ecs/ResourceAdmission.hpp"
+#include "../ecs/services/MapWorld.hpp"
+#include "../ecs/services/MapActivityService.hpp"
+#include "../ecs/systems/MovementSystem.hpp"
+#include "../ecs/services/SpatialService.hpp"
 #include "../ecs/components/quest_components.hpp"
 #include "../ecs/systems/PlayerRuntimeSystem.hpp"
 #include "../ecs/systems/PlayerItemActions.hpp"
@@ -18,17 +23,36 @@
 #include "../social/party.h"
 #include "../entity/char_manager.h"
 #include "../network/desc.h"
+#include "../core/config.h"
 #include "../dungeon/dungeon.h"
 #include <DungeonEntrySql.hpp>
 #include <item/DungeonItems.hpp>
 #include <item/DungeonEntryBindings.hpp>
 #include <openssl/rand.h>
+#include <set>
 #include <Core/Logging.hpp>
 namespace {
 namespace it=auriga::item;namespace rt=it::runtime;namespace P=ecs::PlayerRuntime;
 struct Actor {std::uint32_t pid=0;std::uint64_t token=0;int map=0;};
-struct Job {std::vector<Actor> actors;entt::entity party=entt::null;std::uint32_t leader=0;it::DungeonEntryMutation reservation;std::optional<TypedDungeonEntryPlan> plan;std::function<bool(entt::entity)> eligible;std::function<std::optional<TypedDungeonEntryPlan>()> preflight;std::shared_ptr<auriga::resource_admission::Permit> held;std::vector<std::function<void()>> waiters;TypedDungeonQuestEntry quest;};
+struct Job {std::vector<Actor> actors;entt::entity party=entt::null;std::uint32_t leader=0;it::DungeonEntryMutation reservation;std::optional<TypedDungeonEntryPlan> plan;std::function<bool(entt::entity)> eligible;std::function<std::optional<TypedDungeonEntryPlan>()> preflight;std::shared_ptr<auriga::resource_admission::Permit> held;std::vector<std::function<void()>> waiters;std::set<uint32_t> offered;TypedDungeonQuestEntry quest;};
 std::map<std::uint32_t,std::shared_ptr<Job>> jobs;
+std::map<std::uint32_t, std::vector<std::function<void()>>> settlements;
+
+enum class Admission { Offered, Charged, Active };
+struct PaidDungeonRun {
+    it::DungeonEntryDestination destination;
+    std::string gate;
+    std::map<uint32_t, Admission> members;
+    std::function<void(entt::entity)> entered;
+    std::function<void()> start;
+};
+
+PaidDungeonRun* PaidRunAt(int32_t index)
+{
+    if (!CDungeonManager::instance_ptr()) return nullptr;
+    const auto dungeon = CDungeonManager::instance().FindByMapIndex(index);
+    return dungeon != entt::null ? g_registry.try_get<PaidDungeonRun>(dungeon) : nullptr;
+}
 std::array<std::uint8_t,16> Op(){std::array<std::uint8_t,16> op{};if(RAND_bytes(op.data(),op.size())!=1)op={};return op;}
 entt::entity Current(const Actor& a){const auto e=CHARACTER_MANAGER::instance().FindEntityByPID(a.pid);const auto* l=g_registry.valid(e)?g_registry.try_get<ecs::TypedItemLogin>(e):nullptr;return l && l->token==a.token?e:entt::null;}
 void Status(entt::entity e,const char* suffix){if(g_registry.valid(e)){const auto command=it::DungeonEntryBusyCommand(suffix[0]=='1');ecs::ChatSystem::Send(e,CHAT_TYPE_COMMAND,"%s",command.c_str());}}
@@ -69,6 +93,18 @@ void CompleteQuest(const std::shared_ptr<Job>& job,bool entered)
  const auto lead=std::ranges::find(job->actors,job->leader,&Actor::pid);
  if(done && lead!=job->actors.end() && Current(*lead)!=entt::null)done(entered);
 }
+void SendCount(entt::entity character, std::string_view gate)
+{
+    for (const auto& binding : it::DungeonEntryBindings) {
+        if (binding.gate != gate) continue;
+        const auto count = TypedDungeonTicketCount(character, binding.ticketCode) +
+                           TypedDungeonTicketCount(character, binding.alternateTicketCode);
+        const auto command = it::DungeonEntryCountCommand(binding.map, count);
+        ecs::ChatSystem::Send(character, CHAT_TYPE_COMMAND, "%s", command.c_str());
+        return;
+    }
+}
+
 void Finish(const std::shared_ptr<Job>& job)
 {
  for(const auto& actor:job->actors)
@@ -77,41 +113,165 @@ void Finish(const std::shared_ptr<Job>& job)
   if(found!=jobs.end() && found->second==job)jobs.erase(found);
   if(const auto e=Current(actor);e!=entt::null)
   {
-   for(const auto& binding:it::DungeonEntryBindings)if(binding.gate==job->reservation.gate)
-   {
-    const auto count=TypedDungeonTicketCount(e,binding.ticketCode)+TypedDungeonTicketCount(e,binding.alternateTicketCode);
-    const auto command=it::DungeonEntryCountCommand(binding.map,count);
-    ecs::ChatSystem::Send(e,CHAT_TYPE_COMMAND,"%s",command.c_str());
-    break;
-   }
+   SendCount(e, job->reservation.gate);
    Status(e,"0");SendTypedInventory(e);PumpTypedItemGrants(e);
   }
  }
  CompleteQuest(job,false);
  auto waiters=std::move(job->waiters);for(auto& done:waiters)done();
 }
-void Release(const std::shared_ptr<Job>& job){
- if(job->plan && job->plan->cancel){job->plan->cancel();job->plan.reset();}
- const bool queued=rt::ItemStore::Instance().Submit([job](CAsyncSQL& sql,const it::ItemCatalog& c)->rt::ItemStore::Completion{
-  bool settled=true;std::vector<std::expected<it::persistence::LoadedItemOwner,it::ItemPersistenceError>> states;
-  for(const auto& a:job->actors){const it::ItemOwner owner{it::ItemOwnerKind::Character,a.pid};auto pending=it::persistence::LoadPendingDungeonEntries(sql,c,a.pid);auto state=it::persistence::LoadCurrentItemOwner(sql,c,owner);if(!pending || !state){settled=false;states.push_back(std::move(state));continue;}
-   for(const auto& m:*pending)if(m.reservation==job->reservation.reservation){const std::array owners{state->fence};auto commit=it::MakeDungeonEntryResolution(c,Op(),m,false,owners,{},{});if(!commit){settled=false;break;}auto written=it::persistence::CommitItems(sql,c,*commit);if(!written && written.error()==it::ItemPersistenceError::CommitUnknown){const auto receipt=it::persistence::FindItemReceipt(sql,c,*commit);if(receipt && *receipt)written=it::persistence::ItemWriteResult{**receipt,true};}if(!written)settled=false;state=it::persistence::LoadCurrentItemOwner(sql,c,owner);if(!state)settled=false;}
-   states.push_back(std::move(state));
-  }
-  return [job,settled,states=std::move(states)](){rt::MultiCommitOutcome result{std::unexpected(it::ItemPersistenceError::Conflict),states};ApplyStates(job,result);if(!settled){LOG_ERROR("TypedDungeonEntry: reservation release retry for pid {}",job->leader);rt::ItemStore::Instance().Submit([job](CAsyncSQL&,const it::ItemCatalog&)->rt::ItemStore::Completion{return [job]{Release(job);};},std::chrono::seconds(1));return;}ReleaseBusy(job);Finish(job);};
- });if(!queued){ReleaseBusy(job);Finish(job);}
+std::expected<it::persistence::LoadedItemOwner, it::ItemPersistenceError> ReleaseOwner(
+    CAsyncSQL& sql, const it::ItemCatalog& catalog, const Actor& actor, const it::DungeonEntryMutation& original)
+{
+    const it::ItemOwner owner{it::ItemOwnerKind::Character, actor.pid};
+    auto pending = it::persistence::LoadPendingDungeonEntries(sql, catalog, actor.pid);
+    if (!pending) return std::unexpected(pending.error());
+    auto state = it::persistence::LoadCurrentItemOwner(sql, catalog, owner);
+    if (!state) return state;
+    for (const auto& reservation : *pending) {
+        if (reservation.reservation != original.reservation) continue;
+        if (reservation.destinationMap) {
+            const it::DungeonEntryDestination target{original.reservation, reservation.destinationMap};
+            return it::persistence::SettleDungeonEntry(sql, catalog, owner, state->fence.sessionGeneration, target, false);
+        }
+        const std::array owners{state->fence};
+        auto commit = it::MakeDungeonEntryResolution(catalog, Op(), reservation, false, owners, {}, {});
+        if (!commit) return std::unexpected(commit.error());
+        auto written = it::persistence::CommitItems(sql, catalog, *commit);
+        if (!written && written.error() == it::ItemPersistenceError::CommitUnknown) {
+            const auto receipt = it::persistence::FindItemReceipt(sql, catalog, *commit);
+            if (receipt && *receipt) written = it::persistence::ItemWriteResult{**receipt, true};
+        }
+        if (!written) return std::unexpected(written.error());
+        return it::persistence::LoadCurrentItemOwner(sql, catalog, owner);
+    }
+    return state;
 }
-bool Debit(const std::shared_ptr<Job>& job){
- const auto c=rt::CurrentCatalog();if(!c || !job->held || !job->held->Current() || !StillEligible(job))return false;
- std::vector<it::ItemOwnerFence> owners;std::vector<it::ItemStorageLayout> layouts;std::vector<it::PersistentItem> items;std::vector<rt::OwnerRead> reads;
- for(const auto& a:job->actors){const auto e=Current(a);if(e==entt::null)return false;const auto& s=g_registry.get<ecs::TypedItems>(e).state;owners.push_back(s.fence);reads.push_back({s.fence.owner,s.fence.sessionGeneration});layouts.insert(layouts.end(),s.storages.begin(),s.storages.end());items.insert(items.end(),s.items.begin(),s.items.end());}
- const auto commit=it::MakeDungeonEntryResolution(*c,Op(),job->reservation,true,owners,layouts,items);if(!commit)return false;
- return rt::RequestCommitMany(std::move(reads),*commit,[job](rt::MultiCommitOutcome out){ApplyStates(job,out);if(!out.write){Release(job);return;}const bool publish=job->held && job->held->Current() && job->plan && job->plan->publish && g_registry.valid(job->plan->dungeon) && StillEligible(job);ReleaseBusy(job);if(publish){CompleteQuest(job,true);job->plan->publish();job->plan.reset();}else{if(job->plan && job->plan->cancel)job->plan->cancel();job->plan.reset();LOG_ERROR("TypedDungeonEntry: confirmed debit could not publish after session/group changed for pid {}",job->leader);}Finish(job);});
+
+void Release(const std::shared_ptr<Job>& job, std::chrono::milliseconds delay = {})
+{
+    if (job->plan && job->plan->cancel) {
+        job->plan->cancel();
+        job->plan.reset();
+    }
+    if (job->offered.size() != job->actors.size() &&
+        rt::ItemStore::Instance().Submit([job](CAsyncSQL& sql, const it::ItemCatalog& catalog) -> rt::ItemStore::Completion {
+            rt::MultiCommitOutcome result{std::unexpected(it::ItemPersistenceError::Conflict), {}};
+            for (const auto& actor : job->actors)
+                if (!job->offered.contains(actor.pid))
+                    result.states.push_back(ReleaseOwner(sql, catalog, actor, job->reservation));
+            return [job, result=std::move(result)] {
+                ApplyStates(job, result);
+                if (std::ranges::any_of(result.states, [](const auto& state) { return !state; })) {
+                    LOG_ERROR("Dungeon entry release retry for leader {}", job->leader);
+                    Release(job, std::chrono::seconds(1));
+                    return;
+                }
+                ReleaseBusy(job);
+                Finish(job);
+            };
+        }, delay)) return;
+    // Process shutdown leaves unanswered SQL reservations to fenced login recovery.
+    ReleaseBusy(job);
+    Finish(job);
+}
+
+void ExpireUnacknowledged(const std::vector<Actor>& participants, const it::DungeonEntryDestination& destination)
+{
+    for (const auto& source : participants) {
+        const auto member = Current(source);
+        if (member == entt::null || settlements.contains(source.pid) ||
+            PendingDungeonArrival(source.pid, destination.mapIndex) != destination ||
+            P::GetMapIndex(member) == destination.mapIndex)
+            continue;
+        const bool stillAtSource = P::GetMapIndex(member) == source.map &&
+            ecs::MovementSystem::GetWarpLocation(member).mapIndex == destination.mapIndex;
+        ResolveTypedDungeonArrival(member, destination, false, [](bool) {});
+        if (!stillAtSource) continue;
+        // Only the original connection that never acknowledged its handoff is
+        // still detached at the source. Normal reconnects get a fresh login token.
+        ecs::MovementSystem::SetWarpLocationRaw(member, 0, 0, 0);
+        ecs::SocialSystem::SetDungeon(member, entt::null);
+        if (auto* desc = P::GetDesc(member)) desc->SetPhase(PHASE_CLOSE);
+    }
+}
+
+void Publish(const std::shared_ptr<Job>& job, it::DungeonEntryDestination destination)
+{
+    if (!job->held || !job->held->Current() || !StillEligible(job) ||
+        !DungeonSystem::IsValid(job->plan->dungeon)) {
+        Release(job);
+        return;
+    }
+    const auto dungeon = job->plan->dungeon;
+    for (const auto& actor : job->actors) {
+        const auto member = Current(actor);
+        if (!DungeonSystem::IsValid(dungeon) || member == entt::null ||
+            ecs::SocialSystem::GetParty(member) != job->party ||
+            !Admitted(member, actor.pid == job->leader ? job->quest.coroutine : nullptr) ||
+            !job->eligible(member))
+            continue;
+        auto* run = PaidRunAt(destination.mapIndex);
+        if (!run || run->destination != destination) break;
+        run->members.emplace(actor.pid, Admission::Offered);
+        g_registry.emplace_or_replace<ecs::OutgoingDungeonHandoff>(member, destination);
+        if (!job->plan->Dispatch(member, actor.map)) {
+            AbandonTypedDungeonArrival(actor.pid, destination);
+            if (Current(actor) == member) g_registry.remove<ecs::OutgoingDungeonHandoff>(member);
+            continue;
+        }
+        run = PaidRunAt(destination.mapIndex);
+        // Keep the sent warp's identity on the actor even if a callback retired
+        // its instance during dispatch. Release will unlock its ticket.
+        if (!run || run->destination != destination) break;
+        job->offered.insert(actor.pid);
+    }
+    if (!job->offered.empty()) {
+        if (job->plan->handedOff) job->plan->handedOff();
+        if (job->party != entt::null && DungeonSystem::IsValid(dungeon))
+            PartySystem::SetDungeon(job->party, dungeon);
+        if (const auto* dungeonState = DungeonSystem::Find(dungeon)) {
+            ecs::activity::Payload timeout;
+            timeout.map = dungeonState->mapHandle;
+            timeout.owner = dungeon;
+            ecs::MapWorld::instance().Activities().Schedule(timeout, ecs::MapActivityDeadline(PASSES_PER_SEC(300)),
+                [participants=job->actors, destination](auto, const auto&) -> int64_t {
+                    ExpireUnacknowledged(participants, destination);
+                    return 0;
+                });
+        }
+        // Keep the run even if a different member's immediate warp was rejected.
+        job->plan.reset();
+    }
+    CompleteQuest(job, job->offered.contains(job->leader));
+    Release(job); // Only participants without an accepted handoff are released.
+}
+
+bool Bind(const std::shared_ptr<Job>& job)
+{
+    if (!job->held || !job->held->Current() || !StillEligible(job)) return false;
+    const auto dungeon = job->plan->dungeon;
+    const it::DungeonEntryDestination destination{job->reservation.reservation, DungeonSystem::GetMapIndex(dungeon)};
+    g_registry.emplace<PaidDungeonRun>(dungeon, destination, job->reservation.gate, std::map<uint32_t, Admission>{},
+                                       job->plan->entered, job->plan->start);
+    return rt::ItemStore::Instance().Submit([job, destination](CAsyncSQL& sql, const it::ItemCatalog& catalog) -> rt::ItemStore::Completion {
+        const auto bound = it::persistence::BindDungeonEntry(sql, catalog, job->reservation, destination.mapIndex);
+        return [job, destination, bound] {
+            if (bound) Publish(job, destination);
+            else Release(job);
+        };
+    });
 }
 }
 bool HasTypedDungeonInventory(entt::entity e){return g_registry.valid(e) && g_registry.all_of<ecs::TypedItems>(e);}
 void CancelTypedDungeonPreflight(entt::entity e){if(DungeonSystem::IsValid(e) && !DungeonSystem::HasLivePlayers(e))CDungeonManager::instance().Destroy(DungeonSystem::GetId(e));}
-bool TypedDungeonEntryPending(entt::entity e){return g_registry.valid(e) && jobs.contains(P::GetPlayerID(e));}
+bool TypedDungeonEntryPending(entt::entity e)
+{
+    if (!g_registry.valid(e)) return false;
+    const auto pid = P::GetPlayerID(e);
+    if (jobs.contains(pid) || settlements.contains(pid)) return true;
+    return g_registry.all_of<ecs::OutgoingDungeonHandoff>(e);
+}
 std::uint64_t TypedDungeonTicketCount(entt::entity e,std::string_view code){if(code.empty())return 0;const auto c=rt::CurrentCatalog();const auto* t=g_registry.valid(e)?g_registry.try_get<ecs::TypedItems>(e):nullptr;const auto key=c?it::DungeonItemKey(*c,code):std::nullopt;return t && key?it::CountMissionItems(t->state.items,t->state.fence.owner,*key,0):0;}
 bool BeginTypedDungeonEntry(entt::entity leader,std::string_view gate,std::string_view code,std::uint32_t units,std::function<bool(entt::entity)> eligible,std::function<std::optional<TypedDungeonEntryPlan>()> preflight,TypedDungeonQuestEntry quest){
  if(!Admitted(leader,quest.coroutine) || TypedDungeonEntryPending(leader))return false;auto group=Participants(leader);const auto party=ecs::SocialSystem::GetParty(leader);if(group.empty() || group.size()>8 || party!=entt::null && PartySystem::GetLeaderPID(party)!=P::GetPlayerID(leader))return false;const auto c=rt::CurrentCatalog();const auto key=c?it::DungeonItemKey(*c,code):std::nullopt;if(!c || !key)return false;
@@ -135,6 +295,159 @@ bool BeginTypedDungeonEntry(entt::entity leader,std::string_view gate,std::strin
  auto permission=auriga::resource_admission::Enter(std::span(actors).first(group.size()),auriga::resource_admission::Operation::ItemUse);if(!permission || !permission->Current())return false;job->held=std::make_shared<auriga::resource_admission::Permit>(std::move(*permission));
  for(const auto& a:job->actors)jobs[a.pid]=job;
  for(const auto& a:job->actors){const auto e=Current(a);if(e==entt::null){ReleaseBusy(job);Finish(job);return false;}g_registry.emplace_or_replace<ecs::TypedItemBusy>(e);if(Current(a)!=e){ReleaseBusy(job);Finish(job);return false;}Status(e,"1");}
- if(!job->held->Current() || !rt::RequestCommitMany(std::move(reads),*commit,[job](rt::MultiCommitOutcome out){ApplyStates(job,out);if(!out.write || !job->held || !job->held->Current() || !StillEligible(job)){Release(job);return;}job->plan=job->preflight();if(!job->plan || !job->plan->publish || !g_registry.valid(job->plan->dungeon) || !Debit(job))Release(job);})){Release(job);return false;}return true;
+ if(!job->held->Current() || !rt::RequestCommitMany(std::move(reads),*commit,[job](rt::MultiCommitOutcome out){ApplyStates(job,out);if(!out.write || !job->held || !job->held->Current() || !StillEligible(job)){Release(job);return;}job->plan=job->preflight();if(!job->plan || !DungeonSystem::IsValid(job->plan->dungeon) || !Bind(job))Release(job);})){Release(job);return false;}return true;
 }
-namespace auriga::item::runtime {bool DeferDungeonEntryLogin(std::uint32_t pid,std::function<void()> done){const auto found=jobs.find(pid);if(found==jobs.end())return false;found->second->waiters.push_back(std::move(done));return true;}}
+namespace auriga::item::runtime {
+bool DeferDungeonEntryLogin(uint32_t pid, std::function<void()> done)
+{
+    if (const auto found = jobs.find(pid); found != jobs.end()) {
+        found->second->waiters.push_back(std::move(done));
+        return true;
+    }
+    if (const auto found = settlements.find(pid); found != settlements.end()) {
+        found->second.push_back(std::move(done));
+        return true;
+    }
+    return false;
+}
+}
+
+std::optional<it::DungeonEntryDestination> PendingDungeonArrival(uint32_t pid, int32_t mapIndex)
+{
+    const auto* run = PaidRunAt(mapIndex);
+    if (!run) return {};
+    const auto member = run->members.find(pid);
+    if (member == run->members.end() || member->second == Admission::Active) return {};
+    return run->destination;
+}
+
+bool TypedDungeonMapAdmits(uint32_t pid, int32_t mapIndex)
+{
+    const auto* run = PaidRunAt(mapIndex);
+    return !run || run->members.contains(pid);
+}
+
+bool ValidateTypedDungeonHandoff(entt::entity character, int32_t targetMap,
+                                const std::optional<it::DungeonEntryDestination>& liveOffer)
+{
+    const auto* outgoing = g_registry.try_get<ecs::OutgoingDungeonHandoff>(character);
+    if (!outgoing) return true;
+    const auto action = outgoing->Check(targetMap, liveOffer);
+    if (action == ecs::DungeonHandoffAction::Continue) return true;
+    const auto original = outgoing->destination;
+    ResolveTypedDungeonArrival(character, original, false, [](bool) {});
+    return action == ecs::DungeonHandoffAction::Release;
+}
+
+void AbandonTypedDungeonArrival(uint32_t pid, const it::DungeonEntryDestination& destination)
+{
+    auto* run = PaidRunAt(destination.mapIndex);
+    if (!run || run->destination != destination) return;
+    const auto member = run->members.find(pid);
+    if (member != run->members.end() && member->second == Admission::Offered)
+        run->members.erase(member);
+}
+
+namespace {
+void EndSettlement(uint32_t pid)
+{
+    auto pending = settlements.extract(pid);
+    if (!pending.empty())
+        for (auto& callback : pending.mapped()) callback();
+}
+
+bool PlacedOn(entt::entity character, const it::DungeonEntryDestination& destination)
+{
+    const auto dungeon = CDungeonManager::instance().FindByMapIndex(destination.mapIndex);
+    const auto* state = DungeonSystem::Find(dungeon);
+    if (!state || P::GetMapIndex(character) != destination.mapIndex) return false;
+    const auto sector = ecs::SpatialService::Owner(g_registry, character);
+    return sector && ecs::MapWorld::instance().MapRuntime().ReadSector(sector).map == state->mapHandle;
+}
+
+bool Activate(entt::entity character, const Actor& actor, const it::DungeonEntryDestination& destination)
+{
+    auto* run = PaidRunAt(destination.mapIndex);
+    if (!run || run->destination != destination) return false;
+    const auto member = run->members.find(actor.pid);
+    if (member == run->members.end()) return false;
+    // The SQL receipt survives a disconnect while its completion is queued.
+    // A later matching login can apply the gameplay effects without a second debit.
+    member->second = Admission::Charged;
+    if (Current(actor) != character || !P::GetDesc(character) || P::GetDesc(character)->IsPhase(PHASE_CLOSE) ||
+        !PlacedOn(character, destination))
+        return false;
+    member->second = Admission::Active;
+    const auto gate = run->gate;
+    auto entered = run->entered;
+    auto start = std::move(run->start);
+    SendCount(character, gate);
+    if (entered && g_registry.valid(character)) entered(character);
+    run = PaidRunAt(destination.mapIndex);
+    if (!run || run->destination != destination) return false;
+    if (start) start();
+    return true;
+}
+}
+
+namespace {
+void SubmitSettlement(entt::entity character, Actor actor, it::ItemOwnerFence fence,
+                      it::DungeonEntryDestination destination, bool arrived,
+                      std::function<void(bool)> done, std::chrono::milliseconds delay)
+{
+    if (!rt::ItemStore::Instance().Submit([character, actor, fence, destination, arrived, done](CAsyncSQL& sql, const it::ItemCatalog& catalog) -> rt::ItemStore::Completion {
+        auto state = it::persistence::SettleDungeonEntry(sql, catalog, fence.owner, fence.sessionGeneration, destination, arrived);
+        return [character, actor, fence, destination, arrived, done, state=std::move(state)] {
+            if (!state && (state.error() == it::ItemPersistenceError::SqlFailure ||
+                           state.error() == it::ItemPersistenceError::CommitUnknown)) {
+                // SQL can have committed before a transport/readback failure.
+                // Keep the original decision and nonce, including across logout.
+                SubmitSettlement(character, actor, fence, destination, arrived, done, std::chrono::seconds(1));
+                return;
+            }
+            bool active = false;
+            if (state) {
+                if (Current(actor) == character) {
+                    const auto* old = g_registry.try_get<ecs::TypedItems>(character);
+                    if (old && old->state.fence.sessionGeneration == state->fence.sessionGeneration &&
+                        old->state.fence.revision <= state->fence.revision) {
+                        g_registry.emplace_or_replace<ecs::TypedItems>(character, *state);
+                        SendTypedInventory(character);
+                    }
+                }
+                if (arrived) active = Activate(character, actor, destination);
+                else AbandonTypedDungeonArrival(actor.pid, destination);
+            } else {
+                LOG_ERROR("Dungeon entry settlement failed for player {} on map {} ({})", actor.pid,
+                          destination.mapIndex, static_cast<int>(state.error()));
+            }
+            done(active);
+            EndSettlement(actor.pid);
+        };
+    }, delay)) {
+        done(false);
+        EndSettlement(actor.pid);
+    }
+}
+}
+
+void ResolveTypedDungeonArrival(entt::entity character, const it::DungeonEntryDestination& destination,
+                               bool arrived, std::function<void(bool)> done)
+{
+    const auto* inventory = g_registry.valid(character) ? g_registry.try_get<ecs::TypedItems>(character) : nullptr;
+    const auto* login = inventory ? g_registry.try_get<ecs::TypedItemLogin>(character) : nullptr;
+    const auto pid = login ? P::GetPlayerID(character) : 0;
+    const auto* outgoing = login ? g_registry.try_get<ecs::OutgoingDungeonHandoff>(character) : nullptr;
+    const bool originalHandoff = outgoing && outgoing->destination == destination;
+    if (!pid || (PendingDungeonArrival(pid, destination.mapIndex) != destination && (arrived || !originalHandoff)) ||
+        (arrived && !PlacedOn(character, destination)) || settlements.contains(pid)) {
+        done(false);
+        return;
+    }
+
+    const Actor actor{pid, login->token, destination.mapIndex};
+    const auto fence = inventory->state.fence;
+    settlements.try_emplace(pid);
+    if (originalHandoff) g_registry.remove<ecs::OutgoingDungeonHandoff>(character);
+    SubmitSettlement(character, actor, fence, destination, arrived, std::move(done), {});
+}

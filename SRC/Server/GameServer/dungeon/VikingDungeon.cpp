@@ -1231,34 +1231,25 @@ bool CVikingDungeon::OnClickNpc(entt::entity character, entt::entity npc)
 
     const int32_t dungeonMapIdx = DungeonSystem::GetMapIndex(d);
 
-        TypedDungeonEntryPlan plan;plan.dungeon=d;plan.cancel=[d]{CancelTypedDungeonPreflight(d);};plan.publish=[=]{
-    auto prepareMember = [&](entt::entity m){
-        if (!ecs::PlayerRuntime::IsPC(m))
-            return;
-
-        SetOutsideWarpLocation(m);
-        ClearRejoinFlags(m);
-        ecs::QuestSystem::SetFlag(m, kQfIdx, dungeonMapIdx);
-        ecs::QuestSystem::SetFlag(m, kQfCh, (int32_t)g_bChannel);
-
-        if (!quickRestart)
-            SetCooldown(m);
-    };
-
-    if (party != entt::null)
-        PartySystem::ForEachOnMapMember(party, prepareMember, ecs::PlayerRuntime::GetMapIndex(character));
-    else
-        prepareMember(character);
-
-    SetDungeonReady(d);
-
-    if (party != entt::null)
-        DungeonSystem::JoinParty_Coords(d, party, kEnterGlobalX, kEnterGlobalY, ecs::PlayerRuntime::GetMapIndex(character));
-    else
-        DungeonSystem::Join_Coords(d, character, kEnterGlobalX, kEnterGlobalY, ecs::PlayerRuntime::GetMapIndex(character));
-
-    BigNoticeMap(d, "<Frostbane Fortress> Dungeon instance created.");
-        };return plan;
+        TypedDungeonEntryPlan plan;
+        plan.dungeon = d;
+        plan.x = kEnterGlobalX;
+        plan.y = kEnterGlobalY;
+        plan.cancel = [d] { CancelTypedDungeonPreflight(d); };
+        plan.beforeWarp = [=](entt::entity member) {
+            SetOutsideWarpLocation(member);
+        };
+        plan.entered = [=](entt::entity member) {
+            ClearRejoinFlags(member);
+            ecs::QuestSystem::SetFlag(member, kQfIdx, dungeonMapIdx);
+            ecs::QuestSystem::SetFlag(member, kQfCh, (int32_t)g_bChannel);
+            if (!quickRestart) SetCooldown(member);
+        };
+        plan.start = [=]() {
+            SetDungeonReady(d);
+            BigNoticeMap(d, "<Frostbane Fortress> Dungeon instance created.");
+        };
+        return plan;
     };
     if (!quickRestart)
     {
@@ -1266,7 +1257,7 @@ bool CVikingDungeon::OnClickNpc(entt::entity character, entt::entity npc)
             ecs::ChatSystem::Send(character,CHAT_TYPE_INFO,"A teljes csapatnak készen kell állnia, és a belépőnek a hátizsákban kell lennie.");
         return true;
     }
-    if(auto plan=prepare())plan->publish();
+    if (auto plan = prepare()) plan->PublishFree(character);
     return true;
 }
 

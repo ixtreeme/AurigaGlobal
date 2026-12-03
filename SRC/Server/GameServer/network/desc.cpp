@@ -260,10 +260,17 @@ int DESC::ProcessInput()
 		return -1;
 	}
 
+	if (dungeonInputPaused_ || processingInput_)
+	{
+		if (dungeonInputPaused_ && buffer_size(m_lpInputBuffer) > MAX_INPUT_LEN)
+			SetPhase(PHASE_CLOSE);
+		return 0;
+	}
 	if (!m_pInputProcessor)
 		LOG_ERROR("no input processor");
 	else
 	{
+		processingInput_ = true;
 		int iBytesProceed = 0;
 
 		while (!m_pInputProcessor->Process(this, buffer_read_peek(m_lpInputBuffer), (int)buffer_size(m_lpInputBuffer), iBytesProceed))
@@ -273,9 +280,17 @@ int DESC::ProcessInput()
 		}
 
 		buffer_read_proceed(m_lpInputBuffer, iBytesProceed);
+		processingInput_ = false;
 	}
 
 	return 0;
+}
+
+void DESC::ResumeDungeonInput()
+{
+	if (!dungeonInputPaused_) return;
+	dungeonInputPaused_ = false;
+	if (!processingInput_ && !IsPhase(PHASE_CLOSE)) ProcessInput();
 }
 
 void DESC::OnInput()
