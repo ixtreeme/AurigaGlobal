@@ -72,7 +72,6 @@ if(AURIGA_USE_VCPKG)
 endif()
 
 project(Auriga_Global VERSION 0.1 LANGUAGES C CXX)
-enable_testing()
 
 # ============================================================
 # vcpkg csomagok telepitese

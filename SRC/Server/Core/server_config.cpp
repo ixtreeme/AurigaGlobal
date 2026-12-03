@@ -255,6 +255,8 @@ bool Resolve(const Json& document, const std::filesystem::path& source, Role rol
         if (role == Role::Login) { Path(selected.values["tls"], "cert_file", base); Path(selected.values["tls"], "key_file", base); }
         if (role == Role::Game) {
             Path(selected.values["network"]["tls"], "cert_file", base); Path(selected.values["network"]["tls"], "key_file", base);
+            if (selected.values.contains("social_history"))
+                Path(selected.values["social_history"], "key_file", base);
             if (!selected.values["server"].contains("data_path")) selected.values["server"]["data_path"] = "data";
             Path(selected.values["server"], "data_path", base);
             if (selected.values.contains("quest")) {

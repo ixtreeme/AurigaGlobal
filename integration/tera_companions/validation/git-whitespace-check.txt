@@ -1,1 +1,0 @@
-PASS source snapshot whitespace check; Unity-generated metadata normalized without changing GUIDs.
