@@ -4,6 +4,7 @@
 // else, and the AI entity being retired from inside a callback the state body
 // invokes.
 #include "../../SRC/Server/GameServer/core/stdafx.h"
+#include "../../SRC/Server/GameServer/ecs/services/MapLocationService.hpp"
 #include "../../SRC/Server/GameServer/entity/char.h"
 #include "../../SRC/Server/GameServer/core/config.h"
 #include "../../SRC/Server/GameServer/core/packet.h"
@@ -239,7 +240,7 @@ void GetDeltaByDegree(float, float distance, float* x, float* y)
 
 ecs::MapWorld::MapWorld() = default;
 ecs::MapWorld::~MapWorld() = default;
-bool ecs::MapWorld::IsMovablePosition(int, int, int) { return true; }
+bool ecs::map_location::IsMovable(int, int, int) { return true; }
 
 
 // Motion, party and attack-speed services are controlled at the AI boundary.

@@ -1,5 +1,6 @@
 // LostCastleDungeon.cpp
 #include "stdafx.h"
+#include "../ecs/services/MapLocationService.hpp"
 #include "../ecs/SpatialHelpers.hpp"
 #include "../item/TypedDungeonEntry.hpp"
 #include "../item/TypedDungeonActions.hpp"
@@ -169,7 +170,7 @@ namespace
             return false;
 
         const auto movable = [&](LostCastleLayout::Point point) {
-            return maps.IsMovablePosition(mapIndex, bounds.baseX + point.x * 100, bounds.baseY + point.y * 100);
+            return ecs::map_location::IsMovable(mapIndex, bounds.baseX + point.x * 100, bounds.baseY + point.y * 100);
         };
         for (const auto point : {LostCastleLayout::Entrance, LostCastleLayout::KeyRoomEntrance,
                 LostCastleLayout::Statue, LostCastleLayout::TileRoomEntrance, LostCastleLayout::Totem})
@@ -185,7 +186,7 @@ namespace
         for (const auto& tile : LostCastleLayout::Tiles)
             for (int y = tile.start.y * 100; y < tile.end.y * 100; y += ecs::map::CellSize)
                 for (int x = tile.start.x * 100; x < tile.end.x * 100; x += ecs::map::CellSize)
-                    if (!maps.IsMovablePosition(mapIndex, bounds.baseX + x, bounds.baseY + y))
+                    if (!ecs::map_location::IsMovable(mapIndex, bounds.baseX + x, bounds.baseY + y))
                         return false;
         return true;
     }
@@ -940,7 +941,7 @@ namespace
                 const float length=std::max(1.0f,std::sqrt(float(dx)*dx+float(dy)*dy));
                 int32_t tx=ecs::PlayerRuntime::GetX(target)+int32_t((dx/length)*desired)+snapshot.offsetX;
                 int32_t ty=ecs::PlayerRuntime::GetY(target)+int32_t((dy/length)*desired)+snapshot.offsetY;
-                if(!ecs::MapWorld::instance().IsMovablePosition(index,tx,ty)) {
+                if(!ecs::map_location::IsMovable(index,tx,ty)) {
                     if(distance<desired-40)continue;tx=ecs::PlayerRuntime::GetX(target);ty=ecs::PlayerRuntime::GetY(target);
                 }
                 LostCastleCloneStartMove(clone,tx,ty,now);continue;

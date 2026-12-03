@@ -1,4 +1,5 @@
 #include "../../SRC/Server/GameServer/core/stdafx.h"
+#include "../../SRC/Server/GameServer/ecs/services/MapLocationService.hpp"
 #include "../../SRC/Server/GameServer/entity/char.h"
 #include "../../SRC/Server/GameServer/core/config.h"
 #include "../../SRC/Server/GameServer/ecs/Registry.hpp"
@@ -552,8 +553,8 @@ void PartySystem::SendMessage(entt::entity, entt::entity, unsigned char, unsigne
 int PartySystem::GetExpBonusPercent(entt::entity) { UnexpectedService(__func__); }
 entt::entity PartySystem::GetNextOwnership(entt::entity, entt::entity, int, int) { UnexpectedService(__func__); }
 int PartySystem::GetExpDistributionMode(entt::entity) { UnexpectedService(__func__); }
-bool ecs::MapWorld::GetMovablePosition(int,int,int,pixel_position_s &) { UnexpectedService(__func__); }
-bool ecs::MapWorld::IsMovablePosition(int,int,int) { UnexpectedService(__func__); }
+bool ecs::map_location::FindMovable(int,int,int,pixel_position_s &) { UnexpectedService(__func__); }
+bool ecs::map_location::IsMovable(int,int,int) { UnexpectedService(__func__); }
 
 void DungeonSystem::Notice(entt::entity, unsigned int,char const *,bool) { UnexpectedService(__func__); }
 void DungeonSystem::KillAll(entt::entity) { UnexpectedService(__func__); }

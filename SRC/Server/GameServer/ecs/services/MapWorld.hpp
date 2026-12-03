@@ -39,9 +39,6 @@ class MapWorld : public singleton<MapWorld>
 		int		Build(const char * c_pszListFileName, const char* c_pszBasePath);
 		bool		LoadAttribute(map::MapHandle map, const char * c_pszFileName, ecs::map::MapSettings & r_setting);
 		void		LoadDungeon(int iIndex, const char * c_pszFileName);
-		bool		GetValidLocation(int32_t lMapIndex, int32_t x, int32_t y, int32_t& r_lValidMapIndex, PIXEL_POSITION & r_pos, uint8_t empire = 0);
-		bool		GetMovablePosition(int32_t lMapIndex, int32_t x, int32_t y, PIXEL_POSITION & pos);
-		bool		IsMovablePosition(int32_t lMapIndex, int32_t x, int32_t y);
 
 
 		bool		SaveAttributeToImage(int32_t lMapIndex, const char * c_pszFileName);

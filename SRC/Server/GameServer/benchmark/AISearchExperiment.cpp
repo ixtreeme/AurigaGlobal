@@ -1,6 +1,7 @@
 #include "../core/stdafx.h"
 #include "../ecs/services/CharacterTimerService.hpp"
 #include "../ecs/services/MapInstanceService.hpp"
+#include "../ecs/services/MapLocationService.hpp"
 #include "../ecs/services/SpawnService.hpp"
 #include "../world/regen.h"
 #include "../dungeon/dungeon.h"

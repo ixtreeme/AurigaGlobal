@@ -10,6 +10,7 @@
 #include "../../mission/TypedMissionRuntime.hpp"
 #include "../../item/TypedSoulClock.hpp"
 #include "../../core/stdafx.h"
+#include "../services/MapLocationService.hpp"
 #include <item/PremiumAttack.hpp>
 #include "../../dungeon/DungeonUiEvents.hpp"
 #include "../../combat/DeathRecapEvents.hpp"
@@ -383,7 +384,7 @@ void CowardEscape(entt::entity e)
 
             bool blocked = false;
             for (int step = 1; step <= 100; ++step) {
-                if (!ecs::IsMovablePosition(mapIndex, x + static_cast<int>(fx) * step / 100,
+                if (!ecs::map_location::IsMovable(mapIndex, x + static_cast<int>(fx) * step / 100,
                         y + static_cast<int>(fy) * step / 100)) {
                     blocked = true;
                     break;
@@ -3262,7 +3263,7 @@ void Reward(entt::entity e, bool bItemDrop)
 	PIXEL_POSITION pos { ecs::PlayerRuntime::GetX(e), ecs::PlayerRuntime::GetY(e),
 		ecs::PlayerRuntime::GetZ(e) };
 
-	if (!ecs::GetMovablePosition(ecs::PlayerRuntime::GetMapIndex(e), pos.x, pos.y, pos))
+	if (!ecs::map_location::FindMovable(ecs::PlayerRuntime::GetMapIndex(e), pos.x, pos.y, pos))
 		return;
 
 	//
@@ -3363,7 +3364,7 @@ void RewardGold(entt::entity e, entt::entity attacker)
 			PIXEL_POSITION pos;
 
 			if (!isAutoLoot)
-				if (!ecs::GetMovablePosition(ecs::PlayerRuntime::GetMapIndex(e), ecs::PlayerRuntime::GetX(e), ecs::PlayerRuntime::GetY(e), pos))
+				if (!ecs::map_location::FindMovable(ecs::PlayerRuntime::GetMapIndex(e), ecs::PlayerRuntime::GetX(e), ecs::PlayerRuntime::GetY(e), pos))
 					return;
 
 			int iTotalGold = 0;

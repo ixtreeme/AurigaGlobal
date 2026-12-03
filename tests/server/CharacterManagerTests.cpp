@@ -1,4 +1,5 @@
 #include "../../SRC/Server/GameServer/core/stdafx.h"
+#include "../../SRC/Server/GameServer/ecs/services/MapLocationService.hpp"
 #include "../../SRC/Server/GameServer/entity/char.h"
 #include "../../SRC/Server/GameServer/entity/char_manager.h"
 #include "../../SRC/Server/GameServer/core/config.h"
@@ -391,7 +392,7 @@ void PartySystem::Link(entt::entity, entt::entity) { Unexpected(); }
 
 namespace ecs {MapWorld::MapWorld()=default;MapWorld::~MapWorld()=default;}
 
-bool ecs::MapWorld::GetMovablePosition(int32_t, int32_t, int32_t, PIXEL_POSITION&) { Unexpected(); }
+bool ecs::map_location::FindMovable(int32_t, int32_t, int32_t, PIXEL_POSITION&) { Unexpected(); }
 
 void DungeonSystem::DeadCharacter(entt::entity, entt::entity) { Unexpected(); }
 entt::entity CDungeonManager::FindByMapIndex(int32_t) { Unexpected(); }

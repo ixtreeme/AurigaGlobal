@@ -1,4 +1,5 @@
 #include "stdafx.h"
+#include "../ecs/services/MapLocationService.hpp"
 #include "../item/TypedBooks.hpp"
 #include <common/character_creation.h>
 #include <Core/packet_string.h>
@@ -389,7 +390,7 @@ void CInputDB::PlayerLoad(LPDESC d, const char * data)
 
 	// ----
 	// by rtsummit
-	if (!ecs::MapWorld::instance().GetValidLocation(pTab->lMapIndex, pTab->x, pTab->y, lMapIndex, pos, d->GetEmpire()))
+	if (!ecs::map_location::ValidateLogin(pTab->lMapIndex, pTab->x, pTab->y, lMapIndex, pos))
 	{
 		LOG_ERROR("InputDB::PlayerLoad : cannot find valid location {} x {} (name: {})", pTab->x, pTab->y, pTab->name);
 #ifdef ENABLE_GOHOME_IF_MAP_NOT_EXIST

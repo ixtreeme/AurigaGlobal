@@ -5,7 +5,6 @@
 #include "../components/ai_components.hpp"
 #include "../Registry.hpp"
 #include "config.h"
-#include "constants.h"
 #include "utils.h"
 #include "regen.h"
 #include "lzo_manager.h"
@@ -300,83 +299,6 @@ int ecs::MapWorld::Build(const char * c_pszListFileName, const char* c_pszMapBas
 
     LOG_INFO("MAP_WORLD_ECS_ONLY=true maps={} sectors={}", mapRuntime_.MapCount(), mapRuntime_.SectorCount());
 	return 1;
-}
-
-bool ecs::MapWorld::IsMovablePosition(int32_t lMapIndex, int32_t x, int32_t y)
-{
-    return TerrainOps().Movable(lMapIndex, x, y, ATTR_BLOCK | ATTR_OBJECT);
-}
-
-bool ecs::MapWorld::GetMovablePosition(int32_t lMapIndex, int32_t x, int32_t y, PIXEL_POSITION & pos)
-{
-	int i = 0;
-
-	do
-	{
-		int32_t dx = x + aArroundCoords[i].x;
-		int32_t dy = y + aArroundCoords[i].y;
-
-		const auto tree = SectorAt(lMapIndex, dx, dy);
-
-		if (!tree)
-			continue;
-
-		if (!(TerrainOps().Get(tree, dx, dy) & (ATTR_BLOCK | ATTR_OBJECT)))
-		{
-			pos.x = dx;
-			pos.y = dy;
-			return true;
-		}
-	} while (++i < ARROUND_COORD_MAX_NUM);
-
-	pos.x = x;
-	pos.y = y;
-	return false;
-}
-
-bool ecs::MapWorld::GetValidLocation(int32_t lMapIndex, int32_t x, int32_t y, int32_t& r_lValidMapIndex, PIXEL_POSITION & r_pos, uint8_t empire)
-{
-	const auto pkSectreeMap = mapRuntime_.Find(lMapIndex);
-    // Login coordinates are world positions. Signed division would otherwise
-    // turn -1..-6399 into sector zero after retiring the unsigned facade lookup.
-    if (x < 0 || y < 0) return false;
-
-	if (!pkSectreeMap)
-	{
-		if (lMapIndex >= 10000)
-		{
-/*			int32_t m = lMapIndex / 10000;
-			if (m == 216)
-			{
-				if (mapRuntime_.Metadata().Recall(m, empire, r_pos))
-				{
-					r_lValidMapIndex = m;
-					return true;
-				}
-				else
-					return false;
-			}*/
-			return GetValidLocation(lMapIndex / 10000, x, y, r_lValidMapIndex, r_pos);
-		}
-		else
-		{
-			LOG_ERROR("cannot find sectree_map by map index {}", lMapIndex);
-			return false;
-		}
-	}
-
-	int32_t lRealMapIndex = lMapIndex;
-
-	if (lRealMapIndex >= 10000)
-		lRealMapIndex = lRealMapIndex / 10000;
-
-    if (mapRuntime_.Metadata().Region(lRealMapIndex)) {
-        if (!mapRuntime_.Sector(pkSectreeMap, ecs::map::SectorPackageAt(x, y))) return false;
-        r_lValidMapIndex = lMapIndex; r_pos.x = x; r_pos.y = y; return true;
-    }
-
-	LOG_ERROR("invalid location (map index {} {} x {})", lRealMapIndex, x, y);
-	return false;
 }
 
 bool ecs::MapWorld::SaveAttributeToImage(int32_t lMapIndex, const char * c_pszFileName)

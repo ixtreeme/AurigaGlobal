@@ -1,4 +1,5 @@
 #include "TimerTestHarness.hpp"
+#include "../../SRC/Server/GameServer/ecs/services/MapLocationService.hpp"
 #include "../../SRC/Server/GameServer/core/stdafx.h"
 #include "../../SRC/Server/GameServer/social/party.h"
 #include "../../SRC/Server/GameServer/network/desc_client.h"
@@ -211,7 +212,7 @@ entt::entity CHARACTER_MANAGER::FindEntityByPID(uint32_t pid) {
     return entt::null;
 }
 CCI* P2P_MANAGER::FindByPID(uint32_t) { return nullptr; }
-bool ecs::MapWorld::GetMovablePosition(int32_t, int32_t x, int32_t y, PIXEL_POSITION& pos) {
+bool ecs::map_location::FindMovable(int32_t, int32_t x, int32_t y, PIXEL_POSITION& pos) {
     pos.x = x;
     pos.y = y;
     pos.z = 0;

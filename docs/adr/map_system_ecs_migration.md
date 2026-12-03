@@ -19,6 +19,8 @@ keeping the production heap; the wheel remains a measured test-only prototype.
 The thirty-second checkpoint retires the remaining index-based MapWorld
 population helpers and the UpdateSectree visibility forwarder. Map population
 operations use captured ECS map handles without a parallel count collection.
+The thirty-third checkpoint moves location validation/search out of MapWorld
+into a pure ECS map module, retiring its forwarding APIs and global offset table.
 Platform file I/O, integer content APIs and interserver wire/peer-lifetime policy
 remain by scope. The preceding
 checkpoints record broader map gameplay, guild-land and terrain compatibility
@@ -1196,6 +1198,36 @@ combat/affect lifetime and map/private-map warps. The owned stack and SQL clone
 stop normally and restore HP/Z and content fixtures. Full BattleArena waves and
 ground-loot expiry were not replayed in Unity in this checkpoint; broader
 content/multiplayer acceptance remains before zone work.
+
+## Thirty-third checkpoint: location validation and nearby position search
+
+Parent `b2edb58d`. MapWorld's three position methods and the SpatialHelpers
+forwarders are removed. Network entry, party, atlas/dungeon, AI, combat and
+warrior callers use a small ECS location service whose core accepts the actual
+map runtime. The 161 search offsets move into that module; the global array,
+macro and unused Coord type are retired. No new map/position cache is introduced;
+the existing Terrain::Movable cache remains the hot-path implementation.
+
+The extraction preserves candidate order, Z/output writes, missing-private login
+fallback and the distinction between bound-page movability, nearby search and
+metadata/sector-only login admission. Checked int64 addition defines overflowing
+search candidates instead of retaining signed undefined behavior. Native tests
+cover actual terrain/metadata/generations, and the owned Unity harness adds an
+opt-in missing-private login seed and authoritative map/coordinate probe.
+
+See [the checkpoint report](../reports/map_location_retirement_2026-12-03.md)
+for verification and the editor delivery patch. File loading/export, numeric
+identity formats and CH/peer policy remain separate operations; dynamic zones
+and parallel world mutation are not introduced by this checkpoint.
+
+The final Release build and 123 selected native tests pass. Location, Spatial and
+Warrior mobility ASAN runs pass 73548 checks in total, alongside pinned Unity
+compilation/calendar validation and 102 owned TLS checks. The new SQL-backed
+entry probe confirms missing private index 410777 resolves to public map 41
+without changing coordinates, with an ordinary observer login as the control.
+Movement and core/private-map warps also pass. The controlled stack and SQL clone
+stop normally and restore map_index/X/Y/Z/HP and content fixtures. Native tests
+cover the edge/overflow cases; broader content/crowd acceptance remains.
 
 ## Alternatives and next checkpoints
 

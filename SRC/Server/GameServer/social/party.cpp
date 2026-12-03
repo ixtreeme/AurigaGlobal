@@ -1,5 +1,6 @@
 #include "TypedUniqueAccessories.hpp"
 #include "stdafx.h"
+#include "../ecs/services/MapLocationService.hpp"
 #include "../ecs/services/ActorLifetimeService.hpp"
 #include "../ecs/systems/CombatSystem.hpp"
 #include <Core/Logging.hpp>
@@ -1286,7 +1287,6 @@ namespace PartySystem
 		int n = 0;
 		int x[12], y[12];
 
-		ecs::MapWorld & s = ecs::MapWorld::instance();
 		const entt::entity lEntity = GetLeader(party);
 
 
@@ -1323,7 +1323,7 @@ namespace PartySystem
 		{
 			PIXEL_POSITION p;
 
-			if (s.GetMovablePosition(ecs::PlayerRuntime::GetMapIndex(lEntity), ecs::PlayerRuntime::GetX(lEntity) + xy [i][0], ecs::PlayerRuntime::GetY(lEntity) + xy[i][1], p))
+			if (ecs::map_location::FindMovable(ecs::PlayerRuntime::GetMapIndex(lEntity), ecs::PlayerRuntime::GetX(lEntity) + xy [i][0], ecs::PlayerRuntime::GetY(lEntity) + xy[i][1], p))
 			{
 				x[n] = p.x;
 				y[n] = p.y;

@@ -47,12 +47,6 @@ inline void RemoveFromSector(entt::registry& reg, entt::entity entity)
     }
 }
 
-// Movability is resolved through MapWorld's ECS sector and terrain services.
-inline bool IsMovablePosition(int32_t mapIndex, int32_t x, int32_t y)
-{
-    return ecs::MapWorld::instance().IsMovablePosition(mapIndex, x, y);
-}
-
 // Published terrain queries use the ECS page service without a native facade.
 inline bool IsAttrAt(int32_t mapIndex, int32_t x, int32_t y, uint32_t dwFlag)
 {
@@ -75,12 +69,6 @@ inline bool GetRecallPosition(int32_t mapIndex, uint8_t empire, PIXEL_POSITION& 
 inline int32_t MapIndexAt(int32_t x, int32_t y)
 {
     return ecs::MapWorld::instance().MapRuntime().Metadata().IndexAt(x, y);
-}
-
-// Movable position search (complex path - wraps as-is).
-inline bool GetMovablePosition(int32_t mapIndex, int32_t x, int32_t y, PIXEL_POSITION& outPos)
-{
-    return ecs::MapWorld::instance().GetMovablePosition(mapIndex, x, y, outPos);
 }
 
 } // namespace ecs

@@ -37,11 +37,6 @@ typedef struct SJobInitialPoints
 	int		stamina_per_lv_begin, stamina_per_lv_end;
 } TJobInitialPoints;
 
-typedef struct __coord
-{
-	int		x, y;
-} Coord;
-
 typedef struct SApplyInfo
 {
 	uint8_t	bPointType;                          // APPLY -> POINT
@@ -128,8 +123,6 @@ extern const int		aiPercentByDeltaLevForBoss_euckr[MAX_EXP_DELTA_OF_LEV];
 extern const int *		aiPercentByDeltaLev;
 extern const int *		aiPercentByDeltaLevForBoss;
 
-#define ARROUND_COORD_MAX_NUM	161
-extern Coord			aArroundCoords[ARROUND_COORD_MAX_NUM];
 extern TJobInitialPoints	JobInitialPoints[JOB_MAX_NUM];
 
 extern const int		aiMobEnchantApplyIdx[MOB_ENCHANTS_MAX_NUM];

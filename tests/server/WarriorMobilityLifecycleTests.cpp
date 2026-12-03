@@ -1,4 +1,5 @@
 #include "TimerTestHarness.hpp"
+#include "../../SRC/Server/GameServer/ecs/services/MapLocationService.hpp"
 // Exercise the actual inline production motion callback. Only native leaves
 // (terrain, actor access, transport and Sync) are controlled by this fixture.
 #include "../../SRC/Server/GameServer/warrior/WarriorMobility.hpp"
@@ -101,7 +102,7 @@ bool Valid(Handle value) { return scheduler.Valid(value); }
 uint32_t get_dword_time() { return now; }
 ecs::MapWorld::MapWorld() = default;
 ecs::MapWorld::~MapWorld() = default;
-bool ecs::MapWorld::IsMovablePosition(int32_t, int32_t, int32_t) { return terrainClear; }
+bool ecs::map_location::IsMovable(int32_t, int32_t, int32_t) { return terrainClear; }
 bool ecs::PlayerRuntime::IsPC(entt::entity actor) { return g_registry.valid(actor); }
 uint32_t ecs::PlayerRuntime::GetRaceNum(entt::entity actor) { Live(actor); return 0; }
 LPDESC ecs::PlayerRuntime::GetDesc(entt::entity actor) { Live(actor); return transport.get(); }

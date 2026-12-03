@@ -1,4 +1,5 @@
 #include "stdafx.h"
+#include "../ecs/services/MapLocationService.hpp"
 #include "../ecs/services/SpatialService.hpp"
 #include "AtlasActions.hpp"
 #include "../ecs/services/MapWorld.hpp"
@@ -108,7 +109,7 @@ void RequestAtlasTeleport(entt::entity e,const char* arguments)
     if(g_registry.all_of<ecs::TypedItemBusy>(e)){Reply(e,"busy");return;}
     const auto* region=ecs::MapWorld::instance().MapRuntime().Metadata().Region(map);int gx=0,gy=0;
     if(!region || !auriga::atlas::Destination(x,y,region->MinX(),region->MinY(),region->MaxX(),region->MaxY(),gx,gy) ||
-       !ecs::MapWorld::instance().IsMovablePosition(map,gx,gy)){Reply(e,"invalid");return;}
+       !ecs::map_location::IsMovable(map,gx,gy)){Reply(e,"invalid");return;}
     auto* typed=g_registry.try_get<ecs::TypedItems>(e);
     const auto* login=g_registry.try_get<ecs::TypedItemLogin>(e);
     if(!typed){Reply(e,login && login->mode==ecs::TypedItemLogin::Mode::Pending?"busy":"failed");return;}

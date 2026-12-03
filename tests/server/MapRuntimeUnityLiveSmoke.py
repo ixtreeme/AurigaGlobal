@@ -48,6 +48,7 @@ def seed_clone_accounts(package, prepared, config, fixture, output):
     assert len(matches) == 1, 'Resolve the fixture map by its catalog name, never a hard-coded index'
     start_map = matches[0]
     proof = dict(scope='dedicated accounts in verified isolated SQL clone only', start_map=start_map, accounts=[])
+    seeded_owners = []
     for i, account in enumerate(fixture['Accounts']):
         assert account['Login'] == 'codexnet' + fixture['Token'] + str(i)
         assert account['Name'] == 'Net' + fixture['Token'] + str(i)
@@ -61,6 +62,23 @@ def seed_clone_accounts(package, prepared, config, fixture, output):
               ',y=' + str(int(fixture['StartY']) * 100) + (',z=' + str(heights[i]) if heights is not None else '') +
               ',hp=' + str(initial_hp) + ' WHERE id=' + str(pid) + ' AND account_id=' + account_id)
         proof['accounts'].append(dict(pid=pid, login=account['Login']))
+        seeded_owners.append((pid, account_id))
+    if fixture.get('LocationValidationRequired'):
+        seed_map = fixture['LocationSeedMapIndex']
+        assert type(seed_map) is int and 10000 <= seed_map <= 2147483647
+        assert 0 < start_map < 10000 and fixture['PrivateTemplateIndex'] == start_map == seed_map // 10000
+        assert all(int(entry['index']) != seed_map for entry in definitions), 'Seed must select a missing private instance, not an authored map'
+        pid, account_id = seeded_owners[0]
+        # All normal account/position/height/HP seeding is complete. No Database
+        # or GameServer child has started yet, so no player cache can undo this.
+        query('UPDATE player.player SET map_index=' + str(seed_map) +
+              ' WHERE id=' + str(pid) + ' AND account_id=' + account_id)
+        expected_x, expected_y = int(fixture['StartX']) * 100, int(fixture['StartY']) * 100
+        actual = query('SELECT map_index,x,y FROM player.player WHERE id=' + str(pid) +
+                       ' AND account_id=' + account_id).split('\t')
+        assert actual == [str(seed_map), str(expected_x), str(expected_y)], 'Private-map seed readback differs'
+        proof['location_validation'] = dict(pid=pid, seed_map_index=seed_map, expected_map_index=start_map,
+                                          x=expected_x, y=expected_y, applied_before_server_start=True)
     (output / 'account-seed.json').write_text(json.dumps(proof, indent=2) + '\n')
 
 
@@ -94,6 +112,7 @@ def run(args):
             with socket.socket() as probe:
                 probe.bind(('127.0.0.1', port))
         endpoints[name] = ports
+    assert not (args.crowd_load and fixture.get('LocationValidationRequired')), 'Location fallback uses only the owned two-client fixture'
     seed_clone_accounts(package, prepared, config, fixture, output)
     if args.crowd_load:
         from CrowdLoadFixture import seed_crowd
@@ -202,6 +221,14 @@ def run(args):
             assert fixture['PrivateTemplateIndex'] == json.loads((output / 'account-seed.json').read_text())['start_map']
             assert proof.get('PrivateMapCreations') == 1 and proof.get('PrivateMapWarps') == 2
             record['private_template_index'] = fixture['PrivateTemplateIndex']
+        if fixture.get('LocationValidationRequired'):
+            seeded = json.loads((output / 'account-seed.json').read_text())['location_validation']
+            assert proof.get('LocationFallbacks') == 1 and proof.get('LocationSeedMapIndex') == seeded['seed_map_index']
+            assert proof.get('LocationResolvedMapIndex') == proof.get('LocationObserverMapIndex') == seeded['expected_map_index']
+            assert proof.get('LocationX') == proof.get('LocationMainX') == seeded['x']
+            assert proof.get('LocationY') == proof.get('LocationMainY') == seeded['y']
+            record['location_validation'] = dict(seeded, resolved_map_index=proof['LocationResolvedMapIndex'],
+                                                 observer_map_index=proof['LocationObserverMapIndex'], verified=True)
         record['success'] = True
         record['unity_checks'] = proof['Checks']
     finally:

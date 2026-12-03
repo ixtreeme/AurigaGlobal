@@ -98,29 +98,36 @@ int RunPureMapWorldChecks(const std::string& fixtureRoot) {
         Require(runtime.Valid(sector), "production sector generation missing");
         Require(maps.TerrainOps().Bind(sector, std::vector<uint32_t>(ecs::map::TerrainPage::Cells)), "pure terrain bind failed");
     }
-    PIXEL_POSITION position{}; int32_t index{};
-    Require(maps.GetValidLocation(9001, 100, 100, index, position) && index == 9001 && position.x == 100,
+    PIXEL_POSITION position{17, 18, 77}; int32_t index{99};
+    Require(ecs::map_location::ValidateLogin(9001, 100, 100, index, position) && index == 9001 &&
+        position.x == 100 && position.y == 100 && position.z == 77,
         "pure login location validation failed");
-    Require(maps.GetMovablePosition(9001, 100, 100, position), "pure movable-position search failed");
-    Require(!maps.GetValidLocation(9001, 1000000, 1000000, index, position), "missing ECS sector accepted");
-    Require(!maps.GetValidLocation(9001, -1, 100, index, position) && !maps.GetValidLocation(9001, 100, -1, index, position),
+    Require(ecs::map_location::FindMovable(9001, position.x, position.y, position) &&
+        position.x == 100 && position.y == 100 && position.z == 77, "pure movable-position search failed");
+    Require(!ecs::map_location::ValidateLogin(9001, 1000000, 1000000, index, position), "missing ECS sector accepted");
+    Require(!ecs::map_location::ValidateLogin(9001, -1, 100, index, position) && !ecs::map_location::ValidateLogin(9001, 100, -1, index, position),
         "negative login coordinates aliased the origin sector");
+    Require(index == 9001 && position.x == 100 && position.y == 100 && position.z == 77,
+        "failed login validation changed caller output");
+    Require(!ecs::map_location::FindMovable(9999, 123, 456, position) &&
+        position.x == 123 && position.y == 456 && position.z == 77,
+        "failed movable-position binding changed its output contract");
     Require(regions.Set(source, {100, 100, 200, 200, 0}, ATTR_OBJECT), "pure region set failed");
     Require(regions.Check(source, {100, 100, 200, 200, 0}, ATTR_OBJECT), "pure region collision missing");
-    Require(!maps.IsMovablePosition(9001, 100, 100), "pure terrain collision ignored");
+    Require(!ecs::map_location::IsMovable(9001, 100, 100), "pure terrain collision ignored");
     const auto first = ecs::MapInstances().Create(source);
     Require(bool(first), "production private clone missing");
     const auto target = maps.SectorAt(first.index, 100, 100);
     Require(bool(target), "production private sector generation missing");
     Require(regions.Remove(first.map, {100, 100, 200, 200, 0}, ATTR_OBJECT), "pure private unlock failed");
-    Require(maps.IsMovablePosition(first.index, 100, 100) && !maps.IsMovablePosition(9001, 100, 100), "pure private region modified template");
+    Require(ecs::map_location::IsMovable(first.index, 100, 100) && !ecs::map_location::IsMovable(9001, 100, 100), "pure private region modified template");
     Require(regions.Set(first.map, {500, 500, 700, 800, 45}, ATTR_OBJECT), "rotated region failed");
     Require(regions.Check(first.map, {500, 500, 700, 800, 45}, ATTR_OBJECT), "rotated region collision missing");
     Require(regions.Remove(first.map, {500, 500, 700, 800, 45}, ATTR_OBJECT), "rotated region removal failed");
     Require(ecs::MapInstances().Retire(first.map), "pure instance retirement failed");
     Require(!runtime.Valid(first.map) && !runtime.Valid(target), "pure retirement kept old generations");
     // Login may route an offline private index to its public template.
-    Require(maps.GetValidLocation(first.index, 100, 100, index, position) && index == 9001, "pure missing-instance login fallback failed");
+    Require(ecs::map_location::ValidateLogin(first.index, 100, 100, index, position) && index == 9001, "pure missing-instance login fallback failed");
     Require(regions.Check(runtime.Find(9999), {0, 0, 100, 100, 0}, ATTR_OBJECT), "missing map collision did not fail closed");
     Require(!regions.Set(runtime.Find(9999), {0, 0, 100, 100, 0}, ATTR_OBJECT), "missing map region was written");
     const auto path = std::filesystem::absolute(fixtureRoot) / "ecs-terrain.tga";

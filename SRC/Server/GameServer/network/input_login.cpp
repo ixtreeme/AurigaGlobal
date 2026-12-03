@@ -1,4 +1,5 @@
 #include "stdafx.h"
+#include "../ecs/services/MapLocationService.hpp"
 #include "../world/MapAtlas.hpp"
 #include "../pet/AccountCollectionSystem.hpp"
 #include "character_selection.h"
@@ -607,7 +608,7 @@ void CInputLogin::Entergame(LPDESC d, const char* data)
 	pos.y = ecs::PlayerRuntime::GetY(ch);
 	pos.z = ecs::PlayerRuntime::GetZ(ch);
 
-	if (!ecs::MapWorld::instance().GetMovablePosition(ecs::PlayerRuntime::GetMapIndex(ch), pos.x, pos.y, pos))
+	if (!ecs::map_location::FindMovable(ecs::PlayerRuntime::GetMapIndex(ch), pos.x, pos.y, pos))
 	{
 		PIXEL_POSITION pos2;
 		ecs::MapWorld::instance().MapRuntime().Metadata().Recall(ecs::PlayerRuntime::GetMapIndex(ch), ecs::PlayerRuntime::GetEmpire(ch), pos2);

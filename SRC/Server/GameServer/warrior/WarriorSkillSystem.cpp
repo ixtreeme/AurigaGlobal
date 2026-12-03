@@ -2,6 +2,7 @@
 #include "WarriorProjectileRules.hpp"
 #include "../command/cmd.h"
 #include "../core/stdafx.h"
+#include "../ecs/services/MapLocationService.hpp"
 #include "../core/config.h"
 #include "../ecs/systems/ChatSystem.hpp"
 #ifndef ENABLE_WARRIOR_SKILL_EXPANSION
@@ -185,7 +186,7 @@ bool PointAllowed(entt::entity e, int32_t x, int32_t y, int range)
 {
     auto map = ecs::PlayerRuntime::GetMapIndex(e);
     return Distance(ecs::PlayerRuntime::GetX(e), ecs::PlayerRuntime::GetY(e), x, y) <= range &&
-           ecs::IsMovablePosition(map, x, y) && !ecs::IsAttrAt(map, x, y, ATTR_BANPK);
+           ecs::map_location::IsMovable(map, x, y) && !ecs::IsAttrAt(map, x, y, ATTR_BANPK);
 }
 bool TargetAllowed(entt::entity e, entt::entity target, int range)
 {
@@ -196,7 +197,7 @@ bool TargetAllowed(entt::entity e, entt::entity target, int range)
     gate.connected = ecs::PlayerRuntime::GetDesc(e) != nullptr;
     gate.sameMap = ecs::PlayerRuntime::GetMapIndex(e) == ecs::PlayerRuntime::GetMapIndex(target);
     gate.targetValid = battle_is_attackable(e, target) &&
-                       ecs::IsMovablePosition(ecs::PlayerRuntime::GetMapIndex(e), ecs::PlayerRuntime::GetX(target),
+                       ecs::map_location::IsMovable(ecs::PlayerRuntime::GetMapIndex(e), ecs::PlayerRuntime::GetX(target),
                                               ecs::PlayerRuntime::GetY(target)) &&
                        !ecs::IsAttrAt(ecs::PlayerRuntime::GetMapIndex(e), ecs::PlayerRuntime::GetX(target),
                                       ecs::PlayerRuntime::GetY(target), ATTR_BANPK);
@@ -370,7 +371,7 @@ int32_t Impact(ecs::timers::Context event, int32_t processing_time)
         int reach=0;
         for(int d=50;d<=info->range;d+=50) {
             const int32_t x=int32_t(info->originX+ux*d),y=int32_t(info->originY+uy*d);
-            if(!ecs::IsMovablePosition(info->map,x,y)||ecs::IsAttrAt(info->map,x,y,ATTR_BANPK))break;
+            if(!ecs::map_location::IsMovable(info->map,x,y)||ecs::IsAttrAt(info->map,x,y,ATTR_BANPK))break;
             reach=d;
         }
         for(auto target:Targets(e,info->originX,info->originY,info->range,info->range))
@@ -438,7 +439,7 @@ int32_t Impact(ecs::timers::Context event, int32_t processing_time)
                 const double angle=(info->pulse*2.399963+n*2.094395+info->serial*.3);
                 const double distance=n==0?0:cfg.radius*.64;
                 const int32_t x=int32_t(info->x+std::cos(angle)*distance),y=int32_t(info->y+std::sin(angle)*distance);
-                if(!ecs::IsMovablePosition(info->map,x,y)||ecs::IsAttrAt(info->map,x,y,ATTR_BANPK))continue;
+                if(!ecs::map_location::IsMovable(info->map,x,y)||ecs::IsAttrAt(info->map,x,y,ATTR_BANPK))continue;
                 auto meteor = ecs::timers::MakeData<CastEvent>();
                 meteor->caster=e;meteor->pid=info->pid;meteor->weapon=info->weapon;meteor->map=info->map;meteor->skill=id;
                 meteor->x=x;meteor->y=y;meteor->pulses=info->pulses;

@@ -3,6 +3,7 @@
 #define ENABLE_WARRIOR_MOBILITY 1
 #endif
 #include "../core/stdafx.h"
+#include "../ecs/services/MapLocationService.hpp"
 #include "../core/packet.h"
 #include "../core/utils.h"
 #include "../core/config.h"
@@ -37,7 +38,7 @@ inline void Packet(entt::entity e,uint8_t function,int32_t x,int32_t y,uint8_t k
  auto receiver=viewer==entt::null?e:viewer;if(auto* d=ecs::PlayerRuntime::GetDesc(receiver))d->Packet(&p,sizeof(p));
 }
 inline void Snapshot(entt::entity e,entt::entity viewer){if(!Active(e))return;auto& s=g_registry.get<State>(e);Packet(e,Move,s.sx,s.sy,s.kind,s.rotation,s.began,s.duration,false,viewer);Packet(e,Target,s.ex,s.ey,s.kind,s.rotation,s.began,s.duration,false,viewer);}
-inline bool Clear(int32_t map,int32_t x,int32_t y){for(int dx=-18;dx<=18;dx+=18)for(int dy=-18;dy<=18;dy+=18)if(!ecs::IsMovablePosition(map,x+dx,y+dy))return false;return true;}
+inline bool Clear(int32_t map,int32_t x,int32_t y){for(int dx=-18;dx<=18;dx+=18)for(int dy=-18;dy<=18;dy+=18)if(!ecs::map_location::IsMovable(map,x+dx,y+dy))return false;return true;}
 inline bool Trace(int32_t map,int32_t sx,int32_t sy,int32_t ex,int32_t ey,int32_t& ax,int32_t& ay){return TracePath(sx,sy,ex,ey,ax,ay,[map](int32_t x,int32_t y){return Clear(map,x,y);});}
 inline bool Allowed(entt::entity e){return ecs::PlayerRuntime::IsPC(e)&&ecs::PlayerRuntime::GetRaceNum(e)<8&&ecs::PlayerRuntime::GetDesc(e)&&!CombatSystem::IsDead(e)&&ecs::MovementSystem::CanMove(e)&&!MountSystem::IsRiding(e)&&!AffectSystem::IsPolymorphed(e)&&!ecs::PlayerRuntime::IsObserverMode(e)&&!WarriorExpansion::IsCasting(e);}
 struct MotionEvent : ecs::timers::Data{entt::entity actor=entt::null;uint32_t serial=0;};

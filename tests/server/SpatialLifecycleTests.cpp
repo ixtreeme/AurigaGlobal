@@ -1,5 +1,6 @@
 #include "../../SRC/Server/GameServer/ecs/services/MapWorldHooks.hpp"
 #include "../../SRC/Server/GameServer/core/stdafx.h"
+#include "../../SRC/Server/GameServer/ecs/services/MapLocationService.hpp"
 #include "../../SRC/Server/GameServer/item/TypedEquipment.hpp"
 #include "../../SRC/Server/GameServer/story/CaravanQuestSystem.hpp"
 #include "../../SRC/Server/GameServer/story/SpyQuestState.hpp"
@@ -237,8 +238,8 @@ std::shared_ptr<spdlog::logger> logging::GetLogger() {
 std::shared_ptr<spdlog::logger> logging::GetErrorLogger() { return logging::GetLogger(); }
 ecs::MapWorld::MapWorld() { MembershipOps().Configure(ecs::MapGameplayHooks()); }
 ecs::MapWorld::~MapWorld() {}
-bool ecs::MapWorld::IsMovablePosition(int32_t map, int32_t x, int32_t y) {
-    return TerrainOps().Movable(map, x, y, ATTR_BLOCK | ATTR_OBJECT);
+bool ecs::map_location::IsMovable(int32_t map, int32_t x, int32_t y) {
+    return ecs::MapWorld::instance().TerrainOps().Movable(map, x, y, ATTR_BLOCK | ATTR_OBJECT);
 }
 CHARACTER_MANAGER::CHARACTER_MANAGER() {}
 CHARACTER_MANAGER::~CHARACTER_MANAGER() {}
