@@ -670,7 +670,7 @@ namespace
 
                 const int32_t gxTry = geometry.baseX + sx * 100;
                 const int32_t gyTry = geometry.baseY + sy * 100;
-                if (ecs::MapWorld::instance().SectorAt(mapIndex, gxTry, gyTry))
+                if (ecs::SectorHandleAt(mapIndex, gxTry, gyTry))
                     break;
             }
 
@@ -1013,7 +1013,7 @@ bool CLostCastleDungeon::SpawnTestClones(entt::entity source, entt::entity targe
             const int dy = number(-400, 400);
             const int32_t tx = ecs::PlayerRuntime::GetX(target) + dx;
             const int32_t ty = ecs::PlayerRuntime::GetY(target) + dy;
-            if (ecs::MapWorld::instance().SectorAt(mapIndex, tx, ty))
+            if (ecs::SectorHandleAt(mapIndex, tx, ty))
             {
                 gx = tx;
                 gy = ty;

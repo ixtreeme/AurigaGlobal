@@ -340,8 +340,8 @@ bool Show(entt::entity object, int32_t mapIndex, int32_t x, int32_t y)
     };
     const auto* proto = CManager::instance().GetObjectProto(GetVnum(object));
     const std::optional<TObjectProto> copiedProto = proto ? std::optional<TObjectProto>{*proto} : std::nullopt;
-    if (!copiedProto || !ecs::MapWorld::instance().SectorAt(mapIndex, x, y)) {
-        LOG_ERROR("cannot find building prototype/sectree by {}x{} mapindex {}", x, y, mapIndex);
+    if (!copiedProto || !ecs::SectorHandleAt(mapIndex, x, y)) {
+        LOG_ERROR("building placement: missing prototype or sector at ({}, {}) on map {}", x, y, mapIndex);
         return false;
     }
     const TObjectProto prototype = *copiedProto;

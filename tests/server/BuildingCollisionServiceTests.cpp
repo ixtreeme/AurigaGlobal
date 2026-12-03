@@ -77,7 +77,7 @@ struct Fixture {
         const int base=index==1?0:12800;
         g_registry.emplace<ecs::SpatialKindTag>(entity,ecs::SpatialKind::Building);
         g_registry.emplace<ecs::Position>(entity,base+1000,1000,0);g_registry.emplace<ecs::MapIndex>(entity,index);
-        Check(world.MembershipOps().Insert(world.SectorAt(index,base+1000,1000),entity),"collision building membership failed");
+        Check(world.MembershipOps().Insert(world.MapRuntime().Locate(index,base+1000,1000),entity),"collision building membership failed");
         return entity;
     }
     collision::Handle Apply(entt::entity building,const map::TerrainRegionRect& region=Local,map::MapHandle value={}) {

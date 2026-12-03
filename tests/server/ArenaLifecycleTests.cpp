@@ -109,7 +109,7 @@ void BattleLifecycle(CArenaManager& arenas,CBattleArena& battle){
     battle.ForceEnd();const auto forced=g_registry.get<ecs::BattleArenaState>(owner).event;battle.ForceEnd();
     Check(forced!=original&&!ecs::MapWorld::instance().Activities().Valid(original)&&g_registry.get<ecs::BattleArenaState>(owner).event==forced,"forced battle end lost its cancellable activity handle");
     const auto player=Make(1,nullptr,190);auto& world=ecs::MapWorld::instance();
-    Check(world.MembershipOps().Insert(world.SectorAt(190,691000,248900),player),"battle player fixture insertion failed");
+    Check(world.MembershipOps().Insert(world.MapRuntime().Locate(190,691000,248900),player),"battle player fixture insertion failed");
     Run(125);Run(1625);Check(bossSpawns==1,"battle progression did not spawn the last boss");Run(3125);Run(4625);
     Check(!battle.IsRunning()&&flags["battle_arena"]==0&&warps==std::vector<entt::entity>{player},"battle completion did not return its participant or close the event");
     Check(battle.Start(1),"battle cancellation fixture failed");battle.End();const auto noticesBefore=notices.size();Run(20000);

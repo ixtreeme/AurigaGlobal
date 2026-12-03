@@ -9,6 +9,7 @@
 #include <vector>
 #include "MapHandles.hpp"
 #include "SectorComponents.hpp"
+#include "SectorCoordinates.hpp"
 #include "MapCatalog.hpp"
 #include <optional>
 
@@ -63,6 +64,9 @@ public:
     const Geometry* GeometryOf(int32_t index) const;
     SectorHandle Sector(MapHandle map, uint32_t package) const;
     SectorHandle Locate(int32_t index, uint32_t package) const;
+    SectorHandle Locate(int32_t index, int32_t x, int32_t y) const {
+        return Locate(index, SectorPackageAt(x, y));
+    }
     SectorAccess Access(SectorHandle sector);
     SectorRead ReadSector(SectorHandle sector) const;
     const SectorMembers* ReadMembers(SectorHandle sector) const;

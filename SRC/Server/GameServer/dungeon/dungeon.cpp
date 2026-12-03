@@ -8,6 +8,7 @@
 #include "../ecs/AIHelpers.hpp"
 #include "../ecs/systems/PlayerRuntimeSystem.hpp"
 #include "../ecs/systems/MovementSystem.hpp"
+#include "../world/LocalWarp.hpp"
 #include "../ecs/systems/CombatSystem.hpp"
 #include "../ecs/systems/SocialSystem.hpp"
 #include "dungeon.h"
@@ -374,23 +375,6 @@ namespace DungeonSystem
 
 	namespace
 	{
-		struct FWarpToDungeonCoords		{
-			entt::entity dungeon { entt::null };
-			entt::entity party { entt::null };
-			int32_t mapIndex { 0 };
-			int32_t x { 0 };
-			int32_t y { 0 };
-
-			void operator () (entt::entity member)
-			{
-				// The membership carries the counting: SetDungeon registers the
-				// member (and its party) so a warp out can release it again.
-				ecs::SocialSystem::SetDungeon(member, dungeon);
-				ecs::MovementSystem::SaveExitLocation(member);
-				ecs::MovementSystem::WarpSet(member, x, y, mapIndex);
-			}
-		};
-
 		struct FWarpToDungeon
 		{
 			entt::entity dungeon { entt::null };
@@ -592,25 +576,59 @@ namespace DungeonSystem
 
 	}
 
+	bool CreateAndJoinAt(entt::entity character, int32_t templateIndex, int32_t x, int32_t y)
+	{
+		if (!ecs::PlayerRuntime::IsPC(character) ||
+			x < 0 || y < 0 || x > INT32_MAX / 100 || y > INT32_MAX / 100)
+			return false;
+		const auto origin = ecs::PlayerRuntime::GetMapIndex(character);
+		const auto party = ecs::SocialSystem::GetParty(character);
+		if (origin <= 0 || (party != entt::null &&
+			PartySystem::GetLeaderPID(party) != ecs::PlayerRuntime::GetPlayerID(character)))
+			return false;
+		auto& manager = CDungeonManager::instance();
+		const auto dungeon = manager.Create(templateIndex);
+		if (dungeon == entt::null)
+			return false;
+		const auto map = Find(dungeon)->mapHandle;
+		if (party == entt::null)
+			Join_Coords(dungeon, character, x, y, origin);
+		else
+			JoinParty_Coords(dungeon, party, x, y, origin);
+		const auto* state = Find(dungeon);
+		if (!state || state->mapHandle != map || !IsValid(dungeon)) return false;
+		if (!state->members.empty()) return true;
+		if (!HasLivePlayers(dungeon))
+			manager.Destroy(state->id);
+		return false;
+	}
+
+	static void ExpireEmptyEntry(entt::entity dungeon, ecs::map::MapHandle map)
+	{
+		auto* state = Find(dungeon);
+		if (state && state->mapHandle == map && IsValid(dungeon) && state->members.empty() &&
+			!state->deadEvent && !HasLivePlayers(dungeon))
+			ArmDeadEvent(dungeon, *state);
+	}
+
 	void Join_Coords(entt::entity dungeon, entt::entity character, int32_t X, int32_t Y, int32_t index)
 	{
 		ecs::DungeonState* state = Find(dungeon);
 		if (!state)
 			return;
 
-		if (character == entt::null || !g_registry.valid(character) ||
-			!state->mapHandle)
+		const auto map = state->mapHandle;
+		if (character == entt::null || !g_registry.valid(character) || !map)
 		{
-			LOG_ERROR("CDungeon: invalid entity or missing SECTREE_MAP for #{}", state->mapIndex);
+			LOG_ERROR("CDungeon: invalid character or missing map handle for map {}", state->mapIndex);
+			ExpireEmptyEntry(dungeon, map);
 			return;
 		}
 
-		// Entering is what registers the member: without this the instance
-		// could never retire. The relation also drives the leave bookkeeping.
-		ecs::SocialSystem::SetDungeon(character, dungeon);
-
-		ecs::MovementSystem::SaveExitLocation(character);
-		ecs::MovementSystem::WarpSet(character, X * 100, Y * 100, state->mapIndex);
+		if (ecs::MovementSystem::WarpSetWithSavedExit(character, X * 100, Y * 100, state->mapIndex) && IsValid(dungeon))
+			ecs::SocialSystem::SetDungeon(character, dungeon);
+		else
+			ExpireEmptyEntry(dungeon, map);
 	}
 
 	void JoinParty_Coords(entt::entity dungeon, entt::entity pParty, int32_t X, int32_t Y, int32_t index)
@@ -621,20 +639,22 @@ namespace DungeonSystem
 
 		if (!state->mapHandle)
 		{
-			LOG_ERROR("CDungeon: SECTREE_MAP not found for #{}", state->mapIndex);
+			LOG_ERROR("CDungeon: missing handle for map {}", state->mapIndex);
 			return;
 		}
 
-		PartySystem::SetDungeon(pParty, dungeon);
-
-		FWarpToDungeonCoords f;
-		f.dungeon = dungeon;
-		f.party = pParty;
-		f.mapIndex = state->mapIndex;
-		f.x = X * 100;
-		f.y = Y * 100;
-
-		PartySystem::ForEachOnMapMember(pParty, f, index);
+		const auto map = state->mapHandle;
+		std::vector<entt::entity> members;
+		auto collect = [&](entt::entity member) { members.push_back(member); };
+		PartySystem::ForEachOnMapMember(pParty, collect, index);
+		for (const auto member : members)
+			if (ecs::PlayerRuntime::IsPC(member) && ecs::SocialSystem::GetParty(member) == pParty &&
+				ecs::PlayerRuntime::GetMapIndex(member) == index && IsValid(dungeon))
+				Join_Coords(dungeon, member, X, Y, index);
+		if (const auto* current = Find(dungeon); current && current->partyCounts.contains(pParty))
+			PartySystem::SetDungeon(pParty, dungeon);
+		else
+			ExpireEmptyEntry(dungeon, map);
 	}
 
 	void JoinParty(entt::entity dungeon, entt::entity pParty)
@@ -646,7 +666,7 @@ namespace DungeonSystem
 		const auto mapIndex = state->mapIndex;
 		const auto* geometry = ecs::MapWorld::instance().MapRuntime().GeometryOf(state->mapHandle);
 		if (!geometry) {
-			LOG_ERROR("CDungeon: SECTREE_MAP not found for #{}", state->mapIndex);
+			LOG_ERROR("CDungeon: geometry unavailable for map {}", state->mapIndex);
 			return;
 		}
 
@@ -870,7 +890,7 @@ namespace DungeonSystem
 		const auto map = state->mapHandle;
 		if (!map)
 		{
-			LOG_ERROR("CDungeon: SECTREE_MAP not found for #{}", state->mapIndex);
+			LOG_ERROR("CDungeon: missing handle for map {}", state->mapIndex);
 			return;
 		}
 
@@ -887,7 +907,7 @@ namespace DungeonSystem
 		const auto map = state->mapHandle;
 		if (!map)
 		{
-			LOG_ERROR("CDungeon: SECTREE_MAP not found for #{}", state->mapIndex);
+			LOG_ERROR("CDungeon: missing handle for map {}", state->mapIndex);
 			return;
 		}
 
@@ -905,7 +925,7 @@ namespace DungeonSystem
 		const auto map = state->mapHandle;
 		if (!map)
 		{
-			LOG_ERROR("CDungeon: SECTREE_MAP not found for #{}", state->mapIndex);
+			LOG_ERROR("CDungeon: missing handle for map {}", state->mapIndex);
 			return;
 		}
 
@@ -929,9 +949,10 @@ namespace DungeonSystem
 
 		FExitDungeonLobby f;
 		f.lobby = lobby;
-
+		// WarpSet releases dungeon membership synchronously. The last departure
+		// must schedule the completed instance's retirement deadline.
+		state->completed = true;
 		ecs::ForEachInMap(g_registry, map, f);
-		if (auto* current = Find(dungeon); current && current->mapHandle == map) current->completed = true;
 	}
 
 	void CmdChat(entt::entity dungeon, const char* msg)

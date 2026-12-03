@@ -65,7 +65,7 @@ entt::entity Actor(CHARACTER_MANAGER& manager, uint32_t id, bool pc = true) {
         CPIDRegistry::Instance().Register(id, e);
         manager.GetPCMap()[g_registry.get<ecs::PlayerName>(e).value] = e;
     } else g_registry.emplace<ecs::TagMonster>(e);
-    if(auto* world=ecs::MapWorld::instance_ptr())Check(world->MembershipOps().Insert(world->SectorAt(1,100,100),e),"manager actor map placement failed");
+    if(auto* world=ecs::MapWorld::instance_ptr())Check(world->MembershipOps().Insert(world->MapRuntime().Locate(1,100,100),e),"manager actor map placement failed");
     return e;
 }
 entt::entity Item(uint32_t vnum, uint32_t count = 1) {

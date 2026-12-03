@@ -38,7 +38,7 @@ Membership::Membership(Runtime& runtime, entt::registry& actors, MembershipHooks
 void Membership::GuardMutable() const { queries::RequireMutable(); runtime_.ReadMembers({}); }
 void Membership::Configure(MembershipHooks hooks) { GuardMutable(); hooks_ = hooks; }
 SectorHandle Membership::At(int32_t mapIndex, int32_t x, int32_t y) const {
-    return runtime_.Locate(mapIndex, SectorPackageAt(x, y));
+    return runtime_.Locate(mapIndex, x, y);
 }
 SectorHandle Membership::OwnerOf(entt::entity entity) const {
     runtime_.ReadMembers({});

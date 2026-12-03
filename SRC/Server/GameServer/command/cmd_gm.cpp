@@ -838,7 +838,7 @@ ACMD(do_purge)
 	if (ecs::SpatialService::Owner(g_registry, character)) // #431
 		ecs::ForEachAround(g_registry, character, func);
 	else
-		LOG_ERROR("PURGE_ERROR.NULL_SECTREE(mapIndex={}, pos=({}, {})", ecs::PlayerRuntime::GetMapIndex(character), ecs::PlayerRuntime::GetX(character), ecs::PlayerRuntime::GetY(character));
+		LOG_ERROR("purge: character has no sector on map {} at ({}, {})", ecs::PlayerRuntime::GetMapIndex(character), ecs::PlayerRuntime::GetX(character), ecs::PlayerRuntime::GetY(character));
 }
 
 ACMD(do_state)
@@ -884,7 +884,7 @@ ACMD(do_state)
 	if (len < 0 || len >= (int) sizeof(buf))
 		len = sizeof(buf) - 1;
 
-	const auto pSec = ecs::MapWorld::instance().SectorAt(ecs::PlayerRuntime::GetMapIndex(tch), ecs::PlayerRuntime::GetX(tch), ecs::PlayerRuntime::GetY(tch));
+	const auto pSec = ecs::SectorHandleAt(ecs::PlayerRuntime::GetMapIndex(tch), ecs::PlayerRuntime::GetX(tch), ecs::PlayerRuntime::GetY(tch));
 
 	auto* map = ecs::MapWorld::instance().MapRuntime().GeometryOf(ecs::PlayerRuntime::GetMapIndex(tch));
 	if (pSec && map)

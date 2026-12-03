@@ -48,7 +48,7 @@ struct Fixture {
         g_registry.emplace<ecs::CharacterType>(actor,uint8_t(pc ? CHAR_TYPE_PC : CHAR_TYPE_NPC));
         if (character) g_registry.emplace<ecs::TagCharacter>(actor);
         if (pc) g_registry.emplace<ecs::TagPC>(actor);
-        Check(world.MembershipOps().Insert(world.SectorAt(index,100,100),actor), "warp fixture actor insertion failed");
+        Check(world.MembershipOps().Insert(world.MapRuntime().Locate(index,100,100),actor), "warp fixture actor insertion failed");
         return actor;
     }
 };

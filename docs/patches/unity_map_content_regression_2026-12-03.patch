@@ -1,0 +1,371 @@
+--- a/Assets/Metin2/Editor/Metin2MapRuntimeLiveValidator.cs
++++ b/Assets/Metin2/Editor/Metin2MapRuntimeLiveValidator.cs
+@@ -24,11 +24,12 @@
+             // Opt-in owned-fixture check; the ordinary map flow is unchanged.
+             public bool SpawnRespawnRequired;
+             public int SpawnMobVnum, SpawnWorldX, SpawnWorldY;
+-            public bool ArenaRequired;
++            public bool ArenaRequired, BattleWavesRequired;
+             public int ArenaAX, ArenaAY, ArenaBX, ArenaBY;
+             public bool DelayedVillageWarpRequired;
+             public int VillageX, VillageY;
+             public bool RaidRequired;
++            public bool RaidEncounterSweepRequired;
+             public bool SpyRequired;
+             public bool WavesRequired;
+             public bool WarpTriggersRequired;
+@@ -52,6 +53,8 @@
+             public bool SpatialStateRequired;
+             public bool LocationValidationRequired;
+             public bool MapFileExportRequired;
++            public bool OccupiedDungeonExitRequired;
++            public int OccupiedDungeonOtherLobbyPort;
+             public string MapFileExportName;
+             public int LocationSeedMapIndex;
+             public bool CharacterTimersRequired;
+@@ -104,12 +107,18 @@
+             public double NpcGotoMs, NpcWarpMs;
+             public int QuestTargetCreates, QuestTargetUpdates, QuestTargetDeletes, QuestTargetArrivals, QuestTargetClicks, QuestTargetDeaths, QuestTargetReplacements;
+             public int PrivateMapCreations, PrivateMapWarps;
++            public int OccupiedDungeonEntries, OccupiedDungeonExits, OccupiedDungeonLobbyPort;
+             public int ArenaEntries, ArenaDuelStarts, ArenaReturns;
++            public uint BattleWaveMob;
++            public int BattleWaveStones, BattleWaveReturns;
++            public double BattleWaveMobMs, BattleWaveReturnMs;
+             public double ArenaReadyMs;
+             public int DelayedVillageWarps;
+             public double DelayedVillageWarpMs;
+             public int RaidEntries, RaidStarts, RaidResets, RaidReturns;
+             public uint RaidRunId, RaidBossVid;
++            public List<int> RaidEncountersStarted = new List<int>();
++            public List<int> RaidEncountersReset = new List<int>();
+             public bool RaidBossDeleted;
+             public int SpyOffers, SpyCancels;
+             public uint SpyFirstNonce, SpySecondNonce;
+@@ -140,6 +149,45 @@
+         {
+             File.AppendAllText(Path.Combine(config.OutputRoot, "flow.log"), DateTime.UtcNow.ToString("o") + " " + text + "\n");
+         }
++        public static async void CheckWarpHandoffFromCommandLine()
++        {
++            try
++            {
++                async Task Probe(string first, string second, int expectedCalls, string expectedStatus)
++                {
++                    int calls = 0;
++                    Task<Metin2AuthSession.GameLoginResult> Open()
++                    {
++                        string status = ++calls == 1 ? first : second;
++                        return Task.FromResult(new Metin2AuthSession.GameLoginResult(status == "OK", status, 0, default));
++                    }
++                    var result = await Metin2AuthSession.ConnectAfterWarpAsync(Open, CancellationToken.None);
++                    if (calls != expectedCalls || result.Status != expectedStatus)
++                        throw new InvalidOperationException("Unexpected warp handshake result for " + first);
++                }
++                await Probe("OK", "ALREADY", 1, "OK");
++                await Probe("WRONGPWD", "OK", 1, "WRONGPWD");
++                await Probe("ALREADY", "OK", 2, "OK");
++                await Probe("ALREADY", "ALREADY", 2, "ALREADY");
++                using var stopped = new CancellationTokenSource();
++                int attempts = 0;
++                try
++                {
++                    await Metin2AuthSession.ConnectAfterWarpAsync(() =>
++                    {
++                        ++attempts;
++                        stopped.Cancel();
++                        return Task.FromResult(new Metin2AuthSession.GameLoginResult(false, "ALREADY", 0, default));
++                    }, stopped.Token);
++                    throw new InvalidOperationException("Warp handoff ignored cancellation");
++                }
++                catch (OperationCanceledException) when (attempts == 1 && stopped.IsCancellationRequested) { }
++                UnityEngine.Debug.Log("WARP_HANDOFF_POLICY_OK cases=5");
++                EditorApplication.Exit(0);
++            }
++            catch (Exception error) { UnityEngine.Debug.LogException(error); EditorApplication.Exit(1); }
++        }
++
+         public static async void RunFromCommandLine()
+         {
+             // This guard intentionally precedes every exit or request-file read.
+@@ -161,7 +209,7 @@
+                 for (int i = 0; i < 2; ++i)
+                     Check(config.Accounts[i].Login == "codexnet" + config.Token + i, "Dedicated account required");
+                 Check(Application.unityVersion == "6000.3.27f1", "Pinned Unity Editor required");
+-                using var deadline = new CancellationTokenSource(TimeSpan.FromMinutes(config.ActorLifetimesRequired ? 20 : config.GroundLootRequired ? 8 : 4));
++                using var deadline = new CancellationTokenSource(TimeSpan.FromMinutes(config.ActorLifetimesRequired ? 20 : config.BattleWavesRequired ? 14 : config.GroundLootRequired || config.RaidEncounterSweepRequired ? 8 : 4));
+                 var token = deadline.Token;
+                 using var actor = new Client { Account = config.Accounts[0] };
+                 using var observer = new Client { Account = config.Accounts[1] };
+@@ -238,7 +286,7 @@
+                     Check(destination.Port == (outward ? config.WarpGamePort : config.GamePort), "Unexpected warp endpoint");
+                     Check(destination.Address == 0x0100007f, "Warp left the isolated loopback fixture");
+                     actor.Dispose();
+-                    await Enter(actor, destination.Port, token);
++                    await Enter(actor, destination.Port, token, warp: true);
+                     Check(Math.Abs(actor.Main.X - destination.X) < 100 && Math.Abs(actor.Main.Y - destination.Y) < 100,
+                         "Warp destination and main character differ");
+                     proof.WarpReadyMs.Add(clock.Elapsed.TotalMilliseconds);
+@@ -267,6 +315,28 @@
+                     Stage("private map creation and round trip verified; server generation proof required");
+                 }
+                 Check(proof.MovementBroadcasts == 8 && proof.Warps == 4, "Incomplete map-runtime flow");
++                if (config.OccupiedDungeonExitRequired)
++                {
++                    // The fixture quest creates a real dungeon, then completes
++                    // it through the same lobby-exit function used by content.
++                    await ReceiveOwnedWarp(actor, token);
++                    Check(actor.Main.X == 377400 && actor.Main.Y == 2704000, "Dungeon entry coordinates differ");
++                    ++proof.OccupiedDungeonEntries;
++                    proof.OccupiedDungeonLobbyPort = await ReceiveOwnedWarp(actor, token, config.OccupiedDungeonOtherLobbyPort);
++                    Check(actor.Main.X == 535400 && actor.Main.Y == 1428400, "Dungeon completion missed its lobby");
++                    ++proof.OccupiedDungeonExits;
++                    using var retirementTimeout = CancellationTokenSource.CreateLinkedTokenSource(token);
++                    retirementTimeout.CancelAfter(TimeSpan.FromSeconds(30));
++                    while (true)
++                    {
++                        var packet = await actor.Game.ReceiveGamePacketAsync(retirementTimeout.Token);
++                        if (packet[0] == 4 && Metin2GamePacketCodec.ReadChat(packet).Text == "Owned dungeon lobby " + config.Token)
++                            break;
++                    }
++                    Stage("occupied dungeon entered and evacuated to lobby");
++                }
++                if (config.BattleWavesRequired)
++                    await VerifyBattleWaves(actor, token);
+                 if (config.ArenaRequired)
+                     await VerifyArena(actor, observer, token);
+                 if (config.SpyRequired)
+@@ -622,7 +692,7 @@
+                     "NPC warp coordinates differ from the absolute gate destination");
+                 Check(!b.Warp.HasValue, "Gate warped the observer outside its radius");
+                 readers.Cancel(); await Task.WhenAll(ar, br);
+-                actor.Dispose(); await Enter(actor, destination.Port, timeout.Token);
++                actor.Dispose(); await Enter(actor, destination.Port, timeout.Token, warp: true);
+                 Check(Math.Abs(actor.Main.X - destination.X) < 100 && Math.Abs(actor.Main.Y - destination.Y) < 100,
+                     "NPC warp login position differs from its packet");
+                 proof.NpcWarpMs = clock.Elapsed.TotalMilliseconds; ++proof.NpcWarpTriggers;
+@@ -640,7 +710,7 @@
+                 back = Metin2GamePacketCodec.ReadWarp(packet); break;
+             }
+             Check(back.Port == config.GamePort && back.Address == 0x0100007f, "NPC fixture return left its original core");
+-            actor.Dispose(); await Enter(actor, back.Port, token);
++            actor.Dispose(); await Enter(actor, back.Port, token, warp: true);
+             Check(Math.Abs(actor.Main.X - config.StartX * 100) < 100 && Math.Abs(actor.Main.Y - config.StartY * 100) < 100,
+                 "NPC fixture return position differs");
+             ++proof.NpcWarpReturns;
+@@ -1649,6 +1719,48 @@
+                 if (matchingState && (wanted == 1 ? proof.RaidBossVid != 0 : proof.RaidBossVid == 0 || proof.RaidBossDeleted)) return;
+             }
+         }
++        static async Task WaitRaidEncounter(Client actor, int encounter, int state, CancellationToken token)
++        {
++            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
++            timeout.CancelAfter(TimeSpan.FromSeconds(25));
++            while (true)
++            {
++                var packet = await actor.Game.ReceiveGamePacketAsync(timeout.Token);
++                if (packet[0] != 4) continue;
++                string text = Metin2GamePacketCodec.ReadChat(packet).Text;
++                if (text == "er_notice ER_LOCKED" || text == "er_notice ER_NOT_READY")
++                    throw new IOException("Raid encounter " + encounter + " rejected: " + text);
++                if (!text.StartsWith("er_state ")) continue;
++                string[] fields = text.Split(' ');
++                if (fields.Length != 13 || int.Parse(fields[2]) != encounter || int.Parse(fields[3]) != state) continue;
++                Check(uint.Parse(fields[1]) == proof.RaidRunId, "Raid encounter changed run identity");
++                if (state == 1)
++                    Check(ulong.Parse(fields[7]) > 0 && ulong.Parse(fields[8]) >= ulong.Parse(fields[7]),
++                        "Raid entered combat without a living encounter boss");
++                return;
++            }
++        }
++
++        static async Task VerifyRaidEncounters(Client actor, CancellationToken token)
++        {
++            Check(config.Host == "127.0.0.1" && actor.Account.Login == "codexnet" + config.Token + "0",
++                "Raid encounter sweep requires the dedicated local actor");
++            for (int encounter = 1; encounter <= 12; ++encounter)
++            {
++                // GM navigation selects a real encounter and disables completion rewards.
++                await actor.Game.SendChatAsync(0, "/eclipseraid skip " + encounter, token);
++                await WaitRaidEncounter(actor, encounter, 0, token);
++                await actor.Game.SendChatAsync(0, "/eclipseraid ready", token);
++                await actor.Game.SendChatAsync(0, "/eclipseraid engage " + encounter, token);
++                await WaitRaidEncounter(actor, encounter, 1, token);
++                proof.RaidEncountersStarted.Add(encounter);
++                await actor.Game.SendChatAsync(0, "/eclipseraid reset", token);
++                await WaitRaidEncounter(actor, encounter, 0, token);
++                proof.RaidEncountersReset.Add(encounter);
++                Stage("raid encounter " + encounter + " started and reset");
++            }
++        }
++
+         static async Task VerifyRaid(Client actor, CancellationToken token)
+         {
+             await actor.Game.SendChatAsync(0, "/eclipseraid enter 10_normal", token);
+@@ -1663,6 +1775,8 @@
+             await actor.Game.SendChatAsync(0, "/eclipseraid reset", token);
+             await ReceiveRaidState(actor, 0, token); ++proof.RaidResets;
+             Check(proof.RaidBossDeleted, "Raid reset left the original boss visible");
++            if (config.RaidEncounterSweepRequired)
++                await VerifyRaidEncounters(actor, token);
+             await actor.Game.SendChatAsync(0, "/eclipseraid leave", token);
+             await ReceiveOwnedWarp(actor, token); ++proof.RaidReturns;
+             Check(actor.Main.X < 4608000 && actor.Main.Y < 4608000, "Raid leave did not restore the public map");
+@@ -1675,7 +1789,7 @@
+                 "Raid rejoin/leave round trip did not preserve the controller");
+             Stage("raid reset, boss removal and return verified");
+         }
+-        static async Task ReceiveOwnedWarp(Client client, CancellationToken token)
++        static async Task<int> ReceiveOwnedWarp(Client client, CancellationToken token, int additionalPort = 0)
+         {
+             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
+             timeout.CancelAfter(TimeSpan.FromSeconds(30));
+@@ -1686,12 +1800,13 @@
+                 if (packet[0] != 65) continue;
+                 destination = Metin2GamePacketCodec.ReadWarp(packet); break;
+             }
+-            Check(destination.Address == 0x0100007f && destination.Port == config.GamePort,
+-                "Arena warp left its isolated owning core");
++            Check(destination.Address == 0x0100007f && (destination.Port == config.GamePort ||
++                (additionalPort > 0 && destination.Port == additionalPort)), "Warp left the configured local cores");
+             client.Dispose();
+-            await Enter(client, destination.Port, token);
++            await Enter(client, destination.Port, token, warp: true);
+             Check(Math.Abs(client.Main.X - destination.X) < 100 && Math.Abs(client.Main.Y - destination.Y) < 100,
+                 "Arena warp position differs");
++            return destination.Port;
+         }
+         static async Task ReceiveDuel(Client client, uint opponent, CancellationToken token)
+         {
+@@ -1706,6 +1821,61 @@
+                 Check(duel.Participants.Length == 1 && duel.Participants[0] == opponent,
+                     "Arena opponent identity differs");
+                 ++proof.ArenaDuelStarts; return;
++            }
++        }
++        static async Task VerifyBattleWaves(Client actor, CancellationToken token)
++        {
++            await actor.Game.SendChatAsync(0, "/warp 6910 2489", token);
++            await ReceiveOwnedWarp(actor, token);
++            Check(actor.Main.X == 691000 && actor.Main.Y == 248900, "BattleArena fixture entry differs");
++            var clock = Stopwatch.StartNew();
++            var stones = new HashSet<uint>();
++            bool started = false, removed = false;
++            while (true)
++            {
++                var packet = await actor.Game.ReceiveGamePacketAsync(token);
++                if (packet[0] == 4 && Metin2GamePacketCodec.ReadChat(packet).Text == "Owned BattleArena started " + config.Token)
++                {
++                    started = true;
++                    clock.Restart();
++                    Stage("BattleArena start quest ran on map 190");
++                }
++                else if (packet[0] == 1)
++                {
++                    var add = Metin2GamePacketCodec.ReadEntityAdd(packet);
++                    if (add.Type == 0 && add.Race == 2062 && proof.BattleWaveMob == 0)
++                    {
++                        Check(started && clock.Elapsed.TotalSeconds >= 120, "BattleArena regen bypassed the opening countdown");
++                        proof.BattleWaveMob = add.Vid;
++                        proof.BattleWaveMobMs = clock.Elapsed.TotalMilliseconds;
++                        Stage("BattleArena wave member arrived vid=" + add.Vid);
++                    }
++                    if (add.Type == 2 && (add.Race >= 8012 && add.Race <= 8014 || add.Race >= 8024 && add.Race <= 8027))
++                    {
++                        if (stones.Add(add.Vid)) Stage("BattleArena stone arrived race=" + add.Race);
++                    }
++                }
++                else if (packet[0] == 2 && proof.BattleWaveMob != 0 &&
++                    Metin2GamePacketCodec.ReadEntityDelete(packet) == proof.BattleWaveMob)
++                    removed = true;
++                else if (packet[0] == 65)
++                {
++                    var home = Metin2GamePacketCodec.ReadWarp(packet);
++                    Check(started && proof.BattleWaveMob != 0 && removed && stones.Count > 0,
++                        "BattleArena returned before the observed wave, stone phase and monster removal");
++                    Check(clock.Elapsed.TotalSeconds >= 500, "BattleArena skipped its natural failure/cleanup deadlines");
++                    Check(home.Address == 0x0100007f && home.Port == config.GamePort &&
++                        home.X == 984298 && home.Y == 265283, "BattleArena participant home destination differs");
++                    actor.Dispose();
++                    await Enter(actor, home.Port, token, warp: true);
++                    Check(Math.Abs(actor.Main.X - home.X) < 100 && Math.Abs(actor.Main.Y - home.Y) < 100,
++                        "BattleArena participant did not re-enter at home");
++                    proof.BattleWaveReturns = 1;
++                    proof.BattleWaveStones = stones.Count;
++                    proof.BattleWaveReturnMs = clock.Elapsed.TotalMilliseconds;
++                    Stage("BattleArena timed-out wave purged and participant returned home");
++                    return;
++                }
+             }
+         }
+         static async Task VerifyArena(Client actor, Client observer, CancellationToken token)
+@@ -1747,7 +1917,7 @@
+             Check(destination.Port == config.GamePort, "Private-map warp changed the owning game core");
+             Check(destination.Address == 0x0100007f, "Private-map warp left the isolated fixture");
+             client.Dispose();
+-            await Enter(client, destination.Port, token);
++            await Enter(client, destination.Port, token, warp: true);
+             Check(Math.Abs(client.Main.X - destination.X) < 100 && Math.Abs(client.Main.Y - destination.Y) < 100,
+                 "Private-map warp position differs");
+             ++proof.PrivateMapWarps;
+@@ -1930,13 +2100,19 @@
+             await Enter(client, entryPort, token);
+             proof.LoginMs.Add(clock.Elapsed.TotalMilliseconds);
+         }
+-        static async Task Enter(Client client, int port, CancellationToken token)
+-        {
+-            client.Game = new Metin2AuthSession(Policy());
+-            await client.Game.ConnectGameEndpointAsync(config.Host, port, token);
+-            await client.Game.SendLoginByKeyAsync(client.Account.Login, client.Key, client.Cipher, "hu", token);
+-            var list = await client.Game.ReceiveGameLoginAsync(token);
+-            Check(list.Success && list.CharacterList.Characters[0].Id == client.Account.Pid, "Fixture character identity differs");
++        static async Task Enter(Client client, int port, CancellationToken token, bool warp = false)
++        {
++            async Task<Metin2AuthSession.GameLoginResult> Open()
++            {
++                client.Dispose();
++                client.Game = new Metin2AuthSession(Policy());
++                await client.Game.ConnectGameEndpointAsync(config.Host, port, token);
++                await client.Game.SendLoginByKeyAsync(client.Account.Login, client.Key, client.Cipher, "hu", token);
++                return await client.Game.ReceiveGameLoginAsync(token);
++            }
++            var list = warp ? await Metin2AuthSession.ConnectAfterWarpAsync(Open, token) : await Open();
++            if (!list.Success) throw new InvalidOperationException("Game core login failed: " + list.Status);
++            Check(list.CharacterList.Characters[0].Id == client.Account.Pid, "Fixture character identity differs");
+             if (config.RoutingRequired)
+             {
+                 var character = list.CharacterList.Characters[0];
+--- a/Assets/Metin2/Runtime/Network/Metin2AuthSession.cs
++++ b/Assets/Metin2/Runtime/Network/Metin2AuthSession.cs
+@@ -266,6 +266,18 @@
+             if (State != SessionState.Login) throw new InvalidOperationException("Session is not in game login phase");
+             // Auriga TPacketCGLogin2 has no language field; language is negotiated by CG_CHANGE_LANGUAGE.
+             return SendSequencedAsync(sequence => Metin2ProtocolCodec.WriteSequencedLogin2(login, loginKey, clientKey, sequence), cancellationToken);
++        }
++
++        // A warp opens the destination socket while the old core is releasing
++        // the same login. Only that explicit transfer may repeat LOGIN2.
++        public static async Task<GameLoginResult> ConnectAfterWarpAsync(
++            Func<Task<GameLoginResult>> openConnection, CancellationToken token)
++        {
++            token.ThrowIfCancellationRequested();
++            var result = await openConnection();
++            if (result.Success || result.Status != "ALREADY") return result;
++            await Task.Delay(250, token);
++            return await openConnection();
+         }
+
+         public async Task<GameLoginResult> ReceiveGameLoginAsync(CancellationToken cancellationToken)
+--- a/Assets/Metin2/Runtime/Network/Metin2ClientBootstrap.cs
++++ b/Assets/Metin2/Runtime/Network/Metin2ClientBootstrap.cs
+@@ -992,7 +992,9 @@
+                 SetLoadingProgress(0f);
+                 Metin2AuthSession.GameLoginResult redirected;
+                 using (Metin2.Runtime.Metin2EnterWorldTiming.Measure("connectGameCore"))
+-                    redirected = await ConnectGameCoreAsync(host, port, token);
++                    redirected = reason == "warp"
++                        ? await Metin2AuthSession.ConnectAfterWarpAsync(() => ConnectGameCoreAsync(host, port, token), token)
++                        : await ConnectGameCoreAsync(host, port, token);
+                 if (!redirected.Success) throw new InvalidOperationException("Game core login failed: " + redirected.Status);
+                 currentCharacters = redirected.CharacterList;
+                 SetLoadingProgress(10f);

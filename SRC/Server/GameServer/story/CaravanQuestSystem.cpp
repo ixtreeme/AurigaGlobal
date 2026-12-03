@@ -67,8 +67,8 @@ void Load(){loaded=true;nlohmann::json j;
 std::pair<int,int> Global(int map,SpyQuest::Cell c){auto* region=Region(map);return region?std::pair{region->MinX()+c.x*100+50,region->MinY()+c.y*100+50}:std::pair{0,0};}
 bool Walk(ecs::map::MapHandle handle,int map,int x,int y){if(!MapCurrent(handle)||ecs::MapWorld::instance().MapRuntime().Find(map)!=handle)return false;auto* region=Region(map);if(!region)return false;SpyQuest::Cell c{(x-region->MinX())/100,(y-region->MinY())/100};
  for(int dx=-2;dx<=2;dx++)for(int dy=-2;dy<=2;dy++)if(!nav.Walk({c.x+dx,c.y+dy}))return false;
- const auto sector=ecs::MapWorld::instance().SectorAt(map,x,y);return sector&&!(ecs::MapWorld::instance().TerrainOps().Get(sector,x,y)&(ATTR_BLOCK|ATTR_OBJECT|ATTR_BANPK));}
-bool Landing(ecs::map::MapHandle handle,int map,int x,int y){if(!MapCurrent(handle)||ecs::MapWorld::instance().MapRuntime().Find(map)!=handle)return false;auto* region=Region(map);if(!region||!nav.Walk({(x-region->MinX())/100,(y-region->MinY())/100}))return false;const auto sector=ecs::MapWorld::instance().SectorAt(map,x,y);return sector&&!(ecs::MapWorld::instance().TerrainOps().Get(sector,x,y)&(ATTR_BLOCK|ATTR_OBJECT));}
+ const auto sector=ecs::MapWorld::instance().MapRuntime().Locate(map,x,y);return sector&&!(ecs::MapWorld::instance().TerrainOps().Get(sector,x,y)&(ATTR_BLOCK|ATTR_OBJECT|ATTR_BANPK));}
+bool Landing(ecs::map::MapHandle handle,int map,int x,int y){if(!MapCurrent(handle)||ecs::MapWorld::instance().MapRuntime().Find(map)!=handle)return false;auto* region=Region(map);if(!region||!nav.Walk({(x-region->MinX())/100,(y-region->MinY())/100}))return false;const auto sector=ecs::MapWorld::instance().MapRuntime().Locate(map,x,y);return sector&&!(ecs::MapWorld::instance().TerrainOps().Get(sector,x,y)&(ATTR_BLOCK|ATTR_OBJECT));}
 entt::entity Spawn(uint32_t race,ecs::map::MapHandle handle,int map,int x,int y,uint32_t id,uint8_t role,entt::entity owner=entt::null){if(!MapCurrent(handle)||ecs::MapWorld::instance().MapRuntime().Find(map)!=handle||(owner!=entt::null&&(!runs.Find(owner)||!Current(*runs.Find(owner)))))return entt::null;auto e=CHARACTER_MANAGER::instance().SpawnMobEntity(race,map,x,y,0,false,0,false);if(!Valid(e))return entt::null;
  auto current=[&]{return Valid(e)&&MapCurrent(handle)&&ecs::MapWorld::instance().MapRuntime().Find(map)==handle&&(owner==entt::null||(runs.Find(owner)&&Current(*runs.Find(owner))));};
  if(!current()){Destroy(e);return entt::null;}
@@ -88,7 +88,7 @@ void ValidateInstances(){static bool done=false;if(done||!ecs::MapWorld::instanc
  auto& manager=ecs::MapWorld::instance();const auto firstMap=ecs::MapInstances().Create(manager.MapRuntime().Find(templateIndex));const auto secondMap=ecs::MapInstances().Create(manager.MapRuntime().Find(templateIndex));int a=firstMap.index,b=secondMap.index;bool pass=a>=10000&&b>=10000&&a!=b;
  entt::entity first=entt::null,second=entt::null;auto start=Global(templateIndex,route.front());
  if(pass){first=Spawn(20042,firstMap.map,a,start.first,start.second,0,3);second=Spawn(20042,secondMap.map,b,start.first,start.second,0,3);
-  pass=Valid(first)&&Valid(second)&&P::GetMapIndex(first)==a&&P::GetMapIndex(second)==b&&manager.SectorAt(a,start.first,start.second)!=manager.SectorAt(b,start.first,start.second);
+  pass=Valid(first)&&Valid(second)&&P::GetMapIndex(first)==a&&P::GetMapIndex(second)==b&&manager.MapRuntime().Locate(a,start.first,start.second)!=manager.MapRuntime().Locate(b,start.first,start.second);
   for(auto c:route){auto point=Global(templateIndex,c);if(!Walk(firstMap.map,a,point.first,point.second)||!Walk(secondMap.map,b,point.first,point.second)){pass=false;break;}}
  }
  Destroy(first);Destroy(second);if(a)ecs::MapInstances().Retire(firstMap.map);if(b)ecs::MapInstances().Retire(secondMap.map);

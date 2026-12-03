@@ -310,7 +310,7 @@ namespace ecs::MovementSystem {
 ecs::WarpPosition GetWarpLocation(entt::entity actor){Live(actor);return g_registry.get<ecs::WarpPosition>(actor);}
 bool WarpSet(entt::entity actor,int32_t x,int32_t y,int32_t map){Live(actor);actions.push_back({actor,map,x,y,false});if(onWarp){auto callback=onWarp;callback(actor);}return true;}
 bool Show(entt::entity actor,int32_t map,int32_t x,int32_t y,int32_t z,bool motion){Live(actor);Check(z==INT_MAX&&!motion,"goto changed default Show flags");actions.push_back({actor,map,x,y,true});
-    auto& world=ecs::MapWorld::instance();const auto target=world.SectorAt(map,x,y);if(target){Place(actor,map,x,y);}
+    auto& world=ecs::MapWorld::instance();const auto target=world.MapRuntime().Locate(map,x,y);if(target){Place(actor,map,x,y);}
     auto& movement=g_registry.get_or_emplace<ecs::MovementState>(actor);++movement.commandRevision;movement.moveStartTime=movement.moveDuration=0;movement.moveSpeed=0.0f;
     g_registry.remove<ecs::MovementDestination>(actor);if(onShow){auto callback=onShow;callback(actor);}return true;}
 void Stop(entt::entity actor){Live(actor);stops.push_back(actor);if(onStop){auto callback=onStop;callback(actor);}}

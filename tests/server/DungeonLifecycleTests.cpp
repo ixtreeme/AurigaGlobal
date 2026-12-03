@@ -88,6 +88,8 @@ std::vector<entt::entity> spawned;
 std::vector<std::string> notices;
 std::vector<std::tuple<int32_t, int32_t, int32_t>> warpTargets;
 bool warpResult = true;
+entt::entity rejectedWarpActor = entt::null;
+bool releaseOnWarp = false;
 int regensLoaded = 0;
 bool itemDeliverySucceeds = false;
 int rewardDeliveries = 0;
@@ -195,7 +197,7 @@ void Reset() {
     onChat={};chatRecipients.clear();
     spawned.clear(); notices.clear(); eventFlags.clear(); regensLoaded = 0;
     itemDeliverySucceeds=false;rewardDeliveries=0;
-    warpTargets.clear(); warpResult = true;
+    warpTargets.clear(); warpResult = true; rejectedWarpActor = entt::null; releaseOnWarp = false;
     destroyedPrivateMaps.clear();
     privateMapsCreated = privateMapsDestroyed = canceledTimers = 0;
     for (int source : {101,102,161,179,218,355,357,366,367,369,373,377}) privateFixture.AddTemplate(source);
@@ -339,7 +341,15 @@ void SetDamageMultiplier(entt::entity, float) {}
 namespace ecs::MovementSystem {
 void SaveExitLocation(entt::entity e) { warped.push_back(e); }
 bool WarpSet(entt::entity e, int32_t x, int32_t y, int32_t map) {
-    warped.push_back(e); warpTargets.emplace_back(x,y,map); return warpResult;
+    warped.push_back(e); warpTargets.emplace_back(x,y,map);
+    if (!warpResult || e == rejectedWarpActor) return false;
+    if (releaseOnWarp) DungeonSystem::ClearMemberDungeonIfOtherMap(e, map);
+    return true;
+}
+bool WarpSetWithSavedExit(entt::entity e, int32_t x, int32_t y, int32_t map) {
+    if (!WarpSet(e, x, y, map)) return false;
+    SaveExitLocation(e);
+    return true;
 }
 bool Show(entt::entity e, int32_t, int32_t, int32_t, int32_t, bool) { warped.push_back(e); return true; }
 void Stop(entt::entity) {}
@@ -584,13 +594,63 @@ void CreateFindDestroy() {
 // ---------------------------------------------------------------------------
 // Character membership and the dead event
 // ---------------------------------------------------------------------------
+void QuestEntryAdmission() {
+    Reset();
+    const auto leader = Player(999), member = Player(11), rejected = Player(12);
+    const auto party = g_registry.create();
+    auto& roster = g_registry.emplace<ecs::PartyState>(party).members;
+    for (auto player : {leader, member, rejected}) {
+        auto& actor = g_registry.get<Actor>(player);
+        actor.party = party;
+        roster[actor.pid].member = player;
+        g_registry.emplace<ecs::DungeonMembership>(player);
+    }
+    Check(!DungeonSystem::CreateAndJoinAt(member, 101, 100, 100) &&
+          !DungeonSystem::CreateAndJoinAt(leader, 101, INT32_MAX, 100) &&
+          privateMapsCreated == 0 && warped.empty(), "ineligible quest entry allocated an instance");
+    rejectedWarpActor = rejected;
+    Check(DungeonSystem::CreateAndJoinAt(leader, 101, 100, 100), "party leader could not enter");
+    const auto dungeon = DungeonSystem::GetMemberDungeon(leader);
+    Check(DungeonSystem::GetMemberDungeon(member) == dungeon && DungeonSystem::GetMemberDungeon(rejected) == entt::null &&
+          State(dungeon).members.size() == 2 && State(dungeon).partyCounts.at(party) == 2,
+          "accepted party entries and recorded relations disagree");
+    Reset();
+    const auto solo = Player(22);
+    g_registry.emplace<ecs::DungeonMembership>(solo);
+    warpResult = false;
+    Check(!DungeonSystem::CreateAndJoinAt(solo, 101, 100, 100) && privateMapsCreated == privateMapsDestroyed &&
+          DungeonSystem::GetMemberDungeon(solo) == entt::null, "rejected transfer leaked an instance or membership");
+    warpResult = true;
+    Check(DungeonSystem::CreateAndJoinAt(solo, 101, 100, 100), "solo quest entry failed");
+    const auto owner = DungeonSystem::GetMemberDungeon(solo);
+    Check(State(owner).members.contains(solo), "solo quest entry skipped instance-side bookkeeping");
+    const auto instanceIndex = State(owner).mapIndex;
+    PlaceOnMap(solo, instanceIndex);
+    releaseOnWarp = true;
+    DungeonSystem::ExitAllLobby(owner, 1);
+    Check(State(owner).members.empty() && State(owner).deadEvent, "last quest entrant left without scheduling retirement");
+    ecs::RemoveFromSector(g_registry, solo);
+    ecs::UpdateMapActivities(ecs::MapActivityDeadline(PASSES_PER_SEC(3)));
+    Check(CDungeonManager::instance().FindByMapIndex(instanceIndex) == entt::null,
+          "completed dungeon waited for the abandoned dungeon deadline");
+}
+
 void MembershipAndDeadEvent() {
     Reset();
     const entt::entity dungeon = CDungeonManager::instance().Create(101);
     const int32_t mapIndex = State(dungeon).mapIndex;
 
     const entt::entity player = Player(11);
+    warpResult = false;
     DungeonSystem::Join_Coords(dungeon, player, 100, 100, mapIndex);
+    const auto abandoned = State(dungeon).deadEvent;
+    Check(abandoned && State(dungeon).members.empty(), "standalone refused entry left an empty instance unscheduled");
+    DungeonSystem::Join_Coords(dungeon, player, 100, 100, mapIndex);
+    Check(State(dungeon).deadEvent == abandoned, "second refusal postponed the empty instance deadline");
+    warpResult = true;
+    DungeonSystem::Join_Coords(dungeon, player, 100, 100, mapIndex);
+    Check(!State(dungeon).deadEvent && !sectree_manager.Activities().Valid(abandoned),
+        "successful entry failed to cancel the abandoned instance deadline");
     Check(State(dungeon).members.count(player) == 1, "entry did not register the member");
     Check(!warped.empty() && warped.back() == player, "entry did not warp the member");
     Check(DungeonSystem::GetMemberDungeon(player) == dungeon, "member relation missing");
@@ -1111,6 +1171,7 @@ int main() {
         CreateFindDestroy();
         ActivitySlotPublicationReentry();
         CastleLayoutGeometry();
+        QuestEntryAdmission();
         MembershipAndDeadEvent();
         MonsterCounting();
         UniqueMobsAndFlags();

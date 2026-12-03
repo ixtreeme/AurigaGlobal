@@ -74,7 +74,7 @@ Cell Local(ecs::map::MapHandle handle,int map,Cell c){if(!MapCurrent(handle,map)
 bool Step(ecs::map::MapHandle handle,int map,Cell a,Cell b){return MapCurrent(handle,map)&&navigation.Step(Local(handle,map,a),Local(handle,map,b));}
 bool Walk(ecs::map::MapHandle handle,int map,Cell c,bool fight=false){
  if(!MapCurrent(handle,map)||!navigation.Walk(Local(handle,map,c)))return false;
- int x=c.x*100+50,y=c.y*100+50;const auto s=ecs::MapWorld::instance().SectorAt(map,x,y);
+ int x=c.x*100+50,y=c.y*100+50;const auto s=ecs::MapWorld::instance().MapRuntime().Locate(map,x,y);
  if(!s||(ecs::MapWorld::instance().TerrainOps().Get(s,x,y)&(ATTR_BLOCK|ATTR_OBJECT|(fight?ATTR_BANPK:0))))return false;
  // Sample the player's footprint too, not merely the NPC's centre point.
  for(auto d:{Cell{-25,0},Cell{25,0},Cell{0,-25},Cell{0,25}})if(ecs::MapWorld::instance().TerrainOps().Get(s,x+d.x,y+d.y)&(ATTR_BLOCK|ATTR_OBJECT))return false;

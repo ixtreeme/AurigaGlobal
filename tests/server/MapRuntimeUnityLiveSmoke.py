@@ -299,6 +299,9 @@ def run(args):
             assert proof.get('MapFileExports') == 1 and proof.get('MapFileExportMapIndex') == export_probe['map_index']
             assert proof.get('MapFileExportFile') == export_probe['filename']
             record['map_file_export_ack'] = True
+        if fixture.get('OccupiedDungeonExitRequired'):
+            from OccupiedDungeonFixture import verify_exit
+            record['occupied_dungeon'] = verify_exit(fixture, config, children, log_offsets, proof)
         record['success'] = True
         record['unity_checks'] = proof['Checks']
     finally:

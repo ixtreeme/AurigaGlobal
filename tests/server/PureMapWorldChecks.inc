@@ -117,7 +117,7 @@ int RunPureMapWorldChecks(const std::string& fixtureRoot) {
     Require(!ecs::map_location::IsMovable(9001, 100, 100), "pure terrain collision ignored");
     const auto first = ecs::MapInstances().Create(source);
     Require(bool(first), "production private clone missing");
-    const auto target = maps.SectorAt(first.index, 100, 100);
+    const auto target = maps.MapRuntime().Locate(first.index, 100, 100);
     Require(bool(target), "production private sector generation missing");
     Require(regions.Remove(first.map, {100, 100, 200, 200, 0}, ATTR_OBJECT), "pure private unlock failed");
     Require(ecs::map_location::IsMovable(first.index, 100, 100) && !ecs::map_location::IsMovable(9001, 100, 100), "pure private region modified template");

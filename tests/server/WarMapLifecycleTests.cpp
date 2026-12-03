@@ -54,7 +54,7 @@ entt::entity ActorOn(int32_t index, uint32_t guild = 10, bool participant = true
     g_registry.emplace<ecs::SpatialKindTag>(actor,ecs::SpatialKind::Character);
     g_registry.emplace<ecs::CharacterType>(actor,uint8_t(pc ? CHAR_TYPE_PC : CHAR_TYPE_NPC));
     if (pc) g_registry.emplace<ecs::TagPC>(actor);
-    auto& world=ecs::MapWorld::instance(); Check(world.MembershipOps().Insert(world.SectorAt(index,x,y),actor),"actor fixture placement failed");
+    auto& world=ecs::MapWorld::instance(); Check(world.MembershipOps().Insert(world.MapRuntime().Locate(index,x,y),actor),"actor fixture placement failed");
     return actor;
 }
 void RemoveSpatial(entt::entity actor) {

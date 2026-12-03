@@ -111,7 +111,7 @@ struct World {
         if(flags&4)affect.flags.Set(AFF_TERROR);
         auto& ai=g_registry.emplace<ecs::AIFlags>(e,ecs::AIFlags{});ai.isAggressive=true;
         g_registry.emplace<ecs::CombatTarget>(e);
-        const auto tree=ecs::MapWorld::instance().SectorAt(map,x,y);Require(tree && ecs::MapWorld::instance().MembershipOps().Insert(tree,e),"fixture sector insertion failed");
+        const auto tree=ecs::SectorHandleAt(map,x,y);Require(tree && ecs::MapWorld::instance().MembershipOps().Insert(tree,e),"fixture sector insertion failed");
         if(!monster)g_registry.emplace<ecs::TagPC>(e);
         return e;
     }
@@ -544,14 +544,14 @@ int RunMapRuntimeExperiment(const std::string& fixtureRoot)
         ecs::map::MapSettings terrainSettings{9001, *runtime.GeometryOf(baseHandle)};
         Require(ecs::map_files::ReadTerrain(maps.MapRuntime(), baseHandle, terrainFile.string().c_str(), terrainSettings), "compressed terrain loading failed");
         for (int page = 0; page < 4; ++page) {
-            const auto loaded = maps.SectorAt(9001, (page % 2) * ecs::map::SectorSize + 50, (page / 2) * ecs::map::SectorSize);
+            const auto loaded = maps.MapRuntime().Locate(9001, (page % 2) * ecs::map::SectorSize + 50, (page / 2) * ecs::map::SectorSize);
             const auto* attributes = runtime.ReadTerrain(loaded);
             const size_t bytes = page == 0 ? 4 : ecs::map::TerrainPage::Cells * (page == 1 ? 1 : page == 2 ? 2 : 4);
             Require(loaded && attributes && attributes->attributes && attributes->attributes->DataBytes() == bytes, "loaded terrain encoding differs");
             const auto flags = page == 0 ? 2 : 2 | (page == 1 ? 128 : page == 2 ? 256 : 65536);
             Require(maps.TerrainOps().Get(loaded, 50, 0) == flags, "loaded terrain flags differ");
         }
-        const auto validTerrain = maps.TerrainOps().Capture(maps.SectorAt(9001, 0, 0));
+        const auto validTerrain = maps.TerrainOps().Capture(maps.MapRuntime().Locate(9001, 0, 0));
         const auto malformedTerrain = root / "terrain-malformed";
         {
             std::ofstream file(malformedTerrain, std::ios::binary);
@@ -560,7 +560,7 @@ int RunMapRuntimeExperiment(const std::string& fixtureRoot)
         }
         Require(!ecs::map_files::ReadTerrain(maps.MapRuntime(), baseHandle, malformedTerrain.string().c_str(), terrainSettings) && maps.TerrainOps().Current(validTerrain),
             "malformed compressed length accepted or changed terrain");
-        const auto source = maps.SectorAt(9001, 100, 100);
+        const auto source = maps.MapRuntime().Locate(9001, 100, 100);
         Require(maps.TerrainOps().Bind(source, std::vector<uint32_t>(ecs::map::TerrainPage::Cells)), "source terrain bind failed");
         Require(maps.TerrainOps().Set(source, 100 / ecs::map::CellSize, 100 / ecs::map::CellSize, ATTR_WATER), "source terrain write failed");
         const int index = ecs::MapInstances().Create(maps.MapRuntime().Find(9001)).index;
@@ -573,7 +573,7 @@ int RunMapRuntimeExperiment(const std::string& fixtureRoot)
         catalog.AddNpc(index, 2, uint32_t(20002), 300, 400);
         catalog.AddBoss(index, 3, uint32_t(402), 500, 600, 60);
         catalog.AddArea(index, "temporary", {});
-        const auto targetHandle = maps.SectorAt(index, 100, 100);
+        const auto targetHandle = maps.MapRuntime().Locate(index, 100, 100);
         Require(targetHandle == runtime.Locate(index, ecs::map::SectorPackageAt(100, 100)), "ECS sector lookup differs");
         const auto initialSector = runtime.CaptureSector(targetHandle);
         Require(runtime.Current(initialSector) && initialSector.neighbors.size() == 4,
@@ -584,7 +584,7 @@ int RunMapRuntimeExperiment(const std::string& fixtureRoot)
         Require(cloneSnapshot.identity.index == index && cloneSnapshot.identity.sourceIndex == 9001,
             "private map identity not rebound");
         Require(runtime.MapCount() == 3 && runtime.SectorCount() == initialSectors + sectorCount, "clone ECS count differs");
-        Require(runtime.Valid(targetHandle) && maps.SectorAt(index, 100, 100) == targetHandle, "sector lookup differs");
+        Require(runtime.Valid(targetHandle) && maps.MapRuntime().Locate(index, 100, 100) == targetHandle, "sector lookup differs");
         Require(runtime.ReadTerrain(targetHandle)->attributes.get() == runtime.ReadTerrain(source)->attributes.get(), "clone no longer shares terrain");
         Require(maps.TerrainOps().Set(targetHandle, 100 / ecs::map::CellSize, 100 / ecs::map::CellSize, ATTR_BLOCK), "clone terrain write failed");
         Require(runtime.ReadTerrain(targetHandle)->attributes.get() != runtime.ReadTerrain(source)->attributes.get() && !(maps.TerrainOps().Get(source, 100, 100) & ATTR_BLOCK),
@@ -603,7 +603,7 @@ int RunMapRuntimeExperiment(const std::string& fixtureRoot)
 
         World actors;
         const auto interruptedMap = ecs::MapInstances().Create(maps.MapRuntime().Find(9001)).index;
-        const auto interruptedSector = maps.SectorAt(interruptedMap, 100, 100);
+        const auto interruptedSector = maps.MapRuntime().Locate(interruptedMap, 100, 100);
         const auto preparingActor = g_registry.create(); actors.actors.push_back(preparingActor);
         g_registry.emplace<ecs::SpatialKindTag>(preparingActor, ecs::SpatialKind::Building);
         struct RetireDuringPreparation {
@@ -652,7 +652,7 @@ int RunMapRuntimeExperiment(const std::string& fixtureRoot)
         Require(maps.MembershipOps().Insert(targetHandle, player) && runtime.CaptureSector(targetHandle).nearbyPlayers == 1 &&
             !runtime.Current(beforePlayer), "player activation not stored in ECS");
         g_registry.get<ecs::Position>(player) = {12900, 100, 0};
-        const auto destination = maps.SectorAt(index, 12900, 100);
+        const auto destination = maps.MapRuntime().Locate(index, 12900, 100);
         Require(destination && maps.MembershipOps().Insert(destination, player), "cross-sector membership transfer failed");
         auto destinationState = runtime.CaptureSector(destination);
         Require(destinationState.members == std::vector{player} && destinationState.nearbyPlayers == 1 &&
@@ -679,7 +679,7 @@ int RunMapRuntimeExperiment(const std::string& fixtureRoot)
                 Require(!maps.MapRuntime().Current(snapshot), "map snapshot stayed current in teardown");
                 Require(ecs::ai_runtime::spatialEpoch != aiSnapshot.spatialEpoch, "map teardown did not invalidate AI epoch");
                 Require(!ecs::ai_search::live::CurrentQuery(aiSnapshot, 0), "AI snapshot stayed current in map teardown");
-                Require(maps.SectorAt(index, 100, 100) == targetHandle, "lookup retired before callback finished");
+                Require(maps.MapRuntime().Locate(index, 100, 100) == targetHandle, "lookup retired before callback finished");
                 for (auto sector : snapshot.sectors)
                     Require(maps.MapRuntime().Access(sector).lifecycle->closed, "callback saw a partly open map");
                 const auto before = maps.TerrainOps().Get(targetHandle, 100, 100);
@@ -727,7 +727,7 @@ int RunMapRuntimeExperiment(const std::string& fixtureRoot)
         Require((maps.TerrainOps().Get(source, 100, 100) & ATTR_WATER) && runtime.ReadMembers(source)->values.contains(member), "private retirement corrupted base ECS state");
         const int leavingMap = ecs::MapInstances().Create(maps.MapRuntime().Find(9001)).index;
         Require(leavingMap >= 10000, "detach callback map creation failed");
-        const auto leavingSector = maps.SectorAt(leavingMap, 100, 100);
+        const auto leavingSector = maps.MapRuntime().Locate(leavingMap, 100, 100);
         auto leavingPlayer = actors.Add(leavingMap, 100, 100, false);
         maps.MembershipOps().Remove(leavingSector, leavingPlayer);
         Require(maps.MembershipOps().Insert(leavingSector, leavingPlayer), "counted player reinsert failed");

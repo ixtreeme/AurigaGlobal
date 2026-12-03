@@ -18,6 +18,7 @@
 #include "../../SRC/Server/GameServer/ecs/services/EntityNetworkDispatch.hpp"
 #include "../../SRC/Server/GameServer/ecs/systems/VisibilitySystem.hpp"
 #include "../../SRC/Server/GameServer/ecs/systems/MovementSystem.hpp"
+#include "../../SRC/Server/GameServer/world/LocalWarp.hpp"
 #include "../../SRC/Server/GameServer/ecs/CharacterFrame.hpp"
 #include "../../SRC/Server/GameServer/ecs/systems/MountSystem.hpp"
 #include "../../SRC/Server/GameServer/ecs/AIHelpers.hpp"
@@ -115,6 +116,11 @@ struct MotionSettings {
 };
 std::unordered_map<entt::entity, MotionSettings> motionSettings;
 std::unordered_map<entt::entity, DESC*> inputDescriptors;
+struct DungeonWarpProbe {
+    entt::entity player;
+    int saves{}, packets{};
+};
+DungeonWarpProbe* dungeonWarp{};
 // Baked movement speeds (px/s) by (vnum, walking); a missing entry is unknown.
 std::map<std::pair<uint32_t, bool>, float> moveSpeeds;
 // Only entities a test places have a position; every other entity keeps the
@@ -143,7 +149,7 @@ struct MapFixture {
         }
     }
     ecs::map::SectorHandle At(int x = 100, int y = 100) {
-        return ecs::MapWorld::instance().SectorAt(index, x, y);
+        return ecs::SectorHandleAt(index, x, y);
     }
 };
 bool Contains(ecs::map::SectorHandle sector, entt::entity entity) {
@@ -247,8 +253,11 @@ CHARACTER_MANAGER::~CHARACTER_MANAGER() {}
 // These service doubles are never connected to SQL or the live quest runtime.
 quest::CQuestManager::~CQuestManager() = default;
 quest::NPC::~NPC() = default;
+LogManager::LogManager() : m_bIsConnect(false) {}
 LogManager::~LogManager() = default;
+CAsyncSQL::CAsyncSQL() : m_queueLane(0) {}
 CAsyncSQL::~CAsyncSQL() = default;
+CSemaphore::CSemaphore() = default;
 CSemaphore::~CSemaphore() = default;
 bool CHARACTER_MANAGER::AddToStateList(entt::entity e) { Check(g_registry.valid(e), "wake stale NPC"); return awake.insert(e).second; }
 void CHARACTER_MANAGER::RemoveFromStateList(entt::entity e) { awake.erase(e); }
@@ -317,9 +326,17 @@ int number_ex(int, int, const char*, int) { Unexpected(); }
 bool PlayerItemActions::CanHandleItems(entt::entity, bool, bool) { Unexpected(); }
 bool ecs::PlayerRuntime::IsHack(entt::entity, bool, bool, int) { Unexpected(); }
 bool ecs::PlayerRuntime::IsHack(entt::entity, bool, bool) { Unexpected(); }
-bool ecs::map_routing::ResolveAt(uint8_t, int32_t, int32_t, int32_t&, uint32_t&, uint16_t&) { Unexpected(); }
+bool ecs::map_routing::ResolveAt(uint8_t, int32_t, int32_t, int32_t& map, uint32_t& address, uint16_t& port) {
+    if (!dungeonWarp) Unexpected();
+    map = 66; address = 0x0100007f; port = 50001;
+    return true;
+}
 
-void DESC::Packet(const void*, int) { Unexpected(); }
+void DESC::Packet(const void* packet, int size) {
+    if (!dungeonWarp || size != sizeof(TPacketGCWarp) ||
+        static_cast<const TPacketGCWarp*>(packet)->bHeader != HEADER_GC_WARP) Unexpected();
+    ++dungeonWarp->packets;
+}
 // Real descriptor/input objects for the packet-to-movement integration case.
 // Only their transport, dispatch and clock-sync services are replaced.
 CPacketInfo::CPacketInfo() = default;
@@ -364,9 +381,14 @@ timeval* timediff(const timeval*, const timeval*) { Unexpected(); }
 #ifdef _WIN32
 void gettimeofday(timeval*, timezone*) { Unexpected(); }
 #endif
-void LogManager::CharLog(entt::entity, uint32_t, const char*, const char*) { Unexpected(); }
+void LogManager::CharLog(entt::entity e, uint32_t, const char*, const char*) {
+    if (!dungeonWarp || e != dungeonWarp->player) Unexpected();
+}
 void P2P_MANAGER::Send(const void*, int, LPDESC) { Unexpected(); }
-uint8_t ecs::PlayerRuntime::GetEmpire(entt::entity) { Unexpected(); }
+uint8_t ecs::PlayerRuntime::GetEmpire(entt::entity e) {
+    if (!dungeonWarp || e != dungeonWarp->player) Unexpected();
+    return 1;
+}
 uint32_t ecs::PlayerRuntime::GetPlayerID(entt::entity) { Unexpected(); }
 bool ecs::PlayerRuntime::IsGoto(entt::entity) { Unexpected(); }
 bool ecs::PlayerRuntime::IsWarp(entt::entity) { Unexpected(); }
@@ -442,7 +464,12 @@ bool CombatSystem::IsStun(entt::entity e) { return Recovery(e).stun; }
 bool CombatSystem::IsDead(entt::entity e) { return inputDescriptors.contains(e) ? false : Recovery(e).dead; }
 int CalculateDuration(int, int) { Unexpected(); }
 namespace ecs::SessionSystem {
-void Save(entt::entity) { Unexpected(); }
+void Save(entt::entity e) {
+    if (!dungeonWarp || e != dungeonWarp->player) Unexpected();
+    const auto exit = MovementSystem::GetExitLocation(e);
+    Check(exit.mapIndex == 410000 && exit.x == 700 && exit.y == 800, "persistence did not see the captured origin");
+    ++dungeonWarp->saves;
+}
 }
 void CombatSystem::DistributeSP(entt::entity e, entt::entity target, int) {
     Check(e == target, "recovery SP target mismatch"); RecoveryCallback(e, 2);
@@ -1593,6 +1620,42 @@ void DungeonReturnLocationKeepsMembership() {
         "clearing the consumed warp removed dungeon membership");
 }
 
+void DungeonEntryPreservesExitOnRefusal() {
+    Reset();
+    MapFixture source(410000);
+    const auto player = Entity(ecs::SpatialKind::Character);
+    g_registry.emplace<ecs::TagCharacter>(player);
+    Check(Spawn(player, source.index, 700, 800), "dungeon entry fixture could not place player");
+    const auto dungeon = g_registry.create();
+    g_registry.emplace<ecs::DungeonState>(dungeon).mapIndex = source.index;
+    g_registry.emplace<ecs::DungeonMembership>(player).dungeon = dungeon;
+    g_registry.emplace<ecs::ExitPosition>(player, 300, 400, 41);
+    DungeonWarpProbe probe{player};
+    dungeonWarp = &probe;
+    DESC descriptor;
+    LogManager log;
+    const auto checkUnchanged = [&] {
+        const auto exit = ecs::MovementSystem::GetExitLocation(player);
+        Check(exit.mapIndex == 41 && exit.x == 300 && exit.y == 400 && Contains(source.At(700, 800), player) &&
+            g_registry.get<ecs::DungeonMembership>(player).dungeon == dungeon &&
+            ecs::MovementSystem::GetWarpLocation(player).mapIndex == 0 && !probe.saves && !probe.packets,
+            "rejected warp changed saved exit, placement, membership or pending destination");
+    };
+    Check(!ecs::MovementSystem::WarpSetWithSavedExit(player, 1000, 2000, 660000), "detached player warped");
+    checkUnchanged();
+    inputDescriptors[player] = &descriptor;
+    Check(!ecs::MovementSystem::WarpSetWithSavedExit(player, 1000, 2000, 670000), "wrong template accepted");
+    checkUnchanged();
+    Check(ecs::MovementSystem::WarpSetWithSavedExit(player, 1000, 2000, 660000), "valid dungeon entry failed");
+    const auto exit = ecs::MovementSystem::GetExitLocation(player);
+    const auto target = ecs::MovementSystem::GetWarpLocation(player);
+    Check(exit.mapIndex == source.index && exit.x == 700 && exit.y == 800 &&
+        target.mapIndex == 660000 && target.x == 1000 && target.y == 2000 &&
+        !Contains(source.At(700, 800), player) && g_registry.get<ecs::DungeonMembership>(player).dungeon == entt::null &&
+        probe.saves == 1 && probe.packets == 1, "accepted entry lost origin, pending warp or departure");
+    dungeonWarp = nullptr;
+}
+
 // Show's height sentinel. The wrapper resolved LONG_MAX for its own
 // SyncPositionComponents call and then handed the raw value to CHARACTER::Show,
 // which synced a second time - so every caller that let z default wrote
@@ -2200,7 +2263,7 @@ int main(int argc, char** argv) {
         NativeAnimationPackets(); NativeMovementDurationReads(); NativeMovementCommands();
         RetargetingCannotStarveTheCharacterFrame(); NativeAttackMovementStop();
         NativeMotionSelection(); MovementCommandReentry(); NativeAIScheduleStorage(); NativeWarpLocations();
-        DungeonReturnLocationKeepsMembership(); ShowHeightSentinel();
+        DungeonReturnLocationKeepsMembership(); DungeonEntryPreservesExitOnRefusal(); ShowHeightSentinel();
         ShownMountFollowAndRemoval();
         NativeRecoveryTimers();
         BulkCharacterRetirement();

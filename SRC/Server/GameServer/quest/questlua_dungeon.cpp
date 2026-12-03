@@ -270,44 +270,21 @@ ALUA(dungeon_update_rank)
 
 	ALUA(dungeon_join_coords)
 	{
-		// migrated from CHARACTER::GetDungeon()
-		// DUAL-PATH: ECS update + legacy call during migration window
-		if (!lua_isnumber(L, 1) || !lua_isnumber(L, 2) || !lua_isnumber(L, 3))
+		int validMap{}, validX{}, validY{};
+		const auto map = lua_tointegerx(L, 1, &validMap);
+		const auto x = lua_tointegerx(L, 2, &validX);
+		const auto y = lua_tointegerx(L, 3, &validY);
+		if (!validMap || !validX || !validY || map <= 0 || map > INT32_MAX ||
+			x < 0 || x > INT32_MAX / 100 || y < 0 || y > INT32_MAX / 100)
 		{
-			sys_err("not enough arguments.");
+			sys_err("Invalid dungeon entry arguments");
 			return 0;
 		}
 
-		entt::entity e = CQuestManager::instance().GetPCEntity(L);
-		auto* dm = ECS_TryGet<ecs::DungeonMembership>(e);
-		int32_t mapidx = (int32_t)lua_tonumber(L, 1);
-		const entt::entity pDungeon = CDungeonManager::instance().Create(mapidx);
-		if (pDungeon == entt::null) {
-			sys_err("dungeon {} cannot be started.", mapidx);
-			return 0;
-		}
-
-		if (dm)
-		{
-			dm->dungeon = pDungeon;
-			g_registry.emplace_or_replace<ecs::DirtyTag>(e);
-		}
-
-		const entt::entity chEntity = CQuestManager::instance().GetCurrentPCEntity();
-
-		int32_t index = chEntity != entt::null && g_registry.valid(chEntity) ? ecs::PlayerRuntime::GetMapIndex(chEntity) : -1;
-		if (index != -1) {
-			const entt::entity party = ecs::SocialSystem::GetParty(chEntity);
-			if (party == entt::null)
-			{
-				DungeonSystem::Join_Coords(pDungeon, chEntity, (int32_t)lua_tonumber(L, 2), (int32_t)lua_tonumber(L, 3), index);
-			}
-			else if (PartySystem::GetLeaderPID(party) == (ecs::PlayerRuntime::GetPlayerID(chEntity)))
-			{
-				DungeonSystem::JoinParty_Coords(pDungeon, party, (int32_t)lua_tonumber(L, 2), (int32_t)lua_tonumber(L, 3), index);
-			}
-		}
-
+		const auto player = CQuestManager::instance().GetCurrentPCEntity();
+		if (!DungeonSystem::CreateAndJoinAt(player, static_cast<int32_t>(map),
+			static_cast<int32_t>(x), static_cast<int32_t>(y)))
+			sys_err("Could not enter dungeon {}", map);
 		return 0;
 	}
 

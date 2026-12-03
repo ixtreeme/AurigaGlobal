@@ -68,7 +68,7 @@ struct Fixture {
         g_registry.emplace<ecs::Position>(entity,x,1000,0);
         g_registry.emplace<ecs::MapIndex>(entity,map);
         if(published)g_registry.emplace<ecs::TypedLootView>(entity,123u,std::vector<std::byte>{std::byte{226}},"claimant");
-        Check(world.MembershipOps().Insert(world.SectorAt(map,x,1000),entity),"ground visual placement failed");
+        Check(world.MembershipOps().Insert(world.MapRuntime().Locate(map,x,1000),entity),"ground visual placement failed");
         return entity;
     }
     State Data(uint32_t vid,bool claimed=true,bool published=true){
@@ -232,16 +232,16 @@ void OwnedRetryAndTransferPolicy(){
     {
         Fixture f;const auto handle=f.Create(862);const auto state=*ground::Read(handle);auto& members=f.world.MembershipOps();
         members.Remove(members.OwnerOf(state.visual),state.visual);
-        Check(members.Insert(f.world.SectorAt(1,1000,1000),state.visual),"ground transfer fixture could not reinsert visual");
+        Check(members.Insert(f.world.MapRuntime().Locate(1,1000,1000),state.visual),"ground transfer fixture could not reinsert visual");
         Check(!ground::SourceCurrent(handle)&&!ground::Placed(handle),"detached visual silently revived old source ownership");
         f.Advance(1000);Check(!ground::Read(handle)&&!g_registry.valid(state.visual),"lost same-map visual retained stale loot state");
     }
     {
         Fixture f;const auto handle=f.Create(863);const auto state=*ground::Read(handle);auto& members=f.world.MembershipOps();
         members.Remove(members.OwnerOf(state.visual),state.visual);g_registry.get<ecs::MapIndex>(state.visual).value=2;g_registry.get<ecs::Position>(state.visual)={13800,1000,0};
-        Check(members.Insert(f.world.SectorAt(2,13800,1000),state.visual),"ground transfer fixture second-map insert failed");
+        Check(members.Insert(f.world.MapRuntime().Locate(2,13800,1000),state.visual),"ground transfer fixture second-map insert failed");
         f.Advance(1000);
-        Check(!ground::Read(handle)&&g_registry.valid(state.visual)&&members.OwnerOf(state.visual)==f.world.SectorAt(2,13800,1000)&&!g_registry.all_of<ground::VisualLink>(state.visual),"old ground cleanup destroyed transferred visual or retained old relation");
+        Check(!ground::Read(handle)&&g_registry.valid(state.visual)&&members.OwnerOf(state.visual)==f.world.MapRuntime().Locate(2,13800,1000)&&!g_registry.all_of<ground::VisualLink>(state.visual),"old ground cleanup destroyed transferred visual or retained old relation");
     }
 }
 
@@ -306,18 +306,18 @@ void ConstructionAndCleanupReentry(){
             void Run(entt::registry& reg,entt::entity visual){
                 auto& membership=fixture.world.MembershipOps();membership.Remove(membership.OwnerOf(visual),visual);
                 reg.get<ecs::MapIndex>(visual).value=2;reg.get<ecs::Position>(visual)={13800,1000,0};
-                Check(membership.Insert(fixture.world.SectorAt(2,13800,1000),visual),"link construction callback transfer failed");
+                Check(membership.Insert(fixture.world.MapRuntime().Locate(2,13800,1000),visual),"link construction callback transfer failed");
             }
         } observer{f};
         Handle result;{entt::scoped_connection connection=g_registry.on_construct<ground::VisualLink>().connect<&Transfer::Run>(observer);result=ground::Create(std::move(data));}
-        Check(!result&&!ground::Find(874)&&g_registry.valid(visual)&&!g_registry.all_of<ground::VisualLink>(visual)&&f.world.MembershipOps().OwnerOf(visual)==f.world.SectorAt(2,13800,1000)&&f.world.Activities().Size()==0,
+        Check(!result&&!ground::Find(874)&&g_registry.valid(visual)&&!g_registry.all_of<ground::VisualLink>(visual)&&f.world.MembershipOps().OwnerOf(visual)==f.world.MapRuntime().Locate(2,13800,1000)&&f.world.Activities().Size()==0,
             "failed link publication destroyed transferred visual or leaked old controller");
     }
     {
         Fixture f;const auto old=f.Create(872);const auto previous=*ground::Read(old);Handle replacement;
         onRemove=[&](entt::entity visual){
             onRemove={};g_registry.get<ecs::MapIndex>(visual).value=2;g_registry.get<ecs::Position>(visual)={13800,1000,0};
-            Check(f.world.MembershipOps().Insert(f.world.SectorAt(2,13800,1000),visual),"cleanup callback transfer failed");
+            Check(f.world.MembershipOps().Insert(f.world.MapRuntime().Locate(2,13800,1000),visual),"cleanup callback transfer failed");
             State next{visual,previous.loot};next.vid=873;next.source=f.world.MapRuntime().Find(2);next.mapIndex=2;
             replacement=ground::Create(std::move(next));Check(bool(replacement),"cleanup callback could not adopt transferred visual");
         };
@@ -344,7 +344,7 @@ void ConstructorIdentityCannotRedirectPublication(){
         std::array<uint8_t,16> operation{};operation[0]=42;
         Check(!handle&&!ground::Find(877)&&!ground::Find(999)&&!ground::FindCurrency(operation)&&f.world.Activities().Size()==0,
             "constructor observer redirected unpublished ground identity or left indexed work");
-        Check(g_registry.valid(other)&&f.world.MembershipOps().OwnerOf(other)==f.world.SectorAt(2,13800,1000)&&!g_registry.all_of<ground::VisualLink>(other),
+        Check(g_registry.valid(other)&&f.world.MembershipOps().OwnerOf(other)==f.world.MapRuntime().Locate(2,13800,1000)&&!g_registry.all_of<ground::VisualLink>(other),
             "constructor rollback destroyed/adopted observer-target visual");
         Check(g_registry.valid(originalVisual),"pre-link constructor rollback retired caller-owned original visual");
     }

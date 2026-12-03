@@ -80,6 +80,7 @@ namespace DungeonSystem
 	// Membership. Entering through the warps registers the members so the
 	// instance can actually retire; leaving the map clears the membership
 	// through SocialSystem::SetDungeon.
+	bool CreateAndJoinAt(entt::entity character, int32_t templateIndex, int32_t x, int32_t y);
 	void Join_Coords(entt::entity dungeon, entt::entity character, int32_t X, int32_t Y, int32_t index);
 	void JoinParty_Coords(entt::entity dungeon, entt::entity pParty, int32_t X, int32_t Y, int32_t index);
 	void JoinParty(entt::entity dungeon, entt::entity pParty);

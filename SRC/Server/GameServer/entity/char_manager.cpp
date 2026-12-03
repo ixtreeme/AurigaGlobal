@@ -438,8 +438,8 @@ entt::entity CHARACTER_MANAGER::SpawnMobRandomPosition(uint32_t dwVnum, int32_t 
 	{
 		x = number(1, pkSectreeMap->width / 100 - 1) * 100 + pkSectreeMap->baseX;
 		y = number(1, pkSectreeMap->height / 100 - 1) * 100 + pkSectreeMap->baseY;
-		//const auto tree = ecs::MapWorld::instance().SectorAt(lMapIndex, x, y);
-		const auto tree = ecs::MapWorld::instance().SectorAt(lMapIndex, x, y);
+
+		const auto tree = ecs::SectorHandleAt(lMapIndex, x, y);
 
 		if (!tree)
 			continue;
@@ -461,11 +461,11 @@ entt::entity CHARACTER_MANAGER::SpawnMobRandomPosition(uint32_t dwVnum, int32_t 
 		return entt::null;
 	}
 
-	const auto sectree = ecs::MapWorld::instance().SectorAt(lMapIndex, x, y);
+	const auto sectree = ecs::SectorHandleAt(lMapIndex, x, y);
 
 	if (!sectree)
 	{
-		LOG_INFO("SpawnMobRandomPosition: cannot create monster at non-exist sectree {} x {} (map {})", x, y, lMapIndex);
+		LOG_INFO("SpawnMobRandomPosition: missing sector at ({}, {}) on map {}", x, y, lMapIndex);
 		return entt::null;
 	}
 
@@ -514,12 +514,11 @@ entt::entity CHARACTER_MANAGER::SpawnMobEntity(uint32_t dwVnum, int32_t lMapInde
 
 	if (!(pkMob->m_table.bType == CHAR_TYPE_NPC || pkMob->m_table.bType == CHAR_TYPE_WARP || pkMob->m_table.bType == CHAR_TYPE_GOTO) || mining::IsVeinOfOre(dwVnum))
 	{
-		const auto tree = ecs::MapWorld::instance().SectorAt(lMapIndex, x, y);
+		const auto tree = ecs::SectorHandleAt(lMapIndex, x, y);
 
 		if (!tree)
 		{
-			LOG_INFO("no sectree for spawn at {} {} mobvnum {} mapindex {}", x, y, dwVnum, lMapIndex);
-			//"no sectree for spawn at %d %d mobvnum %d mapindex %d", x, y, dwVnum, lMapIndex);
+			LOG_INFO("missing sector at ({}, {}) for mob {} on map {}", x, y, dwVnum, lMapIndex);
 			return entt::null;
 		}
 
@@ -567,12 +566,11 @@ entt::entity CHARACTER_MANAGER::SpawnMobEntity(uint32_t dwVnum, int32_t lMapInde
 		}
 	}
 
-	const auto sectree = ecs::MapWorld::instance().SectorAt(lMapIndex, x, y);
+	const auto sectree = ecs::SectorHandleAt(lMapIndex, x, y);
 
 	if (!sectree)
 	{
-		//"SpawnMob: cannot create monster at non-exist sectree %d x %d (map %d)", x, y, lMapIndex);
-		LOG_INFO("SpawnMob: cannot create monster at non-exist sectree {} x {} (map {})", x, y, lMapIndex);
+		LOG_INFO("SpawnMob: missing sector at ({}, {}) on map {}", x, y, lMapIndex);
 		return entt::null;
 	}
 

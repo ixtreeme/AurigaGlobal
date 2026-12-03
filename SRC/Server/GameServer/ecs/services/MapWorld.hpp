@@ -19,9 +19,6 @@ class MapWorld : public singleton<MapWorld>
 		MapWorld();
 		virtual ~MapWorld();
 
-        map::SectorHandle SectorAt(int32_t index, int32_t x, int32_t y) const {
-            return mapRuntime_.Locate(index, map::SectorPackageAt(x, y));
-        }
 		ecs::map::Runtime& MapRuntime() { return mapRuntime_; }
         ecs::map::Terrain TerrainOps() { return ecs::map::Terrain{mapRuntime_}; }
         ecs::map::Membership& MembershipOps() {

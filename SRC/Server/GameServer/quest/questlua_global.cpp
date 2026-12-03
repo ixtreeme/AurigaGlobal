@@ -1421,7 +1421,7 @@ namespace quest
 		else
 		{
 			lua_pushnumber(L, 0);
-			sys_err("_warp_all_in_area_to_area: no sectree");
+			sys_err("_warp_all_in_area_to_area: map not found");
 			return 1;
 		}
 	}

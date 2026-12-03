@@ -468,7 +468,7 @@ bool Show(entt::entity e, int32_t lMapIndex, int32_t x, int32_t y, int32_t z, bo
     const auto destinationSector = ecs::SectorHandleAt(lMapIndex, x, y);
     if (!destinationSector)
     {
-        LOG_INFO("cannot find sectree by {}x{} mapindex {}", x, y, lMapIndex);
+        LOG_INFO("missing sector at ({}, {}) on map {}", x, y, lMapIndex);
         return false;
     }
     // Commit membership changes only after a real destination was accepted.
@@ -639,7 +639,7 @@ bool Show(entt::entity e, int32_t lMapIndex, int32_t x, int32_t y, int32_t z, bo
             ecs::EntityNetworkDispatch::SendRemove(g_registry, e, e);
             ecs::EntityNetworkDispatch::SendInsert(g_registry, e, e);
         }
-        LOG_TRACE("      in same sectree");
+        LOG_TRACE("movement stayed in the same sector");
 
         // Phase 15E-final.LPENTITY.4-architect.D.6.fixup-2:
         // Explicit spawn-shaped PositionChangedEvent for the intra-sectree
@@ -704,7 +704,9 @@ bool Show(entt::entity e, int32_t lMapIndex, int32_t x, int32_t y, int32_t z, bo
     return true;
 }
 
-static bool WarpSetImpl(entt::entity e, int32_t x, int32_t y, int32_t lPrivateMapIndex,bool preferLocal)
+enum class WarpMode { Normal, CurrentCore, SaveExit };
+
+static bool WarpSetImpl(entt::entity e, int32_t x, int32_t y, int32_t lPrivateMapIndex, WarpMode mode)
 {
     if (!IsValid(e) || !ecs::PlayerRuntime::IsPC(e))
         return false;
@@ -712,12 +714,16 @@ static bool WarpSetImpl(entt::entity e, int32_t x, int32_t y, int32_t lPrivateMa
     if (!ecs::IsCharacter(e))
         return false;
 
+    const auto sourceDescriptor = ecs::PlayerRuntime::GetDesc(e);
+    if (!sourceDescriptor)
+        return false;
+
     uint32_t lAddr;
     int32_t lMapIndex;
     uint16_t wPort;
 
 #ifdef ENABLE_GENERAL_CH
-    uint8_t ch = ecs::PlayerRuntime::GetDesc(e) ? ecs::PlayerRuntime::GetDesc(e)->GetAccountTable().bChannel : 0;
+    uint8_t ch = sourceDescriptor->GetAccountTable().bChannel;
     ch=auriga::world::WarpChannel(ch,g_bChannel,lPrivateMapIndex,lPrivateMapIndex>=10000&&ecs::MapWorld::instance().MapRuntime().GeometryOf(lPrivateMapIndex)!=nullptr);
     if (!ecs::map_routing::ResolveAt(ch, x, y, lMapIndex, lAddr, wPort)) {
         LOG_ERROR("cannot find map location index {} x {} y {} name {}", lMapIndex, x, y, ecs::PlayerRuntime::GetName(e).data());
@@ -753,11 +759,13 @@ static bool WarpSetImpl(entt::entity e, int32_t x, int32_t y, int32_t lPrivateMa
 
     // A locally created private map must return to its owning core. The public
     // base-map route may belong to another channel (also when GENERAL_CH is off).
-    if(auriga::world::OwnsPrivateWarp(lPrivateMapIndex,ecs::MapWorld::instance().MapRuntime().GeometryOf(lPrivateMapIndex)!=nullptr)||(preferLocal&&ecs::MapWorld::instance().MapRuntime().GeometryOf(lMapIndex)!=nullptr)){
+    if(auriga::world::OwnsPrivateWarp(lPrivateMapIndex,ecs::MapWorld::instance().MapRuntime().GeometryOf(lPrivateMapIndex)!=nullptr)||(mode == WarpMode::CurrentCore&&ecs::MapWorld::instance().MapRuntime().GeometryOf(lMapIndex)!=nullptr)){
         const auto localAddress=inet_addr(g_szPublicIP);
         if(localAddress==INADDR_NONE||localAddress==0)return false;
         lAddr=localAddress;wPort=mother_port;
     }
+    if (mode == WarpMode::SaveExit)
+        SaveExitLocation(e);
     Stop(e);
     ecs::SessionSystem::Save(e);
 
@@ -802,8 +810,12 @@ static bool WarpSetImpl(entt::entity e, int32_t x, int32_t y, int32_t lPrivateMa
     return true;
 }
 
-bool WarpSet(entt::entity e,int32_t x,int32_t y,int32_t privateMap){return WarpSetImpl(e,x,y,privateMap,false);}
-bool WarpSetOnCurrentCore(entt::entity e,int32_t x,int32_t y,int32_t privateMap){return WarpSetImpl(e,x,y,privateMap,true);}
+bool WarpSet(entt::entity e,int32_t x,int32_t y,int32_t privateMap){return WarpSetImpl(e,x,y,privateMap,WarpMode::Normal);}
+bool WarpSetOnCurrentCore(entt::entity e,int32_t x,int32_t y,int32_t privateMap){return WarpSetImpl(e,x,y,privateMap,WarpMode::CurrentCore);}
+bool WarpSetWithSavedExit(entt::entity e, int32_t x, int32_t y, int32_t privateMap)
+{
+    return WarpSetImpl(e, x, y, privateMap, WarpMode::SaveExit);
+}
 
 void WarpEnd(entt::entity e)
 {
@@ -1483,7 +1495,7 @@ bool ecs::MovementSystem::Sync(entt::entity e, int32_t x, int32_t y)
             const auto newX = int16_t(package), newY = int16_t(package >> 16);
             const auto oldX = int16_t(oldPackage), oldY = int16_t(oldPackage >> 16);
             const float fDist = DISTANCE_SQRT(newX - oldX, newY - oldY);
-			LOG_INFO("SECTREE DIFFER: {} {}x{} was {}x{} dist {:.1f}m", ecs::PlayerRuntime::GetName(e), newX, newY, oldX, oldY, fDist);
+			LOG_INFO("sector changed: {} {}x{} was {}x{} distance {:.1f} sectors", ecs::PlayerRuntime::GetName(e), newX, newY, oldX, oldY, fDist);
 		}
 
         ecs::MapWorld::instance().MembershipOps().Insert(destinationSector, e);

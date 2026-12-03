@@ -25,7 +25,7 @@ inline void ForEachInMap(const entt::registry& reg, map::MapHandle owner, Func&&
 // Coordinate lookup returns a full ECS generation, without resolving a facade.
 inline map::SectorHandle SectorHandleAt(int32_t mapIndex, int32_t x, int32_t y)
 {
-    return ecs::MapWorld::instance().MapRuntime().Locate(mapIndex, map::SectorPackageAt(x, y));
+    return ecs::MapWorld::instance().MapRuntime().Locate(mapIndex, x, y);
 }
 
 // Published membership only: missing/stale ownership never falls back to coordinates.
