@@ -1,5 +1,7 @@
 #include "stdafx.h"
 #include "../dungeon/DungeonUiEvents.hpp"
+#include "../ecs/map/MapIndex.hpp"
+#include "../ecs/components/dungeon_admission.hpp"
 #include "../ecs/systems/CombatSystem.hpp"
 #include "../ecs/systems/ChatSystem.hpp"
 #include "../ecs/systems/MovementSystem.hpp"
@@ -46,6 +48,23 @@
 #endif
 namespace quest
 {
+// The Lua success API names the template. Publish the result for the private
+// instance occupied by the caller.
+static void CompletePlayerDungeon(entt::entity actor, int templateIndex)
+{
+    if (!g_registry.valid(actor) || !ecs::PlayerRuntime::IsPC(actor) ||
+        ecs::PlayerRuntime::IsObserverMode(actor) || g_registry.all_of<ecs::PendingDungeonAdmission>(actor))
+        return;
+    const auto index = ecs::PlayerRuntime::GetMapIndex(actor);
+    if (!ecs::map::IsPrivateIndex(index) || ecs::map::TemplateIndex(index) != templateIndex) return;
+    const auto dungeon = CDungeonManager::instance().FindByMapIndex(index);
+    const auto* state = DungeonSystem::Find(dungeon);
+    if (!state || state->originalMapIndex != templateIndex) return;
+    auto& maps = ecs::MapWorld::instance().MapRuntime();
+    const auto sector = maps.ReadSector(ecs::map::queries::Owner(maps, g_registry, actor));
+    if (sector && sector.map == state->mapHandle)
+        DungeonUi::Events::Complete(sector.map, index);
+}
 #if defined(__DUNGEON_INFO_SYSTEM__)
 	// Non blocking ranking write: the read runs on the DB worker, the write is
 // issued from the result callback.
@@ -1212,8 +1231,7 @@ ALUA(dungeon_update_rank)
 		const int32_t cooldown = (int32_t)lua_tonumber(L, 2);
 		const int32_t idx = (int32_t)lua_tonumber(L, 3);
 		const std::string questname = lua_tostring(L, 4);
-		const auto completedIndex = ecs::PlayerRuntime::GetMapIndex(chEntity);
-		DungeonUi::Events::Complete(ecs::MapHandleForIndex(completedIndex), completedIndex);
+		CompletePlayerDungeon(chEntity, idx);
 
 		const entt::entity party = ecs::SocialSystem::GetParty(chEntity);
 		if (party != entt::null)

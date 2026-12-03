@@ -73,6 +73,13 @@ def restore_file(manager, path, log, database=None):
         raise RuntimeError('Backup restore failed; SQL diagnostics remain in the private import log')
 
 
+def check_restore_tables(actual, expected):
+    # Fresh packages also contain the additive dungeon ledger. The importer checks all extra tables are empty.
+    dungeon_tables = {'player.dungeon_ui_run', 'player.dungeon_ui_member', 'player.dungeon_ui_loot'}
+    if expected - actual or actual - expected - dungeon_tables:
+        raise RuntimeError('Local database tables differ from the adapted schema')
+
+
 def import_backup(manager, folder):
     root, cfg = manager.ROOT, manager.config()
     folder, report = validate_backup(folder, root / 'db/schema.sql')
@@ -102,8 +109,7 @@ def import_backup(manager, folder):
                                                   '.mission_engine_characters;').strip()):
                 raise RuntimeError('Mission progress exists; restore a coherent player and mission SQL backup together')
             actual = set(line.replace('\t', '.') for line in manager.sql("SELECT TABLE_SCHEMA,TABLE_NAME FROM information_schema.TABLES WHERE TABLE_SCHEMA IN ('account','common','player','log');").splitlines())
-            if actual != set(report['target_counts']):
-                raise RuntimeError('Local database tables differ from the adapted schema')
+            check_restore_tables(actual, set(report['target_counts']))
             for name in sorted(actual - SEED_TABLES):
                 if int(manager.sql('SELECT COUNT(*) FROM ' + qualified(name) + ';').strip()):
                     raise RuntimeError('The local database contains data already; import into a new owned package')

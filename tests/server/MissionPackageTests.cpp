@@ -117,12 +117,21 @@ void NativeTypesAndGatePolicies()
         for (const auto &p : s.parameters)
             Check(params.insert(p.id).second, "duplicate parameter ID");
         const bool liveEvent = s.typeId == 0x3001 || s.typeId == 0x3002 || s.typeId == 0x3003 ||
-                               s.typeId == 0x3004 || s.typeId == 0x3006 || s.typeId == 0x3007;
+                               s.typeId == 0x3004 || s.typeId == 0x3006 || s.typeId == 0x3007 ||
+                               s.typeId == 0x300a;
         Check(s.gameplayBound == liveEvent, "Studio schema and live event producers differ");
     }
     Check(NativeType(NodeKind::Objective) == 0x1001 && NativeType(EventKind::MobKilled) == 0x3001,
           "stable native ID drift");
     Check(!FindNativeSchema(0x4001), "unimplemented action advertised as ready");
+    auto dungeon = Fixture();
+    dungeon.missions.front().nodes[1].objective = {EventKind::DungeonCompleted, "dungeon.9999.group", 2, false};
+    const auto package = Stage(dungeon).package;
+    const auto &objective = package->Graphs().front()->Source().nodes[1].objective;
+    Check(NativeType(objective.event) == 0x300a && objective.subject == "dungeon.9999.group" &&
+              objective.goal == 2 && package->Manifest().requiresTypes.contains(0x300a) &&
+              !Stage(Fixture()).package->Manifest().requiresTypes.contains(0x300a),
+          "dungeon package changed mode or failed to declare the exact new capability");
     const auto exported = nlohmann::json::parse(ExportNativeSchemas());
     Check(exported.at("scripting") == "none" && exported.at("types").size() == NativeSchemas().size(),
           "Studio schema omitted a native type or enabled scripts");

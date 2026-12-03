@@ -4,6 +4,8 @@ from pathlib import Path
 from functools import lru_cache
 from unicodedata import combining, normalize
 
+from dungeon_objectives import dungeon_title
+
 
 def folded(value):
     return "".join(c for c in normalize("NFKD", value.casefold()) if not combining(c))
@@ -50,6 +52,11 @@ def display(subject):
     if subject == "*":
         return "Bármelyik"
     kind, _, key = subject.partition(".")
+    if kind == "dungeon":
+        try:
+            return dungeon_title(subject)
+        except ValueError:
+            return subject
     if kind == "item":
         base, _, level = key.rpartition(".")
         name = target_names()["item"].get(base)

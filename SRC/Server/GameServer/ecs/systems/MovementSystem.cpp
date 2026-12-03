@@ -591,6 +591,10 @@ bool Show(entt::entity e, int32_t lMapIndex, int32_t x, int32_t y, int32_t z, bo
         }
     }
 
+    if (ecs::map::IsPrivateIndex(lMapIndex) && g_registry.valid(e) && ecs::PlayerRuntime::IsPC(e) &&
+        !g_registry.all_of<ecs::PendingDungeonAdmission>(e))
+        DungeonUi::Events::Arrive(e, destinationMap);
+
     // Phase C.4: legacy REMOVE_BIT(m_bAddChrState, SPAWN) removed.
     if (auto* status = g_registry.try_get<ecs::StatusFlags>(e)) {
         status->isSpawnState = false;

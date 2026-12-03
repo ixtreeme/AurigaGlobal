@@ -9,6 +9,7 @@
 #include "../core/config.h"
 #include "../core/utils.h"
 #include "../ecs/Registry.hpp"
+#include "../ecs/components/dungeon_admission.hpp"
 #include "../ecs/systems/PlayerRuntimeSystem.hpp"
 #include "../ecs/systems/PointSystem.hpp"
 #include "../ecs/systems/ChatSystem.hpp"
@@ -26,6 +27,7 @@
 #include "../item/ItemStore.hpp"
 #include "../item/ItemCatalogRuntime.hpp"
 #include "../item/TypedDungeonEntry.hpp"
+#include "../mission/TypedMissionRuntime.hpp"
 #include <item/DungeonEntryBindings.hpp>
 #include <item/DungeonItems.hpp>
 #include "../world/LocalWarp.hpp"
@@ -180,6 +182,22 @@ Run* Current(entt::entity e){
 }
 Member* Participant(Run* run,entt::entity e){if(!run||!g_registry.valid(e)||!P::IsPC(e))return nullptr;auto m=run->members.find(P::GetPlayerID(e));return m==run->members.end()?nullptr:&m->second;}
 void ResetRun(ecs::map::MapHandle source,int32_t index){if(World())runs.Reset(g_registry,source,index);}
+bool MissionParticipant(entt::entity actor) {
+    const auto* desc = P::GetDesc(actor);
+    return desc && desc->IsPhase(PHASE_GAME) && !P::IsObserverMode(actor) &&
+        !g_registry.all_of<ecs::PendingDungeonAdmission>(actor);
+}
+void ConfirmMissionArrival(entt::entity actor, ecs::map::MapHandle source) {
+    auto* run = Current(actor);
+    if (!run || run->source != source || run->finished || !Participant(run, actor) || !MissionParticipant(actor))
+        return;
+    const auto pid = P::GetPlayerID(actor);
+    const auto party = ecs::SocialSystem::GetParty(actor);
+    if (run->missionRoster.Arrive(pid, party, [&](std::set<unsigned>& invited) {
+        auto collect = [&](uint32_t member) { invited.insert(member); };
+        PartySystem::ForEachMember(party, collect);
+    })) ++run->revision;
+}
 void EnterMap(entt::entity e,ecs::map::MapHandle source,int32_t map){
     auto* world=World();
     if(!world||map<10000||!g_registry.valid(e)||!P::IsPC(e))return;
@@ -213,6 +231,12 @@ void CompleteMap(ecs::map::MapHandle source,int32_t map){
     auto run=*live;const auto revision=run.revision;
     run.finished=Now();run.elapsed=std::max<std::uint64_t>(1,(run.finished-run.started)/1000);run.due=run.finished+2000;
     unsigned limit=0;for(const auto& entry:catalog)if(entry.map==run.base)limit=entry.duration;
+    const auto modes = run.missionRoster.Finish([&](unsigned pid) -> std::optional<entt::entity> {
+        const auto actor = P::FindByPlayerID(pid);
+        if (!ActorInRun(actor, run) || !MissionParticipant(actor)) return std::nullopt;
+        return ecs::SocialSystem::GetParty(actor);
+    });
+    for (const auto& [pid, mode] : modes) run.members.at(pid).missionMode = mode;
     for(auto at=run.members.begin();at!=run.members.end();){auto actor=P::FindByPlayerID(at->first);if(!ActorInRun(actor,run)){at=run.members.erase(at);continue;}at->second.delta=DisplayGold(actor)-at->second.gold;run.deaths+=at->second.deaths;++at;}
     run.grade=Grade(run.elapsed,limit,run.deaths);for(auto& [pid,member]:run.members)member.record=!member.oldBest||run.elapsed<member.oldBest;
     auto* current=g_registry.valid(owner)?g_registry.try_get<Run>(owner):nullptr;
@@ -234,7 +258,7 @@ void Loot(std::string_view id,unsigned pid,std::uint64_t key,unsigned level,unsi
 bool Persist(Run& r){
     SqlTransaction tx;tx.push_back({"INSERT INTO dungeon_ui_run(id,dungeon,started_at,completed_at,elapsed,monsters,deaths,grade) VALUES(?,?,TIMESTAMPADD(MICROSECOND,?*1000,CAST('1970-01-01' AS DATETIME)),TIMESTAMPADD(MICROSECOND,?*1000,CAST('1970-01-01' AS DATETIME)),?,?,?,?) ON DUPLICATE KEY UPDATE id=VALUES(id)",{SqlParam::Blob(r.id),SqlParam::UInt(r.base),SqlParam::UInt(r.started),SqlParam::UInt(r.finished),SqlParam::UInt(r.elapsed),SqlParam::UInt(r.monsters),SqlParam::UInt(r.deaths),SqlParam::UInt(r.grade)},{},{}});
     for(auto& [pid,m]:r.members){auto e=P::FindByPlayerID(pid);auto active=runs.Find(g_registry,r.source,r.map);if(r.active&&active!=entt::null&&g_registry.get<Run>(active).id==r.id&&ActorInRun(e,r))m.delta=DisplayGold(e)-m.gold;
-        tx.push_back({"INSERT INTO dungeon_ui_member(run_id,pid,name,level,race,damage,healing,taken,highest,deaths,experience,yang_delta,is_record) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?) ON DUPLICATE KEY UPDATE experience=VALUES(experience),yang_delta=VALUES(yang_delta)",{SqlParam::Blob(r.id),SqlParam::UInt(pid),SqlParam::Blob(m.name),SqlParam::UInt(m.level),SqlParam::UInt(m.race),SqlParam::UInt(m.damage),SqlParam::UInt(m.healing),SqlParam::UInt(m.taken),SqlParam::UInt(m.highest),SqlParam::UInt(m.deaths),SqlParam::UInt(m.xp),SqlParam::Int(m.delta),SqlParam::UInt(m.record?1:0)},{},{}});
+        tx.push_back({"INSERT INTO dungeon_ui_member(run_id,pid,name,level,race,damage,healing,taken,highest,deaths,experience,yang_delta,is_record,mission_mode) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON DUPLICATE KEY UPDATE experience=VALUES(experience),yang_delta=VALUES(yang_delta)",{SqlParam::Blob(r.id),SqlParam::UInt(pid),SqlParam::Blob(m.name),SqlParam::UInt(m.level),SqlParam::UInt(m.race),SqlParam::UInt(m.damage),SqlParam::UInt(m.healing),SqlParam::UInt(m.taken),SqlParam::UInt(m.highest),SqlParam::UInt(m.deaths),SqlParam::UInt(m.xp),SqlParam::Int(m.delta),SqlParam::UInt(m.record?1:0),SqlParam::UInt(static_cast<unsigned>(m.missionMode))},{},{}});
         for(auto [key,count]:m.loot)tx.push_back({"INSERT INTO dungeon_ui_loot(run_id,pid,item_key,refinement,count) VALUES(?,?,?,?,?) ON DUPLICATE KEY UPDATE count=VALUES(count)",{SqlParam::Blob(r.id),SqlParam::UInt(pid),SqlParam::UInt(key.first),SqlParam::UInt(key.second),SqlParam::UInt(count)},{},{}});
     }
     Message result(DBManager::instance().DirectTransactionPrepared(std::move(tx)));return result&&result->transactionOutcome==SqlTransactionOutcome::Committed;
@@ -296,7 +320,7 @@ void Team(entt::entity e,const Entry& entry,bool toggle){
 }
 void Tick(){
     if(!World())return;
-    Events::enterMap=&EnterMap;Events::completeMap=&CompleteMap;Events::resetMap=&ResetRun;
+    Events::enterMap=&EnterMap;Events::arrive=&ConfirmMissionArrival;Events::completeMap=&CompleteMap;Events::resetMap=&ResetRun;
     Events::damage=&Damage;Events::death=&Death;Events::healing=&Healing;Events::loot=&Loot;
     Events::context=+[](entt::entity actor){auto* run=Current(actor);return Participant(run,actor)?run->id:std::string{};};
     Events::experience=+[](entt::entity actor,std::uint64_t amount){auto* run=Current(actor);if(auto* member=Participant(run,actor)){member->xp=Add(member->xp,amount);++run->revision;if(run->finished){run->saved=false;run->due=std::max(run->due,Now()+500);}}};
@@ -317,7 +341,12 @@ void Tick(){
         snapshot.saved=saved;snapshot.due=now+5000;++snapshot.revision;*live=std::move(snapshot);
         if(!saved)continue;
         const bool announce=!live->announced||!live->active;const auto id=live->id;
-        std::vector<unsigned> recipients;for(const auto& [pid,member]:live->members)recipients.push_back(pid);
+        std::vector<unsigned> recipients;
+        for(const auto& [pid,member]:live->members) {
+            recipients.push_back(pid);
+            if (!live->announced && member.missionMode != MissionMode::None)
+                TypedMissionDungeonResultSaved(P::FindByPlayerID(pid));
+        }
         live->announced=true;++live->revision;
         if(!live->active)g_registry.destroy(owner);
         if(announce)for(const auto pid:recipients){const auto actor=P::FindByPlayerID(pid);if(g_registry.valid(actor))Send(actor,"nx_dungeon_completed 1 "+Hex(id));}

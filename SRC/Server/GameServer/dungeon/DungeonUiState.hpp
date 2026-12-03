@@ -4,14 +4,52 @@
 #include <entt/entt.hpp>
 #include <cstdint>
 #include <map>
+#include <optional>
+#include <set>
 #include <string>
 #include <string_view>
 #include <utility>
 
 namespace DungeonUi {
+enum class MissionMode : uint8_t { None, Solo, Group };
+
+// Keep the founding party and its generation even when players leave, relog or
+// regroup. Only actual, ticket-confirmed arrivals participate in this roster.
+struct MissionRoster {
+    entt::entity party{entt::null};
+    std::set<unsigned> invited, arrived, admitted;
+
+    template<class PartyMembers>
+    bool Arrive(unsigned pid, entt::entity entryParty, PartyMembers&& members) {
+        if (!arrived.insert(pid).second) return false;
+        if (arrived.size() == 1) {
+            party = entryParty;
+            if (party != entt::null) members(invited);
+        }
+        if (entryParty == party && (party == entt::null || invited.contains(pid)))
+            admitted.insert(pid);
+        return true;
+    }
+
+    // Missing means absent or ineligible. A present solo player has a null party.
+    template<class PresentParty>
+    std::map<unsigned, MissionMode> Finish(PresentParty&& present) const {
+        std::map<unsigned, MissionMode> result;
+        if (party == entt::null && arrived.size() != 1) return result;
+        for (const auto pid : admitted) {
+            const auto current = present(pid);
+            if (current && *current == party)
+                result.emplace(pid, party == entt::null ? MissionMode::Solo : MissionMode::Group);
+        }
+        if (party != entt::null && result.size() < 2) result.clear();
+        return result;
+    }
+};
+
 struct MemberState {
     unsigned pid{}, level{}, race{}, deaths{}, oldBest{};
     bool record{};
+    MissionMode missionMode{MissionMode::None};
     std::string name;
     uint64_t damage{}, healing{}, taken{}, highest{}, xp{};
     int64_t gold{}, delta{};
@@ -25,6 +63,7 @@ struct RunState {
     uint64_t started{}, finished{}, due{}, revision{1};
     bool saved{}, announced{}, active{true};
     std::map<unsigned, MemberState> members;
+    MissionRoster missionRoster;
 };
 struct RecruitState { unsigned map{}; uint64_t expires{}; };
 

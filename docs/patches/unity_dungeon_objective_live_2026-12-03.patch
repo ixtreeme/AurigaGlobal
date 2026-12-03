@@ -1,0 +1,195 @@
+diff --git a/Assets/Metin2/Editor/Metin2SocialLiveValidator.cs b/Assets/Metin2/Editor/Metin2SocialLiveValidator.cs
+--- a/Assets/Metin2/Editor/Metin2SocialLiveValidator.cs
++++ b/Assets/Metin2/Editor/Metin2SocialLiveValidator.cs
+@@ -67,7 +67,8 @@
+         private static async Task Read(Peer p,CancellationToken token)
+         {
+             try{while(true){var bytes=await p.Game.ReceiveGamePacketAsync(token);
+-                if(wikiLiveMode && ReadWikiPacket(p,bytes)) {}
++                if(dungeonObjectiveTest && ReadDungeonObjective(p,bytes)) {}
++                else if(wikiLiveMode && ReadWikiPacket(p,bytes)) {}
+                 else if(bytes[0]==225){p.Inventory.Apply(Metin2TypedInventoryCodec.Read(bytes));p.Snapshots++;p.RewardsWindow?.Refresh();}
+                 else if(liveRewardMode&&bytes[0]==233){p.RewardReply=Metin2TypedContainerCodec.Read(bytes);p.RewardsWindow?.Apply(p.RewardReply);}
+                 else if(bytes[0]==201 && p.AwardStorage!=null)p.AwardStorage.Apply(Metin2TypedStorageCodec.Read(bytes));
+diff --git a/Assets/Metin2/Editor/Metin2SocialLiveValidator.DungeonObjective.cs b/Assets/Metin2/Editor/Metin2SocialLiveValidator.DungeonObjective.cs
+new file mode 100644
+--- /dev/null
++++ b/Assets/Metin2/Editor/Metin2SocialLiveValidator.DungeonObjective.cs
+@@ -0,0 +1,170 @@
++using System;
++using System.IO;
++using System.Linq;
++using System.Threading;
++using System.Threading.Tasks;
++using Metin2.Runtime.Network;
++using UnityEditor;
++using UnityEngine;
++using Mission = Metin2.Runtime.Network.Metin2TypedMissionCodec;
++using static Metin2.Editor.Metin2SocialValidator;
++
++namespace Metin2.Editor
++{
++    public static partial class Metin2SocialLiveValidator
++    {
++        private static bool dungeonObjectiveTest;
++        private static Mission.Packet[] journals;
++        private static uint[] admissions;
++        private static string[] objectiveMissions = { "qa.objective.group", "qa.objective.solo", "qa.objective.other" };
++
++        private static bool ReadDungeonObjective(Peer peer, byte[] bytes)
++        {
++            if (bytes[0] == Mission.Header)
++            {
++                journals[peer.Index] = Mission.Read(bytes);
++                return true;
++            }
++            if (bytes[0] == 1)
++            {
++                var spawn = Metin2GamePacketCodec.ReadEntityAdd(bytes);
++                if (spawn.Race == 9003 && Math.Abs(spawn.X - peer.MainX) < 650 && Math.Abs(spawn.Y - peer.MainY) < 650)
++                    admissions[peer.Index] = spawn.Vid;
++            }
++            return false;
++        }
++
++        private static async Task<Mission.Packet> RefreshJournal(Peer peer, CancellationToken token)
++        {
++            for (int attempt = 0; attempt < 30; attempt++)
++            {
++                var previous = journals[peer.Index];
++                await peer.Game.SendTypedMissionAsync(new Mission.Request { Npc = admissions[peer.Index] }, token);
++                await Wait(() => journals[peer.Index] != previous, "mission journal response", token);
++                var packet = journals[peer.Index];
++                if (packet.Nonce != 0 && packet.Missions.Length == 3 && packet.Result is Mission.Status.Ready or Mission.Status.Applied)
++                    return packet;
++                await Task.Delay(250, token);
++            }
++            throw new TimeoutException("Dungeon mission package availability");
++        }
++
++        private static async Task AcceptObjectives(Peer peer, CancellationToken token)
++        {
++            await Wait(() => admissions[peer.Index] != 0, "nearby mission NPC", token);
++            foreach (string code in objectiveMissions)
++            {
++                for (int attempt = 0; attempt < 25; attempt++)
++                {
++                    var packet = await RefreshJournal(peer, token);
++                    var mission = packet.Missions.Single(m => m.Code == code);
++                    if (mission.State == 1) break;
++                    Check(mission.State == 0, "fresh mission from NPC");
++                    var start = new Mission.Request { Action = 2, Mission = code, Npc = admissions[peer.Index],
++                        Sequence = packet.Sequence + 1, Nonce = packet.Nonce };
++                    await peer.Game.SendTypedMissionAsync(start, token);
++                    await Wait(() => journals[peer.Index] != packet, "mission start acknowledgement", token);
++                    if (journals[peer.Index].Result is Mission.Status.Denied or Mission.Status.Failed)
++                        throw new InvalidOperationException("NPC rejected " + code + ": " + journals[peer.Index].Message);
++                    await Task.Delay(220, token);
++                }
++            }
++        }
++
++        private static async Task CheckObjectives(Peer peer, int group, int solo, CancellationToken token)
++        {
++            for (int attempt = 0; attempt < 30; attempt++)
++            {
++                var packet = await RefreshJournal(peer, token);
++                var g = packet.Missions.Single(m => m.Code == objectiveMissions[0]);
++                var s = packet.Missions.Single(m => m.Code == objectiveMissions[1]);
++                var w = packet.Missions.Single(m => m.Code == objectiveMissions[2]);
++                bool Valid(Mission.Mission m, string subject, int count) =>
++                    m.Nodes.Any(n => n.Id == "clear" && n.Event == 9 && n.Subject == subject && n.Counter == (ulong)count);
++                if (Valid(g, "dungeon.66.group", group) && Valid(s, "dungeon.66.solo", solo) &&
++                    Valid(w, "dungeon.67.solo", 0) && w.State == 1 && g.State == 1 &&
++                    (group == 0 || g.Nodes.Any(n => n.Id == "report" && n.State == 1)) && s.State == (solo == 0 ? 1 : 3))
++                    return;
++                await Task.Delay(350, token);
++            }
++            throw new InvalidOperationException("Unexpected objective journal for actor " + peer.Index + ": " +
++                string.Join(", ", journals[peer.Index].Missions.Select(m => m.Code + "=" + m.State + "/" + string.Join(",", m.Nodes.Select(n => n.Id + "=" + n.Counter)))));
++        }
++
++        private static async Task CompleteDungeon(Peer owner, Peer[] party, CancellationToken token)
++        {
++            await owner.Game.SendScriptButtonAsync(owner.DungeonQuest, token);
++            await Wait(() => party.All(p => p.Warp.HasValue), "instance transport", token);
++            foreach (var p in party) await DungeonTransfer(p, token);
++            await Wait(() => party.All(p => p.FixtureMap == owner.FixtureMap && p.FixtureMap >= 660000 && p.DungeonQuest > 0),
++                "private dungeon arrival", token);
++            foreach (var p in party) await CheckObjectives(p, 0, 0, token);
++            await owner.Game.SendScriptButtonAsync(owner.DungeonQuest, token);
++            await Wait(() => owner.MobVid != 0, "fixture combat target", token);
++            for (int i = 0; i < 45 && owner.Dungeon.LastResult == null; i++)
++            {
++                await owner.Game.SendAttackAsync(0, owner.MobVid, 0, 0, token);
++                await Task.Delay(1000, token);
++            }
++            await Wait(() => party.All(p => p.Dungeon.LastResult?.Map == 66 && p.Dungeon.LastResult.Members.Count == party.Length),
++                "authoritative dungeon success and participant list", token);
++        }
++
++        public static async void RunDungeonObjectiveFromCommandLine()
++        {
++            if (!Application.isBatchMode) return;
++            int exit = 1;
++            try
++            {
++                config = JsonUtility.FromJson<Config>(File.ReadAllText(Environment.GetEnvironmentVariable("OWNED_DUNGEON_CONFIG")));
++                if (config.Host != "127.0.0.1" || config.Accounts.Length != 3)
++                    throw new InvalidOperationException("Expected three local fixture players");
++                using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(8));
++                deadline = timeout;
++                var token = timeout.Token;
++                dungeonLiveMode = dungeonObjectiveTest = true;
++                peers = Enumerable.Range(0, 3).Select(i => new Peer { Index = i }).ToArray();
++                admissions = new uint[3];
++                journals = new Mission.Packet[3];
++                bool reopened = Environment.GetEnvironmentVariable("OWNED_DUNGEON_RESTART") == "yes";
++                foreach (var p in peers)
++                {
++                    await Login(p, token, allowEarlyWarp: reopened);
++                    BindDungeon(p);
++                    if (reopened && p.Warp.HasValue) await DungeonTransfer(p, token);
++                }
++                if (!reopened)
++                {
++                    foreach (var p in peers) { await AcceptObjectives(p, token); await CheckObjectives(p, 0, 0, token); }
++                    var leader = peers[0]; var member = peers[1]; var single = peers[2];
++                    await leader.Game.SendPartyInviteAsync(member.Vid, token);
++                    await Wait(() => member.PartyInvite == leader.Vid, "party invitation", token);
++                    await member.Game.SendPartyInviteAnswerAsync(leader.Vid, true, token);
++                    await Wait(() => leader.PartyMembers.Contains(config.Accounts[1].Pid) &&
++                        member.PartyMembers.Contains(config.Accounts[0].Pid), "accepted party", token);
++                    await CompleteDungeon(leader, new[] { leader, member }, token);
++                    await CheckObjectives(leader, 1, 0, token);
++                    await CheckObjectives(member, 1, 0, token);
++                    await CheckObjectives(single, 0, 0, token);
++                    await CompleteDungeon(single, new[] { single }, token);
++                    Check(single.FixtureMap != leader.FixtureMap, "two distinct private instances of the same dungeon");
++                }
++                await CheckObjectives(peers[0], 1, 0, token);
++                await CheckObjectives(peers[1], 1, 0, token);
++                await CheckObjectives(peers[2], 0, 1, token);
++                foreach (var p in peers) await Stop(p, true, token);
++                Debug.Log("DUNGEON_OBJECTIVE_LIVE=PASS phase=" + (reopened ? "restart" : "group_solo") +
++                    " whole_mission=1 stage=1 wrong_mode=0 wrong_template=0 outsider=0");
++                exit = 0;
++            }
++            catch (Exception ex) { Debug.LogException(ex); }
++            finally
++            {
++                dungeonObjectiveTest = dungeonLiveMode = false;
++                if (peers != null) foreach (var p in peers) p.Dispose();
++                deadline = null;
++                EditorApplication.Exit(exit);
++            }
++        }
++    }
++}
+diff --git a/Assets/Metin2/Editor/Metin2SocialLiveValidator.DungeonObjective.cs.meta b/Assets/Metin2/Editor/Metin2SocialLiveValidator.DungeonObjective.cs.meta
+new file mode 100644
+--- /dev/null
++++ b/Assets/Metin2/Editor/Metin2SocialLiveValidator.DungeonObjective.cs.meta
+@@ -0,0 +1,2 @@
++fileFormatVersion: 2
++guid: c3147a1cc3994c46bd5b1806a6f3a5db

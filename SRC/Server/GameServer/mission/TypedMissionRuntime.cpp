@@ -36,14 +36,17 @@ namespace m=auriga::mission;namespace mp=m::persistence;namespace it=auriga::ite
 using Status=m::TypedMissionStatus;using Message=std::unique_ptr<SQLMsg>;
 struct Admission {uint32_t version=0,npc=0;uint16_t level=0;};
 std::shared_ptr<const m::MissionPackage> package;std::vector<uint8_t> packageBytes;std::map<std::string,Admission> admissions;GameSqlConfig connection;
+std::string dungeonDeliveryUpdate;
 #pragma pack(push,1)
 struct Request {uint8_t header=202,action=1;uint32_t npc=0;uint64_t nonce=0,request=0;char mission[97]{},choice[97]{};};
 #pragma pack(pop)
 static_assert(sizeof(Request)==216);
-struct Event {uint64_t durable=0; m::EventKind kind;std::string subject,choice;uint64_t amount=1;m::Timestamp time=0;};
+struct Event {uint64_t durable=0; m::EventKind kind;std::string subject,choice;uint64_t amount=1;m::Timestamp time=0;std::string dungeonRun;};
 struct Session {
  uint32_t pid=0,accountId=0;uint64_t login=0,native=0,nonce=0,last=0,revision=0;uint32_t npc=0;bool loaded=false,pending=false,polling=false,visible=false,replyAfterPoll=false;
  std::function<void(bool,bool)> releaseProgress;std::optional<it::persistence::LoadedItemOwner> account;
+ std::optional<m::Timestamp> dungeonSince;
+ m::Timestamp nextDungeonPoll{};
  std::shared_ptr<auriga::resource_admission::Permit> permit;Status status=Status::Loading;Request previous{};mp::Owner owner;std::shared_ptr<m::DefinitionRegistry> registry;m::MissionRuntime::Checkpoint checkpoint;std::deque<Event> events;int64_t nextPoll=0,nextLoad=0,nextDeadline=0;
 };
 struct Reference {std::shared_ptr<Session> value;};
@@ -129,11 +132,54 @@ void Load(const std::shared_ptr<Session>& s){
    return [s,ok,owner,revision,registry,account=std::move(account),checkpoint=std::move(checkpoint)]()mutable{if(Current(s)==entt::null)return;s->pending=false;s->loaded=ok;s->nextLoad=Now()+5000;if(ok){s->account=std::move(account);s->owner=owner;s->revision=revision;s->registry=std::move(registry);s->checkpoint=std::move(checkpoint);s->nextDeadline=0;s->status=Status::Ready;}else{s->status=Status::Failed;LOG_ERROR("TypedMission: durable load failed for pid {}",s->pid);}Reply(s,s->status);};
  });
 }
+std::optional<m::Timestamp> OldestActiveDungeonObjective(const Session& session) {
+    std::optional<m::Timestamp> oldest;
+    for (const auto& [id, instance] : session.checkpoint.instances) {
+        if (instance.status != m::MissionStatus::Active) continue;
+        const auto graph = session.registry->Get(instance.mission, instance.version);
+        for (size_t j = 0; j < instance.nodes.size(); ++j) {
+            const auto& state = instance.nodes[j];
+            const auto& node = graph->Nodes()[j].value;
+            if (state.status == m::NodeStatus::Active && node.kind == m::NodeKind::Objective &&
+                node.objective.event == m::EventKind::DungeonCompleted && (!oldest || state.activatedAt < *oldest))
+                oldest = state.activatedAt;
+        }
+    }
+    return oldest;
+}
+
 void Poll(const std::shared_ptr<Session>& s){
- s->polling=true;store::ItemStore::Instance().Submit([s](CAsyncSQL& db,const it::ItemCatalog&)->store::ItemStore::Completion{
+ const auto now = Now();
+ const auto since = now >= s->nextDungeonPoll ? s->dungeonSince : std::nullopt;
+ // Same-core completions wake this immediately. Spread the cross-core/relogin
+ // fallback so a long-lived dungeon objective does not add SQL to every item poll.
+ if (since) s->nextDungeonPoll = now + 30000 + s->pid % 5000;
+ s->polling=true;store::ItemStore::Instance().Submit([s,since](CAsyncSQL& db,const it::ItemCatalog&)->store::ItemStore::Completion{
    Message msg(db.DirectQueryPrepared("SELECT e.event_id,e.event_kind,e.category,e.local_id,e.refinement_level,e.units,CAST(UNIX_TIMESTAMP(e.created_at)*1000 AS UNSIGNED) FROM player.item_mission_event e JOIN player.item_owner_fence f ON f.owner_kind=1 AND f.owner_id=e.character_id WHERE e.character_id=? AND f.session_generation=? AND e.delivered=0 ORDER BY e.event_id LIMIT 32",{SqlParam::UInt(s->pid),SqlParam::UInt(s->native)}));std::vector<Event> events;
    if(msg && !msg->uiSQLErrno && msg->Get())while(const auto row=msg->Get()->FetchRow()){Event e;e.durable=std::stoull(row[0]);e.kind=std::stoi(row[1])==1?m::EventKind::ItemCollected:m::EventKind::ItemCrafted;e.subject="item."+std::string(row[2])+"."+row[3]+"."+row[4];e.amount=std::stoull(row[5]);e.time=std::stoll(row[6]);events.push_back(std::move(e));}
-   return [s,events=std::move(events)]()mutable{if(Current(s)==entt::null)return;s->polling=false;s->nextPoll=Now()+500;for(auto& e:events)s->events.push_back(std::move(e));if(s->events.empty() && s->replyAfterPoll){s->replyAfterPoll=false;Reply(s,Status::Ready);}};
+   bool retryDungeon = false;
+   if (since) {
+       Message completed(db.DirectQueryPrepared(
+           "SELECT HEX(m.run_id),r.dungeon,m.mission_mode,TIMESTAMPDIFF(MICROSECOND,'1970-01-01',r.completed_at) DIV 1000 "
+           "FROM dungeon_ui_member m JOIN dungeon_ui_run r ON r.id=m.run_id "
+           "JOIN item_owner_fence f ON f.owner_kind=1 AND f.owner_id=m.pid "
+           "WHERE m.pid=? AND f.session_generation=? AND m.mission_delivered=0 AND m.mission_mode IN (1,2) "
+           "AND r.completed_at>=TIMESTAMPADD(MICROSECOND,?*1000,CAST('1970-01-01' AS DATETIME)) ORDER BY r.completed_at,r.id LIMIT 32",
+           {SqlParam::UInt(s->pid), SqlParam::UInt(s->native), SqlParam::Int(*since)}));
+       if (completed && !completed->uiSQLErrno && completed->Get()) {
+           retryDungeon = completed->Get()->uiNumRows == 32;
+           while (const auto row = completed->Get()->FetchRow()) {
+               Event event;
+               event.kind = m::EventKind::DungeonCompleted;
+               event.subject = "dungeon." + std::string(row[1]) + (std::string_view(row[2]) == "1" ? ".solo" : ".group");
+               event.time = std::stoll(row[3]);
+               event.dungeonRun = row[0];
+               events.push_back(std::move(event));
+           }
+           std::stable_sort(events.begin(), events.end(), [](const Event& a, const Event& b) { return a.time < b.time; });
+       } else retryDungeon = true;
+   }
+   return [s,retryDungeon,events=std::move(events)]()mutable{if(Current(s)==entt::null)return;s->polling=false;s->nextPoll=Now()+500;if(retryDungeon)s->nextDungeonPoll=std::min(s->nextDungeonPoll,Now()+2000);for(auto& e:events)s->events.push_back(std::move(e));if(s->events.empty() && s->replyAfterPoll){s->replyAfterPoll=false;Reply(s,Status::Ready);}};
  });
 }
 bool Act(const std::shared_ptr<Session>& s,const std::string& code,unsigned action,const std::string& choice,bool quest,std::function<void(bool)> done={}){
@@ -169,9 +215,12 @@ bool Act(const std::shared_ptr<Session>& s,const std::string& code,unsigned acti
  Persist(s,std::move(plan),std::move(checkpoint),0,false,std::move(done),true);return true;
 }
 }
-std::expected<void,std::string> LoadTypedMissionRuntime(const std::string& folder,const GameSqlConfig& sql){
+std::expected<void,std::string> LoadTypedMissionRuntime(const std::string& folder,const GameSqlConfig& sql,const std::string& playerDatabase){
  try{const auto file=std::filesystem::path(folder)/"typed_mission_runtime.json";if(!std::filesystem::exists(file)){package.reset();return {};}
    std::ifstream stream(file);const auto config=nlohmann::json::parse(stream);if(config.size()!=3 || config.at("version")!=1 || !config.at("missions").is_array() || config.at("missions").size()>32)return std::unexpected("Invalid typed Mission runtime configuration");
+   if (playerDatabase.empty() || playerDatabase.size() > 64 || playerDatabase.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_") != std::string::npos)
+       return std::unexpected("Invalid player database name in Mission configuration");
+   dungeonDeliveryUpdate = "UPDATE `" + playerDatabase + "`.dungeon_ui_member SET mission_delivered=1 WHERE run_id=UNHEX(?) AND pid=? AND mission_delivered=0";
    const auto name=config.at("package").get<std::string>();if(name.empty() || name!=std::filesystem::path(name).filename().string())return std::unexpected("Mission package must be a local filename");const auto path=std::filesystem::path(folder)/name;auto loaded=m::LoadPackageFile(path);if(!loaded)return std::unexpected("Invalid typed Mission package");
    auto registry=std::make_shared<m::DefinitionRegistry>();m::RewardBindingPolicy policy;policy.atomicTypedItems=true;policy.maxExperience=INT64_MAX;policy.maxLevels=254;policy.maxAccountCoins=INT64_MAX;policy.maxGold=INT64_MAX;policy.maxGoldCost=INT64_MAX;const auto catalog=store::CurrentCatalog();if(!catalog)return std::unexpected("Typed catalog missing");
    for(const auto& graph:loaded.package->Graphs()){
@@ -193,10 +242,21 @@ void TickTypedMissionRuntime(){
    // durable checkpoint invalidates this cached deadline; idle ticks do no
    // graph traversal or instance allocation.
    if(s->events.empty() && s->nextDeadline>now){if(now>=s->nextPoll)Poll(s);continue;}
-   auto runtime=Runtime(s);s->nextDeadline=runtime->NextDeadline().value_or(INT64_MAX);size_t count=0;std::vector<uint64_t> ids;
-   if(!s->events.empty()){for(const auto& event:s->events){const auto result=runtime->Dispatch({{s->pid,s->login},{34,runtime->Revision()+1},std::min(now,event.time),event.kind,event.subject,event.amount,event.choice},now);if(result.code!=m::ResultCode::Applied && result.code!=m::ResultCode::NoChange)break;count++;if(event.durable)ids.push_back(event.durable);if(count==32)break;}}
+   if (!s->nextDeadline) {
+       const auto since = OldestActiveDungeonObjective(*s);
+       if (s->dungeonSince != since) s->nextDungeonPoll = 0;
+       s->dungeonSince = since;
+   }
+   auto runtime=Runtime(s);s->nextDeadline=runtime->NextDeadline().value_or(INT64_MAX);size_t count=0;
+   if(!s->events.empty()){for(const auto& event:s->events){const auto result=runtime->Dispatch({{s->pid,s->login},{34,runtime->Revision()+1},std::min(now,event.time),event.kind,event.subject,event.amount,event.choice},now);if(result.code!=m::ResultCode::Applied && result.code!=m::ResultCode::NoChange)break;count++;if(count==32)break;}}
    else if(const auto deadline=runtime->NextDeadline();deadline && *deadline<=now)runtime->AdvanceTime(now);
-   if(runtime->Revision()!=s->checkpoint.revision){auto checkpoint=runtime->Save();auto plan=mp::Save(checkpoint,*s->registry,s->owner,s->revision,mp::NewToken());m::FenceTypedMissionPlan(plan,g_registry.get<ecs::TypedItems>(e).state.fence);for(auto id:ids)plan.statements.push_back({"UPDATE player.item_mission_event SET delivered=1 WHERE event_id=? AND character_id=? AND delivered=0",{SqlParam::UInt(id),SqlParam::UInt(s->pid)},1,{}});Persist(s,std::move(plan),std::move(checkpoint),count);}
+   if(runtime->Revision()!=s->checkpoint.revision){auto checkpoint=runtime->Save();auto plan=mp::Save(checkpoint,*s->registry,s->owner,s->revision,mp::NewToken());m::FenceTypedMissionPlan(plan,g_registry.get<ecs::TypedItems>(e).state.fence);
+     for (size_t i = 0; i < count; ++i) {
+         const auto& event = s->events[i];
+         if (event.durable) plan.statements.push_back({"UPDATE player.item_mission_event SET delivered=1 WHERE event_id=? AND character_id=? AND delivered=0",{SqlParam::UInt(event.durable),SqlParam::UInt(s->pid)},1,{}});
+         if (!event.dungeonRun.empty()) plan.statements.push_back({dungeonDeliveryUpdate,{SqlParam::Text(event.dungeonRun),SqlParam::UInt(s->pid)},1,{}});
+     }
+     Persist(s,std::move(plan),std::move(checkpoint),count);}
    else if(s->events.empty() && Now()>=s->nextPoll)Poll(s);
  }
 }
@@ -213,5 +273,11 @@ void TypedMissionNpcInteracted(entt::entity e,uint32_t npcVid){
  for(const auto& [id,instance]:s->checkpoint.instances){if(instance.status!=m::MissionStatus::Active)continue;const auto graph=s->registry->Get(instance.mission,instance.version);for(unsigned j=0;j<instance.nodes.size();j++){const auto& node=graph->Nodes()[j].value;if(instance.nodes[j].status==m::NodeStatus::Active && node.kind==m::NodeKind::Objective && node.objective.event==m::EventKind::NpcInteracted && (node.objective.subject=="*" || node.objective.subject==subject)){s->events.push_back({0,m::EventKind::NpcInteracted,subject,{},1,Now()});return;}}}
 }
 void TypedMissionMobKilled(entt::entity e,uint32_t race,bool boss){auto s=Get(e);if(!s || !s->loaded || s->events.size()>4096)return;s->events.push_back({0,m::EventKind::MobKilled,"mob."+std::to_string(race),{},1,Now()});if(boss)s->events.push_back({0,m::EventKind::BossDefeated,"mob."+std::to_string(race),{},1,Now()});}
+void TypedMissionDungeonResultSaved(entt::entity player) {
+    if (auto session = Get(player)) {
+        session->nextDungeonPoll = 0;
+        session->nextPoll = 0;
+    }
+}
 bool TypedMissionQuestAction(entt::entity e,const std::string& code,unsigned action,std::function<void(bool)> done){auto s=Get(e);if(!s)return false;const auto npc=ecs::PlayerRuntime::GetQuestNPC(e);if(!g_registry.valid(npc))return false;s->npc=ecs::PlayerRuntime::GetPacketVID(npc);return Act(s,code,action,"",true,std::move(done));}
 int TypedMissionQuestStatus(entt::entity e,const std::string& code){auto s=Get(e);if(!s || !s->loaded || s->pending)return -1;const auto* saved=Instance(*s,code);if(!saved)return 0;if(saved->status==m::MissionStatus::Completed)return 3;if(saved->status!=m::MissionStatus::Active)return 4;auto r=Runtime(s);for(const auto& key:r->PendingActions())if(key.mission==code)return 2;return 1;}

@@ -102,6 +102,7 @@ std::vector<NativeSchema> MakeSchemas()
     event(0x3007, EventKind::BossDefeated, "event.boss_defeated", true);
     event(0x3008, EventKind::PuzzleSolved, "event.puzzle_solved", false);
     event(0x3009, EventKind::EscortCompleted, "event.escort_completed", false);
+    event(0x300a, EventKind::DungeonCompleted, "event.dungeon_completed", true);
     // Payload schemas are separate from the future 0x400x action handlers.
     // Serialization/validation exists; no gameplay effect is advertised as bound.
     for (const auto &[id, kind, name] :

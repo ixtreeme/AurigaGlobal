@@ -8,6 +8,7 @@
 // GameServer installs the database/network implementation.
 namespace DungeonUi::Events {
 inline void(*enterMap)(entt::entity,ecs::map::MapHandle,int32_t)=nullptr;
+inline void(*arrive)(entt::entity,ecs::map::MapHandle)=nullptr;
 inline void(*completeMap)(ecs::map::MapHandle,int32_t)=nullptr;
 inline void(*resetMap)(ecs::map::MapHandle,int32_t)=nullptr;
 inline void(*damage)(entt::entity,entt::entity,std::uint64_t)=nullptr;
@@ -21,6 +22,7 @@ inline thread_local unsigned experienceDepth=0;
 struct HealingScope {entt::entity previous;explicit HealingScope(entt::entity e):previous(healer){healer=e;}~HealingScope(){healer=previous;}};
 struct ExperienceScope {bool outer;ExperienceScope():outer(experienceDepth++==0){}~ExperienceScope(){--experienceDepth;}};
 inline void Enter(entt::entity e,ecs::map::MapHandle map,int32_t index){if(enterMap)enterMap(e,map,index);}
+inline void Arrive(entt::entity e,ecs::map::MapHandle map){if(arrive)arrive(e,map);}
 inline void Complete(ecs::map::MapHandle map,int32_t index){if(completeMap)completeMap(map,index);}
 inline void Reset(ecs::map::MapHandle map,int32_t index){if(resetMap)resetMap(map,index);}
 inline void Damage(entt::entity a,entt::entity v,std::uint64_t n){if(damage&&n)damage(a,v,n);}

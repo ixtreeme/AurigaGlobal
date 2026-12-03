@@ -8,6 +8,8 @@ import tkinter as tk
 from tkinter import filedialog, messagebox, simpledialog, ttk
 from uuid import uuid4
 
+from dungeon_objectives import DUNGEONS, MODES, dungeon_title, parse_dungeon_subject
+
 from mission_source import EVENTS, add_objective, build_draft, check_source, compile_source, new_mission, new_package
 from mission_source import completion_reward, objective_subject, read_json, save_draft, set_completion_reward
 from mission_source import edit_translation, source_digest
@@ -96,9 +98,37 @@ class ObjectiveDialog(simpledialog.Dialog):
         combo.grid(row=1, column=1)
         self.pick = ttk.Button(frame, text=display(subject) or "Kiválasztás…", command=self.choose)
         self.pick.grid(row=2, column=1, sticky="ew")
-        combo.bind("<<ComboboxSelected>>", lambda _: (self.target.set(""), self.pick.config(text="Kiválasztás…")))
+        self.dungeon_fields = ttk.Frame(frame)
+        self.dungeon_fields.grid(row=2, column=1, sticky="ew")
+        self.templates = sorted(DUNGEONS, key=lambda key: folded(DUNGEONS[key]))
+        self.dungeon = ttk.Combobox(self.dungeon_fields, state="readonly", width=39,
+                                    values=[DUNGEONS[key] for key in self.templates])
+        self.dungeon.pack(fill="x")
+        modes = ttk.Frame(self.dungeon_fields)
+        modes.pack(anchor="w", pady=4)
+        ttk.Label(modes, text="Teljesítési mód").pack(side="left", padx=(0, 8))
+        self.mode = tk.StringVar()
+        for key, label in MODES.items():
+            ttk.Radiobutton(modes, text=label, variable=self.mode, value=key).pack(side="left")
+        if event == "dungeon_completed" and subject:
+            template, mode = parse_dungeon_subject(subject)
+            self.dungeon.current(self.templates.index(template))
+            self.mode.set(mode)
+        self.show_target()
+        combo.bind("<<ComboboxSelected>>", self.show_target)
         ttk.Entry(frame, textvariable=self.count, width=42).grid(row=3, column=1)
         return first
+
+    def show_target(self, changed=None):
+        if changed:
+            self.target.set("")
+            self.pick.config(text="Kiválasztás…")
+        if self.event.get() == EVENTS["dungeon_completed"][0]:
+            self.pick.grid_remove()
+            self.dungeon_fields.grid()
+        else:
+            self.dungeon_fields.grid_remove()
+            self.pick.grid()
 
     def choose(self):
         event = next(key for key, (label, _) in EVENTS.items() if label == self.event.get())
@@ -110,11 +140,20 @@ class ObjectiveDialog(simpledialog.Dialog):
     def validate(self):
         try:
             event = next(key for key, (label, _) in EVENTS.items() if label == self.event.get())
-            subject = objective_subject(event, self.target.get().strip())
+            target = self.target.get().strip()
+            name = self.name.get().strip()
+            if event == "dungeon_completed":
+                index = self.dungeon.current()
+                if index < 0 or self.mode.get() not in MODES:
+                    raise ValueError("Válassz kazamatát és teljesítési módot.")
+                target = f"dungeon.{self.templates[index]}.{self.mode.get()}"
+                if not name or name == "Feladat" or (self.values[1] == event and name == display(self.values[2])):
+                    name = dungeon_title(target)
+            subject = objective_subject(event, target)
             count = int(self.count.get())
-            if not self.name.get().strip() or not 1 <= count <= 1_000_000_000:
+            if not name or not 1 <= count <= 1_000_000_000:
                 raise ValueError("Adj meg célnevet és pozitív, legfeljebb egymilliárdos darabszámot.")
-            self.result = (self.name.get().strip(), event, subject, count)
+            self.result = (name, event, subject, count)
             return True
         except ValueError as error:
             messagebox.showerror(self.title(), str(error), parent=self)

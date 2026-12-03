@@ -11,6 +11,8 @@
 #include "../ecs/systems/AffectSystem.hpp"
 #include "../ecs/systems/SocialSystem.hpp"
 #include "../ecs/systems/QuestSystem.hpp"
+#include "../dungeon/DungeonUiEvents.hpp"
+#include "../ecs/map/MapIndex.hpp"
 #include "../ecs/systems/PointSystem.hpp"
 #include "../ecs/systems/MountSystem.hpp"
 #include "../ecs/systems/MovementSystem.hpp"
@@ -709,6 +711,9 @@ static void FinishEntergame(LPDESC d, entt::entity ch)
 	MessengerManager::instance().Login(ecs::PlayerRuntime::GetName(ch).data());
 
 	CPartyManager::instance().SetParty(ch);
+	const auto dungeonIndex = ecs::PlayerRuntime::GetMapIndex(ch);
+	if (ecs::map::IsPrivateIndex(dungeonIndex))
+		DungeonUi::Events::Arrive(ch, ecs::MapWorld::instance().MapRuntime().Find(dungeonIndex));
 	CGuildManager::instance().SendGuildWar(d->GetEntity());
 
 	building::CManager::instance().SendLandList(d, ecs::PlayerRuntime::GetMapIndex(ch));

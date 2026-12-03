@@ -49,7 +49,8 @@ def main():
             c['RunWalletStart']={str(v['Pid']):int(db.query(f"SELECT balance FROM player.item_wallet WHERE owner_kind=1 AND owner_id={v['Pid']} AND currency=1")[0][0]) for v in actors};path.write_text(json.dumps(c,indent=2)+'\n')
             print('DUNGEON_UI_FIXTURE=RESET only_owned_positions=1');return
         if a.action=='prepare':
-            for statement in statements((REPO/'db/migrations/dungeon/001_dungeon_ui.sql').read_text()):db.query(statement)
+            for migration in sorted((REPO/'db/migrations/dungeon').glob('*.sql')):
+                for statement in statements(migration.read_text()):db.query(statement)
             folder=root/'run'/('dungeon-ui-live-'+c['Token']);folder.mkdir()
             questlist=root/'data/quest/quest_list';old=questlist.read_bytes();(folder/'quest_list.original').write_bytes(old)
             relative='Quest/system/codex_dungeon_ui_'+c['Token']+'.lua';source=root/'data/quest'/relative;assert not source.exists()

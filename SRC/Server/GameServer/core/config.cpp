@@ -367,7 +367,7 @@ static void __ApplyConnectConfig(const GameConfig& cfg)
             { LOG_ERROR("TypedCraft: {}", crafting.error()); exit(1); }
             if (const auto missions = LoadTypedItemMissions(LocaleService_GetBasePath() + "/typed_item_missions.json"); !missions)
             { LOG_ERROR("TypedItemMissions: {}", missions.error()); exit(1); }
-            if (const auto missions = LoadTypedMissionRuntime(LocaleService_GetBasePath(), cfg.sql.mission); !missions)
+            if (const auto missions = LoadTypedMissionRuntime(LocaleService_GetBasePath(), cfg.sql.mission, cfg.sql.player.database); !missions)
             { LOG_ERROR("TypedMission: {}", missions.error()); exit(1); }
             if (const auto gathering = LoadTypedGathering(LocaleService_GetBasePath() + "/typed_gathering.json"); !gathering)
             { LOG_ERROR("TypedGathering: {}", gathering.error()); exit(1); }

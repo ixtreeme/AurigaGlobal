@@ -45,9 +45,12 @@
     },
     "quest/Quest/dungeon/meleylair_zone.lua": {
       "previous_sha256": "6e28bcdd19ad467b88cc6a533c7a2d79091af7bd9e1edc7941c6de4c66b9b5be",
-      "fixed_sha256": "22475168c8b76c50d10baef56c53909b1bbf58000d15032dc9818bff461570e2",
+      "fixed_sha256": "ed21e2c3df265363d262e304ff3f2557ffbd7568183785d2c7c07db7cb4cecec",
       "previous_lf_sha256": "bc196a0994de5ebdd9151d4d9a634bf498e68b340827074e618b5af562a45551",
-      "previous_fixed_sha256": "eb5a580cc7497fa637c06bc193f073852002130a51e9a9d8ac660db7b7632cee"
+      "previous_fixed_sha256": [
+        "22475168c8b76c50d10baef56c53909b1bbf58000d15032dc9818bff461570e2",
+        "eb5a580cc7497fa637c06bc193f073852002130a51e9a9d8ac660db7b7632cee"
+      ]
     },
     "quest/Quest/dungeon/monkey_tower_razor93.lua": {
       "previous_sha256": "328b1db01e1400f5f7a3b01d7c8ba5a66b23355caf0b3a55f62498c75987fe29",

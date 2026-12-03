@@ -80,6 +80,15 @@ CREATE TRIGGER old_trigger BEFORE INSERT ON fixture FOR EACH ROW SET new.id=99;
         text = sequence_sql(dict(auto_increment=[dict(database='player', table='guild', next_id=120)]))
         self.assertEqual(text, 'ALTER TABLE `player`.`guild` AUTO_INCREMENT=120;\n')
 
+    def test_legacy_restore_recognizes_new_dungeon_tables(self):
+        baseline = {'player.player', 'account.account'}
+        actual = baseline | {'player.dungeon_ui_run', 'player.dungeon_ui_member', 'player.dungeon_ui_loot'}
+        backup_import.check_restore_tables(actual, baseline)
+        with self.assertRaises(RuntimeError):
+            backup_import.check_restore_tables(actual - {'player.player'}, baseline)
+        with self.assertRaises(RuntimeError):
+            backup_import.check_restore_tables(actual | {'player.unknown_table'}, baseline)
+
 
 class NativeBackupTests(unittest.TestCase):
     @classmethod

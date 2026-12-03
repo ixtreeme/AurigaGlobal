@@ -1,0 +1,420 @@
+diff --git a/SRC/Tools/MissionStudio/README.md b/SRC/Tools/MissionStudio/README.md
+--- a/SRC/Tools/MissionStudio/README.md
++++ b/SRC/Tools/MissionStudio/README.md
+@@ -2,6 +2,20 @@
+ 
+ Az alkalmazás a **Küldetésgráf** nézetben, üres csomaggal indul. A meglévő
+ tervezetek a **Megnyitás…** gombbal nyithatók meg.
++
++## Kazamata teljesítése a Map-ECS szerveren
++
++A Küldetésgráf nézetben adj hozzá egy **Feladat** lépést, majd dupla kattintással nyisd meg.
++Az **Esemény** mezőben válaszd a **Kazamata teljesítése** lehetőséget. Válassz kazamatát
++név szerint, majd jelöld meg a **Szóló** vagy **Csoportos** módot. A darabszám a teljes
++kazamata sikeres befejezéseit számolja. Az üresen hagyott célnevet a Studio kitölti.
++Önálló célhoz kösd a feladatot a kezdés és a befejezés közé. Részfeladathoz illeszd
++a megfelelő előző és következő lépés közé.
++
++A felső sávban válaszd a **Map-ECS** exportcélt, majd az **Ellenőrzés és csomagolás…**
++gombot. Az eredmény a tervezet **map-ecs-csomagok** mappájába kerül. A
++**Studio · MapEntry** exportcél a meglévő MapEntry tartalmakhoz tartozó csomagot
++készíti a **csomagok** mappába. Mindkét exportot a hozzá tartozó szerver fordítója ellenőrzi.
+ 
+ ## Küldetés néhány lépésben
+ 
+diff --git a/SRC/Tools/MissionStudio/build_studio.py b/SRC/Tools/MissionStudio/build_studio.py
+--- a/SRC/Tools/MissionStudio/build_studio.py
++++ b/SRC/Tools/MissionStudio/build_studio.py
+@@ -12,6 +12,7 @@
+ def main():
+     parser = argparse.ArgumentParser()
+     parser.add_argument("--compiler", required=True, type=Path)
++    parser.add_argument("--map-ecs-compiler", type=Path, help="Compiler for the map-system-to-ecs server export")
+     inputs = parser.add_mutually_exclusive_group(required=True)
+     inputs.add_argument("--catalog", type=Path, help="Published CatalogEditorTool read response")
+     inputs.add_argument("--targets", type=Path, help="Previously exported mission_targets.json")
+@@ -42,12 +43,17 @@
+             from map_catalog import export_map_files
+             maps = export_map_files(args.maps, Path(work) / "maps")
+             map_args = ["--add-data", f"{maps}:maps"]
++        ecs_args = []
++        if args.map_ecs_compiler:
++            ecs = args.map_ecs_compiler.resolve(strict=True)
++            ecs_crypto = ecs.with_name("libcrypto-3-x64.dll").resolve(strict=True)
++            ecs_args = ["--add-binary", f"{ecs}:map-ecs", "--add-binary", f"{ecs_crypto}:map-ecs"]
+         subprocess.run([sys.executable, "-m", "PyInstaller", "--windowed", "--onedir",
+                         "--name", "MissionStudio", "--distpath", str(output),
+                         "--workpath", str(Path(work)/"build"), "--specpath", work,
+                         "--add-binary", f"{compiler}:.", "--add-binary", f"{crypto}:.", "--add-data", f"{index}:.",
+                         "--add-data", f"{Path(__file__).with_name('art').resolve()}:art",
+-                        *map_args,
++                        *map_args, *ecs_args,
+                         str(Path(__file__).with_name("studio.pyw").resolve())], check=True)
+         shutil.copy2(Path(__file__).with_name("README.md"), output / "MissionStudio/README.md")
+ 
+diff --git a/SRC/Tools/MissionStudio/dungeon_objectives.py b/SRC/Tools/MissionStudio/dungeon_objectives.py
+new file mode 100644
+--- /dev/null
++++ b/SRC/Tools/MissionStudio/dungeon_objectives.py
+@@ -0,0 +1,48 @@
++"""Dungeon template IDs with a server-side completion event."""
++
++# Names match the Hungarian dungeon window. The seasonal maps and underwater
++# dungeon are also completed by the native or quest dungeon controllers.
++DUNGEONS = {
++    18: "Bagolykazamata",
++    25: "Karácsonyi kazamata (extrém)",
++    26: "Karácsonyi kazamata (közepes)",
++    27: "Nyálkakazamata",
++    66: "Démontorony",
++    67: "Víz alatti kazamata",
++    161: "Véres katedrális",
++    179: "Fagyos kazamata",
++    208: "Sárkány barlang",
++    209: "Ochao temploma",
++    210: "Elvarázsolt erdő",
++    212: "Meley fészke",
++    216: "Ördög katakombája",
++    217: "Pókbarlang",
++    218: "Rúna kazamata",
++    351: "Razador erődje",
++    352: "Nemere őrtornya",
++    355: "Ork erőd",
++    357: "Piramis",
++    366: "Húsvéti kazamata",
++    367: "Majomtorony",
++    369: "Triton temploma",
++    373: "Rémálom kazamata",
++    377: "Valentin-napi kazamata",
++    380: "Elveszett kastély",
++}
++
++MODES = {"solo": "Szóló", "group": "Csoportos"}
++
++
++def parse_dungeon_subject(subject):
++    parts = subject.split(".")
++    if len(parts) != 3 or parts[0] != "dungeon" or parts[2] not in MODES:
++        raise ValueError("Válassz kazamatát és teljesítési módot.")
++    for template in DUNGEONS:
++        if parts[1] == str(template):
++            return template, parts[2]
++    raise ValueError("Válassz a teljesíthető kazamaták listájából.")
++
++
++def dungeon_title(subject):
++    template, mode = parse_dungeon_subject(subject)
++    return f"{DUNGEONS[template]} ({MODES[mode].lower()})"
+diff --git a/SRC/Tools/MissionStudio/mission_source.py b/SRC/Tools/MissionStudio/mission_source.py
+--- a/SRC/Tools/MissionStudio/mission_source.py
++++ b/SRC/Tools/MissionStudio/mission_source.py
+@@ -7,12 +7,15 @@
+ import tempfile
+ from uuid import uuid4
+ 
++from dungeon_objectives import parse_dungeon_subject
++
+ 
+ # These authoring spellings are used by ParseDefinition. Each event here has a
+ # GameServer producer and needs no additional dialogue-choice definitions.
+ EVENTS = {
+     "mob_killed": ("Szörny legyőzése", "mob."),
+     "boss_defeated": ("Főellenség legyőzése", "mob."),
++    "dungeon_completed": ("Kazamata teljesítése", "dungeon."),
+     "npc_interacted": ("Beszélgetés NPC-vel", "npc."),
+     "item_collected": ("Tárgy gyűjtése", "item."),
+     "item_crafted": ("Tárgy készítése", "item."),
+@@ -62,6 +65,9 @@
+ 
+ 
+ def objective_subject(event, target):
++    if event == "dungeon_completed":
++        parse_dungeon_subject(target)
++        return target
+     prefix = EVENTS[event][1]
+     if target == "*":
+         return target
+@@ -208,7 +214,34 @@
+     return sha256(json.dumps(source, sort_keys=True, ensure_ascii=False).encode("utf-8")).hexdigest()
+ 
+ 
+-def build_draft(compiler, source, rules, directory, board=None, locale_folder=None, *, maps=None):
++def map_ecs_presentation(wire, tables):
++    """Embed translations and fold speaker/answers into the ECS journal caption."""
++    primary = wire["default_locale"]
++    available = {lang: table for lang, table in tables.items() if lang == primary or any(table.values())}
++    localized = {lang: {} for lang in available}
++    missions = {}
++    for code, mission in wire["presentation"]["missions"].items():
++        result = missions[code] = {"title": mission["title"], "summary": mission["summary"], "objectives": []}
++        for row in mission["objectives"]:
++            result["objectives"].append({"node": row["node"], "title": row["title"]})
++        for lang, table in available.items():
++            def translated(key):
++                return table.get(key) or tables[primary][key]
++            texts = localized[lang]
++            for key in (mission["title"], mission["summary"]):
++                texts[key] = translated(key)
++            for row in mission["objectives"]:
++                key = row["title"]
++                caption = translated(key)
++                if "speaker" in row:
++                    caption = translated(row["speaker"]) + " · " + caption
++                    if list(row["answers"]) != ["OK"]:
++                        caption += "\n" + "\n".join(f"{token}. {translated(answer)}" for token, answer in row["answers"].items())
++                texts[key] = caption
++    return {**wire, "schema": 1, "presentation": {"missions": missions, "locales": localized}}
++
++
++def build_draft(compiler, source, rules, directory, board=None, locale_folder=None, *, maps=None, map_ecs=False):
+     from mission_locales import localize, read_tables, write_tables
+     if maps is not None and board is not None:
+         from map_catalog import validate_maps
+@@ -219,6 +252,13 @@
+     runtime = runtime_config(source, rules, board)
+     translations = read_tables(locale_folder, source["package"]) if locale_folder else {}
+     wire, tables = localize(source, board, translations)
++    if map_ecs:
++        if any("dungeon" in row for row in runtime["missions"]):
++            raise ValueError("A külön Studio-kazamatapéldány létrehozását a Map-ECS csomagformátum nem támogatja.")
++        wire = map_ecs_presentation(wire, tables)
++    elif any(n.get("objective", {}).get("event") == "dungeon_completed"
++             for graph in source["missions"] for n in graph["nodes"]):
++        raise ValueError("A kazamata teljesítése célhoz a Map-ECS szervert válaszd exportcélként.")
+     components = [source, runtime, tables]
+     if board is not None:
+         components.append(board)
+diff --git a/SRC/Tools/MissionStudio/studio.pyw b/SRC/Tools/MissionStudio/studio.pyw
+--- a/SRC/Tools/MissionStudio/studio.pyw
++++ b/SRC/Tools/MissionStudio/studio.pyw
+@@ -8,6 +8,7 @@
+ from tkinter import filedialog, messagebox, simpledialog, ttk
+ from uuid import uuid4
+ 
++from dungeon_objectives import DUNGEONS, MODES, dungeon_title, parse_dungeon_subject
+ from authoring import History, compiler_diagnostics, create_from_template, diagnostics
+ from mission_wizard import MissionWizard
+ from mission_locales import export_unity_locales, localize, read_tables, write_tables
+@@ -102,11 +103,39 @@
+         combo.grid(row=1, column=1)
+         self.pick = ttk.Button(frame, text=display(subject) or "Kiválasztás…", command=self.choose)
+         self.pick.grid(row=2, column=1, sticky="ew")
+-        combo.bind("<<ComboboxSelected>>", lambda _: (self.target.set(""), self.pick.config(text="Kiválasztás…")))
++        self.dungeon_fields = ttk.Frame(frame)
++        self.dungeon_fields.grid(row=2, column=1, sticky="ew")
++        self.templates = sorted(DUNGEONS, key=lambda key: folded(DUNGEONS[key]))
++        self.dungeon = ttk.Combobox(self.dungeon_fields, state="readonly", width=39,
++                                    values=[DUNGEONS[key] for key in self.templates])
++        self.dungeon.pack(fill="x")
++        modes = ttk.Frame(self.dungeon_fields)
++        modes.pack(anchor="w", pady=4)
++        ttk.Label(modes, text="Teljesítési mód").pack(side="left", padx=(0, 8))
++        self.mode = tk.StringVar()
++        for key, label in MODES.items():
++            ttk.Radiobutton(modes, text=label, variable=self.mode, value=key).pack(side="left")
++        if event == "dungeon_completed" and subject:
++            template, mode = parse_dungeon_subject(subject)
++            self.dungeon.current(self.templates.index(template))
++            self.mode.set(mode)
++        self.show_target()
++        combo.bind("<<ComboboxSelected>>", self.show_target)
+         ttk.Entry(frame, textvariable=self.count, width=42).grid(row=3, column=1)
+         ttk.Checkbutton(frame, text="Minden célponttípus csak egyszer számít",
+                         variable=self.distinct).grid(row=4, column=0, columnspan=2, sticky="w", pady=4)
+         return first
++
++    def show_target(self, changed=None):
++        if changed:
++            self.target.set("")
++            self.pick.config(text="Kiválasztás…")
++        if self.event.get() == EVENTS["dungeon_completed"][0]:
++            self.pick.grid_remove()
++            self.dungeon_fields.grid()
++        else:
++            self.dungeon_fields.grid_remove()
++            self.pick.grid()
+ 
+     def choose(self):
+         event = next(key for key, (label, _) in EVENTS.items() if label == self.event.get())
+@@ -118,12 +147,21 @@
+     def validate(self):
+         try:
+             event = next(key for key, (label, _) in EVENTS.items() if label == self.event.get())
+-            subject = objective_subject(event, self.target.get().strip())
++            target = self.target.get().strip()
++            name = self.name.get().strip()
++            if event == "dungeon_completed":
++                index = self.dungeon.current()
++                if index < 0 or self.mode.get() not in MODES:
++                    raise ValueError("Válassz kazamatát és teljesítési módot.")
++                target = f"dungeon.{self.templates[index]}.{self.mode.get()}"
++                if not name or name == "Feladat" or (self.values[1] == event and name == display(self.values[2])):
++                    name = dungeon_title(target)
++            subject = objective_subject(event, target)
+             count = int(self.count.get())
+-            if not self.name.get().strip() or not 1 <= count <= 1_000_000_000:
++            if not name or not 1 <= count <= 1_000_000_000:
+                 raise ValueError("Adj meg célnevet és pozitív, legfeljebb egymilliárdos darabszámot.")
+             check_counter(subject, count, self.distinct.get())
+-            self.result = (self.name.get().strip(), event, subject, count, self.distinct.get())
++            self.result = (name, event, subject, count, self.distinct.get())
+             return True
+         except ValueError as error:
+             messagebox.showerror(self.title(), str(error), parent=self)
+@@ -147,6 +185,8 @@
+         adjacent = Path(__file__).resolve().with_name("MissionCompiler.exe")
+         self.compiler = os.environ.get("AURIGA_MISSION_COMPILER") or (
+             str(adjacent) if adjacent.is_file() else shutil.which("MissionCompiler"))
++        self.ecs_compiler = Path(os.environ.get("AURIGA_MAP_ECS_MISSION_COMPILER") or adjacent.parent / "map-ecs" / "MissionCompiler.exe")
++        self.export_target = tk.StringVar(value="Map-ECS" if self.ecs_compiler.is_file() else "Studio · MapEntry")
+         self.root.title("Auriga · Mission Studio")
+         width = min(1330, root.winfo_screenwidth()-30)
+         height = min(860, root.winfo_screenheight()-90)
+@@ -164,6 +204,9 @@
+             button(toolbar, label, command).pack(side="left", padx=3)
+         editbar = tk.Frame(root, bg=PANEL, padx=12)
+         editbar.pack(fill="x")
++        ttk.Label(editbar, text="Exportcél").pack(side="left", padx=(0, 3))
++        ttk.Combobox(editbar, width=15, state="readonly", textvariable=self.export_target,
++                     values=("Map-ECS", "Studio · MapEntry")).pack(side="left", padx=(0, 9))
+         self.undo_button = button(editbar, "↶ Visszavonás · Ctrl+Z", lambda: self.history_step(-1))
+         self.undo_button.pack(side="left")
+         self.redo_button = button(editbar, "↷ Újra · Ctrl+Y", lambda: self.history_step(1))
+@@ -463,7 +506,9 @@
+             # Drafts can be incomplete. Imported packages must pass the same
+             # structural validation as the server before becoming editable.
+             if not own:
+-                compiler = self.get_compiler()
++                has_dungeon = any(n.get("objective", {}).get("event") == "dungeon_completed"
++                                  for graph in source["missions"] for n in graph["nodes"])
++                compiler = self.ecs_compiler if has_dungeon else self.get_compiler()
+                 if not compiler:
+                     return
+                 with tempfile.TemporaryDirectory() as temp:
+@@ -691,7 +736,8 @@
+         if issues:
+             self.show_errors(issues)
+             return
+-        compiler = self.get_compiler()
++        map_ecs = self.export_target.get() == "Map-ECS"
++        compiler = self.ecs_compiler if map_ecs else self.get_compiler()
+         if not compiler:
+             return
+         try:
+@@ -702,10 +748,12 @@
+                 raise ValueError("Válaszd ki a térképfájlokat a Térképfájlok… gombbal.")
+             maps = MapCatalog(self.map_root) if needs_maps else None
+             self.save()
+-            output = build_draft(compiler, self.source, self.rules, self.path.parent / "csomagok", self.board, self.path.parent / "locale", maps=maps)
++            folder = self.path.parent / ("map-ecs-csomagok" if map_ecs else "csomagok")
++            output = build_draft(compiler, self.source, self.rules, folder, self.board,
++                                 self.path.parent / "locale", maps=maps, map_ecs=map_ecs)
+             self.status.set(f"Ellenőrzött helyi csomag · {output}")
+             dialog = tk.Toplevel(self.root)
+-            dialog.title("Az ellenőrzött küldetéscsomag elkészült")
++            dialog.title("Elkészült a csomag · " + self.export_target.get())
+             dialog.transient(self.root)
+             frame = ttk.Frame(dialog, padding=14)
+             frame.pack(fill="both", expand=True)
+diff --git a/SRC/Tools/MissionStudio/target_names.py b/SRC/Tools/MissionStudio/target_names.py
+--- a/SRC/Tools/MissionStudio/target_names.py
++++ b/SRC/Tools/MissionStudio/target_names.py
+@@ -3,6 +3,8 @@
+ from pathlib import Path
+ from functools import lru_cache
+ from unicodedata import combining, normalize
++
++from dungeon_objectives import dungeon_title
+ 
+ 
+ def folded(value):
+@@ -50,6 +52,11 @@
+     if subject == "*":
+         return "Bármelyik"
+     kind, _, key = subject.partition(".")
++    if kind == "dungeon":
++        try:
++            return dungeon_title(subject)
++        except ValueError:
++            return subject
+     if kind == "item":
+         base, _, level = key.rpartition(".")
+         name = target_names()["item"].get(base)
+diff --git a/tests/server/MissionStudioAuthoringTests.py b/tests/server/MissionStudioAuthoringTests.py
+--- a/tests/server/MissionStudioAuthoringTests.py
++++ b/tests/server/MissionStudioAuthoringTests.py
+@@ -11,6 +11,7 @@
+ 
+ PARSER = argparse.ArgumentParser()
+ PARSER.add_argument("--compiler")
++PARSER.add_argument("--map-ecs-compiler")
+ PARSER.add_argument("--ui", action="store_true")
+ PARSER.add_argument("--parallel-output", type=Path)
+ PARSER.add_argument("--runtime", type=Path)
+@@ -719,6 +720,66 @@
+ 
+ @unittest.skipUnless(ARGS.ui, "Pass --ui for real Tk integration")
+ class StudioUiTests(unittest.TestCase):
++    @unittest.skipUnless(ARGS.map_ecs_compiler and ARGS.compiler, "Both distribution compilers are required")
++    def test_select_dungeon_modes_save_and_reopen_from_ecs_export(self):
++        from tkinter import ttk
++        from unittest.mock import patch
++        from mission_source import add_objective
++        import subprocess
++        source = new_package()
++        solo = new_mission(source, "Démontorony", "Teljesítsd egyedül!")
++        group = new_mission(source, "Az őr kérése", "Térj vissza a kazamata után!")
++        for graph, count in ((solo, 1), (group, 3)):
++            for _ in range(count):
++                add_objective(source, graph, "Feladat", "npc_interacted", "npc.20374", 1)
++        self.app.load(source, {g["mission"]: [20374, 1] for g in (solo, group)})
++        self.app.ecs_compiler = Path(ARGS.map_ecs_compiler)
++        self.app.compiler = ARGS.compiler
++        self.app.export_target.set("Map-ECS")
++        targets = [(solo["mission"], 0, 66, "solo"), (group["mission"], 1, 352, "group")]
++        def visit(code, slot, template, mode, check=False):
++            self.app.open_details(code)
++            view = self.app.flow_view
++            key = view.flow["wires"]["start"]["next"]
++            for _ in range(slot):
++                key = view.flow["wires"][key]["next"]
++            def interact(d):
++                if check:
++                    self.assertEqual(d.dungeon.current(), d.templates.index(template))
++                    self.assertEqual(d.mode.get(), mode)
++                    d.cancel()
++                    return
++                combo = next(w for w in d.pick.master.winfo_children() if isinstance(w, ttk.Combobox))
++                combo.set("Kazamata teljesítése")
++                combo.event_generate("<<ComboboxSelected>>")
++                d.dungeon.current(d.templates.index(template))
++                with patch("tkinter.messagebox.showerror") as warning:
++                    self.assertFalse(d.validate())
++                    warning.assert_called_once()
++                radios = d.dungeon_fields.winfo_children()[1].winfo_children()
++                next(w for w in radios if isinstance(w, ttk.Radiobutton) and w.cget("value") == mode).invoke()
++                d.ok()
++            self.run_dialog(self.module.ObjectiveDialog, lambda: view.edit(key), interact)
++            self.assertEqual(view.flow["nodes"][key]["subject"], f"dungeon.{template}.{mode}")
++        for target in targets:
++            visit(*target)
++        self.app.save()
++        draft = self.app.path
++        self.app.blank()
++        with patch.object(self.module.filedialog, "askopenfilename", return_value=str(draft)):
++            self.app.open_source()
++        for target in targets:
++            visit(*target, check=True)
++        self.app.build()
++        binary, = (self.app.path.parent / "map-ecs-csomagok").glob("*/mission.aurmission")
++        subprocess.run([ARGS.map_ecs_compiler, "check-events", str(binary)], check=True, capture_output=True)
++        self.app.blank()
++        with patch.object(self.module.filedialog, "askopenfilename", return_value=str(binary.with_name("forras.json"))):
++            self.app.open_source()
++        for target in targets:
++            visit(*target, check=True)
++
++
+     def test_dungeon_wizard_uses_named_map_files_without_coordinate_entries(self):
+         from mission_wizard import MissionWizard
+         from quest_dungeons import runtime_binding

@@ -54,7 +54,7 @@ class MissionPackageToolsTests(unittest.TestCase):
             ids = [entry["type_id"] for entry in schema["types"]]
             self.assertEqual(len(ids), len(set(ids)))
             self.assertEqual({entry["type_id"] for entry in schema["types"] if entry["gameplay_bound"]},
-                             {0x3001, 0x3002, 0x3003, 0x3004, 0x3006, 0x3007})
+                             {0x3001, 0x3002, 0x3003, 0x3004, 0x3006, 0x3007, 0x300A})
             self.assertIn("core.await_reward_receipt", [entry["name"] for entry in schema["types"]])
 
     def test_studio_checks_live_events_separately_from_domain_syntax(self):
@@ -72,6 +72,55 @@ class MissionPackageToolsTests(unittest.TestCase):
             source.write_text(json.dumps(content), encoding="utf-8")
             self.run_tool("compile", source, package)
             self.run_tool("check-events", package)
+
+    def test_studio_exports_and_reopens_whole_and_nested_dungeon_objectives(self):
+        sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "SRC/Tools/MissionStudio"))
+        try:
+            from campaign import empty_board, place_missing
+            from dungeon_objectives import DUNGEONS, MODES, dungeon_title
+            from mission_source import add_objective, build_draft, new_mission, new_package, objective_subject, read_json
+            from quest_flow import import_flow, package_source
+            from target_names import display
+        finally:
+            sys.path.pop(0)
+        event = "dungeon_completed"
+        for template in DUNGEONS:
+            for mode in MODES:
+                target = f"dungeon.{template}.{mode}"
+                self.assertEqual(objective_subject(event, target), target)
+                self.assertEqual(display(target), dungeon_title(target))
+        for target in ("*", "dungeon.9999.solo", "dungeon.66", "dungeon.066.solo", "dungeon.66.any"):
+            with self.subTest(target=target), self.assertRaises(ValueError):
+                objective_subject(event, target)
+
+        source, board = new_package(), empty_board()
+        solo = new_mission(source, "Démontorony", "Teljesítsd egyedül!")
+        group = new_mission(source, "Az őr kérése", "Térj vissza a kazamata után!")
+        add_objective(source, solo, "Démontorony (szóló)", event, "dungeon.66.solo", 1)
+        add_objective(source, group, "Beszélj az őrrel", "npc_interacted", "npc.20374", 1)
+        add_objective(source, group, "Nemere őrtornya (csoportos)", event, "dungeon.352.group", 2)
+        add_objective(source, group, "Térj vissza", "npc_interacted", "npc.20374", 1)
+        place_missing(board, source)
+        for graph in source["missions"]:
+            board["cards"][graph["mission"]]["flow"] = import_flow(source, graph)
+        with tempfile.TemporaryDirectory() as directory:
+            rules = {g["mission"]: [20374, 1] for g in source["missions"]}
+            bundle = build_draft(ARGS.compiler, source, rules, Path(directory), board)
+            self.run_tool("check-events", bundle / "mission.aurmission")
+            restored = read_json(bundle / "forras.json")
+            recovered_board = read_json(bundle / "kampanyterv.json")["campaign"]
+            self.assertEqual(package_source(restored, recovered_board), restored)
+            for graph, expected in zip(restored["missions"], [
+                    [("dungeon.66.solo", 1)],
+                    [("npc.20374", 1), ("dungeon.352.group", 2), ("npc.20374", 1)]]):
+                flow = import_flow(restored, graph)
+                key = flow["wires"]["start"]["next"]
+                actual = []
+                while key != "end":
+                    task = flow["nodes"][key]
+                    actual.append((task["subject"], task["goal"]))
+                    key = flow["wires"][key]["next"]
+                self.assertEqual(actual, expected)
 
     def test_studio_asset_drops_compile_and_preserve_wires_and_typed_stacks(self):
         sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "SRC/Tools/MissionStudio"))

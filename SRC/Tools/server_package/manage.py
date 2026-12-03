@@ -138,7 +138,22 @@ def mission_module():
     return module
 
 
-def init_mission_db():
+def dungeon_roles(module, cfg, target):
+    endpoint = (target['host'], target.get('port') or 3306)
+    return [(role, conn, database) for role, conn, database in module.dungeon_roles(cfg)
+            if (conn['host'], conn.get('port') or 3306) == endpoint]
+
+
+def local_mission_rights(module, cfg, player, roles):
+    account = dict(cfg['common']['sql'].get('account', {}), **cfg.get('database', {}).get('sql', {}).get('account', {}))
+    for role, conn, database in roles:
+        if role == 'mission':
+            sql(module.local_grants(conn, dict(player, database=database), account))
+        else:
+            sql(module.dungeon_grants(role, database, conn['user'], '127.0.0.1'))
+
+
+def init_mission_db(admin_options=None):
     """Explicit additive installation; never starts/reinitializes external SQL."""
     state = ROOT / 'run/supervisor.json'
     if state.is_file():
@@ -146,18 +161,20 @@ def init_mission_db():
         if owned(retained.get('supervisor')) or any(owned(child.get('identity')) for child in retained.get('children', [])):
             raise RuntimeError('Stop the owned game server before installing the Mission schema')
     module = mission_module()
-    target, player = module.connection(config())
+    cfg = config()
+    target, player = module.connection(cfg)
+    roles = dungeon_roles(module, cfg, target)
     ddl = module.install_sql(ROOT / 'db', target['database'])
+    for database in sorted({database for _, _, database in roles}):
+        ddl += '\n' + module.dungeon_sql(ROOT / 'db', database)
     # Do not silently start a fresh campaign beside an old experimental store.
     statements = module.legacy_check(player['database'])
     if os.name == 'nt' and (db_folder() / 'owner.json').is_file():
         verify_datadir()
         if sql(statements).strip() != '0':
             raise RuntimeError('Legacy Mission tables exist in player; migrate their data before installing a new Mission store')
-        account = dict(config()['common']['sql'].get('account', {}), **config().get('database', {}).get('sql', {}).get('account', {}))
-        grants = module.local_grants(target, player, account)
         sql(ddl)
-        sql(grants)
+        local_mission_rights(module, cfg, player, roles)
     else:
         binary = shutil.which('mariadb') or shutil.which('mysql')
         if not binary:
@@ -168,14 +185,32 @@ def init_mission_db():
                 raise ValueError('Invalid SQL connection setting')
             return '"' + value.replace('\\', '\\\\').replace('"', '\\"').replace('\n', '\\n').replace('\r', '\\r') + '"'
         with tempfile.TemporaryDirectory(prefix='auriga-mission-install-') as directory:
-            options = Path(directory) / 'client.cnf'
-            descriptor = os.open(options, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
-            with os.fdopen(descriptor, 'w', encoding='utf-8') as handle:
-                handle.write('[client]\n' + '\n'.join(key + '=' + quoted(target.get(key, '')) for key in ('host', 'port', 'user', 'password')) + '\n')
-            argv = [binary, '--defaults-file=' + str(options), '--protocol=tcp', '--connect-timeout=5', '--batch', '--skip-column-names']
+            def client(conn, options=None):
+                if options is None:
+                    options = Path(directory) / (secrets.token_hex(8) + '.cnf')
+                    descriptor = os.open(options, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+                    with os.fdopen(descriptor, 'w', encoding='utf-8') as handle:
+                        handle.write('[client]\n' + '\n'.join(key + '=' + quoted(conn[key]) for key in ('user', 'password')) + '\n')
+                return [binary, '--defaults-file=' + str(options), '--protocol=tcp', '--host=' + conn['host'],
+                        '--port=' + str(conn.get('port') or 3306), '--connect-timeout=5', '--batch', '--skip-column-names']
+            if admin_options is not None and not admin_options.is_file():
+                raise RuntimeError('MariaDB administrator option file is missing')
+            argv = client(target, admin_options)
             result = native(argv, input=statements, timeout=30)
             if result.returncode or result.stdout.strip() != '0':
                 raise RuntimeError('Legacy Mission tables found or unable to inspect player; no new Mission database was installed')
+            if admin_options is not None:
+                # Resolve the account on the server: the matching MariaDB host can be e.g. localhost or %.
+                for role, conn, database in roles:
+                    identity = native(client(conn), input='SELECT CURRENT_USER();', timeout=30)
+                    username, _, host = identity.stdout.strip().rpartition('@')
+                    if identity.returncode or username != conn['user'] or not host:
+                        raise RuntimeError('Unable to verify the configured dungeon SQL account')
+                    if role == 'mission':
+                        account = dict(cfg['common']['sql'].get('account', {}), **cfg.get('database', {}).get('sql', {}).get('account', {}))
+                        ddl += '\n' + module.local_grants(conn, dict(player, database=database), account, host, create_user=False)
+                    else:
+                        ddl += '\n' + module.dungeon_grants(role, database, username, host)
             result = native(argv, input=ddl, timeout=120)
             if result.returncode:
                 log = ROOT / 'run/mission-install-error.log'
@@ -183,7 +218,12 @@ def init_mission_db():
                 descriptor = os.open(log, os.O_CREAT | os.O_TRUNC | os.O_WRONLY, 0o600)
                 with os.fdopen(descriptor, 'w', encoding='utf-8') as handle:
                     handle.write(result.stderr)
-                raise RuntimeError('Mission schema installation failed; inspect run/mission-install-error.log')
+                raise RuntimeError('Mission schema installation failed; inspect run/mission-install-error.log or supply --sql-admin-options for player schema upgrades')
+            for role, conn, database in roles:
+                probe = native(client(conn), input=module.check_dungeon_rights(role, database), timeout=30)
+                if probe.returncode:
+                    raise RuntimeError('Dungeon SQL rights missing for the ' + role +
+                                       ' connection; run init-mission-db with --sql-admin-options')
     print('MISSION_DATABASE_INITIALIZED ' + target['database'])
 
 
@@ -430,6 +470,9 @@ def init_db(explicit=None, legacy_restore=False):
         module = mission_module()
         target, player = module.connection(cfg)
         sql(module.install_sql(ROOT / 'db', target['database']))
+        roles = dungeon_roles(module, cfg, target)
+        for database in sorted({database for _, _, database in roles}):
+            sql(module.dungeon_sql(ROOT / 'db', database))
         grants = []
         connections = dict(cfg['common']['sql'], mission=target)
         for name, connection in connections.items():
@@ -439,6 +482,7 @@ def init_db(explicit=None, legacy_restore=False):
             grants += ["CREATE USER IF NOT EXISTS '%s'@'127.0.0.1' IDENTIFIED BY '%s';" % (user,password),
                        "GRANT ALL ON `%s`.* TO '%s'@'127.0.0.1';" % (database,user)]
         sql('\n'.join(grants))
+        local_mission_rights(module, cfg, player, roles)
         password = secrets.token_urlsafe(40)
         sql("ALTER USER 'root'@'localhost' IDENTIFIED BY '%s';" % password)
         credentials(password)
@@ -1025,13 +1069,14 @@ def main():
     parser.add_argument('--instance', action='append')
     parser.add_argument('--all-channels', action='store_true')
     parser.add_argument('--mariadb-bin')
+    parser.add_argument('--sql-admin-options', type=Path, help='MariaDB administrator option file for an external init-mission-db upgrade')
     parser.add_argument('--backup', type=Path)
     args = parser.parse_args()
     try:
         if args.action == 'prepare': prepare_package()
         elif args.action == 'check': file_check()
         elif args.action == 'init-db': init_db(args.mariadb_bin)
-        elif args.action == 'init-mission-db': init_mission_db()
+        elif args.action == 'init-mission-db': init_mission_db(args.sql_admin_options)
         elif args.action == 'setup-db': setup_database(args.backup, args.mariadb_bin)
         elif args.action == 'import-db':
             if not args.backup: raise RuntimeError('import-db requires --backup <adapted backup directory>')

@@ -97,9 +97,43 @@ void RecruitGenerationAndStaleDirectory() {
     Check(actors.get<RunState>(fresh).members.at(7).damage==25&&actors.get<RunState>(next).source==Map(3),
         "archived statistics changed after another map generation entered");
 }
+void MissionCompletionParticipants() {
+    const entt::entity party{4}, otherParty{5};
+    using Present = std::map<unsigned, entt::entity>;
+    auto present = [](const Present& onMap) {
+        return [&onMap](unsigned pid) -> std::optional<entt::entity> {
+            const auto at = onMap.find(pid);
+            if (at == onMap.end()) return std::nullopt;
+            return at->second;
+        };
+    };
+    auto invite = [](std::set<unsigned>& roster) { roster = {1, 2, 3, 5}; };
+    MissionRoster solo;
+    Check(solo.Finish(present({})).empty(), "empty instance counted");
+    Check(solo.Arrive(1, entt::null, invite) && !solo.Arrive(1, party, invite),
+          "repeated Show changed initial party");
+    Check(solo.Finish(present({{1,entt::null}})).at(1) == MissionMode::Solo, "single arrival did not receive solo");
+    Check(solo.Finish(present({})).empty() && solo.Finish(present({{1,party}})).empty(),
+          "absent or regrouped solo player credited");
+    solo.Arrive(2, entt::null, invite);
+    Check(solo.Finish(present({{1,entt::null}})).empty(), "leaving before completion converted a duo to solo");
+
+    MissionRoster group;
+    group.Arrive(1, party, invite);
+    Check(group.Finish(present({{1,party},{2,party}})).empty(), "unadmitted teammate counted");
+    group.Arrive(2, party, invite);
+    group.Arrive(3, otherParty, invite);
+    group.Arrive(4, party, invite); // added to the party after the instance began
+    Check(!group.Arrive(3, party, invite), "repeat arrival admitted a late party change");
+    const auto both = group.Finish(present({{1,party},{2,party},{3,party},{4,party},{5,party}}));
+    Check(both.size()==2 && both.at(1)==MissionMode::Group && both.at(2)==MissionMode::Group,
+          "group credit leaked to a changed party, late invite or outside player");
+    Check(group.Finish(present({{1,party},{2,otherParty}})).empty(), "split party or solo fallback credited");
+    Check(group.Finish(present({{1,party}})).empty(), "one present party member counted");
+}
 }
 int main(){
-    try{ScopeArchiveAndLateLoot();ConstructionReentry();ResetObserverWins();RecruitGenerationAndStaleDirectory();
+    try{ScopeArchiveAndLateLoot();ConstructionReentry();ResetObserverWins();RecruitGenerationAndStaleDirectory();MissionCompletionParticipants();
         std::cout<<"DUNGEON_UI_RUNTIME_PASSED checks="<<checks<<'\n';return 0;
     }catch(const std::exception& error){std::cerr<<"DUNGEON_UI_RUNTIME_FAILED "<<error.what()<<'\n';return 1;}
 }

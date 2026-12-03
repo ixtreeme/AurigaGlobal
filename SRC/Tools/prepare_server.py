@@ -220,6 +220,10 @@ Az `init-db` kizárólag a csomag saját, új MariaDB-adatkönyvtárát hozza l�
 Az adatbázis alap sémáját, a live skillgörbét és a mozgástáblákat automatikusan
 betölti. Létező adatkönyvtárat nem inicializál újra, Windows-szolgáltatást nem módosít.
 Az `init-db` után illesztett referencia- és játékosadatok szükségesek.
+Meglévő adatbázishoz a friss csomagból futtasd a `python -B manage.py init-mission-db` parancsot,
+miután a szerverfolyamatok leálltak. Ez a kazamataeredmények 001 és 002 migrációját is alkalmazza.
+Külső MariaDB és külön játékbeli felhasználók esetén a `--sql-admin-options <fájl.cnf>`
+kapcsolóval adhatsz meg telepítői MariaDB-kapcsolatot a séma és a jogosultságok frissítéséhez.
 Ha a csomag `db/backup` alatt ellenőrzött mentést is tartalmaz, a `setup-db`
 az inicializálást és az importot egyben végzi el. A `database-check` az SQL-adatok
 készültségét ellenőrzi. Az alap fájlcsomag önmagában nem tartalmaz játékosadatokat.

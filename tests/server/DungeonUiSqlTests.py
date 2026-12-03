@@ -29,7 +29,26 @@ def main():
             db.query(f"INSERT INTO {schema}.dungeon_ui_run VALUES(UNHEX('{4:032x}'),66,UTC_TIMESTAMP(3),UTC_TIMESTAMP(3),1,0,0,1)")
             db.query('ROLLBACK');assert db.query(f'SELECT COUNT(*) FROM {schema}.dungeon_ui_run')==[['3']]
             assert db.query(f'SELECT count FROM {schema}.dungeon_ui_loot')==[['99']]
-            print('DUNGEON_UI_SQL_TESTS=PASS utc_monday_boundaries timezone_independence 64bit_metrics participant_scopes loot_foreign_keys transaction_rollback')
+            migration = REPO/'db/migrations/dungeon/002_dungeon_mission_progress.sql'
+            for _ in range(2):
+                for statement in statements(migration.read_text()):db.query(statement.replace('player.',schema+'.'))
+            members=f'{schema}.dungeon_ui_member'
+            assert db.query(f'SELECT DISTINCT mission_mode,mission_delivered FROM {members}')==[['0','0']]
+            # Old rows default to unclassified. Only a scoped, newly classified
+            # run is consumed; a rolled-back checkpoint must leave it available.
+            scoped=f"run_id=UNHEX('{2:032x}') AND pid=101"
+            db.query(f'UPDATE {members} SET mission_mode=2 WHERE {scoped}')
+            read=(f'SELECT m.pid,m.mission_mode FROM {members} m JOIN {schema}.dungeon_ui_run r ON m.run_id=r.id '
+                  f'WHERE m.pid=101 AND m.mission_mode IN(1,2) AND m.mission_delivered=0 AND r.completed_at>=')
+            assert db.query(read+monday)==[['101','2']]
+            assert not db.query(read+f'DATE_ADD({monday},INTERVAL 1 SECOND)')
+            ack=f'UPDATE {members} SET mission_delivered=1 WHERE {scoped} AND mission_delivered=0'
+            db.query('START TRANSACTION');db.query(ack);db.query('ROLLBACK')
+            assert db.query(read+monday)==[['101','2']]
+            db.query(ack)
+            db.query(f'INSERT INTO {members} SELECT * FROM {members} WHERE {scoped} ON DUPLICATE KEY UPDATE experience=VALUES(experience),yang_delta=VALUES(yang_delta)')
+            assert not db.query(read+monday)
+            print('DUNGEON_UI_SQL_TESTS=PASS utc_monday_boundaries timezone_independence 64bit_metrics participant_scopes loot_foreign_keys transaction_rollback mission_migration replay_fencing')
         finally:db.query('DROP DATABASE '+schema)
     finally:db.close()
 if __name__=='__main__':main()

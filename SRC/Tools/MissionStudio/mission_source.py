@@ -7,12 +7,15 @@ import subprocess
 import tempfile
 from uuid import uuid4
 
+from dungeon_objectives import parse_dungeon_subject
+
 
 # These authoring spellings are used by ParseDefinition. Each event here has a
 # GameServer producer and needs no additional dialogue-choice definitions.
 EVENTS = {
     "mob_killed": ("Szörny legyőzése", "mob."),
     "boss_defeated": ("Főellenség legyőzése", "mob."),
+    "dungeon_completed": ("Kazamata teljesítése", "dungeon."),
     "npc_interacted": ("Beszélgetés NPC-vel", "npc."),
     "item_collected": ("Tárgy gyűjtése", "item."),
     "item_crafted": ("Tárgy készítése", "item."),
@@ -62,6 +65,9 @@ def edit_translation(source, binding, field, value):
 
 
 def objective_subject(event, target):
+    if event == "dungeon_completed":
+        parse_dungeon_subject(target)
+        return target
     prefix = EVENTS[event][1]
     if target == "*":
         return target

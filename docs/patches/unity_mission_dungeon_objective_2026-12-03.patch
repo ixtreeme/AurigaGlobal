@@ -1,0 +1,164 @@
+--- a/Assets/Metin2/Editor/metin2typedmissionvalidator.cs
++++ b/Assets/Metin2/Editor/metin2typedmissionvalidator.cs
+@@ -8,10 +8,64 @@
+ namespace Metin2.Editor {
+  public static class Metin2TypedMissionValidator {
+   private static int checks;private static void Check(bool value,string why){checks++;if(!value)throw new InvalidOperationException("Mission: "+why);}
++  // Substitute the first objective in the archived native packet while preserving all other wire fields.
++  private static byte[] DungeonPacket(byte[] fixture, string subject, byte kind = Codec.DungeonCompleted)
++  {
++   var original = System.Text.Encoding.ASCII.GetBytes("item.6.1.0");
++   int offset = Enumerable.Range(2, fixture.Length - original.Length - 1)
++       .Single(i => fixture.Skip(i).Take(original.Length).SequenceEqual(original));
++   using var stream = new MemoryStream();
++   using var writer = new BinaryWriter(stream);
++   writer.Write(fixture, 0, offset - 2);
++   var replacement = System.Text.Encoding.ASCII.GetBytes(subject);
++   writer.Write((ushort)replacement.Length);
++   writer.Write(replacement);
++   writer.Write((byte)0); // objective
++   writer.Write((byte)1); // active
++   writer.Write(kind);
++   int tail = offset + original.Length + 3;
++   writer.Write(fixture, tail, fixture.Length - tail);
++   stream.Position = 1;
++   writer.Write((uint)stream.Length);
++   return stream.ToArray();
++  }
++  private static void CheckDungeon(byte[] fixture, Metin2TypedMissionWindow journal, Metin2NexoriaHud hud, Metin2GameRuntime runtime)
++  {
++   hud.Bind(null, null, runtime, null, null);
++   foreach (var example in new[] { ("dungeon.216.solo", "Ördög katakombája (szólóban)"),
++                                    ("dungeon.216.group", "Ördög katakombája (csoportban)") })
++   {
++    Check(runtime.DispatchPacket(DungeonPacket(fixture, example.Item1)), "dispatch accepted dungeon objective");
++    Check(journal.Current.Nodes[0].Subject == example.Item1 && journal.GetComponentsInChildren<Text>(true)
++        .Any(t => t.name != "NxMissionProgress" && t.text.Contains(example.Item2)), "journal displays dungeon and mode");
++    Check(hud.GetComponentsInChildren<Text>(true).Single(t => t.name == "NxMissionProgress").text.Contains(example.Item2),
++          "active mission tracker displays dungeon and mode");
++   }
++   foreach (var (subject, generated, expected) in new[] {
++       ("dungeon.66.solo", "Démontorony (szóló)", "Démontorony (szólóban)"),
++       ("dungeon.25.group", "Karácsonyi kazamata (extrém) (csoportos)", "Karácsonyi kazamata (extrém) (csoportban)") })
++   {
++    var node = new Codec.Node { Kind = 0, Event = Codec.DungeonCompleted, Subject = subject, Title = generated };
++    Check(node.ObjectiveTitle == expected, "Studio-generated title shows the requirement once");
++    node.Title = expected;
++    Check(node.ObjectiveTitle == expected, "authored matching requirement shows once");
++    node.Title = "A torony titka";
++    Check(node.ObjectiveTitle == "A torony titka · " + expected, "narrative title retains the dungeon requirement");
++   }
++   foreach (var subject in new[] { "*", "dungeon.0.solo", "dungeon.01.group", "dungeon.10000.solo", "dungeon.216.either" })
++   {
++    bool rejected = false;
++    try { Codec.Read(DungeonPacket(fixture, subject)); } catch (ArgumentException) { rejected = true; }
++    Check(rejected, "refused malformed dungeon subject " + subject);
++   }
++   bool unknown = false;
++   try { Codec.Read(DungeonPacket(fixture, "dungeon.216.solo", 10)); } catch (ArgumentException) { unknown = true; }
++   Check(unknown, "refused unknown mission event");
++  }
+   public static void RunFromCommandLine(){checks=0;string legacyHex=File.ReadAllText("Assets/Metin2/Editor/Fixtures/typed_mission_v1.txt").Trim();var legacy=Codec.Read(Enumerable.Range(0,legacyHex.Length/2).Select(i=>Convert.ToByte(legacyHex.Substring(2*i,2),16)).ToArray());Check(legacy.Missions.Single().GoldReward==75 && legacy.Missions[0].Experience==0,"archived v1 Mission packet remains readable");string hex=File.ReadAllText("Assets/Metin2/Editor/Fixtures/typed_mission_v2.txt").Trim();byte[] b=Enumerable.Range(0,hex.Length/2).Select(i=>Convert.ToByte(hex.Substring(2*i,2),16)).ToArray();var packet=Codec.Read(b);var m=packet.Missions.Single();Check(packet.Nonce==99 && packet.Sequence==4 && m.State==2 && m.Nodes[0].Counter==3,"native progress/reward projection");Check(m.Costs.Single().Count==4 && m.Costs[0].Have==10 && m.Rewards.Single().Count==2 && m.GoldCost==25 && m.GoldReward==75,"typed costs, nonconsuming requirements and rewards");
+    Check(m.Experience==123456 && m.Levels==2 && m.AccountCoins==75 && packet.Level==60 && packet.Experience==900 && packet.AccountCoins==500,"native XP level and shared wallet projection");
+    for(int n=0;n<b.Length;n++){bool refused=false;try{Codec.Read(b.Take(n).ToArray());}catch(ArgumentException){refused=true;}Check(refused,"every truncated envelope rejected");}var joined=new byte[]{237}.Concat(b).Concat(new byte[]{44}).ToArray();for(int split=0;split<=joined.Length;split++){var framer=Metin2PacketFramer.CreateGameCoreFramer();Check(framer.Feed(joined.Take(split).ToArray()).Concat(framer.Feed(joined.Skip(split).ToArray())).Select(p=>p[0]).SequenceEqual(new byte[]{237,202,44}),"every TCP boundary");}
+-   var root=new GameObject("MissionValidation");try{var inventory=root.AddComponent<Metin2TypedInventoryWindow>();inventory.SetVisible(true);var journal=root.AddComponent<Metin2TypedMissionWindow>();journal.Inventory=inventory.State;journal.SelectedNpc=()=>123;inventory.MissionJournalOpenRequested+=journal.Open;Codec.Request request=null;journal.Requested+=q=>request=q;var hud=root.AddComponent<Metin2NexoriaHud>();hud.MissionRequested=journal.Open;hud.SetVisible(true);root.GetComponentsInChildren<Button>(true).Single(x=>x.name=="NxMission").onClick.Invoke();Check(request.Action==1 && request.Npc==123 && journal.Pending,"real inventory opens Mission journal");var runtime=root.AddComponent<Metin2GameRuntime>();runtime.TypedMissionReceived+=journal.Apply;Check(runtime.DispatchPacket(b) && journal.Visible && !journal.Pending,"runtime initializes journal");root.GetComponentsInChildren<Dropdown>(true).Single(d=>d.name=="MissionCommands").value=2;journal.Prepare();Check(journal.Prepared.Action==3 && journal.Prepared.Mission==m.Code && journal.Prepared.Sequence==5,"prepared claim contains only the authored mission identity");Check(root.GetComponentsInChildren<Text>(true).Any(t=>t.text.Contains("XP-jutalom: 123") && t.text.Contains("Közvetlen szintjutalom: +2") && t.text.Contains("75 DC")),"actual journal shows every progression reward before confirm");var snapshot=inventory.State.Snapshot;journal.Confirm();Check(request.Action==3 && request.Nonce==99 && journal.Pending && ReferenceEquals(snapshot,inventory.State.Snapshot),"confirmation never predicts item or mission completion");var wire=Codec.Write(request,0xA9);Check(wire.Length==217 && wire[0]==202 && wire[1]==3 && wire[2]==123 && wire[216]==0xA9,"native 216-byte request plus sequence");journal.Apply(packet);journal.ClearSessionState();Check(!journal.Visible && journal.Prepared==null,"logout clears progress and any prepared action");packet.Missions=Array.Empty<Codec.Mission>();journal.Apply(packet);journal.Refresh();Check(journal.Current==null,"empty catalog safe");packet.Nonce=0;packet.Result=Codec.Status.Failed;journal.Apply(packet);journal.Close();Check(!journal.Visible,"disabled Mission package can close locally without a nonce");
++   var root=new GameObject("MissionValidation");try{var inventory=root.AddComponent<Metin2TypedInventoryWindow>();inventory.SetVisible(true);var journal=root.AddComponent<Metin2TypedMissionWindow>();journal.Inventory=inventory.State;journal.SelectedNpc=()=>123;inventory.MissionJournalOpenRequested+=journal.Open;Codec.Request request=null;journal.Requested+=q=>request=q;var hud=root.AddComponent<Metin2NexoriaHud>();hud.MissionRequested=journal.Open;hud.SetVisible(true);root.GetComponentsInChildren<Button>(true).Single(x=>x.name=="NxMission").onClick.Invoke();Check(request.Action==1 && request.Npc==123 && journal.Pending,"real inventory opens Mission journal");var runtime=root.AddComponent<Metin2GameRuntime>();runtime.TypedMissionReceived+=journal.Apply;Check(runtime.DispatchPacket(b) && journal.Visible && !journal.Pending,"runtime initializes journal");root.GetComponentsInChildren<Dropdown>(true).Single(d=>d.name=="MissionCommands").value=2;journal.Prepare();Check(journal.Prepared.Action==3 && journal.Prepared.Mission==m.Code && journal.Prepared.Sequence==5,"prepared claim contains only the authored mission identity");Check(root.GetComponentsInChildren<Text>(true).Any(t=>t.text.Contains("XP-jutalom: 123") && t.text.Contains("Közvetlen szintjutalom: +2") && t.text.Contains("75 DC")),"actual journal shows every progression reward before confirm");var snapshot=inventory.State.Snapshot;journal.Confirm();Check(request.Action==3 && request.Nonce==99 && journal.Pending && ReferenceEquals(snapshot,inventory.State.Snapshot),"confirmation never predicts item or mission completion");var wire=Codec.Write(request,0xA9);Check(wire.Length==217 && wire[0]==202 && wire[1]==3 && wire[2]==123 && wire[216]==0xA9,"native 216-byte request plus sequence");CheckDungeon(b,journal,hud,runtime);journal.Apply(packet);journal.ClearSessionState();Check(!journal.Visible && journal.Prepared==null,"logout clears progress and any prepared action");packet.Missions=Array.Empty<Codec.Mission>();journal.Apply(packet);journal.Refresh();Check(journal.Current==null,"empty catalog safe");packet.Nonce=0;packet.Result=Codec.Status.Failed;journal.Apply(packet);journal.Close();Check(!journal.Visible,"disabled Mission package can close locally without a nonce");
+    }finally{UnityEngine.Object.DestroyImmediate(root);}Debug.Log("METIN2_TYPED_MISSION_OFFLINE=SUCCESS checks="+checks);
+   }
+  }
+--- a/Assets/Metin2/Runtime/Network/Metin2NexoriaDungeonWindow.cs
++++ b/Assets/Metin2/Runtime/Network/Metin2NexoriaDungeonWindow.cs
+@@ -98,13 +98,14 @@
+         }
+         private static string Number(ulong n)=>n.ToString("N0",CultureInfo.GetCultureInfo("hu-HU"));
+         private static string TimeText(ulong seconds)=>seconds==0?"—":seconds>=3600?$"{seconds/3600}:{seconds/60%60:00}:{seconds%60:00}":$"{seconds/60}:{seconds%60:00}";
+-        public static string MapName(int map)
+-        {
+-            string known=map switch {367=>"Majomtorony",355=>"Ork erőd",66=>"Démontorony",352=>"Nemere őrtornya",27=>"Nyálkakazamata",369=>"Triton temploma",208=>"Sárkány barlang",357=>"Piramis",373=>"Rémálom kazamata",216=>"Ördög katakombája",18=>"Bagolykazamata",217=>"Pókbarlang",218=>"Rúna kazamata",351=>"Razador erődje",210=>"Elvarázsolt erdő",209=>"Ochao temploma",212=>"Meley fészke",161=>"Véres katedrális",179=>"Fagyos kazamata",_=>null};
++        public static string MapName(int map) => MapName(map, "Bejárati térség");
++        public static string MapName(int map, string fallback)
++        {
++            string known=map switch {25=>"Karácsonyi kazamata (extrém)",26=>"Karácsonyi kazamata (közepes)",67=>"Víz alatti kazamata",366=>"Húsvéti kazamata",377=>"Valentin-napi kazamata",380=>"Elveszett kastély",367=>"Majomtorony",355=>"Ork erőd",66=>"Démontorony",352=>"Nemere őrtornya",27=>"Nyálkakazamata",369=>"Triton temploma",208=>"Sárkány barlang",357=>"Piramis",373=>"Rémálom kazamata",216=>"Ördög katakombája",18=>"Bagolykazamata",217=>"Pókbarlang",218=>"Rúna kazamata",351=>"Razador erődje",210=>"Elvarázsolt erdő",209=>"Ochao temploma",212=>"Meley fészke",161=>"Véres katedrális",179=>"Fagyos kazamata",_=>null};
+             if(known!=null)return known;
+             if(map==367)map=362;
+             string value=Metin2Language.Get("MAP_NAME_"+map);
+-            if(value=="MAP_NAME_"+map||string.IsNullOrWhiteSpace(value))return "Bejárati térség";
++            if(value=="MAP_NAME_"+map||string.IsNullOrWhiteSpace(value))return fallback;
+             return value;
+         }
+         private Text Label(Transform parent,string value,float x,float y,float w,float h,int size=20,Color? color=null,TextAnchor alignment=TextAnchor.MiddleLeft,string name="DungeonText")
+--- a/Assets/Metin2/Runtime/Network/Metin2NexoriaHud.cs
++++ b/Assets/Metin2/Runtime/Network/Metin2NexoriaHud.cs
+@@ -301,7 +301,7 @@
+         {
+             missionSnapshot = packet;
+             if (quests == null) return;
+-            var active = packet.Missions.Where(m => m.State is 1 or 2).Take(3).Select(m => m.Title + "\n" + string.Join(" · ", m.Nodes.Where(n => n.State == 1).Select(n => n.Kind == 0 ? $"{n.Title}: {n.Counter}/{n.Goal}" : n.Title)));
++            var active = packet.Missions.Where(m => m.State is 1 or 2).Take(3).Select(m => m.Title + "\n" + string.Join(" · ", m.Nodes.Where(n => n.State == 1).Select(n => n.Kind == 0 ? $"{n.ObjectiveTitle}: {n.Counter}/{n.Goal}" : n.Title)));
+             quests.text = "Küldetések\n" + string.Join("\n", active);
+         }
+         private void Clear() { missionSnapshot = null; SetVisible(false); if (quests != null) quests.text = "Küldetések"; }
+--- a/Assets/Metin2/Runtime/Network/metin2typedmissioncodec.cs
++++ b/Assets/Metin2/Runtime/Network/metin2typedmissioncodec.cs
+@@ -39,9 +39,41 @@
+    public string Answer(string token) => answers.TryGetValue(token, out var id) ? Resolve(id) : token;
+   }
+
++  public const byte DungeonCompleted = 9;
++  private static bool TryDungeonObjective(string subject, out int map, out bool group)
++  {
++   const string prefix = "dungeon.";
++   map = 0;
++   group = false;
++   if (subject == null || !subject.StartsWith(prefix, StringComparison.Ordinal)) return false;
++   int end = subject.IndexOf('.', prefix.Length);
++   if (end <= prefix.Length || end > prefix.Length + 4 || subject[prefix.Length] == '0') return false;
++   for (int i = prefix.Length; i < end; i++)
++   {
++    char digit = subject[i];
++    if (digit < '0' || digit > '9') return false;
++    map = map * 10 + digit - '0';
++   }
++   string mode = subject.Substring(end + 1);
++   group = mode == "group";
++   return group || mode == "solo";
++  }
+   public sealed class Node {
+    private readonly Caption caption = new();
+    public string Title { get => caption.Text; set => caption.Read(value); }
++   public string ObjectiveTitle
++   {
++    get
++    {
++     if (Kind != 0 || Event != DungeonCompleted || !TryDungeonObjective(Subject, out var map, out var group)) return Title;
++     string name = Metin2NexoriaDungeonWindow.MapName(map, "Kazamata #" + map);
++     string requirement = name + (group ? " (csoportban)" : " (szólóban)");
++     string title = Title;
++     string studioTitle = name + (group ? " (csoportos)" : " (szóló)");
++     return string.IsNullOrEmpty(title) || title == name || title == studioTitle || title == requirement
++         ? requirement : title + " · " + requirement;
++    }
++   }
+    public string ChoiceLabel(string token) => caption.Answer(token);
+    public string Id,Subject;public byte Kind,State,Event;public ulong Counter,Goal;public long Deadline;public string[] Choices;}
+   public sealed class Mission {
+@@ -55,7 +87,7 @@
+   public static Packet Read(byte[] b){if(b==null || b.Length<MinimumSize || b.Length>16*1024*1024)throw new ArgumentException("Mission envelope");try{using var s=new MemoryStream(b,false);using var r=new BinaryReader(s,new UTF8Encoding(false,true));if(r.ReadByte()!=Header || r.ReadUInt32()!=b.Length)throw new ArgumentException("Mission envelope");byte version=r.ReadByte();if(version is not (1 or 2))throw new ArgumentException("Mission version");var p=new Packet{Result=(Status)r.ReadByte(),Nonce=r.ReadUInt64(),Sequence=r.ReadUInt64(),Npc=r.ReadUInt32()};if(p.Result>Status.Loading)throw new ArgumentException("Mission status");
+     string Text(int limit){int n=r.ReadUInt16();if(n>limit || n>s.Length-s.Position)throw new ArgumentException("Mission text");return new UTF8Encoding(false,true).GetString(r.ReadBytes(n));}
+     string Key(){string k=Text(96);if(!Identifier(k))throw new ArgumentException("Mission key");return k;}
+-    if(version>=2){p.Level=r.ReadUInt16();p.Experience=r.ReadUInt32();p.AccountCoins=r.ReadUInt64();if(p.Level>255 || p.AccountCoins>long.MaxValue)throw new ArgumentException("Mission progression/wallet");}int n=r.ReadUInt16();if(n>32)throw new ArgumentException("Mission count");p.Missions=new Mission[n];var codes=new HashSet<string>();for(int i=0;i<n;i++){var m=new Mission{Code=Key(),Version=r.ReadUInt32(),Title=Text(4096),Summary=Text(4096),NpcRace=r.ReadUInt32(),MinimumLevel=r.ReadUInt16(),State=r.ReadByte(),Instance=r.ReadUInt64()};byte repeat=r.ReadByte();m.Repeatable=repeat==1;if(!codes.Add(m.Code) || m.Version==0 || m.NpcRace==0 || m.MinimumLevel>255 || m.State>5 || repeat>1 || m.State!=0 && m.Instance==0)throw new ArgumentException("Mission identity/state");int nodes=r.ReadUInt16();if(nodes>512)throw new ArgumentException("Mission nodes");m.Nodes=new Node[nodes];var nodeIds=new HashSet<string>();for(int j=0;j<nodes;j++){var node=new Node{Id=Key(),Title=Text(4096),Subject=Text(96),Kind=r.ReadByte(),State=r.ReadByte(),Event=r.ReadByte(),Counter=r.ReadUInt64(),Goal=r.ReadUInt64(),Deadline=r.ReadInt64()};int choices=r.ReadByte();if(!nodeIds.Add(node.Id) || node.Kind>10 || node.State>4 || node.Event>8 || node.Counter>1000000000 || node.Goal>1000000000 || node.Deadline<0 || choices>32)throw new ArgumentException("Mission node");node.Choices=new string[choices];var values=new HashSet<string>();for(int k=0;k<choices;k++){node.Choices[k]=Key();if(!values.Add(node.Choices[k]))throw new ArgumentException("Mission choice");}m.Nodes[j]=node;}
++    if(version>=2){p.Level=r.ReadUInt16();p.Experience=r.ReadUInt32();p.AccountCoins=r.ReadUInt64();if(p.Level>255 || p.AccountCoins>long.MaxValue)throw new ArgumentException("Mission progression/wallet");}int n=r.ReadUInt16();if(n>32)throw new ArgumentException("Mission count");p.Missions=new Mission[n];var codes=new HashSet<string>();for(int i=0;i<n;i++){var m=new Mission{Code=Key(),Version=r.ReadUInt32(),Title=Text(4096),Summary=Text(4096),NpcRace=r.ReadUInt32(),MinimumLevel=r.ReadUInt16(),State=r.ReadByte(),Instance=r.ReadUInt64()};byte repeat=r.ReadByte();m.Repeatable=repeat==1;if(!codes.Add(m.Code) || m.Version==0 || m.NpcRace==0 || m.MinimumLevel>255 || m.State>5 || repeat>1 || m.State!=0 && m.Instance==0)throw new ArgumentException("Mission identity/state");int nodes=r.ReadUInt16();if(nodes>512)throw new ArgumentException("Mission nodes");m.Nodes=new Node[nodes];var nodeIds=new HashSet<string>();for(int j=0;j<nodes;j++){var node=new Node{Id=Key(),Title=Text(4096),Subject=Text(96),Kind=r.ReadByte(),State=r.ReadByte(),Event=r.ReadByte(),Counter=r.ReadUInt64(),Goal=r.ReadUInt64(),Deadline=r.ReadInt64()};int choices=r.ReadByte();if(!nodeIds.Add(node.Id) || node.Kind>10 || node.State>4 || node.Event>DungeonCompleted || (node.Event==DungeonCompleted && (node.Kind!=0 || !TryDungeonObjective(node.Subject,out _,out _))) || node.Counter>1000000000 || node.Goal>1000000000 || node.Deadline<0 || choices>32)throw new ArgumentException("Mission node");node.Choices=new string[choices];var values=new HashSet<string>();for(int k=0;k<choices;k++){node.Choices[k]=Key();if(!values.Add(node.Choices[k]))throw new ArgumentException("Mission choice");}m.Nodes[j]=node;}
+      Amount[] Amounts(){int count=r.ReadByte();if(count>16)throw new ArgumentException("Mission amounts");var a=new Amount[count];var unique=new HashSet<string>();for(int j=0;j<count;j++){ushort category=r.ReadUInt16();uint local=r.ReadUInt32();a[j]=new Amount{Key=new Metin2TypedInventoryCodec.ItemKey(category,local),Level=r.ReadUInt16(),Count=r.ReadUInt32(),Have=r.ReadUInt64()};if(category==0 || local==0 || a[j].Level>255 || a[j].Count==0 || a[j].Count>50000 || !unique.Add(category+":"+local+":"+a[j].Level))throw new ArgumentException("Mission amount");}return a;}
+      m.Requirements=Amounts();m.Costs=Amounts();m.Rewards=Amounts();m.GoldCost=r.ReadUInt64();m.GoldReward=r.ReadUInt64();if(version>=2){m.Experience=r.ReadUInt64();m.Levels=r.ReadUInt16();m.AccountCoins=r.ReadUInt64();if(m.Experience>long.MaxValue || m.Levels>254 || m.AccountCoins>long.MaxValue)throw new ArgumentException("Mission reward progression/wallet");}if(m.GoldCost>long.MaxValue || m.GoldReward>long.MaxValue)throw new ArgumentException("Mission currency");p.Missions[i]=m;
+     }uint length=r.ReadUInt32();if(length>s.Length-s.Position)throw new ArgumentException("Mission details size");p.Details=Metin2TypedItemDetails.Read(r.ReadBytes((int)length));foreach(var m in p.Missions)foreach(var a in m.Requirements.Concat(m.Costs).Concat(m.Rewards))if(!p.Details.Definitions.ContainsKey(a.Key))throw new ArgumentException("Missing Mission item definition");p.Message=Text(512);if(s.Position!=s.Length)throw new ArgumentException("Mission trailing bytes");return p;
+--- a/Assets/Metin2/Runtime/Network/metin2typedmissionwindow.cs
++++ b/Assets/Metin2/Runtime/Network/metin2typedmissionwindow.cs
+@@ -44,7 +44,7 @@
+    changing = false;
+   }
+   public void Refresh(){if(!Visible)return;var m=Current;var text=new StringBuilder();changing=true;int old=choices.value;choices.ClearOptions();var values=m?.Nodes.SelectMany(n=>n.Choices.Select(n.ChoiceLabel)).ToArray()??Array.Empty<string>();choices.AddOptions(values.ToList());choices.SetValueWithoutNotify(Math.Max(0,Math.Min(old,values.Length-1)));changing=false;
+-   if(m!=null){text.AppendLine($"Karakter: {Snapshot.Level}. szint; XP: {Snapshot.Experience:N0}; fiókpénztárca: {Snapshot.AccountCoins:N0} DC.").AppendLine().AppendLine(m.Title).AppendLine(m.Summary).AppendLine().AppendLine(State(m.State));foreach(var n in m.Nodes){if(n.Kind==0)text.AppendLine(n.Title+": "+n.Counter+" / "+n.Goal+(n.State==4?" · megszakítva":""));else if(n.Kind==6)text.AppendLine(n.Title+": "+(n.State==1?"Átvehető jutalom":"Teljesítve"));else if(n.Kind==5)text.AppendLine(n.Title+": "+TimerText(n));}
++   if(m!=null){text.AppendLine($"Karakter: {Snapshot.Level}. szint; XP: {Snapshot.Experience:N0}; fiókpénztárca: {Snapshot.AccountCoins:N0} DC.").AppendLine().AppendLine(m.Title).AppendLine(m.Summary).AppendLine().AppendLine(State(m.State));foreach(var n in m.Nodes){if(n.Kind==0)text.AppendLine(n.ObjectiveTitle+": "+n.Counter+" / "+n.Goal+(n.State==4?" · megszakítva":""));else if(n.Kind==6)text.AppendLine(n.Title+": "+(n.State==1?"Átvehető jutalom":"Teljesítve"));else if(n.Kind==5)text.AppendLine(n.Title+": "+TimerText(n));}
+     void Amounts(string label,Codec.Amount[] entries,bool have){if(entries.Length==0)return;text.AppendLine().AppendLine(label);foreach(var a in entries){string name=Snapshot.Details.Definitions.TryGetValue(a.Key,out var d)?d.Code:a.Key.ToString();text.AppendLine(name+" +"+a.Level+" ×"+a.Count+(have?" (használható: "+a.Have+")":""));}}
+     Amounts("Megőrzendő feltételek:",m.Requirements,true);Amounts("Leadandó tárgyak:",m.Costs,true);Amounts("Kapott tárgyak:",m.Rewards,false);if(m.GoldCost>0 || m.GoldReward>0)text.AppendLine($"\nYang-költség: {m.GoldCost:N0}; jutalom: {m.GoldReward:N0}.");if(m.Experience>0)text.AppendLine($"XP-jutalom: {m.Experience:N0}.");if(m.Levels>0)text.AppendLine($"Közvetlen szintjutalom: +{m.Levels} (utána jár az XP-jutalom).");if(m.AccountCoins>0)text.AppendLine($"Fiókpénztárca-jutalom: {m.AccountCoins:N0} DC.");text.AppendLine("\nIndításhoz, beszélgetéshez és átvételhez jelöld ki a küldetés NPC-jét. A jutalom és a leadás együtt kerül mentésre.");}
+    else text.Append("Ebben a csomagban nincs elérhető küldetés.");if(Prepared!=null)text.AppendLine("\nMegerősítésre vár: "+commands.options[commands.value].text);summary.text=text.ToString();missions.interactable=commands.interactable=choices.interactable=refresh.interactable=close.interactable=!Pending;bool allowed=m!=null && (Command==2?m.State==0 || m.State==4 || m.State==5 || m.State==3 && m.Repeatable:Command==3?m.State==2:Command==5?m.State is 1 or 2:Command==7?values.Length>0:m.State==1);prepare.interactable=!Pending && allowed;confirm.interactable=!Pending && Prepared!=null;}

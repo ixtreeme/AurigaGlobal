@@ -149,6 +149,7 @@ void Place(entt::entity player, int targetMap, std::function<bool()> place, std:
             g_registry.remove<ecs::PendingDungeonAdmission>(player);
             if (paid && placed && ecs::MapWorld::instance().MapRuntime().Valid(target) && P::GetMapIndex(player) == targetMap) {
                 AurigaMissionPass::Events::Enter(player, target, targetMap);
+                DungeonUi::Events::Arrive(player, target);
                 if (P::GetDesc(player) == desc && !desc->IsPhase(PHASE_CLOSE) &&
                     ecs::MapWorld::instance().MapRuntime().Valid(target) && P::GetMapIndex(player) == targetMap)
                     entered();
