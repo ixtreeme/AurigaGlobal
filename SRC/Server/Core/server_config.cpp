@@ -16,6 +16,8 @@
 namespace auriga::config {
 namespace {
 using Json = nlohmann::json;
+std::filesystem::path runtimeRoot = std::filesystem::current_path();
+std::string runtimeInstance = "server";
 void Need(bool condition, const std::string& message) { if (!condition) throw std::runtime_error(message); }
 void Object(const Json& value, const char* field) { Need(value.is_object(), std::string(field) + " must be an object"); }
 Json Merge(Json base, const Json& overlay) {
@@ -249,7 +251,7 @@ bool Resolve(const Json& document, const std::filesystem::path& source, Role rol
         selected.instance = role == Role::Game ? instance : RoleName(role);
         selected.values = Effective(document, role, selected.instance);
         const auto base = selected.source.parent_path();
-        selected.workingDirectory = std::filesystem::path(String(selected.values, "working_directory", "run/" + selected.instance));
+        selected.workingDirectory = std::filesystem::path(String(selected.values, "working_directory", "."));
         if (selected.workingDirectory.is_relative()) selected.workingDirectory = base / selected.workingDirectory;
         selected.workingDirectory = selected.workingDirectory.lexically_normal();
         if (role == Role::Login) { Path(selected.values["tls"], "cert_file", base); Path(selected.values["tls"], "key_file", base); }
@@ -291,15 +293,39 @@ bool Load(const StartupOptions& options, Role role, Section& out, std::string& e
 }
 bool EnterWorkingDirectory(const Section& section, std::string& error) {
     std::error_code ec;
+    runtimeRoot = section.source.parent_path();
+    runtimeInstance = section.instance;
+    for (const auto& directory : {LogPath("syslog").parent_path(), ControlPath("stop").parent_path(), GuildDirectory()}) {
+        std::filesystem::create_directories(directory, ec);
+        if (ec) { error = "cannot create shared runtime storage"; return false; }
+    }
     std::filesystem::create_directories(section.workingDirectory, ec);
     if (!ec) std::filesystem::current_path(section.workingDirectory, ec);
     if (ec) { error = "cannot create or enter configured working_directory"; return false; }
     return true;
 }
+const std::string& InstanceName() { return runtimeInstance; }
+std::filesystem::path LogPath(const std::string& kind) { return runtimeRoot / "logs" / (runtimeInstance + "." + kind + ".log"); }
+std::filesystem::path ControlPath(const std::string& kind) { return runtimeRoot / "run/control" / (runtimeInstance + "." + kind); }
+std::filesystem::path GuildDirectory() { return runtimeRoot / "data/guild"; }
+bool MarkGameReady() {
+    const char* token = std::getenv("AURIGA_SHUTDOWN_TOKEN");
+    if (!token || !*token) return true;
+    std::ofstream output(ControlPath("ready"), std::ios::trunc);
+#ifdef _WIN32
+    output << _getpid();
+#else
+    output << getpid();
+#endif
+    output << ' ' << token;
+    output.close();
+    return bool(output);
+}
 bool ShutdownRequested() {
     const char* token = std::getenv("AURIGA_SHUTDOWN_TOKEN");
     if (!token || !*token) return false;
-    std::ifstream input(".auriga-stop");
+    const auto request = ControlPath("stop");
+    std::ifstream input(request);
     long long pid = 0;
     std::string supplied;
     if (!(input >> pid >> supplied) || supplied != token) return false;
@@ -310,7 +336,7 @@ bool ShutdownRequested() {
 #endif
     input.close();
     std::error_code ignored;
-    std::filesystem::remove(".auriga-stop", ignored);
+    std::filesystem::remove(request, ignored);
     return true;
 }
 }

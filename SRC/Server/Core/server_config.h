@@ -23,6 +23,12 @@ bool Load(const StartupOptions& options, Role role, Section& out, std::string& e
 bool Resolve(const nlohmann::json& document, const std::filesystem::path& source,
              Role role, const std::string& instance, Section& out, std::string& error);
 bool EnterWorkingDirectory(const Section& section, std::string& error);
+// Package-wide storage; only filenames carry the process identity.
+const std::string& InstanceName();
+std::filesystem::path LogPath(const std::string& kind);
+std::filesystem::path ControlPath(const std::string& kind);
+std::filesystem::path GuildDirectory();
+bool MarkGameReady();
 // Managed processes accept a local PID/token-matched graceful shutdown request.
 bool ShutdownRequested();
 const char* RoleName(Role role);

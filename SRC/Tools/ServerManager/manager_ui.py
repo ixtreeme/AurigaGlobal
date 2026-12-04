@@ -1,7 +1,7 @@
 """Shared visual language for the native server manager."""
 from PySide6.QtCore import QPointF, QRectF, QSize, Qt
 from PySide6.QtGui import QColor, QFont, QIcon, QPainter, QPen, QPixmap, QPolygonF
-from PySide6.QtWidgets import QCheckBox, QLabel, QMessageBox, QStyle, QStyleOptionButton, QStyledItemDelegate, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QSizePolicy, QCheckBox, QLabel, QMessageBox, QStyle, QStyleOptionButton, QStyledItemDelegate, QVBoxLayout, QWidget
 
 
 # Accent, panel, border and selected-surface colors share readable light text.
@@ -20,7 +20,7 @@ ACCENT_ROLE = int(Qt.ItemDataRole.UserRole) + 2
 
 
 STYLE = '''
-QWidget { background: #0c1423; color: #ecf2fc; font-family: "Segoe UI"; font-size: 13px; }
+QWidget { background: #0c1423; color: #ecf2fc; font-family: "Segoe UI"; font-size: 12px; font-weight: 400; }
 QMainWindow, QStackedWidget, QScrollArea { background: #0c1423; }
 QLabel, QCheckBox, QWidget#Transparent { background: transparent; }
 QLabel#Title { font-size: 25px; font-weight: 650; }
@@ -197,9 +197,9 @@ class ChannelBox(QCheckBox):
             painter.setRenderHint(QPainter.RenderHint.Antialiasing)
             painter.setPen(QPen(QColor('#ffffff' if self.isEnabled() else '#99a6bb'), 1.8,
                                 Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin))
-            painter.drawPolyline(QPolygonF([QPointF(rect.x() + 4, rect.y() + 8),
-                                            QPointF(rect.x() + 7, rect.y() + 11),
-                                            QPointF(rect.x() + 13, rect.y() + 5)]))
+            painter.drawPolyline(QPolygonF([QPointF(rect.x() + rect.width() * .22, rect.y() + rect.height() * .52),
+                                            QPointF(rect.x() + rect.width() * .43, rect.y() + rect.height() * .74),
+                                            QPointF(rect.x() + rect.width() * .82, rect.y() + rect.height() * .28)]))
             painter.end()
 
 
@@ -219,7 +219,7 @@ def line_icon(name, color='#aab8ce'):
     painter = QPainter(pixmap)
     painter.setRenderHint(QPainter.RenderHint.Antialiasing)
     painter.scale(2, 2)
-    painter.setPen(QPen(QColor(color), 1.5, Qt.PenStyle.SolidLine,
+    painter.setPen(QPen(QColor(color), 1.2, Qt.PenStyle.SolidLine,
                         Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin))
     paths = {
         'overview': [[(3, 3), (8, 3), (8, 8), (3, 8), (3, 3)], [(12, 3), (17, 3), (17, 8), (12, 8), (12, 3)],
@@ -249,38 +249,38 @@ def line_icon(name, color='#aab8ce'):
 
 class NavigationDelegate(QStyledItemDelegate):
     def sizeHint(self, option, index):
-        return QSize(190, 34 if index.data(Qt.ItemDataRole.UserRole + 1) == 'section' else 46)
+        return QSize(170, 24 if index.data(Qt.ItemDataRole.UserRole + 1) == 'section' else 32)
 
     def paint(self, painter, option, index):
         painter.save()
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-        rect = QRectF(option.rect).adjusted(0, 4, -1, -4)
+        rect = QRectF(option.rect).adjusted(0, 1, -1, -1)
         color, surface, border, selected_surface = ACCENTS.get(index.data(ACCENT_ROLE), ACCENTS['blue'])
         if index.data(Qt.ItemDataRole.UserRole + 1) == 'section':
-            painter.setPen(QColor(color))
+            painter.setPen(QColor('#7e9bae'))
             font = QFont(option.font)
             font.setPixelSize(10)
-            font.setWeight(QFont.Weight.DemiBold)
+            font.setWeight(QFont.Weight.Medium)
             painter.setFont(font)
             painter.drawText(rect.adjusted(12, 0, -5, 0), Qt.AlignmentFlag.AlignVCenter,
                              index.data(Qt.ItemDataRole.DisplayRole))
             painter.restore()
             return
         selected = bool(option.state & QStyle.StateFlag.State_Selected)
-        painter.setPen(QPen(QColor(color if selected else border), 1))
-        painter.setBrush(QColor(selected_surface if selected else surface))
-        painter.drawRoundedRect(rect, 7, 7)
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setBrush(QColor('#173b50' if selected else '#12293b' if option.state & QStyle.StateFlag.State_MouseOver else '#0d1b2b'))
+        painter.drawRoundedRect(rect, 3, 3)
         if selected:
             painter.setPen(Qt.PenStyle.NoPen)
             painter.setBrush(QColor(color))
-            painter.drawRoundedRect(QRectF(rect.x() + 1, rect.y() + 8, 3, rect.height() - 16), 1.5, 1.5)
+            painter.drawRoundedRect(QRectF(rect.x() + 1, rect.y() + 5, 2, rect.height() - 10), 1.5, 1.5)
         icon = index.data(Qt.ItemDataRole.DecorationRole)
         if icon:
-            icon.paint(painter, int(rect.x() + 12), int(rect.center().y() - 9), 18, 18)
+            icon.paint(painter, int(rect.x() + 9), int(rect.center().y() - 8), 16, 16)
         painter.setFont(option.font)
         painter.setPen(QColor('#ffffff' if selected else '#c1cee1'))
-        painter.drawText(rect.adjusted(42, 0, -5, 0), Qt.AlignmentFlag.AlignVCenter,
-                         index.data(Qt.ItemDataRole.DisplayRole))
+        painter.drawText(rect.adjusted(32, 0, -5, 0), Qt.AlignmentFlag.AlignVCenter,
+                         option.fontMetrics.elidedText(str(index.data(Qt.ItemDataRole.DisplayRole)), Qt.TextElideMode.ElideRight, max(0, int(rect.width()) - 37)))
         painter.restore()
 
 
@@ -290,21 +290,26 @@ def card_layout(parent=None, accent_name=None):
     if accent_name:
         card.setProperty('accent', accent_name)
     layout = QVBoxLayout(card)
-    layout.setContentsMargins(18, 12, 18, 12)
-    layout.setSpacing(10)
+    layout.setContentsMargins(12, 8, 12, 8)
+    layout.setSpacing(6)
     return card, layout
 
 
 def metric_card(caption, initial, description, accent_name='blue'):
     card, layout = card_layout(accent_name=accent_name)
+    card.setObjectName('MetricCard')
+    layout.setContentsMargins(12, 7, 12, 7)
+    layout.setSpacing(2)
     title = QLabel(caption)
     title.setObjectName('Eyebrow')
     value = QLabel(initial)
     value.setObjectName('Metric')
-    value.setWordWrap(True)
+    value.setWordWrap(False)
+    value.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
     hint = QLabel(description)
     hint.setObjectName('Subtle')
-    hint.setWordWrap(True)
+    hint.setWordWrap(False)
+    hint.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
     layout.addWidget(title)
     layout.addWidget(value, 1)
     layout.addWidget(hint)

@@ -1,5 +1,6 @@
 #include "stdafx.h"
 #include "ItemCatalogRuntime.hpp"
+#include <Core/server_config.h>
 #include "../core/GameConfig.h"
 
 #include "CatalogSqlReader.hpp"
@@ -35,7 +36,7 @@ void WriteDropStatus()
     const int pid=getpid();
 #endif
     using Json=nlohmann::json;namespace fs=std::filesystem;
-    const auto file=fs::current_path()/".auriga-drops-status.json";
+    const auto file=auriga::config::ControlPath("drops-status.json");
     auto temporary=file;temporary+=".new-"+std::to_string(pid);
     if(fs::is_symlink(file) || fs::is_symlink(temporary))throw std::runtime_error("linked drop status file");
     Json value{{"protocol",1},{"pid",pid},{"instance",dropInstance},{"token_hash",dropTokenHash},

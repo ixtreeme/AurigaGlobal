@@ -69,7 +69,7 @@ class CrashPage(QWidget):
         self.core_choice.currentIndexChanged.connect(self.select_core)
         lower_layout.addWidget(self.core_choice)
         form = QFormLayout()
-        self.core_path = QLineEdit();self.core_path.setPlaceholderText('run/ch1-core1/GameServer.core vagy teljes célgépi útvonal')
+        self.core_path = QLineEdit();self.core_path.setPlaceholderText('run/crashes/.../GameServer.core vagy teljes célgépi útvonal')
         self.binary_path = QLineEdit();self.binary_path.setPlaceholderText('Az összeomláskor használt program; archivált bináris ajánlott')
         for label, edit in (('Core fájl',self.core_path),('Program / bináris',self.binary_path)):
             row=QHBoxLayout();row.addWidget(edit,1)
@@ -195,8 +195,9 @@ class CrashPage(QWidget):
         instances=dict(config.get('game_servers',{}))
         instances.update({name:config[name] for name in ('database','login') if name in config})
         for name,section in instances.items():
-            directory=PurePosixPath(section.get('working_directory','run/'+name).replace('\\','/'))
-            if path.parent==directory:return name
+            if path.parent == PurePosixPath('logs') and path.name.startswith(name + '.'): return name
+            directory=PurePosixPath(section.get('working_directory','.').replace('\\','/'))
+            if directory != PurePosixPath('.') and path.parent==directory:return name
         return '—'
 
     def event_report(self,event):

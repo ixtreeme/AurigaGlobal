@@ -4,6 +4,7 @@
 #include "../core/config.h"
 #include "../entity/char.h" // EPointTypes: POINT_HP, POINT_SP
 #include "BenchmarkSession.hpp"
+#include <Core/server_config.h>
 #include "CrowdMetrics.hpp"
 
 #include "../ecs/systems/PlayerRuntimeSystem.hpp"
@@ -159,9 +160,9 @@ bool Start(entt::entity gm, int tier, std::string_view weaponType, std::string& 
     }
     if (!HasTypedEquipment(gm)) { message = "Typed equipment is still loading."; return false; }
     std::error_code ec;
-    std::filesystem::create_directories("benchmark_logs", ec);
+    std::filesystem::create_directories(auriga::config::LogPath("benchmark").parent_path(), ec);
     if (ec) {
-        message = "Cannot create benchmark_logs directory: " + ec.message(); return false;
+        message = "Cannot create logs directory: " + ec.message(); return false;
     }
     auto session = std::make_unique<Session>();
     {
@@ -172,8 +173,7 @@ bool Start(entt::entity gm, int tier, std::string_view weaponType, std::string& 
     session->tier = tier;
     session->mapIndex = ecs::PlayerRuntime::GetMapIndex(gm);
     session->weaponType.assign(weaponType);
-    session->path = std::filesystem::path("benchmark_logs") /
-        ("pvp_" + std::to_string(pid) + "_" + std::to_string(session->id) + ".csv");
+    session->path = auriga::config::LogPath("pvp-" + std::to_string(pid) + "-" + std::to_string(session->id)).replace_extension(".csv");
     session->file.open(session->path, std::ios::out | std::ios::trunc);
     if (!session->file) {
         message = "Cannot create CSV log."; return false;

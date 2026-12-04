@@ -358,7 +358,7 @@ def file_list(root, quests=False):
 
 def log_files(root):
     root = package_root(root)
-    candidates = [root / 'preflight.log']
+    candidates = [root / 'preflight.log'] + sorted((root / 'logs').glob('*.log'))
     candidates += sorted(p for p in (root / 'run').rglob('*') if p.is_file() and
                          (p.suffix == '.log' or p.name in ('syserr', 'syslog')))
     return [p.relative_to(root).as_posix() for p in candidates if p.is_file() and not p.is_symlink() and
@@ -422,9 +422,9 @@ def validate_candidate(root, relative, candidate):
         # Keep the packaged supervisor's working-directory ownership contract too.
         for instance in ['database', *config['game_servers'], 'login']:
             section = config[instance] if instance in ('database', 'login') else config['game_servers'][instance]
-            directory = (root / section.get('working_directory', 'run/' + instance)).resolve()
-            if not directory.is_relative_to((root / 'run').resolve()):
-                raise EditorError('A futási mappáknak a csomag run mappájában kell maradniuk.')
+            directory = (root / section.get('working_directory', '.')).resolve()
+            if directory != root.resolve() and not directory.is_relative_to((root / 'run').resolve()):
+                raise EditorError('A futási mappa a csomag gyökere vagy a run alatti mappa lehet.')
         return output
     relative = Path(relative).as_posix()
     if relative == 'data/typed_gathering.json':

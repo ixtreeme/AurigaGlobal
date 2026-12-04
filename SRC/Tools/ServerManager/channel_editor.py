@@ -212,7 +212,7 @@ class ChannelDialog(QDialog):
         if key:
             value = topology.effective(self.value, key)
             self.details.setText('%s · %d térkép · %s. Közös játékadatok; saját naplók és futási állományok.' %
-                (key, len(value.get('map_allow', [])), value.get('working_directory', 'run/' + key)))
+                (key, len(value.get('map_allow', [])), value.get('working_directory', '.')))
         else:
             self.details.setText('CH%d · %d core. Új core hozzáadásakor választhatod ki az átadandó térképeket.' %
                                  (channel, len(topology.members(self.value, channel))))

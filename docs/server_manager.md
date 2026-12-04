@@ -7,6 +7,12 @@ sem SQL-t; az adatbázismentés az alkalmazás elkészítéséhez nem szüksége
 
 ## Indítás
 
+A CH-k/core-ok külön folyamatok, de alapból közös munkamappából futnak.
+Naplóik a csomag `logs` mappájában, példányneves fájlokban jelennek meg
+(például `ch1-core1.syserr.log`); a Naplók oldal ezeket is felsorolja.
+A céhképek közös helye `data/guild`, a vezérlőfájloké `run/control`.
+A kezelő új core létrehozásakor nem hoz létre külön CH/core mappát.
+
 A kész csomagban: `manager/AurigaServerManager.exe`, vagy a gyökérben
 található `Szerverkezelo.cmd`. A teljes `manager` mappát együtt kell tartani,
 az EXE mellett levő `_internal` tartalmazza a Qt6 és Python függőségeit.
@@ -110,20 +116,20 @@ A bal oldali menü négy csoportot használ: **Szerver**, **Játéktartalom**,
 az Enter az első találatot nyitja meg. Az oldal címe alatt rövid leírás segít
 eldönteni, hogy jó helyen jársz-e.
 
-Az Áttekintés gyorsgombjai a tárgykatalógushoz, a küldetésekhez és a mentésekhez
-vezetnek. A szervervezérlők kisebb ablakban egymás alá rendeződnek. A felső
+Az Áttekintés kompakt állapotsávjai alatt közvetlenül elérhetők a csatornák
+és az indítás/leállítás. A tárgykatalógus, küldetések és mentések az oldalsávból
+nyithatók meg. A felső
 **Nem mentett** jelzésből vissza lehet ugrani a módosított dokumentumhoz;
 ez önmagában semmit nem ment és nem vet el.
 
-A sötét felületen az oldalak saját színkiemelést kapnak: a tárgykatalógus
-aranyat, a küldetések rózsaszínt, az adatfájlok türkizt, a mentések zöldet,
-a távoli elérés és a próbapad lilát. Ugyanez a szín jelenik meg a menüben,
-az oldalcímben és a kijelölt szerkesztőfüleken. A panelek világosabb háttere,
-a színes kártyaszegélyek és a váltakozó táblázatsorok segítik a tájékozódást.
+A sötét Nexoria felületen visszafogott türkiz kiemelés jelöli az aktív oldalt
+és szerkesztőfület. A listák lapos, finoman elválasztott sorokat használnak;
+a folyamatlista sorai 30 pixel magasak. A több soros összehasonlítások megőrzik
+a tartalmukhoz szükséges magasságot. A folyamatállapotot szöveg és egy kis
+állapotpont mutatja, külön keretezett kártyák nélkül.
 Az indítás és mentés zöld, az újratöltés türkiz, a leállítás és törlés piros,
 a mentés-visszaállítás borostyán gombot kap. Az állapotokat továbbra is
 szöveg és jelölés mutatja a szín mellett.
-[A 2026-11-17-i megjelenés előnézete](reports/ui/2026-11-17_server_manager_color_theme.png).
 
 Az **Adatfájlok** oldalon a **Gyakori fájlok** választó közvetlenül megnyitja
 a csomagban ténylegesen létező boltok, műhelyreceptek, kezdőfelszerelés és
@@ -287,7 +293,9 @@ nem mentett kapcsolati útvonalnál az app előbb a megfelelő profil kiválaszt
 A mentés és a mentési állapot a szerkesztő rögzített felső sávjában látható.
 A hosszú fájlnevek rövidítve jelennek meg, így nem tolják ki a mentés gombját
 az ablakból. A műveleti napló alapból összecsukott, ellenőrzéskor és mentéskor
-automatikusan kinyílik; kézzel a **Műveleti napló** gombbal nyitható/csukható.
+automatikusan kinyílik; kézzel az alsó állapotsáv jobb oldalán található
+**Műveleti napló** gombbal nyitható/csukható. A napló kis fiókban jelenik meg,
+így a folyamatlista marad a központi munkaterület.
 Ctrl+S az éppen szerkesztett táblázatcellát is menti. Hibás számérték blokkolja
 a mentést; az űrlap a javítandó bevitelt kategóriaváltáskor is megőrzi.
 

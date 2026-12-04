@@ -1022,12 +1022,13 @@ int CInputLogin::GuildSymbolUpload(LPDESC d, const char* c_pData, uint64_t uiByt
 
 	LOG_INFO("GuildSymbolUpload: guild={} size={}", p->guild_id, iSymbolSize);
 
-	CGuildMarkManager::instance().UploadSymbol(
+	if (!CGuildMarkManager::instance().UploadSymbol(
 		p->guild_id,
 		iSymbolSize,
-		reinterpret_cast<const uint8_t*>(c_pData + sizeof(*p)));
-
-	CGuildMarkManager::instance().SaveSymbol(GUILD_SYMBOL_FILENAME);
+		reinterpret_cast<const uint8_t*>(c_pData + sizeof(*p)))) {
+        LOG_ERROR("Shared guild symbol write failed for {}", p->guild_id);
+        d->SetPhase(PHASE_CLOSE);
+    }
 	return iSymbolSize;
 }
 
@@ -1117,8 +1118,9 @@ void CInputLogin::GuildMarkIDXList(LPDESC d, const char* c_pData)
 {
 	CGuildMarkManager& rkMarkMgr = CGuildMarkManager::instance();
 
-	const uint32_t markCount = rkMarkMgr.GetMarkCount();
-	const size_t bufSize = sizeof(uint16_t) * 2 * markCount;
+	const auto buf = rkMarkMgr.MarkIndexSnapshot();
+    const size_t bufSize = buf.size();
+    const uint32_t markCount = static_cast<uint32_t>(bufSize / (sizeof(uint16_t) * 2));
 
 	TPacketGCMarkIDXList pkt;
 	pkt.header = HEADER_GC_MARK_IDXLIST;
@@ -1127,9 +1129,7 @@ void CInputLogin::GuildMarkIDXList(LPDESC d, const char* c_pData)
 
 	if (bufSize > 0)
 	{
-		// Use vector instead of raw malloc
-		std::vector<char> buf(bufSize);
-		rkMarkMgr.CopyMarkIdx(buf.data(), bufSize);
+		// Count and payload are one snapshot across all cores.
 
 		d->BufferedPacket(&pkt, sizeof(pkt));
 		d->LargePacket(buf.data(), bufSize);

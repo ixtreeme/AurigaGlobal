@@ -1,6 +1,5 @@
 #include "stdafx.h"
 #include "../dungeon/native/Runtime.hpp"
-#include "../benchmark/AISearchExperiment.hpp"
 #include "../ecs/ai/AIRuntime.hpp"
 #include "../social/TypedQuiz.hpp"
 #include "GameConfig.h"
@@ -384,18 +383,6 @@ int main(int argc, char **argv)
 	// event behind, because the async syslog queue dies with the process.
 	InstallCrashReporter();
 
-    if (argc == 3 && std::string(argv[1]) == "--test-map-runtime")
-        return nexoria::benchmark::RunMapRuntimeExperiment(argv[2]);
-
-    if(argc==3 && (std::string(argv[1])=="--benchmark-ai-runtime" || std::string(argv[1])=="--test-ai-runtime"))
-        return nexoria::benchmark::RunAIRuntimeExperiment(argv[2],std::string(argv[1])=="--benchmark-ai-runtime");
-
-    if (argc == 3 && (std::string(argv[1]) == "--benchmark-ai-search" ||
-                      std::string(argv[1]) == "--benchmark-ai-search-mobs" ||
-                      std::string(argv[1]) == "--test-ai-search"))
-        return nexoria::benchmark::RunAISearchExperiment(argv[2], std::string(argv[1]) != "--test-ai-search",
-            std::string(argv[1]) == "--benchmark-ai-search-mobs");
-
     // Run the actual game Lua bindings in preparation mode, without opening
     // sockets, connecting to SQL or applying shared C++ registrations.
     if (argc == 3 && std::string(argv[1]) == "--check-quest-runtime") {
@@ -693,8 +680,8 @@ int start(int argc, char **argv, const GameConfig& config)
 	// In Windows dev mode, "verbose" option is [on] by default.
 	bVerbose = true;
 #endif
-	if (!bVerbose)
-		freopen("stdout", "a", stdout);
+	if (!bVerbose && !std::getenv("AURIGA_SHUTDOWN_TOKEN"))
+		freopen(auriga::config::LogPath("console").string().c_str(), "a", stdout);
 
 	bool is_thecore_initialized = thecore_init(25, heartbeat);
 	if (!is_thecore_initialized)

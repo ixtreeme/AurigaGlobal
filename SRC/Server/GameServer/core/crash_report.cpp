@@ -1,6 +1,7 @@
 #include "stdafx.h"
 #include "crash_report.h"
 #include "FileHandle.h"
+#include <Core/server_config.h>
 
 #ifdef _WIN32
 
@@ -54,8 +55,17 @@ namespace
     LONG WINAPI OnUnhandledException(EXCEPTION_POINTERS* info)
     {
         // RAII, but no iostream machinery during a crash.
-        auriga::FilePtr fp = auriga::OpenFile("crash.txt", "a");
+        auriga::FilePtr fp = auriga::OpenFile(auriga::config::LogPath("crash").string().c_str(), "a");
         const HANDLE process = GetCurrentProcess();
+        // A shared cwd needs a PID-qualified dump name; the supervisor archives
+        // this file with the exited instance's logs and executable fingerprint.
+        const auto dumpPath = auriga::config::LogPath("core-" + std::to_string(GetCurrentProcessId())).replace_extension(".dmp");
+        HANDLE dump = CreateFileW(dumpPath.c_str(), GENERIC_WRITE, FILE_SHARE_READ, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+        if (dump != INVALID_HANDLE_VALUE) {
+            MINIDUMP_EXCEPTION_INFORMATION exception{GetCurrentThreadId(), info, FALSE};
+            MiniDumpWriteDump(process, GetCurrentProcessId(), dump, MiniDumpNormal, &exception, nullptr, nullptr);
+            CloseHandle(dump);
+        }
 
         const DWORD64 faultPC = reinterpret_cast<DWORD64>(info->ExceptionRecord->ExceptionAddress);
         const DWORD64 moduleBase = reinterpret_cast<DWORD64>(GetModuleHandleA(nullptr));

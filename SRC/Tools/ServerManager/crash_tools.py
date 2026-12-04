@@ -69,6 +69,7 @@ def inventory(root):
     by_core = {name: event for event in history for name in event.get('cores', [])}
     cores, visited, limited = [], 0, False
     candidates = list(root.glob('*.core')) + list(root.glob('core.*')) + list(root.glob('*.dmp'))
+    candidates += list((root/'logs').glob('*.core')) + list((root/'logs').glob('*.dmp'))
     if (root/'core').is_file(): candidates.append(root/'core')
     for directory, folders, filenames in os.walk(root/'run', followlinks=False):
         base = Path(directory)

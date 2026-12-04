@@ -89,8 +89,9 @@ A `--help` az egyes szerverprogramokon közvetlenül is használható.
 
 Minden konfigurált relatív útvonal a **központi JSON fájl könyvtárához** képest értendő:
 
-- `working_directory`: a folyamat saját munkakönyvtára. Alapból `run/database`,
-  `run/login`, illetve `run/<példánynév>`; normál indításkor létrejön, ha hiányzik.
+- `working_directory`: alapból `.` (a központi JSON mappája). A Database,
+  LoginServer és az összes game core közös munkakönyvtárból fut. Külön CH/core
+  mappa nem szükséges; az indító régi `run/...` értékeket is elfogad.
 - `tls.cert_file` / `tls.key_file`, illetve a GameServer `network.tls` értékei.
 - GameServer `server.data_path`, `quest.dir`. A korábbi `quest.object_dir` mező elavult, a közvetlen questbetöltő nem használja.
 
@@ -99,10 +100,29 @@ előtt**, így más könyvtárból indítva is ugyanazok a fájlok töltődnek. 
 `server.data_path` alapértéke a központi fájl melletti `data` könyvtár.
 Az üres, opcionális questútvonal továbbra is a meglévő adatkönyvtári alapértéket használja.
 
-A Database néhány régi, relatív protofájlja és egyéb munkafájl a folyamat saját
-munkakönyvtárához kötött marad. A konverter ezért a régi folyamatkönyvtárakat
-megőrzi `working_directory` értékként. A játékadatok, mapok, questek és dropadatok
-továbbra is külön adatfájlok.
+A naplók közös `logs` mappába kerülnek, például `ch1-core1.syslog.log`,
+`ch1-core1.syserr.log`, `ch1-core1.console.log`, `database.usage.log`.
+A syslog, syserr és profilnapló méret szerint rotálódik (50 MiB, 10 archívum).
+A PID/token alapján ellenőrzött leállítási és quest/drop vezérlőfájlok közös
+`run/control` mappában, példányneves fájlokban vannak. A `run/mariadb` továbbra
+is a helyi adatbázis állandó tárolója; ezt nem szabad törölni.
+A kezelő game core-nál a nyitott portok mellett megvárja a mapbetöltés végén
+írt, PID/token alapján ellenőrzött `run/control/<példány>.ready` jelzést is.
+
+A céhjelek indexe, atlaszai és a `guild_symbol.tga` közös `data/guild` tárolóba
+kerülnek. A core-ok fájlzárral védik az olvasás/módosítás/mentés műveletet,
+és másik core módosításakor újratöltik a gyorsítótárat. A `prepare` megőrzi a
+régi céhadatokat; eltérő, nem üres régi tárolók esetén összevonás helyett hibát
+jelez, nehogy más céh képe kerüljön ugyanabba az atlaszhelyre. Egyedi `CMD`
+parancsjogosultságok a közös `data/CMD` fájlban maradnak használhatók.
+
+Windows kivétel esetén a GameServer `logs/<példány>.core-<PID>.dmp` fájlt ír.
+A felügyelő a dumpot, a releváns naplóvégeket és a futtatott bináris hashét
+`run/crashes/<esemény>` alá rendezi. Unix rendszeren a kernel corefile-beállítása
+határozza meg a dump helyét; közös munkakönyvtárhoz PID-et tartalmazó fájlnév kell,
+hogy párhuzamos összeomlások dumpjai ne írják felül egymást. Az azonosíthatatlan
+dumpot a felügyelő nem rendeli tévesen egy másik core-hoz; a crashnézetben
+továbbra is megnyitható.
 
 A dungeon-kódban és questekben használt relatív `data/...` JSON-nevek is a
 beállított `server.data_path` gyökerére oldódnak fel, ezért külön core-

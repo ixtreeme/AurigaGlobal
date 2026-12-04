@@ -56,7 +56,7 @@ def participants(api):
         token = child.get('token', '')
         if not re.fullmatch('[a-f0-9]{48}', token):
             raise RuntimeError('Game core has no valid control token')
-        result.append(dict(child, directory=directory, token_hash=digest(token.encode('ascii'))))
+        result.append(dict(child, directory=directory, control=api.instance_file(cfg, child['name'], 'quest-status.json').parent, token_hash=digest(token.encode('ascii'))))
     return cfg, result
 
 
@@ -66,7 +66,7 @@ def matches(value, child):
 
 
 def core_status(child):
-    value = read(child['directory'] / '.auriga-quest-status.json')
+    value = read(child['control'] / (child['name'] + '.quest-status.json'))
     if (not matches(value, child) or value.get('protocol') != 1 or
             abs(time.time() - value.get('updated_at', 0)) > 30):
         raise RuntimeError('Core requires the hotreload-enabled server build: ' + child['name'])
@@ -190,7 +190,7 @@ def apply_offline(api):
 
 
 def request(api, child, publication, phase, timeout):
-    api.save_json(child['directory'] / '.auriga-quest-request.json', dict(publication, phase=phase,
+    api.save_json(child['control'] / (child['name'] + '.quest-request.json'), dict(publication, phase=phase,
         token=child['token'], expires=int(time.time()) + min(120, max(10, int(timeout) + 5))))
 
 
@@ -210,7 +210,7 @@ def wait(api, children, publication, state, timeout):
                 except (OSError, ValueError, RuntimeError):
                     pass
             try:
-                result = read(child['directory'] / '.auriga-quest-response.json')
+                result = read(child['control'] / (child['name'] + '.quest-response.json'))
             except (OSError, ValueError, RuntimeError):
                 continue
             if not matches(result, child) or result.get('id') != publication['id']:

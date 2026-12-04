@@ -2,6 +2,7 @@
 #include <common/stl.h>
 #include "constants.h"
 #include "packet_info.h"
+#include <Core/server_config.h>
 #include <item/NativeMoneyWire.hpp>
 #include <item/PrivateShopWire.hpp>
 #include "../item/TypedWikiSources.hpp"
@@ -293,7 +294,7 @@ CPacketInfoCG::CPacketInfoCG()
 
 CPacketInfoCG::~CPacketInfoCG()
 {
-	Log("packet_info.txt");
+	Log(auriga::config::LogPath("packets").string().c_str());
 }
 
 ////////////////////////////////////////////////////////////////////////////////
@@ -346,6 +347,6 @@ CPacketInfoGG::CPacketInfoGG()
 
 CPacketInfoGG::~CPacketInfoGG()
 {
-	Log("p2p_packet_info.txt");
+	Log(auriga::config::LogPath("p2p-packets").string().c_str());
 }
 

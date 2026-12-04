@@ -103,7 +103,7 @@ def central_config(source, sql_port):
     for role in ('PLAYER', 'ACCOUNT', 'COMMON'):
         sql_connection(database['SQL_' + role], database_style=True)
     db = translate(database, DB_FIELDS)
-    db['working_directory'] = 'run/database'
+    db['working_directory'] = '.'
     db.setdefault('network', {})['bind_ip'] = '127.0.0.1'
     db['proto'] = dict(from_db=True, mirror2db=False)
     locale = db.setdefault('server', {}).pop('locale', 'latin1')
@@ -121,7 +121,7 @@ def central_config(source, sql_port):
             sql_connection(fields[name + '_SQL'])
         name = path.parent.parent.name + '-' + path.parent.name
         game = translate(fields, GAME_FIELDS)
-        game['working_directory'] = 'run/' + name
+        game['working_directory'] = '.'
         game.setdefault('server', {})['server_id'] = index
         game['network']['bind_ip'] = '127.0.0.1'
         game['network'].pop('db_addr', None)
@@ -140,7 +140,7 @@ def central_config(source, sql_port):
                 defaults.setdefault(section, {})[key] = copy.deepcopy(value)
                 for game in games.values():
                     game[section].pop(key)
-    login = dict(port=int(auth['PORT']), working_directory='run/login')
+    login = dict(port=int(auth['PORT']), working_directory='.')
     result = dict(schema_version=1, common=common, database=db, login=login,
                   game_defaults=defaults, game_servers=games)
     retired = {'ADMINPAGE_IP1', 'ADMINPAGE_PASSWORD'}

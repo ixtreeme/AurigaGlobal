@@ -6,6 +6,7 @@
 #include "stdafx.h"
 #include <Core/Logging.hpp>
 #include "MarkManager.h"
+#include <Core/server_config.h>
 
 #include "crc32.h"
 
@@ -23,17 +24,62 @@
 // ---------------------------------------------------------------------------
 // [SERVER] Construction / Destruction
 // ---------------------------------------------------------------------------
-CGuildMarkManager::CGuildMarkManager()
-{
+namespace fs = std::filesystem;
+namespace {
+bool Publish(const fs::path& temporary, const fs::path& target) {
 #ifdef _WIN32
-	_mkdir("mark");
+    return MoveFileExW(temporary.c_str(), target.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH) != 0;
 #else
-	mkdir("mark", S_IRWXU);
+    std::error_code error; fs::rename(temporary, target, error); return !error;
 #endif
+}
+}
 
-	const uint32_t totalMarks = MAX_IMAGE_COUNT * CGuildMarkImage::MARK_TOTAL_COUNT;
-	for (uint32_t i = 0; i < totalMarks; ++i)
-		m_setFreeMarkID.insert(i);
+CGuildMarkManager::CGuildMarkManager(fs::path directory)
+    : m_directory(directory.empty() ? auriga::config::GuildDirectory() : std::move(directory)), m_pathPrefix("mark")
+{
+    fs::create_directories(m_directory);
+    const uint32_t totalMarks = MAX_IMAGE_COUNT * CGuildMarkImage::MARK_TOTAL_COUNT;
+    for (uint32_t i = 0; i < totalMarks; ++i) m_setFreeMarkID.insert(i);
+}
+
+class CGuildMarkManager::StorageGuard {
+    CGuildMarkManager& owner;
+    std::unique_lock<std::recursive_mutex> local;
+public:
+    explicit StorageGuard(CGuildMarkManager& value) : owner(value), local(value.m_storageMutex) {
+        if (owner.m_storageDepth++) return;
+        try {
+            owner.m_storageLock = std::make_unique<auriga::ProcessFileLock>(owner.m_directory / ".storage.lock");
+            owner.RefreshStorage();
+        } catch (...) {
+            --owner.m_storageDepth; owner.m_storageLock.reset(); throw;
+        }
+    }
+    ~StorageGuard() { if (!--owner.m_storageDepth) owner.m_storageLock.reset(); }
+};
+
+std::string CGuildMarkManager::StorageStamp() const {
+    std::string stamp;
+    std::vector<fs::path> paths{m_directory / (m_pathPrefix + "_index"), m_directory / "guild_symbol.tga"};
+    for (unsigned i = 0; i < MAX_IMAGE_COUNT; ++i) paths.push_back(m_directory / fmt::format("{}_{}.tga", m_pathPrefix, i));
+    for (const auto& path : paths) {
+        if (!fs::exists(path)) { stamp += "missing;"; continue; }
+        stamp += fmt::format("{}:{};", fs::file_size(path), fs::last_write_time(path).time_since_epoch().count());
+    }
+    return stamp;
+}
+
+void CGuildMarkManager::RefreshStorage() {
+    const auto stamp = StorageStamp();
+    if (stamp == m_storageStamp) return;
+    m_storageStamp.clear();
+    m_mapIdx_Image.clear(); m_mapGID_MarkID.clear(); m_mapSymbol.clear(); m_setFreeMarkID.clear();
+    for (uint32_t i = 0; i < MAX_IMAGE_COUNT * CGuildMarkImage::MARK_TOTAL_COUNT; ++i) m_setFreeMarkID.insert(i);
+    const auto index = m_directory / (m_pathPrefix + "_index");
+    if (fs::exists(index) && !LoadMarkIndex()) throw std::runtime_error("Invalid shared guild mark index");
+    if (!LoadSymbol((m_directory / "guild_symbol.tga").string().c_str())) throw std::runtime_error("Invalid shared guild symbols");
+    m_storageStamp = StorageStamp();
 }
 
 CGuildMarkManager::~CGuildMarkManager()
@@ -49,15 +95,14 @@ bool CGuildMarkManager::GetMarkImageFilename(uint32_t imgIdx, std::string& path)
 	if (imgIdx >= MAX_IMAGE_COUNT)
 		return false;
 
-	char buf[64];
-	snprintf(buf, sizeof(buf), "mark/%s_%u.tga", m_pathPrefix.c_str(), imgIdx);
-	path = buf;
+	path = (m_directory / fmt::format("{}_{}.tga", m_pathPrefix, imgIdx)).string();
 	return true;
 }
 
 void CGuildMarkManager::SetMarkPathPrefix(const char* prefix)
 {
 	m_pathPrefix = prefix;
+    m_storageStamp.clear();
 }
 
 // ---------------------------------------------------------------------------
@@ -65,13 +110,16 @@ void CGuildMarkManager::SetMarkPathPrefix(const char* prefix)
 // ---------------------------------------------------------------------------
 bool CGuildMarkManager::LoadMarkIndex()
 {
-	const std::string path = fmt::format("mark/{}_index", m_pathPrefix);
+    StorageGuard storage(*this);
+	const std::string path = (m_directory / (m_pathPrefix + "_index")).string();
 
 	std::ifstream file(path);
 
 	if (!file)
 		return false;
 
+	m_mapGID_MarkID.clear(); m_setFreeMarkID.clear();
+    for (uint32_t i = 0; i < MAX_IMAGE_COUNT * CGuildMarkImage::MARK_TOTAL_COUNT; ++i) m_setFreeMarkID.insert(i);
 	std::string line;
 
 	while (std::getline(file, line))
@@ -80,8 +128,8 @@ bool CGuildMarkManager::LoadMarkIndex()
 
 		uint32_t guildID = 0, markID = 0;
 
-		if (ins >> guildID >> markID)
-			AddMarkIDByGuildID(guildID, markID);
+		if (line.find_first_not_of(" \t\r") == std::string::npos) continue;
+        if (!(ins >> guildID >> markID) || !AddMarkIDByGuildID(guildID, markID)) return false;
 	}
 
 	LoadMarkImages();
@@ -90,9 +138,11 @@ bool CGuildMarkManager::LoadMarkIndex()
 
 bool CGuildMarkManager::SaveMarkIndex()
 {
-	const std::string path = fmt::format("mark/{}_index", m_pathPrefix);
+    StorageGuard storage(*this);
+	const std::string path = (m_directory / (m_pathPrefix + "_index")).string();
 
-	std::ofstream file(path);
+	const auto temporary = path + ".new";
+	std::ofstream file(temporary);
 
 	if (!file)
 	{
@@ -103,8 +153,9 @@ bool CGuildMarkManager::SaveMarkIndex()
 	for (const auto& [guildID, markID] : m_mapGID_MarkID)
 		file << fmt::format("{} {}\n", guildID, markID);
 
-	LOG_INFO("MarkManager::SaveMarkIndex: {} entries saved", m_mapGID_MarkID.size());
-	return true;
+	file.flush(); const bool written = bool(file); file.close();
+    m_storageStamp.clear();
+    return written && Publish(temporary, path);
 }
 
 // ---------------------------------------------------------------------------
@@ -112,6 +163,7 @@ bool CGuildMarkManager::SaveMarkIndex()
 // ---------------------------------------------------------------------------
 void CGuildMarkManager::LoadMarkImages()
 {
+    StorageGuard storage(*this);
 	bool isMarkExists[MAX_IMAGE_COUNT]{};
 
 	for (const auto& [guildID, markID] : m_mapGID_MarkID)
@@ -122,20 +174,20 @@ void CGuildMarkManager::LoadMarkImages()
 
 	for (uint32_t i = 0; i < MAX_IMAGE_COUNT; ++i)
 	{
-		if (isMarkExists[i])
-			__GetImage(i);
+        std::string path;
+        if (isMarkExists[i] && (!GetMarkImageFilename(i, path) || !fs::exists(path) || !__GetImage(i)))
+            throw std::runtime_error("Cannot load shared guild mark atlas");
 	}
 }
 
-void CGuildMarkManager::SaveMarkImage(uint32_t imgIdx)
+bool CGuildMarkManager::SaveMarkImage(uint32_t imgIdx)
 {
-	std::string path;
-	if (GetMarkImageFilename(imgIdx, path))
-	{
-		CGuildMarkImage* pkImage = __GetImage(imgIdx);
-		if (pkImage && !pkImage->Save(path.c_str()))
-			LOG_ERROR("MarkManager::SaveMarkImage: {} save failed", path.c_str());
-	}
+    StorageGuard storage(*this);
+    std::string path;
+    if (!GetMarkImageFilename(imgIdx, path)) return false;
+    auto* image = __GetImage(imgIdx);
+    m_storageStamp.clear();
+    return image && image->Save((path + ".new").c_str()) && Publish(path + ".new", path);
 }
 
 // ---------------------------------------------------------------------------
@@ -155,7 +207,7 @@ CGuildMarkImage* CGuildMarkManager::__GetImage(uint32_t imgIdx)
 
 	if (!pkImage->Load(imagePath.c_str()))
 	{
-		if (!pkImage->Build(imagePath.c_str()) || !pkImage->Load(imagePath.c_str()))
+		if (fs::exists(imagePath) || !pkImage->Build((imagePath + ".new").c_str()) || !Publish(imagePath + ".new", imagePath) || !pkImage->Load(imagePath.c_str()))
 		{
 			LOG_ERROR("MarkManager::__GetImage: failed to create/load image {} ({})", imgIdx, imagePath.c_str());
 			return nullptr;
@@ -175,13 +227,14 @@ bool CGuildMarkManager::AddMarkIDByGuildID(uint32_t guildID, uint32_t markID)
 	if (markID >= MAX_IMAGE_COUNT * CGuildMarkImage::MARK_TOTAL_COUNT)
 		return false;
 
-	m_mapGID_MarkID.emplace(guildID, markID);
+	if (!m_setFreeMarkID.count(markID) || !m_mapGID_MarkID.emplace(guildID, markID).second) return false;
 	m_setFreeMarkID.erase(markID);
 	return true;
 }
 
-uint32_t CGuildMarkManager::GetMarkID(uint32_t guildID) const
+uint32_t CGuildMarkManager::GetMarkID(uint32_t guildID)
 {
+    StorageGuard storage(*this);
 	auto it = m_mapGID_MarkID.find(guildID);
 	if (it == m_mapGID_MarkID.end())
 		return INVALID_MARK_ID;
@@ -207,21 +260,24 @@ uint32_t CGuildMarkManager::__AllocMarkID(uint32_t guildID)
 	return INVALID_MARK_ID;
 }
 
-uint32_t CGuildMarkManager::GetMarkImageCount() const
+uint32_t CGuildMarkManager::GetMarkImageCount()
 {
+    StorageGuard storage(*this);
 	return static_cast<uint32_t>(m_mapIdx_Image.size());
 }
 
-uint32_t CGuildMarkManager::GetMarkCount() const
+uint32_t CGuildMarkManager::GetMarkCount()
 {
+    StorageGuard storage(*this);
 	return static_cast<uint32_t>(m_mapGID_MarkID.size());
 }
 
 // ---------------------------------------------------------------------------
 // [SERVER] CopyMarkIdx - serialize mark index to network buffer
 // ---------------------------------------------------------------------------
-void CGuildMarkManager::CopyMarkIdx(char* pcBuf, size_t bufSize) const
+void CGuildMarkManager::CopyMarkIdx(char* pcBuf, size_t bufSize)
 {
+    StorageGuard storage(*this);
 	const size_t requiredSize = m_mapGID_MarkID.size() * sizeof(uint16_t) * 2;
 
 	if (bufSize < requiredSize)
@@ -250,6 +306,7 @@ void CGuildMarkManager::CopyMarkIdx(char* pcBuf, size_t bufSize) const
 // ---------------------------------------------------------------------------
 uint32_t CGuildMarkManager::SaveMark(uint32_t guildID, uint8_t* pbMarkImage)
 {
+    StorageGuard storage(*this);
 	uint32_t idMark = GetMarkID(guildID);
 
 	if (idMark == INVALID_MARK_ID)
@@ -273,11 +330,10 @@ uint32_t CGuildMarkManager::SaveMark(uint32_t guildID, uint8_t* pbMarkImage)
 	if (pkImage)
 	{
 		pkImage->SaveMark(idMark % CGuildMarkImage::MARK_TOTAL_COUNT, pbMarkImage);
-		SaveMarkImage(imgIdx);
-		SaveMarkIndex();
+		if (!SaveMarkImage(imgIdx) || !SaveMarkIndex()) return INVALID_MARK_ID;
 	}
 
-	return idMark;
+	return pkImage ? idMark : INVALID_MARK_ID;
 }
 
 // ---------------------------------------------------------------------------
@@ -285,6 +341,7 @@ uint32_t CGuildMarkManager::SaveMark(uint32_t guildID, uint8_t* pbMarkImage)
 // ---------------------------------------------------------------------------
 void CGuildMarkManager::DeleteMark(uint32_t guildID)
 {
+    StorageGuard storage(*this);
 	auto it = m_mapGID_MarkID.find(guildID);
 	if (it == m_mapGID_MarkID.end())
 		return;
@@ -292,8 +349,8 @@ void CGuildMarkManager::DeleteMark(uint32_t guildID)
 	const uint32_t markID = it->second;
 
 	CGuildMarkImage* pkImage = __GetImage(markID / CGuildMarkImage::MARK_TOTAL_COUNT);
-	if (pkImage)
-		pkImage->DeleteMark(markID % CGuildMarkImage::MARK_TOTAL_COUNT);
+	if (!pkImage || !pkImage->DeleteMark(markID % CGuildMarkImage::MARK_TOTAL_COUNT) ||
+        !SaveMarkImage(markID / CGuildMarkImage::MARK_TOTAL_COUNT)) return;
 
 	m_mapGID_MarkID.erase(it);
 	m_setFreeMarkID.insert(markID);
@@ -307,6 +364,7 @@ void CGuildMarkManager::DeleteMark(uint32_t guildID)
 void CGuildMarkManager::GetDiffBlocks(uint32_t imgIdx, const uint32_t* crcList,
                                        std::map<uint8_t, const SGuildMarkBlock*>& mapDiffBlocks)
 {
+    StorageGuard storage(*this);
 	mapDiffBlocks.clear();
 
 	if (m_mapIdx_Image.find(imgIdx) == m_mapIdx_Image.end())
@@ -325,6 +383,7 @@ void CGuildMarkManager::GetDiffBlocks(uint32_t imgIdx, const uint32_t* crcList,
 // ---------------------------------------------------------------------------
 bool CGuildMarkManager::GetBlockCRCList(uint32_t imgIdx, uint32_t* crcList)
 {
+    StorageGuard storage(*this);
 	if (m_mapIdx_Image.find(imgIdx) == m_mapIdx_Image.end())
 	{
 		LOG_ERROR("MarkManager::GetBlockCRCList: invalid image index {}", imgIdx);
@@ -341,8 +400,9 @@ bool CGuildMarkManager::GetBlockCRCList(uint32_t imgIdx, uint32_t* crcList)
 // ---------------------------------------------------------------------------
 // [SERVER] Symbol management - server stores guild symbols
 // ---------------------------------------------------------------------------
-const CGuildMarkManager::TGuildSymbol* CGuildMarkManager::GetGuildSymbol(uint32_t guildID) const
+const CGuildMarkManager::TGuildSymbol* CGuildMarkManager::GetGuildSymbol(uint32_t guildID)
 {
+    StorageGuard storage(*this);
 	auto it = m_mapSymbol.find(guildID);
 	if (it == m_mapSymbol.end())
 		return nullptr;
@@ -351,11 +411,13 @@ const CGuildMarkManager::TGuildSymbol* CGuildMarkManager::GetGuildSymbol(uint32_
 
 bool CGuildMarkManager::LoadSymbol(const char* filename)
 {
+    StorageGuard storage(*this);
 	std::ifstream file(filename, std::ios::binary);
 
 	if (!file)
 		return true;
 
+	m_mapSymbol.clear();
 	uint32_t symbolCount = 0;
 
 	if (!file.read(reinterpret_cast<char*>(&symbolCount), sizeof(symbolCount)))
@@ -379,14 +441,13 @@ bool CGuildMarkManager::LoadSymbol(const char* filename)
 		    !file.read(reinterpret_cast<char*>(&dwSize), sizeof(dwSize)))
 		{
 			LOG_ERROR("MarkManager::LoadSymbol: truncated file at entry {}/{}", i, symbolCount);
-			break;
+			return false;
 		}
 
 		if (dwSize > MAX_SYMBOL_SIZE)
 		{
 			LOG_ERROR("MarkManager::LoadSymbol: symbol {} too large ({} > {}), skipping", guildID, dwSize, MAX_SYMBOL_SIZE);
-			file.seekg(dwSize, std::ios::cur);
-			continue;
+			return false;
 		}
 
 		TGuildSymbol gs;
@@ -395,24 +456,26 @@ bool CGuildMarkManager::LoadSymbol(const char* filename)
 		if (!file.read(reinterpret_cast<char*>(gs.raw.data()), dwSize))
 		{
 			LOG_ERROR("MarkManager::LoadSymbol: incomplete read for guild {}", guildID);
-			break;
+			return false;
 		}
 
 		gs.crc = GetCRC32(reinterpret_cast<const char*>(gs.raw.data()), dwSize);
-		m_mapSymbol.emplace(guildID, std::move(gs));
+		if (!m_mapSymbol.emplace(guildID, std::move(gs)).second) return false;
 	}
 
 	return true;
 }
 
-void CGuildMarkManager::SaveSymbol(const char* filename)
+bool CGuildMarkManager::SaveSymbol(const char* filename)
 {
-	std::ofstream file(filename, std::ios::binary);
+    StorageGuard storage(*this);
+	const std::string temporary = std::string(filename) + ".new";
+	std::ofstream file(temporary, std::ios::binary);
 
 	if (!file)
 	{
 		LOG_ERROR("MarkManager::SaveSymbol: cannot open {} for writing", filename);
-		return;
+		return false;
 	}
 
 	const uint32_t symbolCount = static_cast<uint32_t>(m_mapSymbol.size());
@@ -429,23 +492,27 @@ void CGuildMarkManager::SaveSymbol(const char* filename)
 		if (!symbol.raw.empty())
 			file.write(reinterpret_cast<const char*>(symbol.raw.data()), dwSize);
 	}
+    file.flush(); const bool written = bool(file); file.close();
+    m_storageStamp.clear();
+    return written && Publish(temporary, filename);
 }
 
 // ---------------------------------------------------------------------------
 // [SERVER] UploadSymbol - receive symbol data from client
 // ---------------------------------------------------------------------------
-void CGuildMarkManager::UploadSymbol(uint32_t guildID, int iSize, const uint8_t* pbyData)
+bool CGuildMarkManager::UploadSymbol(uint32_t guildID, int iSize, const uint8_t* pbyData)
 {
+    StorageGuard storage(*this);
 	if (iSize < 0)
 	{
 		LOG_ERROR("MarkManager::UploadSymbol: negative size {} for guild {}", iSize, guildID);
-		return;
+		return false;
 	}
 
-	if (static_cast<uint32_t>(iSize) > MAX_SYMBOL_SIZE)
+    if (static_cast<uint32_t>(iSize) > MAX_SYMBOL_SIZE || (iSize > 0 && !pbyData))
 	{
 		LOG_ERROR("MarkManager::UploadSymbol: size {} exceeds limit {} for guild {}", iSize, MAX_SYMBOL_SIZE, guildID);
-		return;
+		return false;
 	}
 
 	LOG_INFO("MarkManager::UploadSymbol: guild={} size={}", guildID, iSize);
@@ -459,4 +526,12 @@ void CGuildMarkManager::UploadSymbol(uint32_t guildID, int iSize, const uint8_t*
 		rSymbol.raw.assign(pbyData, pbyData + iSize);
 		rSymbol.crc = GetCRC32(reinterpret_cast<const char*>(pbyData), iSize);
 	}
+    return SaveSymbol((m_directory / "guild_symbol.tga").string().c_str());
+}
+
+std::vector<char> CGuildMarkManager::MarkIndexSnapshot() {
+    StorageGuard storage(*this);
+    std::vector<char> result(m_mapGID_MarkID.size() * sizeof(uint16_t) * 2);
+    CopyMarkIdx(result.data(), result.size());
+    return result;
 }

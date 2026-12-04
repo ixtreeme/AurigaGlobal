@@ -12,7 +12,7 @@
 
 namespace logging
 {
-void Init(const std::string& logDir);
+void Init(const std::string& logDir, const std::string& prefix = {});
 void Shutdown();
 
 std::shared_ptr<spdlog::logger> GetLogger();

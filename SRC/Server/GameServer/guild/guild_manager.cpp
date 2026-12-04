@@ -290,19 +290,10 @@ void CGuildManager::Initialize()
 
 	rkMarkMgr.SetMarkPathPrefix("mark");
 
-	extern bool GuildMarkConvert(const std::vector<uint32_t> & vecGuildID);
-	GuildMarkConvert(vecGuildID);
+    // Every core reads one shared store. The manager serializes writes and
+    // refreshes stale caches before serving marks or symbols.
+    rkMarkMgr.LoadMarkIndex();
 
-	//rkMarkMgr.LoadMarkIndex();
-	//rkMarkMgr.LoadMarkImages();
-	//rkMarkMgr.LoadSymbol(GUILD_SYMBOL_FILENAME);
-	if (!rkMarkMgr.LoadMarkIndex())
-	{
-		rkMarkMgr.SaveMarkIndex();
-		rkMarkMgr.SaveMarkImage(0);
-	}
-	else
-		rkMarkMgr.LoadMarkImages();
 }
 
 void CGuildManager::LoadGuild(uint32_t guild_id)

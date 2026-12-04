@@ -21,7 +21,7 @@ def status(api):
             if not api.owned(child['identity']): raise RuntimeError('A game core is unavailable: '+child['name'])
             directory=api.instance_directory(cfg,child['name'])
             if directory!=Path(child['directory']).resolve(): raise RuntimeError('Game core directory changed')
-            path=directory/'.auriga-drops-status.json'
+            path=api.instance_file(cfg,child['name'],'drops-status.json')
             if path.is_symlink() or path.stat().st_size>32768: raise RuntimeError('Invalid drop status file')
             row=api.read_json(path);token=child.get('token','')
             if (not re.fullmatch('[a-f0-9]{48}',token) or row.get('protocol')!=1 or

@@ -1,4 +1,5 @@
 #include "stdafx.h"
+#include <Core/server_config.h>
 #include "../mission/TypedMissionRuntime.hpp"
 #include "MapRoutingRules.hpp"
 #include <Core/peer_auth.h>
@@ -183,17 +184,6 @@ static void map_allow_add(int32_t index)
 
 	LOG_INFO("MAP ALLOW {}", index);
 	s_set_map_allows.insert(index);
-}
-
-namespace nexoria::benchmark {
-void AllowAISearchExperimentMaps()
-{
-    // The offline command runs before config_init. Never alter a configured
-    // live core's allow-list, even if this helper is called accidentally.
-    if (!s_set_map_allows.empty()) throw std::logic_error("AI experiment requires an unconfigured process");
-    map_allow_add(9001);
-    map_allow_add(9002);
-}
 }
 
 void map_allow_copy(int32_t* pl, int size)
@@ -804,7 +794,7 @@ void config_init(const GameConfig& cfg)
 	}
 #endif
 
-	std::string st_cmdFileName("CMD");
+	std::string st_cmdFileName = (auriga::config::GuildDirectory().parent_path() / "CMD").string();
 	__LoadDefaultCMDFile(st_cmdFileName.c_str());
 
 	LoadValidCRCList();

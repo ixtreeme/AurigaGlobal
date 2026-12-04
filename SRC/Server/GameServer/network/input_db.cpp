@@ -1,4 +1,5 @@
 #include "stdafx.h"
+#include <Core/server_config.h>
 #include "DungeonArrival.hpp"
 #include "../item/TypedDungeonEntry.hpp"
 #include "../ecs/services/MapLocationService.hpp"
@@ -722,10 +723,14 @@ void CInputDB::Boot(const char* data)
 	CMotionManager::instance().Build();
 
 	signal_timer_enable(30);
+    if (!auriga::config::MarkGameReady()) {
+        LOG_ERROR("Cannot publish game world readiness");
+        thecore_shutdown();
+    }
 
 	if (test_server)
 	{
-		CMobManager::instance().DumpRegenCount("mob_count");
+		CMobManager::instance().DumpRegenCount(auriga::config::LogPath("mob-count").string().c_str());
 	}
 
 }

@@ -2308,7 +2308,7 @@ int CClientManager::AnalyzeQueryResult(SQLMsg * msg)
 
 void UsageLog()
 {
-	std::ofstream file("usage.txt", std::ios::app);
+	std::ofstream file(auriga::config::LogPath("usage"), std::ios::app);
 
 	if (!file)
 		return;

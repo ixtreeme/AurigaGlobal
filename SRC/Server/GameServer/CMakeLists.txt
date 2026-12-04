@@ -18,7 +18,6 @@ target_sources(GameServer PRIVATE
     ecs/ai/AISearchBatch.cpp
     ecs/ai/AISearchSnapshot.cpp
     ecs/ai/AIRuntime.cpp
-    benchmark/AISearchExperiment.cpp
 )
 target_link_libraries(GameServer PRIVATE Threads::Threads)
 if(WIN32)

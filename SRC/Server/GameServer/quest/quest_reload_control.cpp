@@ -1,5 +1,6 @@
 #include "stdafx.h"
 #include "quest_runtime.h"
+#include <Core/server_config.h>
 #include <nlohmann/json.hpp>
 #include <fstream>
 #include <regex>
@@ -75,15 +76,15 @@ void CQuestManager::PollReloadControl() {
     m_pollingReload = true;
     struct Reset { bool& value; ~Reset() { value = false; } } reset {m_pollingReload};
     const int64_t now = std::time(nullptr);
-    const auto root = fs::path(m_reloadPackage), work = fs::current_path();
+    const auto root = fs::path(m_reloadPackage);
     auto response = [&](const std::string& status, const std::string& error = "") {
-        Write(work / ".auriga-quest-response.json", {{"schema_version", 1}, {"id", m_reloadRequest},
+        Write(auriga::config::ControlPath("quest-response.json"), {{"schema_version", 1}, {"id", m_reloadRequest},
             {"pid", ProcessId()}, {"token_hash", RuntimeSha256(m_reloadToken)}, {"instance", m_reloadInstance},
             {"revision", m_preparedRuntime ? m_preparedRuntime->revision : RuntimeRevision()}, {"status", status}, {"error", error},
             {"quest_ids", m_preparedRuntime ? m_preparedRuntime->stableIds : m_activeRuntime->stableIds}});
     };
     try {
-        const auto requestFile = work / ".auriga-quest-request.json";
+        const auto requestFile = auriga::config::ControlPath("quest-request.json");
         if (fs::exists(requestFile)) {
             const auto request = Read(requestFile);
             const auto id = request.value("id", ""), phase = request.value("phase", "");
@@ -121,7 +122,7 @@ void CQuestManager::PollReloadControl() {
         }
         if (now != m_reloadStatusAt) {
             CollectRuntimes();
-            Write(work / ".auriga-quest-status.json", {{"schema_version", 1}, {"protocol", 1}, {"pid", ProcessId()},
+            Write(auriga::config::ControlPath("quest-status.json"), {{"schema_version", 1}, {"protocol", 1}, {"pid", ProcessId()},
                 {"token_hash", RuntimeSha256(m_reloadToken)}, {"instance", m_reloadInstance}, {"updated_at", now},
                 {"revision", RuntimeRevision()}, {"transaction", m_reloadTransaction}, {"generations", m_runtimes.size()},
                 {"id_hash", RuntimeSha256(Json(m_activeRuntime->stableIds).dump())},

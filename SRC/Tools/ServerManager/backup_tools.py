@@ -210,6 +210,7 @@ def package_files(root,selected,api,config=None):
         for directory,folders,files in os.walk(base,followlinks=False):
             for name in [*folders,*files]:no_links(Path(directory)/name)
             for name in files:
+                if name == '.storage.lock': continue
                 path=Path(directory)/name
                 if not path.is_file():raise ValueError('Nem szabályos mentendő fájl: '+str(path))
                 relative=path.relative_to(root).as_posix();file_scope(relative);result[relative]=path
@@ -227,8 +228,8 @@ def validate_configuration(path):
         if not isinstance(section,dict) or any(key in section and not isinstance(section[key],dict) for key in ('network','server','sql','account_sql')):
             raise ValueError('A mentett server.json valamelyik szekciója hibás.')
         directory=section.get('working_directory')
-        if directory is not None and (not isinstance(directory,str) or valid_relative(directory).parts[0]!='run'):
-            raise ValueError('A mentett futási könyvtárnak a csomag run mappájában kell maradnia.')
+        if directory is not None and (not isinstance(directory,str) or (directory != '.' and valid_relative(directory).parts[0]!='run')):
+            raise ValueError('A mentett futási könyvtár a csomag gyökere vagy a run alatti mappa lehet.')
 
 
 def sql_groups(config,api):

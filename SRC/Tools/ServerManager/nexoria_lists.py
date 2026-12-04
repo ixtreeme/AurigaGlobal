@@ -1,25 +1,25 @@
-"""Separated row surfaces, retaining the existing Qt models and editors."""
+"""Compact, flat rows retaining the existing Qt models and editors."""
 from PySide6.QtCore import QEvent, QObject, QPersistentModelIndex, QRectF, QSize, Qt, QTimer
-from PySide6.QtGui import QColor, QFont, QLinearGradient, QPainter, QPen
+from PySide6.QtGui import QColor, QPen
 from PySide6.QtWidgets import (QAbstractItemView, QHeaderView, QListView, QStyle,
     QStyledItemDelegate, QStyleOptionViewItem, QTableView, QTreeView)
 
 
 STYLE = '''
 QWidget[nexoria="true"] QAbstractItemView[nxCards="true"] {
- background: #061222; alternate-background-color: #061222; outline: none;
- border: 1px solid #355f7b; border-radius: 10px;
+ background: #0b192a; alternate-background-color: #0e2032; outline: none;
+ border: 1px solid #2a4359; border-radius: 3px;
 }
 QWidget[nexoria="true"] QTableView[nxCards="true"] QLineEdit,
 QWidget[nexoria="true"] QTableView[nxCards="true"] QComboBox,
 QWidget[nexoria="true"] QTableView[nxCards="true"] QSpinBox,
 QWidget[nexoria="true"] QTableView[nxCards="true"] QDoubleSpinBox,
-QWidget[nexoria="true"] QTableView[nxCards="true"] QPushButton { margin: 7px 5px; }
+QWidget[nexoria="true"] QTableView[nxCards="true"] QPushButton { margin: 1px 3px; }
 '''
 
 
-class RowCards(QStyledItemDelegate):
-    """Decorate an existing delegate without replacing its editing behavior."""
+class CompactRows(QStyledItemDelegate):
+    """Keep each column's delegate responsible for content and editing."""
     def __init__(self, view, original):
         super().__init__(view)
         self.view, self.original = view, original
@@ -29,65 +29,52 @@ class RowCards(QStyledItemDelegate):
 
     def sizeHint(self, option, index):
         size = self.original.sizeHint(option, index)
-        return QSize(size.width(), max(56, size.height()))
+        return QSize(size.width(), max(30, size.height() + 2))
 
     def content_option(self, option):
         clean = QStyleOptionViewItem(option)
-        clean.rect = clean.rect.adjusted(12, 5, -12, -5)
-        # Our surface owns the background. Native text, icons, check states and
-        # model foreground roles remain with the original delegate.
+        clean.rect = clean.rect.adjusted(7, 1, -7, -1)
         clean.state &= ~(QStyle.StateFlag.State_Selected | QStyle.StateFlag.State_MouseOver)
         if option.state & QStyle.StateFlag.State_Selected: clean.state &= ~QStyle.StateFlag.State_HasFocus
         clean.features &= ~QStyleOptionViewItem.ViewItemFeature.Alternate
         clean.widget = None
         return clean
 
-    def row_rect(self, option, index):
-        if isinstance(self.view, QListView): return QRectF(option.rect).adjusted(5, 4, -5, -4)
-        header = self.view.horizontalHeader() if isinstance(self.view, QTableView) else self.view.header()
-        columns = [header.logicalIndex(i) for i in range(header.count()) if not header.isSectionHidden(header.logicalIndex(i))]
-        if not columns: return QRectF(option.rect).adjusted(5, 4, -5, -4)
-        first = self.view.visualRect(index.sibling(index.row(), columns[0]))
-        last = self.view.visualRect(index.sibling(index.row(), columns[-1]))
-        left, right = max(0, first.left()) + 5, min(self.view.viewport().width(), last.right() + 1) - 5
-        return QRectF(left, option.rect.top() + 4, max(0, right - left), option.rect.height() - 8)
-
     def paint(self, painter, option, index):
-        rect = self.row_rect(option, index)
         hovered = getattr(self.view, '_nx_hover', QPersistentModelIndex())
         hover = hovered.isValid() and hovered.row() == index.row() and hovered.parent() == index.parent()
         selected = bool(option.state & QStyle.StateFlag.State_Selected)
-        painter.save(); painter.setClipRect(option.rect); painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-        gradient = QLinearGradient(rect.topLeft(), rect.bottomLeft())
-        gradient.setColorAt(0, QColor('#20506a' if selected else '#183a51' if hover else '#122c43'))
-        gradient.setColorAt(1, QColor('#123b54' if selected else '#102a40' if hover else '#0b1d31'))
-        painter.setBrush(gradient)
-        painter.setPen(QPen(QColor('#8deeff' if selected else '#6097b1' if hover else '#355d76'), 1.5 if selected else 1))
-        painter.drawRoundedRect(rect.adjusted(.75, .75, -.75, -.75), 7, 7)
-        if selected:
-            painter.setPen(QPen(QColor('#96f2ff'), 3, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
-            painter.drawLine(rect.left() + 2, rect.top() + 10, rect.left() + 2, rect.bottom() - 10)
-        if not isinstance(self.view, QListView) and option.rect.right() < rect.right() - 3:
-            painter.setPen(QPen(QColor('#2a4b63'), 1))
-            painter.drawLine(option.rect.right(), rect.top() + 10, option.rect.right(), rect.bottom() - 10)
+        color = '#19415a' if selected else '#142e43' if hover else '#0e2032' if index.row() % 2 else '#0b192a'
+        painter.save()
+        painter.fillRect(option.rect, QColor(color))
+        painter.setPen(QPen(QColor('#1e3347'), 1))
+        painter.drawLine(option.rect.bottomLeft(), option.rect.bottomRight())
+        first = index.column() == 0
+        if isinstance(self.view, QTableView):
+            header = self.view.horizontalHeader()
+            first = index.column() == header.logicalIndexAt(0)
+        if selected and first:
+            painter.fillRect(option.rect.left(), option.rect.top(), 2, option.rect.height(), QColor('#7bcde3'))
         painter.restore()
         clean = self.content_option(option)
         if self.view.objectName() == 'CoreTable' and index.column() == 3:
             self.paint_status(painter, clean, index)
         else:
-            if index.column() == 0 and not isinstance(self.view, QListView): clean.font.setWeight(QFont.Weight.DemiBold)
             self.original.paint(painter, clean, index)
 
     def paint_status(self, painter, option, index):
-        text = str(index.data() or '').removeprefix('● ').removeprefix('○ ')
+        text = str(index.data() or '').lstrip('●○ ').strip()
         color = index.data(Qt.ItemDataRole.ForegroundRole)
-        color = color.color() if hasattr(color, 'color') else QColor('#abc9de')
-        width = min(option.rect.width(), option.fontMetrics.horizontalAdvance(text) + 32)
-        rect = QRectF(option.rect.left(), option.rect.center().y() - 13, max(0, width), 26)
-        painter.save(); painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-        fill = QColor(color); fill.setAlpha(24); border = QColor(color); border.setAlpha(150)
-        painter.setBrush(fill); painter.setPen(QPen(border, 1)); painter.drawRoundedRect(rect, 6, 6)
-        painter.setPen(color); painter.drawText(rect, Qt.AlignmentFlag.AlignCenter, option.fontMetrics.elidedText(text, Qt.TextElideMode.ElideRight, max(0, int(width) - 12)))
+        color = color.color() if hasattr(color, 'color') else QColor('#a3b8c9')
+        painter.save()
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setBrush(color)
+        painter.drawEllipse(QRectF(option.rect.left(), option.rect.center().y() - 3, 6, 6))
+        painter.setFont(option.font)
+        painter.setPen(color)
+        rect = option.rect.adjusted(13, 0, 0, 0)
+        painter.drawText(rect, Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
+            option.fontMetrics.elidedText(text, Qt.TextElideMode.ElideRight, max(0, rect.width())))
         painter.restore()
 
     def createEditor(self, parent, option, index): return self.original.createEditor(parent, self.content_option(option), index)
@@ -105,7 +92,7 @@ def configure(view):
         if view.property('nxCards') or isinstance(view, QHeaderView) or view.objectName() == 'Navigation': return
         wrappers = {}
         def wrap(original):
-            if original not in wrappers: wrappers[original] = RowCards(view, original)
+            if original not in wrappers: wrappers[original] = CompactRows(view, original)
             return wrappers[original]
         default = view.itemDelegate()
         header = view.horizontalHeader() if isinstance(view, QTableView) else view.header() if isinstance(view, QTreeView) else None
@@ -118,8 +105,11 @@ def configure(view):
         view.setVerticalScrollMode(QAbstractItemView.ScrollMode.ScrollPerPixel)
         if isinstance(view, QTableView):
             view.setShowGrid(False)
-            view.verticalHeader().setMinimumSectionSize(56)
-            view.verticalHeader().setDefaultSectionSize(max(56, view.verticalHeader().defaultSectionSize()))
+            header = view.verticalHeader()
+            requested = header.defaultSectionSize()
+            header.setMinimumSectionSize(26)
+            # Explicit tall review/diff rows keep room for multiline content.
+            header.setDefaultSectionSize(requested if requested >= 64 else max(30, min(36, requested)))
         view.setProperty('nxCards', True)
         def hover(index):
             previous = getattr(view, '_nx_hover', QPersistentModelIndex())

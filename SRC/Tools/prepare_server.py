@@ -36,7 +36,7 @@ def binary(build, name):
 def package_files(root):
     for path in sorted(root.rglob('*')):
         relative = path.relative_to(root)
-        if relative.parts[0] == 'run' or path.name in ('package-manifest.json', 'server-files-ready.json'):
+        if relative.parts[0] in ('run', 'logs') or path.name in ('package-manifest.json', 'server-files-ready.json', '.storage.lock'):
             continue
         if path.is_file(): yield relative.as_posix(), path
 

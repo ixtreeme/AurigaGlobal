@@ -64,11 +64,7 @@ def _append(config, channel, maps):
     taken = used_ports(config)
     port = next((p for p in range(30054, 65535) if p not in taken and p + 1 not in taken), None)
     if port is None: raise api.EditorError('Nem található két szabad konfigurációs port 30054 és 65535 között.')
-    directory = 'run/' + name
-    occupied = {core.get('working_directory', 'run/' + key).replace('\\', '/').rstrip('/').casefold()
-                for key, core in games.items()}
-    if directory.casefold() in occupied:
-        raise api.EditorError('A core futási mappáját egy másik példány már használja.')
+    directory = '.'
     games[name] = dict(server=dict(hostname=name, channel=channel, server_id=identity),
                        network=dict(port=port, p2p_port=port + 1), map_allow=maps,
                        working_directory=directory)

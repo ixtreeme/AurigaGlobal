@@ -43,7 +43,7 @@ std::string NormalizeLogDir(const std::string& logDir)
 }
 }
 
-void Init(const std::string& logDir)
+void Init(const std::string& logDir, const std::string& prefix)
 {
     std::lock_guard<std::mutex> lock(g_loggingMutex);
 
@@ -58,9 +58,9 @@ void Init(const std::string& logDir)
         spdlog::init_thread_pool(8192, 1);
 
     auto syslogSink = std::make_shared<spdlog::sinks::rotating_file_sink_mt>(
-        normalizedLogDir + "/syslog.txt", LOG_ROTATE_SIZE, LOG_ROTATE_FILES);
+        normalizedLogDir + "/" + (prefix.empty() ? "syslog.txt" : prefix + ".syslog.log"), LOG_ROTATE_SIZE, LOG_ROTATE_FILES);
     auto syserrSink = std::make_shared<spdlog::sinks::rotating_file_sink_mt>(
-        normalizedLogDir + "/syserr.txt", LOG_ROTATE_SIZE, LOG_ROTATE_FILES);
+        normalizedLogDir + "/" + (prefix.empty() ? "syserr.txt" : prefix + ".syserr.log"), LOG_ROTATE_SIZE, LOG_ROTATE_FILES);
 
     std::vector<spdlog::sink_ptr> syslogSinks{syslogSink};
     g_logger = std::make_shared<spdlog::async_logger>(

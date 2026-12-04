@@ -24,6 +24,7 @@ ROOT = Path(__file__).resolve().parent
 PACKAGE_CONTROL_VERSION = 2
 CRASH_MONITOR_VERSION = 1
 CORE_CONTROL_VERSION = 1
+GAME_STOP_TIMEOUT = 120
 
 
 class StopRequested(Exception):
@@ -588,10 +589,10 @@ def setup_database(backup=None, explicit=None):
     print('LOCAL_DATABASE_SETUP_COMPLETE')
 
 
-def request_child_stop(process, directory, token):
+def request_child_stop(process, name, token):
     if process.poll() is not None: return
-    request = directory / '.auriga-stop'
-    temporary = directory / ('.auriga-stop-' + secrets.token_hex(4))
+    request = instance_file(config(), name, 'stop')
+    temporary = request.with_name(request.name + '-' + secrets.token_hex(4))
     temporary.write_text(str(process.pid) + ' ' + token, encoding='ascii')
     replace_file(temporary, request)
 
@@ -645,42 +646,71 @@ def free_endpoint(name, host, port):
 
 def instance_directory(cfg, name):
     section = cfg[name] if name in ('database', 'login') else cfg['game_servers'][name]
-    path = (ROOT / section.get('working_directory', 'run/' + name)).resolve()
-    if not path.is_relative_to((ROOT / 'run').resolve()):
-        raise RuntimeError('Managed working_directory must stay under this package/run')
+    path = (ROOT / section.get('working_directory', '.')).resolve()
+    if path != ROOT.resolve() and not path.is_relative_to((ROOT / 'run').resolve()):
+        raise RuntimeError('Managed working_directory must be the package root or stay under package/run')
     return path
+
+
+def instance_file(cfg, name, kind, logs=False):
+    if name not in ('database', 'login') and name not in cfg['game_servers']:
+        raise RuntimeError('Unknown instance')
+    if not re.fullmatch('[A-Za-z0-9][A-Za-z0-9_-]{0,63}', name):
+        raise RuntimeError('Invalid instance identifier')
+    base = ROOT / ('logs' if logs else 'run/control')
+    base.mkdir(parents=True, exist_ok=True)
+    return base / (name + '.' + kind + ('.log' if logs else ''))
+
+
+def instance_ready(cfg, name, pid, token):
+    if name not in cfg['game_servers']: return True
+    try:
+        path = instance_file(cfg, name, 'ready')
+        return (not path.is_symlink() and path.stat().st_size <= 256 and
+                path.read_text(encoding='ascii').split() == [str(pid), token])
+    except (OSError, UnicodeError): return False
 
 
 def prepare_runtime(cfg, names=None):
     names = list(names) if names is not None else ['database'] + list(cfg['game_servers']) + ['login']
+    for folder in ('logs', 'run/control', 'data/guild'):
+        target = ROOT / folder
+        if target.resolve() != ROOT.resolve() / folder:
+            raise RuntimeError('Shared runtime storage must not redirect outside the package')
+        target.mkdir(parents=True, exist_ok=True)
+    # Inspect all legacy stores before copying. Different atlases cannot safely
+    # be overlaid: their slot indices may refer to different guilds.
+    candidates = {}
+    def collect(original, target):
+        if not original.is_file(): return
+        if original.is_symlink() or not original.resolve().is_relative_to(ROOT.resolve()):
+            raise RuntimeError('Linked legacy runtime input: ' + str(original))
+        data = original.read_bytes()
+        prior = candidates.get(target, target.read_bytes() if target.is_file() else None)
+        if prior is not None and prior != data:
+            # Empty legacy seeds never replace a real shared store.
+            empty = (b'', b'\0\0\0\0') if target.name == 'guild_symbol.tga' else (b'',)
+            if data in empty: return
+            if prior not in empty:
+                raise RuntimeError('Conflicting legacy guild/command stores; migrate explicitly: ' + str(original))
+        candidates[target] = data
+    defaults = ROOT / 'runtime_defaults'
+    legacy = [ROOT / 'run' / name for name in cfg['game_servers']]
+    legacy += [instance_directory(cfg, name) for name in cfg['game_servers'] if instance_directory(cfg, name) != ROOT.resolve()]
+    for folder in [defaults, *legacy]:
+        if (folder / 'CMD').is_file() and (folder / 'CMD').stat().st_size:
+            collect(folder / 'CMD', ROOT / 'data/CMD')
+        for original in (folder / 'mark').glob('*'):
+            collect(original, ROOT / 'data/guild' / original.name)
+        collect(folder / 'guild_symbol.tga', ROOT / 'data/guild/guild_symbol.tga')
+    for original in (defaults / 'instances').glob('*/guild_symbol.tga'):
+        collect(original, ROOT / 'data/guild/guild_symbol.tga')
     created = 0
-    def seed(original, target):
-        nonlocal created
-        if not target.resolve().is_relative_to((ROOT / 'run').resolve()):
-            raise RuntimeError('Runtime seed target must stay under this package/run')
-        if original.is_file() and not target.exists():
-            target.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copy2(original, target)
-            created += 1
-    for name in names:
-        directory = instance_directory(cfg, name)
-        directory.mkdir(parents=True, exist_ok=True)
-        if name not in ('database', 'login'):
-            # Game-only runtime inputs. Config, binaries, SQL/TLS, quests and
-            # map resources stay in the shared package, never in each core.
-            for filename in ('BANIP', 'CMD', 'CRC', 'VERSION'):
-                seed(ROOT / 'runtime_defaults' / filename, directory / filename)
-            guild = dict(cfg.get('game_defaults', {}).get('guild', {}), **cfg['game_servers'][name].get('guild', {}))
-            if not guild.get('mark_server', True):
-                continue
-            mark = directory / 'mark'
-            if not mark.resolve().is_relative_to((ROOT / 'run').resolve()):
-                raise RuntimeError('Runtime mark directory must stay under this package/run')
-            mark.mkdir(exist_ok=True)
-            for original in (ROOT / 'runtime_defaults/mark').glob('*'):
-                if original.is_file(): seed(original, mark / original.name)
-            symbol = ROOT / 'runtime_defaults/instances' / name / 'guild_symbol.tga'
-            seed(symbol, directory / symbol.name)
+    for target, data in candidates.items():
+        if target.exists() and target.read_bytes() == data: continue
+        temporary = target.with_name(target.name + '.migration-new')
+        temporary.write_bytes(data); replace_file(temporary, target); created += 1
+    for name in names: instance_directory(cfg, name).mkdir(parents=True, exist_ok=True)
     return dict(instances=names, seeded_files=created)
 
 
@@ -718,7 +748,7 @@ def crash_launch(program, directory, fingerprints):
         with program.open('rb') as stream:
             fingerprints[key] = hashlib.file_digest(stream, 'sha256').hexdigest()
     return dict(program=str(program), sha256=fingerprints[key], started_ns=time.time_ns(),
-                before={p.name: (p.stat().st_size, p.stat().st_mtime_ns) for p in directory.iterdir()
+                before={str(p): (p.stat().st_size, p.stat().st_mtime_ns) for base in {directory, ROOT / 'logs'} for p in base.iterdir()
                         if p.is_file() and not p.is_symlink() and
                         (p.name == 'core' or '.core' in p.name or p.suffix in ('.dmp', '.mdmp'))})
 
@@ -738,11 +768,12 @@ def record_crash(name, process, directory, launch, phase):
                  program=launch['program'], binary_sha256=launch['sha256'], binary=None, cores=[], errors=[])
     save_json(folder / 'event.json', event)
     try:
-        for original in list(directory.iterdir()):
+        for original in [p for base in {directory, ROOT / 'logs'} for p in base.iterdir()]:
             if not original.is_file() or original.is_symlink(): continue
+            if (directory == ROOT.resolve() or original.parent == ROOT / 'logs') and not re.search(r'(?<![0-9])' + str(process.pid) + r'(?![0-9])', original.name): continue
             stat = original.stat()
             if not (original.name == 'core' or '.core' in original.name or original.suffix in ('.dmp', '.mdmp')): continue
-            if (stat.st_size, stat.st_mtime_ns) == tuple(launch['before'].get(original.name, ())): continue
+            if (stat.st_size, stat.st_mtime_ns) == tuple(launch['before'].get(str(original), ())): continue
             if stat.st_mtime_ns < launch['started_ns']: continue
             with original.open('rb') as source: header = source.read(18)
             elf_core = (header[:4] == b'\x7fELF' and len(header) >= 18 and
@@ -752,8 +783,8 @@ def record_crash(name, process, directory, launch, phase):
             os.replace(original, target)
             if os.name != 'nt': target.chmod(0o600)
             event['cores'].append(target.relative_to(ROOT).as_posix())
-        for filename in ('console.log', 'syserr', 'syslog'):
-            original = directory / filename
+        for filename in ('console', 'syserr', 'syslog', 'crash'):
+            original = instance_file(config(), name, filename, logs=True)
             if original.is_file() and not original.is_symlink():
                 with original.open('rb') as stream:
                     stream.seek(max(0, original.stat().st_size - 160000))
@@ -849,7 +880,7 @@ def supervise_owned(channels, all_channels=False):
         env = dict(os.environ, AURIGA_SHUTDOWN_TOKEN=child_token)
         program = executable('Database' if name == 'database' else 'LoginServer' if name == 'login' else 'GameServer')
         launches[name] = crash_launch(program, directory, fingerprints)
-        with (directory / 'console.log').open('ab') as log:
+        with instance_file(cfg, name, 'console', logs=True).open('ab') as log:
             process = subprocess.Popen([str(program), '--config', str(ROOT / 'server.json'), '--instance', name],
                 cwd=directory, env=env, stdout=log, stderr=subprocess.STDOUT,
                 creationflags=subprocess.CREATE_NO_WINDOW if os.name == 'nt' else 0)
@@ -857,12 +888,14 @@ def supervise_owned(channels, all_channels=False):
               dict(name=name, identity=identity(process.pid), token=child_token, directory=str(directory)))
         return process
 
-    def wait_listening(name, process, later=False):
-        """None once every endpoint answers, else why not. A core started later fails on its own;
+    def wait_listening(name, process, later=False, world=True):
+        """Wait for ports and a PID/token-matched world boot acknowledgement.
+        A core started later fails on its own;
         during the stack's start any exit stops everything, as before."""
         deadline = time.monotonic() + 90
         pending = set(instance_endpoints(cfg, name))
-        while pending and time.monotonic() < deadline:
+        child_token = next(child['token'] for child in state['children'] if child['name'] == name)
+        while (pending or (world and not instance_ready(cfg, name, process.pid, child_token))) and time.monotonic() < deadline:
             stop_requested()
             if later and process.poll() is not None:
                 entry, _ = forget(name)
@@ -870,7 +903,7 @@ def supervise_owned(channels, all_channels=False):
                 except Exception as error: print('CRASH_MONITOR_ERROR ' + str(error), file=sys.stderr, flush=True)
                 return '%s exited during startup (code %s); see run/crashes and its console.log' % (name, process.poll())
             if detect_exit(skip=(name,) if later else ()):
-                raise ChildExited('A server exited during startup; see run/crashes and run/*/console.log')
+                raise ChildExited('A server exited during startup; see run/crashes and logs/*.console.log')
             for endpoint in list(pending):
                 try:
                     with socket.create_connection(endpoint, timeout=0.2): pending.remove(endpoint)
@@ -879,22 +912,24 @@ def supervise_owned(channels, all_channels=False):
         if pending:
             return ('Readiness deadline exceeded for %s: nothing listens on %s'
                     % (name, ', '.join('%s:%d' % endpoint for endpoint in sorted(pending))))
-        print('LISTENING ' + name, flush=True)
+        if world and not instance_ready(cfg, name, process.pid, child_token):
+            return 'World initialization deadline exceeded for %s; inspect logs/%s.syserr.log' % (name, name)
+        print(('BOUND ' if not world and name in cfg['game_servers'] else 'LISTENING ') + name, flush=True)
         return None
 
     def stop_child(name):
         entry = next(child for child in children if child[0] == name)
         _, process, directory, child_token = entry
-        request_child_stop(process, directory, child_token)
+        request_child_stop(process, name, child_token)
         stopping.add(name)
-        deadline = time.monotonic() + 60
+        deadline = time.monotonic() + GAME_STOP_TIMEOUT
         while process.poll() is None and time.monotonic() < deadline:
             stop_requested()
             if detect_exit(skip=(name,)): raise ChildExited('A server exited; see run/crashes; shutting down the remaining owned servers')
             time.sleep(0.2)
         if process.poll() is None:
             # The normal monitor will finish this intended stop when it exits.
-            return '%s did not stop within 60 seconds' % name
+            return '%s did not stop within %d seconds' % (name, GAME_STOP_TIMEOUT)
         forget(name)
         print('STOPPED ' + name, flush=True)
         return None
@@ -949,9 +984,17 @@ def supervise_owned(channels, all_channels=False):
         save_json(state_file, state)
         prepare_runtime(cfg, names)
         enable_child_cores()
+        starting_games = []
         for name in names:
             stop_requested()
-            failure = wait_listening(name, launch(name))
+            process = launch(name)
+            failure = wait_listening(name, process, world=False)
+            if failure: raise RuntimeError(failure)
+            if name in cfg['game_servers']: starting_games.append((name, process))
+        # All cores initialize their worlds concurrently. Ports alone are not
+        # a readiness signal, and waiting per launch would serialize map loading.
+        for name, process in starting_games:
+            failure = wait_listening(name, process)
             if failure: raise RuntimeError(failure)
         state['phase'] = 'listening'; save_json(state_file, state)
         print('STACK_LISTENING; Ctrl+C or server.ps1 stop requests graceful shutdown', flush=True)
@@ -969,9 +1012,9 @@ def supervise_owned(channels, all_channels=False):
             if name == 'database' and shutdown_errors:
                 shutdown_errors.append(name)
                 continue # Keep the cache alive while an unresponsive game can still write.
-            request_child_stop(process, directory, child_token)
+            request_child_stop(process, name, child_token)
             try:
-                process.wait(timeout=60)
+                process.wait(timeout=GAME_STOP_TIMEOUT if name in cfg['game_servers'] else 60)
                 print('STOPPED ' + name, flush=True)
             except subprocess.TimeoutExpired:
                 shutdown_errors.append(name)
@@ -1008,7 +1051,7 @@ def control_cores(action, channels=None, instances=None):
     temporary.write_text(json.dumps(dict(token=state['token'], action=action, instances=names)), encoding='utf-8')
     replace_file(temporary, control / (request_id + '.request.json'))
     result_path = control / (request_id + '.result.json')
-    deadline = time.monotonic() + min(570, 100 * len(names) + 30)
+    deadline = time.monotonic() + min(570, 150 * len(names) + 30)
     while time.monotonic() < deadline:
         if result_path.is_file():
             result = read_json(result_path)
@@ -1039,9 +1082,9 @@ def stop():
             if not owned(child['identity']): continue
             directory = instance_directory(cfg, child['name'])
             if directory != Path(child['directory']).resolve(): raise RuntimeError('Retained child directory differs from current config')
-            request = directory / '.auriga-stop'
+            request = instance_file(cfg, child['name'], 'stop')
             request.write_text(str(child['identity']['pid']) + ' ' + child['token'], encoding='ascii')
-            deadline = time.monotonic() + 60
+            deadline = time.monotonic() + (GAME_STOP_TIMEOUT if child['name'] in cfg['game_servers'] else 60)
             while owned(child['identity']) and time.monotonic() < deadline: time.sleep(0.2)
             if owned(child['identity']): raise RuntimeError('Owned child did not finish graceful recovery: ' + child['name'])
         path.unlink()

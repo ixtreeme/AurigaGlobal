@@ -2,6 +2,7 @@
 #include "stdafx.h"
 #include "memory.h"
 #include "Core/Logging.hpp"
+#include "server_config.h"
 LPHEART		thecore_heart = nullptr;
 
 volatile int	shutdowned = false;
@@ -17,7 +18,7 @@ static int pid_init(void)
 	return true;
 #else
 	FILE*	fp;
-	if ((fp = fopen("pid", "w")))
+	if ((fp = fopen(auriga::config::ControlPath("pid").c_str(), "w")))
 	{
 		fprintf(fp, "%d", getpid());
 		fclose(fp);
@@ -38,7 +39,7 @@ static void pid_deinit(void)
 #ifdef _WIN32
     return;
 #else
-    remove("./pid");
+    std::filesystem::remove(auriga::config::ControlPath("pid"));
 	LOG_INFO("\nEnd of pid\n"); // @warme012
 #endif
 }

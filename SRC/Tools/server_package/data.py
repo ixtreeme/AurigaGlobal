@@ -154,17 +154,20 @@ class DataBuilder:
             if source.name.lower() == 'motlist.txt': continue
             target = data / source.relative_to(self.source / 'share/data')
             self.regen(source, target.with_suffix('.json'))
-        for name in ('CMD','BANIP','CRC','VERSION'):
-            source = self.source / 'share/conf' / name
-            if source.is_file():
-                self.copy(source, self.output / 'runtime_defaults' / name)
+        source = self.source / 'share/conf/CMD'
+        if source.is_file() and source.stat().st_size:
+            self.copy(source, data / 'CMD')
         for source in sorted((self.source / 'chan/mark').glob('*')):
-            if source.is_file(): self.copy(source, self.output / 'runtime_defaults/mark' / source.name)
+            if source.is_file(): self.copy(source, data / 'guild' / source.name)
         for config in sorted((self.source / 'chan').glob('ch*/core*/CONFIG')):
             symbol = config.parent / 'guild_symbol.tga'
             if symbol.is_file():
-                name = config.parent.parent.name + '-' + config.parent.name
-                self.copy(symbol, self.output / 'runtime_defaults/instances' / name / 'guild_symbol.tga')
+                target = data / 'guild/guild_symbol.tga'
+                if target.is_file() and target.read_bytes() != symbol.read_bytes():
+                    if symbol.read_bytes() == b'\0\0\0\0': continue
+                    if target.read_bytes() != b'\0\0\0\0':
+                        raise PackageError('Conflicting legacy guild symbol stores: ' + str(config.parent))
+                self.copy(symbol, target)
         # Build motions from original MSA once; runtime needs only SQL tables.
         motion = module('motion_bake')
         target = self.output / 'db/motion.sql'; target.parent.mkdir(parents=True, exist_ok=True)

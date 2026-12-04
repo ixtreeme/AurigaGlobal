@@ -1,5 +1,6 @@
 #include "../core/stdafx.h"
 #include "CrowdMetrics.hpp"
+#include <Core/server_config.h>
 #include "../network/desc.h"
 #include "../network/desc_manager.h"
 #include <cstdlib>
@@ -15,11 +16,11 @@ struct State {
     uint32_t written{};
     std::chrono::steady_clock::time_point previous;
     State() {
-        // Each isolated process has its own working directory. No per-packet
-        // logging, cross-thread counters or transport queue access is added.
+        // The instance name separates metrics even with a shared cwd. No
+        // per-packet logging or cross-thread transport access is added.
         const char* enabled=std::getenv("AURIGA_CROWD_METRICS");
         if(enabled && std::string_view(enabled)=="1") {
-            file.open("crowd-frames.csv",std::ios::trunc);
+            file.open(auriga::config::LogPath("crowd-frames").replace_extension(".csv"),std::ios::trunc);
             file<<"utc_ms,gap_ms,heartbeat_ms,world_ms,io_ms,active_ms,pulses,clients,buffered_bytes,largest_buffer,pending_ops,written_bytes,damage_hits,damage\n";
             file<<std::fixed<<std::setprecision(4);
         }
