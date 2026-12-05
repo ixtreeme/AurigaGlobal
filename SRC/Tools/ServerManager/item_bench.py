@@ -5,6 +5,7 @@ Drives the game's real native planners and transactional persistence writer
 package's own database. It never reads or writes player.item or the players.
 """
 import configparser
+import contextlib
 import datetime
 import json
 import os
@@ -69,6 +70,10 @@ def connection(root):
     """Admin connection of the package's OWN local database, after the same
     ownership checks as the item editor."""
     root = api.package_root(root); manager = api.load_manager(root)
+    if hasattr(manager, 'database_mode') and manager.database_mode() == 'external':
+        auth = manager.editor_database_auth()
+        owner = dict(binary_dir=str(Path(manager.database_client()).parent), port=auth['port'], external=True)
+        return root, manager, owner, auth
     owner = manager.read_json(root / 'run/mariadb/owner.json')
     if not manager.owned(manager.read_json(root / 'run/mariadb/process.json')): raise api.EditorError('A helyi tesztadatbázis nem fut.')
     try:
@@ -88,6 +93,12 @@ def call(root, action, **fields):
 
 def _client(owner, root, *extra, **options):
     binaries = Path(owner['binary_dir'])
+    if owner.get('external'):
+        manager = api.load_manager(root)
+        with manager.database_options_file() as auth_file:
+            return subprocess.run([manager.database_client(), '--defaults-file=' + str(auth_file), '--protocol=tcp',
+                                   '--host=127.0.0.1', '--port=' + str(owner['port']), *extra],
+                                  capture_output=True, timeout=300, creationflags=NO_WINDOW, **options)
     args = ['--defaults-extra-file=' + str(root / 'run/mariadb/admin.cnf'), '--protocol=tcp', '--host=127.0.0.1', '--port=' + str(owner['port'])]
     return subprocess.run([str(binaries / 'mariadb.exe' if os.name == 'nt' else binaries / 'mariadb'), *args, *extra],
                           capture_output=True, timeout=300, creationflags=NO_WINDOW, **options)
@@ -117,9 +128,9 @@ def install(root):
         folder = root / 'run/item-bench' / stamp; folder.mkdir(parents=True)
         binaries = Path(owner['binary_dir'])
         dump = folder / 'player-before.sql'
-        with dump.open('wb') as out:
+        with (manager.database_options_file() if owner.get('external') else contextlib.nullcontext(root / 'run/mariadb/admin.cnf')) as auth_file, dump.open('wb') as out:
             result = subprocess.run([str(binaries / ('mariadb-dump.exe' if os.name == 'nt' else 'mariadb-dump')),
-                                     '--defaults-extra-file=' + str(root / 'run/mariadb/admin.cnf'), '--protocol=tcp', '--host=127.0.0.1',
+                                     '--defaults-file=' + str(auth_file), '--protocol=tcp', '--host=127.0.0.1',
                                      '--port=' + str(owner['port']), '--single-transaction', '--databases', 'player'],
                                     stdout=out, stderr=subprocess.PIPE, timeout=600, creationflags=NO_WINDOW)
         if result.returncode: raise api.EditorError('A player adatbázis mentése nem sikerült; semmi nem változott.')

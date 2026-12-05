@@ -768,6 +768,10 @@ A **SQL-kapcsolatok ellenőrzése** a teljes indulási referenciaadat-ellenőrz�
 A külső SQL-t az app nem inicializálja, nem indítja és nem állítja le; a helyi
 MariaDB-gombok távoli FreeBSD-n rejtettek. A Windows-csomagból átmásolt
 `run/mariadb/owner.json` nem teszi helyivé a FreeBSD-s adatbázist.
+Windows alatt is választható a telepített SQL-szolgáltatás a
+`config/database.json` fájlban megadott `external` móddal. A kapcsolatellenőrzés,
+a tárgyszerkesztő, a próbapad és a mentési központ ezt a példányt használja;
+az app az adatbázis-szolgáltatást nem indítja és nem állítja le.
 Külső rc.d/screen/tmux indítást a kezelő nem vesz át automatikusan:
 annak átállítása és a teljes kiadás élesítése külön telepítési feladat.
 A fájlfeltöltés már listát készít, ideiglenes helyre tölt, ellenőriz és ment

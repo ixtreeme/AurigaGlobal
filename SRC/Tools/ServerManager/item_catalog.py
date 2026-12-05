@@ -1314,6 +1314,12 @@ def validate(packet, document, original_key=None, executable=None):
 
 def request(root, tables=None, expected_hash=None, columns=None, *, drop_publish=None,batch_publish=None):
     root = api.package_root(root); manager = api.load_manager(root)
+    if hasattr(manager, 'database_mode') and manager.database_mode() == 'external':
+        payload = dict(action='commit' if tables is not None else 'read', connection=manager.editor_database_auth())
+        if tables is not None: payload.update(tables=tables, expected_hash=expected_hash)
+        if drop_publish is not None: payload.update(drop_publish, action='commit_drops')
+        if batch_publish is not None: payload.update(batch_publish, action='commit_catalog_batch')
+        return run_tool(payload, columns)
     owner = manager.read_json(root / 'run/mariadb/owner.json')
     if not manager.owned(manager.read_json(root / 'run/mariadb/process.json')): raise api.EditorError('A helyi tesztadatbázis nem fut.')
     try:

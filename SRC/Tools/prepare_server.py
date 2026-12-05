@@ -138,10 +138,13 @@ def build(source, output, build_dir, sql_port=3307):
                 break
     shutil.copy2(REPO / 'docs/server_configuration.md', output / 'server_configuration.md')
     shutil.copy2(REPO / 'docs/server2_package.md', output / 'server2_package.md')
+    (output / 'docs').mkdir(exist_ok=True)
+    shutil.copy2(REPO / 'docs/local_installed_database.md', output / 'docs/local_installed_database.md')
     shutil.copy2(REPO / 'docs/lua55_quest_migration.md', output / 'lua55_quest_migration.md')
     (output / 'config').mkdir()
     (output / 'schemas').mkdir()
     shutil.copy2(REPO / 'config/server.json.example', output / 'config/server.json.example')
+    shutil.copy2(REPO / 'config/database.external.example.json', output / 'config/database.external.example.json')
     shutil.copy2(REPO / 'docs/schemas/server.schema.json', output / 'schemas/server.schema.json')
     shutil.copy2(REPO / 'docs/schemas/typed_gathering.schema.json', output / 'schemas/typed_gathering.schema.json')
     shutil.copy2(REPO / 'config/typed_shops.example.json', output / 'data/typed_shops.json')

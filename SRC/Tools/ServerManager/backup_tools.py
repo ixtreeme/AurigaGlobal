@@ -257,9 +257,11 @@ def sql_groups(config,api):
 
 
 def find_sql(root,api):
-    folder=Path(root)/'tools/mariadb/bin';suffix='.exe' if os.name=='nt' else ''
-    client=folder/('mariadb'+suffix)
-    if not client.is_file():client=Path(api.sql_client() or '')
+    suffix='.exe' if os.name=='nt' else ''
+    manager=api.load_manager(Path(root))
+    external=manager.database_mode()=='external' if hasattr(manager,'database_mode') else os.name!='nt'
+    client=Path(api.sql_client(root) or '') if external else Path(root)/'tools/mariadb/bin'/('mariadb'+suffix)
+    if not client.is_file():client=Path(api.sql_client(root) or '')
     if not client.is_file():raise ValueError('A célgépen nincs mariadb kliensprogram.')
     dump=client.with_name('mariadb-dump'+suffix)
     if not dump.is_file():dump=Path(shutil.which('mariadb-dump') or '/usr/local/bin/mariadb-dump')
@@ -274,7 +276,8 @@ def sql_access(root,group,api):
     private=store(root)/'.private';no_links(private);private.mkdir(mode=0o700,exist_ok=True)
     with tempfile.TemporaryDirectory(prefix='sql-',dir=private) as directory:
         auth=None
-        if os.name=='nt' and (Path(root)/'run/mariadb/owner.json').is_file():
+        external=manager.database_mode()=='external' if hasattr(manager,'database_mode') else os.name!='nt'
+        if not external and os.name=='nt' and (Path(root)/'run/mariadb/owner.json').is_file():
             owner=manager.read_json(Path(root)/'run/mariadb/owner.json')
             if conn['host']=='127.0.0.1' and conn['port']==owner['port']:
                 manager.verify_datadir()
@@ -291,7 +294,13 @@ def sql_access(root,group,api):
             with os.fdopen(descriptor,'w',encoding='utf-8') as stream:
                 stream.write('[client]\n'+'\n'.join(key+'='+quote(conn[key]) for key in ('host','port','user','password'))+'\n')
             auth=['--defaults-file='+str(options),'--protocol=tcp']
-        yield client,dump,auth
+        if external and hasattr(manager,'database_settings') and manager.database_settings().get('admin_options_file'):
+            with manager.database_options_file() as options:
+                auth=['--defaults-file='+str(no_links(options)),'--protocol=tcp',
+                      '--host='+conn['host'],'--port='+str(conn['port'])]
+                yield client,dump,auth
+        else:
+            yield client,dump,auth
 
 
 def sql_run(argv,root,api,*,source=None,target=None,timeout=1800):

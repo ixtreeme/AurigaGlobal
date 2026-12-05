@@ -170,16 +170,14 @@ def init_mission_db(admin_options=None):
         ddl += '\n' + module.dungeon_sql(ROOT / 'db', database)
     # Do not silently start a fresh campaign beside an old experimental store.
     statements = module.legacy_check(player['database'])
-    if os.name == 'nt' and (db_folder() / 'owner.json').is_file():
+    if database_mode() == 'managed' and (db_folder() / 'owner.json').is_file():
         verify_datadir()
         if sql(statements).strip() != '0':
             raise RuntimeError('Legacy Mission tables exist in player; migrate their data before installing a new Mission store')
         sql(ddl)
         local_mission_rights(module, cfg, player, roles)
     else:
-        binary = shutil.which('mariadb') or shutil.which('mysql')
-        if not binary:
-            raise RuntimeError('Install a MariaDB command-line client to initialize the Mission database')
+        binary = database_client()
         def quoted(value):
             value = str(value)
             if '\x00' in value:
@@ -353,6 +351,74 @@ def mariadb_bin(explicit=None):
     return folder
 
 
+def database_settings():
+    """Management policy is separate from the native server configuration."""
+    path = ROOT / 'config/database.json'
+    value = read_json(path) if path.is_file() else {}
+    if (not isinstance(value, dict) or set(value) - {'mode', 'client', 'admin_options_file'} or
+            value.get('mode', 'managed' if os.name == 'nt' else 'external') not in ('managed', 'external')):
+        raise RuntimeError('Invalid database management settings in config/database.json')
+    for key in ('client', 'admin_options_file'):
+        if key in value and (not isinstance(value[key], str) or not value[key] or '\x00' in value[key]):
+            raise RuntimeError('Invalid database management path: ' + key)
+    return value
+
+
+def database_mode():
+    return database_settings().get('mode', 'managed' if os.name == 'nt' else 'external')
+
+
+def database_client():
+    explicit = database_settings().get('client')
+    if explicit:
+        path = Path(explicit)
+        if not path.is_absolute(): path = ROOT / path
+        if not path.is_file(): raise RuntimeError('The configured MariaDB client does not exist')
+        return str(path)
+    for name in ('mariadb', 'mysql'):
+        found = shutil.which(name)
+        if found: return found
+        for directory in ('/usr/local/bin', '/usr/bin'):
+            path = Path(directory) / name
+            if path.is_file(): return str(path)
+    if os.name == 'nt':
+        for directory in sorted(Path(os.environ.get('ProgramFiles', 'C:/Program Files')).glob('MariaDB */bin'), reverse=True):
+            path = directory / 'mariadb.exe'
+            if path.is_file(): return str(path)
+    raise RuntimeError('Install a MariaDB client or configure client in config/database.json')
+
+
+@contextlib.contextmanager
+def database_options_file(admin=True):
+    if database_mode() == 'managed' and admin:
+        yield db_folder() / 'admin.cnf'
+        return
+    explicit = database_settings().get('admin_options_file') if admin else None
+    if explicit:
+        path = Path(explicit)
+        if not path.is_absolute(): path = ROOT / path
+        if not path.is_file(): raise RuntimeError('The configured SQL administrator option file does not exist')
+        yield path
+        return
+    connection = config()['common']['sql']['player']
+    def quoted(value):
+        return '"' + str(value).replace('\\', '\\\\').replace('"', '\\"').replace('\n', '\\n').replace('\r', '\\r') + '"'
+    with tempfile.TemporaryDirectory(prefix='auriga-sql-') as directory:
+        path = Path(directory) / 'client.cnf'
+        descriptor = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+        with os.fdopen(descriptor, 'w', encoding='utf-8') as handle:
+            handle.write('[client]\n' + '\n'.join(key + '=' + quoted(connection.get(key, '')) for key in ('user', 'password')) + '\n')
+        yield path
+
+
+def editor_database_auth():
+    connection = config()['common']['sql']['player']
+    if (connection['host'] not in ('127.0.0.1', 'localhost') or connection['database'] != 'player' or
+            config().get('common', {}).get('table_postfix', '')):
+        raise RuntimeError('The local item tools require localhost and the unprefixed player database')
+    return dict(port=connection['port'] or 3306, user=connection['user'], password=connection['password'])
+
+
 def db_folder():
     config()
     return ROOT / 'run/mariadb'
@@ -367,6 +433,14 @@ def credentials(password):
 
 
 def sql(text, admin=True):
+    if database_mode() == 'external':
+        connection = config()['common']['sql']['player']
+        with database_options_file(admin) as options:
+            result = native([database_client(), '--defaults-file=' + str(options), '--protocol=tcp',
+                             '--host=' + connection['host'], '--port=' + str(connection['port']),
+                             '--connect-timeout=2', '--default-character-set=utf8mb4', '--batch', '--skip-column-names'], input=text, timeout=120)
+        if result.returncode: raise RuntimeError('External SQL command failed; the SQL service was not changed')
+        return result.stdout
     cfg, folder = config(), db_folder()
     local = read_json(folder / 'owner.json')
     binary = Path(local['binary_dir']) / ('mariadb.exe' if os.name == 'nt' else 'mariadb')
@@ -390,6 +464,7 @@ def verify_datadir():
 
 
 def start_db():
+    if database_mode() == 'external': raise RuntimeError('The installed SQL service is managed outside the server package')
     folder = db_folder()
     owner = read_json(folder / 'owner.json')
     record = read_json(folder / 'process.json') if (folder / 'process.json').is_file() else None
@@ -415,6 +490,7 @@ def start_db():
 
 
 def stop_db():
+    if database_mode() == 'external': raise RuntimeError('The installed SQL service is managed outside the server package')
     folder = db_folder()
     stack = ROOT / 'run/supervisor.json'
     if stack.is_file() and any(owned(child['identity']) for child in read_json(stack)['children']):
@@ -448,6 +524,7 @@ def native_base_schema():
 
 
 def init_db(explicit=None, legacy_restore=False):
+    if database_mode() == 'external': raise RuntimeError('Local database initialization is disabled in external SQL mode')
     cfg, folder = config(), db_folder()
     if (folder / 'data').exists(): raise RuntimeError('Database data directory already exists; initialization refused')
     ports = {connection['port'] for connection in cfg['common']['sql'].values()}
@@ -495,7 +572,7 @@ def init_db(explicit=None, legacy_restore=False):
 
 def database_check():
     folder = db_folder()
-    if os.name != 'nt':
+    if database_mode() == 'external':
         return external_database_check()
     if (folder / 'import-in-progress.json').exists(): raise RuntimeError('A database import is incomplete; inspect its private import journal')
     if not (folder / 'initialized.json').is_file(): raise RuntimeError('Run init-db before database-check')
@@ -514,11 +591,7 @@ def external_database_check():
     Credentials go into private temporary option files, never process arguments.
     """
     cfg = config()
-    binary = shutil.which('mariadb') or shutil.which('mysql') or next(
-        (str(Path(directory) / name) for name in ('mariadb','mysql') for directory in ('/usr/local/bin','/usr/bin')
-         if (Path(directory) / name).is_file() and os.access(Path(directory) / name, os.X_OK)), None)
-    if not binary:
-        raise RuntimeError('Install a MariaDB command-line client on the server to check external SQL connections')
+    binary = database_client()
     postfix = cfg.get('common', {}).get('table_postfix', '')
     if not isinstance(postfix, str) or not re.fullmatch('[A-Za-z0-9_]*', postfix):
         raise RuntimeError('Unsupported SQL table postfix')
@@ -575,6 +648,7 @@ def load_backup_import():
 
 
 def setup_database(backup=None, explicit=None):
+    if database_mode() == 'external': raise RuntimeError('Local database setup is disabled in external SQL mode')
     backup = backup or ROOT / 'db/backup'
     if (db_folder() / 'data').exists():
         raise RuntimeError('The local database already exists; setup will not overwrite it')
@@ -1101,8 +1175,11 @@ def status():
         print('Supervisor:', 'running' if owned(state['supervisor']) else 'stale', state['phase'])
         for child in state['children']: print(child['name'] + ': ' + ('running' if owned(child['identity']) else 'stopped'))
     else: print('Server stack: stopped')
-    path = db_folder() / 'process.json'
-    print('Local MariaDB:', 'running' if path.exists() and owned(read_json(path)) else 'stopped/not initialized')
+    if database_mode() == 'external':
+        print('SQL: external service; use database-check to verify the configured connections')
+    else:
+        path = db_folder() / 'process.json'
+        print('Local MariaDB:', 'running' if path.exists() and owned(read_json(path)) else 'stopped/not initialized')
 
 
 def main():
@@ -1122,6 +1199,7 @@ def main():
         elif args.action == 'init-mission-db': init_mission_db(args.sql_admin_options)
         elif args.action == 'setup-db': setup_database(args.backup, args.mariadb_bin)
         elif args.action == 'import-db':
+            if database_mode() == 'external': raise RuntimeError('Local backup import is disabled in external SQL mode')
             if not args.backup: raise RuntimeError('import-db requires --backup <adapted backup directory>')
             load_backup_import().import_backup(SimpleNamespace(**globals()), args.backup)
         elif args.action == 'reload-quests': reload_quests()

@@ -170,7 +170,12 @@ def pending_deployment(root):
     return None
 
 
-def sql_client():
+def sql_client(root=None):
+    if root is not None:
+        manager = load_manager(Path(root))
+        if hasattr(manager, 'database_client'):
+            try: return manager.database_client()
+            except RuntimeError: return None
     for name in ('mariadb', 'mysql'):
         found = shutil.which(name)
         if found: return found
@@ -245,7 +250,9 @@ def probe_sql(binary, entry):
 
 def external_sql_status(root, config, force=False):
     """Read-only SELECT 1 checks. The private, secret-free cache expires after 30 seconds."""
-    key = sha(json.dumps(config, sort_keys=True, ensure_ascii=True).encode())
+    manager = load_manager(root)
+    settings = manager.database_settings() if hasattr(manager, 'database_settings') else {}
+    key = sha(json.dumps([config, settings], sort_keys=True, ensure_ascii=True).encode())
     cache = root / 'run/sql-status.json'
     safe_cache = not any(path.is_symlink() or (hasattr(path,'is_junction') and path.is_junction()) for path in (cache,*cache.parents))
     if safe_cache and not force and cache.is_file() and cache.stat().st_size <= 128*1024:
@@ -256,7 +263,7 @@ def external_sql_status(root, config, force=False):
                 return value['result']
         except (EditorError, OSError, ValueError, KeyError, TypeError): pass
     result = dict(status='unknown', checked_at=time.time(), connections=[], message='')
-    binary = sql_client()
+    binary = sql_client(root)
     if not binary:
         result['message'] = 'Az ellenőrzéshez MariaDB parancssori kliens szükséges a célgépen.'
     else:
@@ -312,7 +319,7 @@ def describe(root):
             port = section.get('network', {}).get('port', 0)
         rows.append(dict(name=name, channel=channel, port=port, running=states.get(name, False)))
     db_record = root / 'run/mariadb/process.json'
-    external = os.name != 'nt'
+    external = manager.database_mode() == 'external' if hasattr(manager, 'database_mode') else os.name != 'nt'
     db_live = not external and db_record.is_file() and manager.owned(manager.read_json(db_record))
     pending = pending_deployment(root)
     backup_pending = backup_tools.pending(root)
@@ -320,7 +327,7 @@ def describe(root):
         phase = 'Befejezetlen buildtelepítés: ' + pending.relative_to(root).as_posix()
     if backup_pending and not running:
         phase = 'Befejezetlen visszaállítás — Mentések oldal'
-    return dict(config=config, rows=rows, running=running, phase=phase, database_running=db_live,
+    result = dict(config=config, rows=rows, running=running, phase=phase, database_running=db_live,
                 crashes=crash_tools.summary(root), crash_monitor_available=bool(getattr(manager, 'CRASH_MONITOR_VERSION', 0)),
                 crash_monitor_active=bool(state.get('crash_monitor')) if retained.is_file() else False,
                 database_initialized=(root / 'run/mariadb/data').is_dir(),
@@ -328,12 +335,17 @@ def describe(root):
                 can_start=not pending and not backup_pending and ((external and hasattr(manager, 'external_database_check')) or (root / 'run/mariadb/data').is_dir()),
                 backup_restore_pending=backup_pending,
                 deployment_pending=pending.relative_to(root).as_posix() if pending else None,
-                can_setup=os.name == 'nt' and (root / 'db/backup/manifest.json').is_file(),
+                can_setup=not external and os.name == 'nt' and (root / 'db/backup/manifest.json').is_file(),
                 reload_supported=(root / 'quest_reload.py').is_file() and hasattr(manager, 'apply_quests'),
                 core_control_supported=hasattr(manager, 'control_cores'),
                 core_control=bool(supervisor_live and hasattr(manager, 'control_cores') and state.get('core_control_version') == 1),
                 hotreload=bool(running and hasattr(manager, 'quest_reload_status') and manager.quest_reload_status()['available']),
                 drop_reload=manager.drop_reload_status() if hasattr(manager,'drop_reload_status') else dict(available=False,cores=[]))
+    if external:
+        result['database_status'] = external_sql_status(root, config)
+        result['database_running'] = result['database_initialized'] = result['database_status']['status'] == 'available'
+        result['can_start'] = result['can_start'] and result['database_running']
+    return result
 
 
 def file_list(root, quests=False):
