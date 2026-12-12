@@ -27,7 +27,7 @@ class ItemGroupDialog(DropGroupDialog):
         self.group_name.setAccessibleName('Tárgycsoport neve');self.form.insertRow(0,'Csoport neve',self.group_name)
         hint=QLabel('A csoport külön esélyt és súlyt tárol. Beillesztéskor a megnyitott drop sorsolási módjának megfelelő érték érvényesül. A szintkorlát csak mobdropban számít.')
         hint.setWordWrap(True);hint.setObjectName('FieldHint');self.form.insertRow(1,'',hint)
-        self.save_button.setText('Helyi csoport mentése');self.note.setText('A csoport helyi sablonként mentődik. A beillesztett sorok önálló másolatok; szerverre a drop ideiglenes mentése és közös jóváhagyása után kerülnek.')
+        self.save_button.setText('Helyi csoport mentése');self.note.setText('A csoport helyi sablonként mentődik. A beillesztett sorok önálló másolatok; a drop Mentés gombjával kerülnek a szerverre.')
         self.table.setColumnHidden(PER_KILL,True);self.group_name.setFocus()
 
     def row_state(self,row):

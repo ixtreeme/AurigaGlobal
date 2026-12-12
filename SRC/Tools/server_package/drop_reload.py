@@ -53,8 +53,8 @@ def wait(api,expected_hash,release,timeout=30):
 
 def reload(api):
     cfg=api.config()['common']['sql']['player']
-    helper=api.ROOT/'manager/_internal/validators'/('CatalogEditorTool.exe' if api.os.name=='nt' else 'CatalogEditorTool')
-    if not helper.is_file(): raise RuntimeError('Missing CatalogEditorTool in the local package')
+    helper=api.executable('CatalogEditorTool')
+    if not helper.is_file(): raise RuntimeError('Missing CatalogEditorTool in the server bin directory')
     result=api.native([helper],input=json.dumps(dict(action='read',connection=dict(port=cfg['port'],user=cfg['user'],password=cfg['password']))))
     rows=[json.loads(s.removeprefix('AURIGA_CATALOG_RESULT ')) for s in result.stdout.splitlines() if s.startswith('AURIGA_CATALOG_RESULT ')]
     if result.returncode or len(rows)!=1 or not rows[0].get('ok'): raise RuntimeError('Cannot read the saved drop release')

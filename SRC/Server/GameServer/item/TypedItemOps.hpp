@@ -11,6 +11,7 @@
 #include <functional>
 #include <entt/entity/fwd.hpp>
 #include <item/PersistentItems.hpp>
+#include <item/GmItemGrant.hpp>
 
 void RequestTypedItemMove(entt::entity character, std::uint64_t itemId, std::uint8_t storageKind, std::uint64_t storageId, std::uint32_t cell);
 // CG_TYPED_ITEM_MOVE (225) payload; false when the packet is malformed.
@@ -36,3 +37,5 @@ bool HandleTypedItemRefinePacket(entt::entity character, const char* data);
 enum class TypedGrantRefusal { NotEnabled, Busy, Invalid, NoRoom, NoIds };
 std::expected<void, TypedGrantRefusal> RequestTypedItemGrant(entt::entity character, const auriga::item::ItemGrant& grant,
 	std::function<void(bool written)> done = {});
+std::expected<void, TypedGrantRefusal> RequestTypedGmItemGrant(entt::entity character, const auriga::item::ItemGrant&,
+    const auriga::item::GmItemCustomization&, std::function<void(bool written)> done);

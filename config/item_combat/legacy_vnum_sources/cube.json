@@ -1,0 +1,6392 @@
+{
+  "cubes": [
+    {
+      "npcs": [
+        20031
+      ],
+      "items": [
+        {
+          "vnum": 49061,
+          "count": 1
+        },
+        {
+          "vnum": 78101,
+          "count": 40
+        },
+        {
+          "vnum": 78206,
+          "count": 50
+        },
+        {
+          "vnum": 78205,
+          "count": 80
+        }
+      ],
+      "rewards": [
+        {
+          "vnum": 49051,
+          "count": 1
+        }
+      ],
+      "percent": 100,
+      "category": "christmas2021_costumes_weapons",
+      "allow_copy": 0,
+      "gaya": 0,
+      "gold": 100000000
+    },
+    {
+      "npcs": [
+        20031
+      ],
+      "items": [
+        {
+          "vnum": 49062,
+          "count": 1
+        },
+        {
+          "vnum": 78101,
+          "count": 40
+        },
+        {
+          "vnum": 78206,
+          "count": 50
+        },
+        {
+          "vnum": 78205,
+          "count": 80
+        }
+      ],
+      "rewards": [
+        {
+          "vnum": 49052,
+          "count": 1
+        }
+      ],
+      "percent": 100,
+      "category": "christmas2021_costumes_weapons",
+      "allow_copy": 0,
+      "gaya": 0,
+      "gold": 100000000
+    },
+    {
+      "npcs": [
+        20031
+      ],
+      "items": [
+        {
+          "vnum": 49063,
+          "count": 1
+        },
+        {
+          "vnum": 78101,
+          "count": 40
+        },
+        {
+          "vnum": 78206,
+          "count": 50
+        },
+        {
+          "vnum": 78205,
+          "count": 80
+        }
+      ],
+      "rewards": [
+        {
+          "vnum": 49053,
+          "count": 1
+        }
+      ],
+      "percent": 100,
+      "category": "christmas2021_costumes_weapons",
+      "allow_copy": 0,
+      "gaya": 0,
+      "gold": 100000000
+    },
+    {
+      "npcs": [
+        20031
+      ],
+      "items": [
+        {
+          "vnum": 49064,
+          "count": 1
+        },
+        {
+          "vnum": 78101,
+          "count": 40
+        },
+        {
+          "vnum": 78206,
+          "count": 50
+        },
+        {
+          "vnum": 78205,
+          "count": 80
+        }
+      ],
+      "rewards": [
+        {
+          "vnum": 49054,
+          "count": 1
+        }
+      ],
+      "percent": 100,
+      "category": "christmas2021_costumes_weapons",
+      "allow_copy": 0,
+      "gaya": 0,
+      "gold": 100000000
+    },
+    {
+      "npcs": [
+        20031
+      ],
+      "items": [
+        {
+          "vnum": 49065,
+          "count": 1
+        },
+        {
+          "vnum": 78101,
+          "count": 40
+        },
+        {
+          "vnum": 78206,
+          "count": 50
+        },
+        {
+          "vnum": 78205,
+          "count": 80
+        }
+      ],
+      "rewards": [
+        {
+          "vnum": 49055,
+          "count": 1
+        }
+      ],
+      "percent": 100,
+      "category": "christmas2021_costumes_weapons",
+      "allow_copy": 0,
+      "gaya": 0,
+      "gold": 100000000
+    },
+    {
+      "npcs": [
+        20031
+      ],
+      "items": [
+        {
+          "vnum": 49066,
+          "count": 1
+        },
+        {
+          "vnum": 78101,
+          "count": 40
+        },
+        {
+          "vnum": 78206,
+          "count": 50
+        },
+        {
+          "vnum": 78205,
+          "count": 80
+        }
+      ],
+      "rewards": [
+        {
+          "vnum": 49056,
+          "count": 1
+        }
+      ],
+      "percent": 100,
+      "category": "christmas2021_costumes_weapons",
+      "allow_copy": 0,
+      "gaya": 0,
+      "gold": 100000000
+    },
+    {
+      "npcs": [
+        20031
+      ],
+      "items": [
+        {
+          "vnum": 49081,
+          "count": 1
+        },
+        {
+          "vnum": 78101,
+          "count": 40
+        },
+        {
+          "vnum": 78206,
+          "count": 50
+        },
+        {
+          "vnum": 78205,
+          "count": 80
+        }
+      ],
+      "rewards": [
+        {
+          "vnum": 49071,
+          "count": 1
+        }
+      ],
+      "percent": 100,
+      "category": "christmas2021_costumes_weapons",
+      "allow_copy": 0,
+      "gaya": 0,
+      "gold": 100000000
+    },
+    {
+      "npcs": [
+        20031
+      ],
+      "items": [
+        {
+          "vnum": 49082,
+          "count": 1
+        },
+        {
+          "vnum": 78101,
+          "count": 40
+        },
+        {
+          "vnum": 78206,
+          "count": 50
+        },
+        {
+          "vnum": 78205,
+          "count": 80
+        }
+      ],
+      "rewards": [
+        {
+          "vnum": 49072,
+          "count": 1
+        }
+      ],
+      "percent": 100,
+      "category": "christmas2021_costumes_weapons",
+      "allow_copy": 0,
+      "gaya": 0,
+      "gold": 100000000
+    },
+    {
+      "npcs": [
+        20031
+      ],
+      "items": [
+        {
+          "vnum": 49083,
+          "count": 1
+        },
+        {
+          "vnum": 78101,
+          "count": 40
+        },
+        {
+          "vnum": 78206,
+          "count": 50
+        },
+        {
+          "vnum": 78205,
+          "count": 80
+        }
+      ],
+      "rewards": [
+        {
+          "vnum": 49073,
+          "count": 1
+        }
+      ],
+      "percent": 100,
+      "category": "christmas2021_costumes_weapons",
+      "allow_copy": 0,
+      "gaya": 0,
+      "gold": 100000000
+    },
+    {
+      "npcs": [
+        20031
+      ],
+      "items": [
+        {
+          "vnum": 49084,
+          "count": 1
+        },
+        {
+          "vnum": 78101,
+          "count": 40
+        },
+        {
+          "vnum": 78206,
+          "count": 50
+        },
+        {
+          "vnum": 78205,
+          "count": 80
+        }
+      ],
+      "rewards": [
+        {
+          "vnum": 49074,
+          "count": 1
+        }
+      ],
+      "percent": 100,
+      "category": "christmas2021_costumes_weapons",
+      "allow_copy": 0,
+      "gaya": 0,
+      "gold": 100000000
+    },
+    {
+      "npcs": [
+        20031
+      ],
+      "items": [
+        {
+          "vnum": 49085,
+          "count": 1
+        },
+        {
+          "vnum": 78101,
+          "count": 40
+        },
+        {
+          "vnum": 78206,
+          "count": 50
+        },
+        {
+          "vnum": 78205,
+          "count": 80
+        }
+      ],
+      "rewards": [
+        {
+          "vnum": 49075,
+          "count": 1
+        }
+      ],
+      "percent": 100,
+      "category": "christmas2021_costumes_weapons",
+      "allow_copy": 0,
+      "gaya": 0,
+      "gold": 100000000
+    },
+    {
+      "npcs": [
+        20031
+      ],
+      "items": [
+        {
+          "vnum": 49086,
+          "count": 1
+        },
+        {
+          "vnum": 78101,
+          "count": 40
+        },
+        {
+          "vnum": 78206,
+          "count": 50
+        },
+        {
+          "vnum": 78205,
+          "count": 80
+        }
+      ],
+      "rewards": [
+        {
+          "vnum": 49076,
+          "count": 1
+        }
+      ],
+      "percent": 100,
+      "category": "christmas2021_costumes_weapons",
+      "allow_copy": 0,
+      "gaya": 0,
+      "gold": 100000000
+    },
+    {
+      "npcs": [
+        20031
+      ],
+      "items": [
+        {
+          "vnum": 49101,
+          "count": 1
+        },
+        {
+          "vnum": 78101,
+          "count": 40
+        },
+        {
+          "vnum": 78206,
+          "count": 50
+        },
+        {
+          "vnum": 78205,
+          "count": 80
+        }
+      ],
+      "rewards": [
+        {
+          "vnum": 49091,
+          "count": 1
+        }
+      ],
+      "percent": 100,
+      "category": "christmas2021_costumes_weapons",
+      "allow_copy": 0,
+      "gaya": 0,
+      "gold": 100000000
+    },
+    {
+      "npcs": [
+        20031
+      ],
+      "items": [
+        {
+          "vnum": 49102,
+          "count": 1
+        },
+        {
+          "vnum": 78101,
+          "count": 40
+        },
+        {
+          "vnum": 78206,
+          "count": 50
+        },
+        {
+          "vnum": 78205,
+          "count": 80
+        }
+      ],
+      "rewards": [
+        {
+          "vnum": 49092,
+          "count": 1
+        }
+      ],
+      "percent": 100,
+      "category": "christmas2021_costumes_weapons",
+      "allow_copy": 49102,
+      "gaya": 0,
+      "gold": 100000000
+    },
+    {
+      "npcs": [
+        20031
+      ],
+      "items": [
+        {
+          "vnum": 49103,
+          "count": 1
+        },
+        {
+          "vnum": 78101,
+          "count": 40
+        },
+        {
+          "vnum": 78206,
+          "count": 50
+        },
+        {
+          "vnum": 78205,
+          "count": 80
+        }
+      ],
+      "rewards": [
+        {
+          "vnum": 49093,
+          "count": 1
+        }
+      ],
+      "percent": 100,
+      "category": "christmas2021_costumes_weapons",
+      "allow_copy": 0,
+      "gaya": 0,
+      "gold": 100000000
+    },
+    {
+      "npcs": [
+        20031
+      ],
+      "items": [
+        {
+          "vnum": 49104,
+          "count": 1
+        },
+        {
+          "vnum": 78101,
+          "count": 40
+        },
+        {
+          "vnum": 78206,
+          "count": 50
+        },
+        {
+          "vnum": 78205,
+          "count": 80
+        }
+      ],
+      "rewards": [
+        {
+          "vnum": 49094,
+          "count": 1
+        }
+      ],
+      "percent": 100,
+      "category": "christmas2021_costumes_weapons",
+      "allow_copy": 0,
+      "gaya": 0,
+      "gold": 100000000
+    },
+    {
+      "npcs": [
+        20031
+      ],
+      "items": [
+        {
+          "vnum": 49105,
+          "count": 1
+        },
+        {
+          "vnum": 78101,
+          "count": 40
+        },
+        {
+          "vnum": 78206,
+          "count": 50
+        },
+        {
+          "vnum": 78205,
+          "count": 80
+        }
+      ],
+      "rewards": [
+        {
+          "vnum": 49095,
+          "count": 1
+        }
+      ],
+      "percent": 100,
+      "category": "christmas2021_costumes_weapons",
+      "allow_copy": 0,
+      "gaya": 0,
+      "gold": 100000000
+    },
+    {
+      "npcs": [
+        20031
+      ],
+      "items": [
+        {
+          "vnum": 49106,
+          "count": 1
+        },
+        {
+          "vnum": 78101,
+          "count": 40
+        },
+        {
+          "vnum": 78206,
+          "count": 50
+        },
+        {
+          "vnum": 78205,
+          "count": 80
+        }
+      ],
+      "rewards": [
+        {
+          "vnum": 49096,
+          "count": 1
+        }
+      ],
+      "percent": 100,
+      "category": "christmas2021_costumes_weapons",
+      "allow_copy": 0,
+      "gaya": 0,
+      "gold": 100000000
+    },
+    {
+      "npcs": [
+        20031
+      ],
+      "items": [
+        {
+          "vnum": 49121,
+          "count": 1
+        },
+        {
+          "vnum": 78101,
+          "count": 40
+        },
+        {
+          "vnum": 78206,
+          "count": 50
+        },
+        {
+          "vnum": 78205,
+          "count": 80
+        }
+      ],
+      "rewards": [
+        {
+          "vnum": 49111,
+          "count": 1
+        }
+      ],
+      "percent": 100,
+      "category": "christmas2021_costumes_weapons",
+      "allow_copy": 0,
+      "gaya": 0,
+      "gold": 100000000
+    },
+    {
+      "npcs": [
+        20031
+      ],
+      "items": [
+        {
+          "vnum": 49122,
+          "count": 1
+        },
+        {
+          "vnum": 78101,
+          "count": 40
+        },
+        {
+          "vnum": 78206,
+          "count": 50
+        },
+        {
+          "vnum": 78205,
+          "count": 80
+        }
+      ],
+      "rewards": [
+        {
+          "vnum": 49112,
+          "count": 1
+        }
+      ],
+      "percent": 100,
+      "category": "christmas2021_costumes_weapons",
+      "allow_copy": 0,
+      "gaya": 0,
+      "gold": 100000000
+    },
+    {
+      "npcs": [
+        20031
+      ],
+      "items": [
+        {
+          "vnum": 49123,
+          "count": 1
+        },
+        {
+          "vnum": 78101,
+          "count": 40
+        },
+        {
+          "vnum": 78206,
+          "count": 50
+        },
+        {
+          "vnum": 78205,
+          "count": 80
+        }
+      ],
+      "rewards": [
+        {
+          "vnum": 49113,
+          "count": 1
+        }
+      ],
+      "percent": 100,
+      "category": "christmas2021_costumes_weapons",
+      "allow_copy": 0,
+      "gaya": 0,
+      "gold": 100000000
+    },
+    {
+      "npcs": [
+        20031
+      ],
+      "items": [
+        {
+          "vnum": 49124,
+          "count": 1
+        },
+        {
+          "vnum": 78101,
+          "count": 40
+        },
+        {
+          "vnum": 78206,
+          "count": 50
+        },
+        {
+          "vnum": 78205,
+          "count": 80
+        }
+      ],
+      "rewards": [
+        {
+          "vnum": 49114,
+          "count": 1
+        }
+      ],
+      "percent": 100,
+      "category": "christmas2021_costumes_weapons",
+      "allow_copy": 0,
+      "gaya": 0,
+      "gold": 100000000
+    },
+    {
+      "npcs": [
+        20031
+      ],
+      "items": [
+        {
+          "vnum": 49125,
+          "count": 1
+        },
+        {
+          "vnum": 78101,
+          "count": 40
+        },
+        {
+          "vnum": 78206,
+          "count": 50
+        },
+        {
+          "vnum": 78205,
+          "count": 80
+        }
+      ],
+      "rewards": [
+        {
+          "vnum": 49115,
+          "count": 1
+        }
+      ],
+      "percent": 100,
+      "category": "christmas2021_costumes_weapons",
+      "allow_copy": 0,
+      "gaya": 0,
+      "gold": 100000000
+    },
+    {
+      "npcs": [
+        20031
+      ],
+      "items": [
+        {
+          "vnum": 49126,
+          "count": 1
+        },
+        {
+          "vnum": 78101,
+          "count": 40
+        },
+        {
+          "vnum": 78206,
+          "count": 50
+        },
+        {
+          "vnum": 78205,
+          "count": 80
+        }
+      ],
+      "rewards": [
+        {
+          "vnum": 49116,
+          "count": 1
+        }
+      ],
+      "percent": 100,
+      "category": "christmas2021_costumes_weapons",
+      "allow_copy": 0,
+      "gaya": 0,
+      "gold": 100000000
+    },
+    {
+      "npcs": [
+        20031
+      ],
+      "items": [
+        {
+          "vnum": 49067,
+          "count": 1
+        },
+        {
+          "vnum": 78102,
+          "count": 40
+        },
+        {
+          "vnum": 78206,
+          "count": 50
+        },
+        {
+          "vnum": 78205,
+          "count": 80
+        }
+      ],
+      "rewards": [
+        {
+          "vnum": 49057,
+          "count": 1
+        }
+      ],
+      "percent": 100,
+      "category": "christmas2021_costumes_armor",
+      "allow_copy": 0,
+      "gaya": 0,
+      "gold": 100000000
+    },
+    {
+      "npcs": [
+        20031
+      ],
+      "items": [
+        {
+          "vnum": 49068,
+          "count": 1
+        },
+        {
+          "vnum": 78102,
+          "count": 40
+        },
+        {
+          "vnum": 78206,
+          "count": 50
+        },
+        {
+          "vnum": 78205,
+          "count": 80
+        }
+      ],
+      "rewards": [
+        {
+          "vnum": 49058,
+          "count": 1
+        }
+      ],
+      "percent": 100,
+      "category": "christmas2021_costumes_armor",
+      "allow_copy": 0,
+      "gaya": 0,
+      "gold": 100000000
+    },
+    {
+      "npcs": [
+        20031
+      ],
+      "items": [
+        {
+          "vnum": 49087,
+          "count": 1
+        },
+        {
+          "vnum": 78102,
+          "count": 40
+        },
+        {
+          "vnum": 78206,
+          "count": 50
+        },
+        {
+          "vnum": 78205,
+          "count": 80
+        }
+      ],
+      "rewards": [
+        {
+          "vnum": 49077,
+          "count": 1
+        }
+      ],
+      "percent": 100,
+      "category": "christmas2021_costumes_armor",
+      "allow_copy": 0,
+      "gaya": 0,
+      "gold": 100000000
+    },
+    {
+      "npcs": [
+        20031
+      ],
+      "items": [
+        {
+          "vnum": 49088,
+          "count": 1
+        },
+        {
+          "vnum": 78102,
+          "count": 40
+        },
+        {
+          "vnum": 78206,
+          "count": 50
+        },
+        {
+          "vnum": 78205,
+          "count": 80
+        }
+      ],
+      "rewards": [
+        {
+          "vnum": 49078,
+          "count": 1
+        }
+      ],
+      "percent": 100,
+      "category": "christmas2021_costumes_armor",
+      "allow_copy": 0,
+      "gaya": 0,
+      "gold": 100000000
+    },
+    {
+      "npcs": [
+        20031
+      ],
+      "items": [
+        {
+          "vnum": 49107,
+          "count": 1
+        },
+        {
+          "vnum": 78102,
+          "count": 40
+        },
+        {
+          "vnum": 78206,
+          "count": 50
+        },
+        {
+          "vnum": 78205,
+          "count": 80
+        }
+      ],
+      "rewards": [
+        {
+          "vnum": 49097,
+          "count": 1
+        }
+      ],
+      "percent": 100,
+      "category": "christmas2021_costumes_armor",
+      "allow_copy": 0,
+      "gaya": 0,
+      "gold": 100000000
+    },
+    {
+      "npcs": [
+        20031
+      ],
+      "items": [
+        {
+          "vnum": 49108,
+          "count": 1
+        },
+        {
+          "vnum": 78102,
+          "count": 40
+        },
+        {
+          "vnum": 78206,
+          "count": 50
+        },
+        {
+          "vnum": 78205,
+          "count": 80
+        }
+      ],
+      "rewards": [
+        {
+          "vnum": 49098,
+          "count": 1
+        }
+      ],
+      "percent": 100,
+      "category": "christmas2021_costumes_armor",
+      "allow_copy": 0,
+      "gaya": 0,
+      "gold": 100000000
+    },
+    {
+      "npcs": [
+        20031
+      ],
+      "items": [
+        {
+          "vnum": 49127,
+          "count": 1
+        },
+        {
+          "vnum": 78102,
+          "count": 40
+        },
+        {
+          "vnum": 78206,
+          "count": 50
+        },
+        {
+          "vnum": 78205,
+          "count": 80
+        }
+      ],
+      "rewards": [
+        {
+          "vnum": 49117,
+          "count": 1
+        }
+      ],
+      "percent": 100,
+      "category": "christmas2021_costumes_armor",
+      "allow_copy": 0,
+      "gaya": 0,
+      "gold": 100000000
+    },
+    {
+      "npcs": [
+        20031
+      ],
+      "items": [
+        {
+          "vnum": 49128,
+          "count": 1
+        },
+        {
+          "vnum": 78102,
+          "count": 40
+        },
+        {
+          "vnum": 78206,
+          "count": 50
+        },
+        {
+          "vnum": 78205,
+          "count": 80
+        }
+      ],
+      "rewards": [
+        {
+          "vnum": 49118,
+          "count": 1
+        }
+      ],
+      "percent": 100,
+      "category": "christmas2021_costumes_armor",
+      "allow_copy": 0,
+      "gaya": 0,
+      "gold": 100000000
+    },
+    {
+      "npcs": [
+        20031
+      ],
+      "items": [
+        {
+          "vnum": 49909,
+          "count": 1
+        },
+        {
+          "vnum": 78103,
+          "count": 40
+        },
+        {
+          "vnum": 78206,
+          "count": 50
+        },
+        {
+          "vnum": 78205,
+          "count": 80
+        }
+      ],
+      "rewards": [
+        {
+          "vnum": 49907,
+          "count": 1
+        }
+      ],
+      "percent": 100,
+      "category": "christmas2021_costumes_hair",
+      "allow_copy": 0,
+      "gaya": 0,
+      "gold": 100000000
+    },
+    {
+      "npcs": [
+        20031
+      ],
+      "items": [
+        {
+          "vnum": 49910,
+          "count": 1
+        },
+        {
+          "vnum": 78103,
+          "count": 40
+        },
+        {
+          "vnum": 78206,
+          "count": 50
+        },
+        {
+          "vnum": 78205,
+          "count": 80
+        }
+      ],
+      "rewards": [
+        {
+          "vnum": 49908,
+          "count": 1
+        }
+      ],
+      "percent": 100,
+      "category": "christmas2021_costumes_hair",
+      "allow_copy": 0,
+      "gaya": 0,
+      "gold": 100000000
+    },
+    {
+      "npcs": [
+        20031
+      ],
+      "items": [
+        {
+          "vnum": 49913,
+          "count": 1
+        },
+        {
+          "vnum": 78103,
+          "count": 40
+        },
+        {
+          "vnum": 78206,
+          "count": 50
+        },
+        {
+          "vnum": 78205,
+          "count": 80
+        }
+      ],
+      "rewards": [
+        {
+          "vnum": 49911,
+          "count": 1
+        }
+      ],
+      "percent": 100,
+      "category": "christmas2021_costumes_hair",
+      "allow_copy": 0,
+      "gaya": 0,
+      "gold": 100000000
+    },
+    {
+      "npcs": [
+        20031
+      ],
+      "items": [
+        {
+          "vnum": 49914,
+          "count": 1
+        },
+        {
+          "vnum": 78103,
+          "count": 40
+        },
+        {
+          "vnum": 78206,
+          "count": 50
+        },
+        {
+          "vnum": 78205,
+          "count": 80
+        }
+      ],
+      "rewards": [
+        {
+          "vnum": 49912,
+          "count": 1
+        }
+      ],
+      "percent": 100,
+      "category": "christmas2021_costumes_hair",
+      "allow_copy": 0,
+      "gaya": 0,
+      "gold": 100000000
+    },
+    {
+      "npcs": [
+        20031
+      ],
+      "items": [
+        {
+          "vnum": 49917,
+          "count": 1
+        },
+        {
+          "vnum": 78103,
+          "count": 40
+        },
+        {
+          "vnum": 78206,
+          "count": 50
+        },
+        {
+          "vnum": 78205,
+          "count": 80
+        }
+      ],
+      "rewards": [
+        {
+          "vnum": 49915,
+          "count": 1
+        }
+      ],
+      "percent": 100,
+      "category": "christmas2021_costumes_hair",
+      "allow_copy": 0,
+      "gaya": 0,
+      "gold": 100000000
+    },
+    {
+      "npcs": [
+        20031
+      ],
+      "items": [
+        {
+          "vnum": 49918,
+          "count": 1
+        },
+        {
+          "vnum": 78103,
+          "count": 40
+        },
+        {
+          "vnum": 78206,
+          "count": 50
+        },
+        {
+          "vnum": 78205,
+          "count": 80
+        }
+      ],
+      "rewards": [
+        {
+          "vnum": 49916,
+          "count": 1
+        }
+      ],
+      "percent": 100,
+      "category": "christmas2021_costumes_hair",
+      "allow_copy": 0,
+      "gaya": 0,
+      "gold": 100000000
+    },
+    {
+      "npcs": [
+        20031
+      ],
+      "items": [
+        {
+          "vnum": 49921,
+          "count": 1
+        },
+        {
+          "vnum": 78103,
+          "count": 40
+        },
+        {
+          "vnum": 78206,
+          "count": 50
+        },
+        {
+          "vnum": 78205,
+          "count": 80
+        }
+      ],
+      "rewards": [
+        {
+          "vnum": 49919,
+          "count": 1
+        }
+      ],
+      "percent": 100,
+      "category": "christmas2021_costumes_hair",
+      "allow_copy": 0,
+      "gaya": 0,
+      "gold": 100000000
+    },
+    {
+      "npcs": [
+        20031
+      ],
+      "items": [
+        {
+          "vnum": 49922,
+          "count": 1
+        },
+        {
+          "vnum": 78103,
+          "count": 40
+        },
+        {
+          "vnum": 78206,
+          "count": 50
+        },
+        {
+          "vnum": 78205,
+          "count": 80
+        }
+      ],
+      "rewards": [
+        {
+          "vnum": 49920,
+          "count": 1
+        }
+      ],
+      "percent": 100,
+      "category": "christmas2021_costumes_hair",
+      "allow_copy": 0,
+      "gaya": 0,
+      "gold": 100000000
+    },
+    {
+      "npcs": [
+        20031
+      ],
+      "items": [
+        {
+          "vnum": 85128,
+          "count": 1
+        },
+        {
+          "vnum": 78104,
+          "count": 40
+        },
+        {
+          "vnum": 78206,
+          "count": 50
+        },
+        {
+          "vnum": 78205,
+          "count": 80
+        }
+      ],
+      "rewards": [
+        {
+          "vnum": 85124,
+          "count": 1
+        }
+      ],
+      "percent": 100,
+      "category": "christmas2021_costumes_stole",
+      "allow_copy": 0,
+      "gaya": 0,
+      "gold": 100000000
+    },
+    {
+      "npcs": [
+        20031
+      ],
+      "items": [
+        {
+          "vnum": 85136,
+          "count": 1
+        },
+        {
+          "vnum": 78104,
+          "count": 40
+        },
+        {
+          "vnum": 78206,
+          "count": 50
+        },
+        {
+          "vnum": 78205,
+          "count": 80
+        }
+      ],
+      "rewards": [
+        {
+          "vnum": 85132,
+          "count": 1
+        }
+      ],
+      "percent": 100,
+      "category": "christmas2021_costumes_stole",
+      "allow_copy": 0,
+      "gaya": 0,
+      "gold": 100000000
+    },
+    {
+      "npcs": [
+        20031
+      ],
+      "items": [
+        {
+          "vnum": 85144,
+          "count": 1
+        },
+        {
+          "vnum": 78104,
+          "count": 40
+        },
+        {
+          "vnum": 78206,
+          "count": 50
+        },
+        {
+          "vnum": 78205,
+          "count": 80
+        }
+      ],
+      "rewards": [
+        {
+          "vnum": 85140,
+          "count": 1
+        }
+      ],
+      "percent": 100,
+      "category": "christmas2021_costumes_stole",
+      "allow_copy": 0,
+      "gaya": 0,
+      "gold": 100000000
+    },
+    {
+      "npcs": [
+        20031
+      ],
+      "items": [
+        {
+          "vnum": 85152,
+          "count": 1
+        },
+        {
+          "vnum": 78104,
+          "count": 40
+        },
+        {
+          "vnum": 78206,
+          "count": 50
+        },
+        {
+          "vnum": 78205,
+          "count": 80
+        }
+      ],
+      "rewards": [
+        {
+          "vnum": 85148,
+          "count": 1
+        }
+      ],
+      "percent": 100,
+      "category": "christmas2021_costumes_stole",
+      "allow_copy": 0,
+      "gaya": 0,
+      "gold": 100000000
+    },
+    {
+      "npcs": [
+        20031
+      ],
+      "items": [
+        {
+          "vnum": 60002,
+          "count": 1
+        },
+        {
+          "vnum": 78105,
+          "count": 40
+        },
+        {
+          "vnum": 78206,
+          "count": 50
+        },
+        {
+          "vnum": 78205,
+          "count": 80
+        }
+      ],
+      "rewards": [
+        {
+          "vnum": 60001,
+          "count": 1
+        }
+      ],
+      "percent": 100,
+      "category": "christmas2021_mounts",
+      "allow_copy": 0,
+      "gaya": 0,
+      "gold": 100000000
+    },
+    {
+      "npcs": [
+        20031
+      ],
+      "items": [
+        {
+          "vnum": 60004,
+          "count": 1
+        },
+        {
+          "vnum": 78105,
+          "count": 40
+        },
+        {
+          "vnum": 78206,
+          "count": 50
+        },
+        {
+          "vnum": 78205,
+          "count": 80
+        }
+      ],
+      "rewards": [
+        {
+          "vnum": 60003,
+          "count": 1
+        }
+      ],
+      "percent": 100,
+      "category": "christmas2021_mounts",
+      "allow_copy": 0,
+      "gaya": 0,
+      "gold": 100000000
+    },
+    {
+      "npcs": [
+        20031
+      ],
+      "items": [
+        {
+          "vnum": 60102,
+          "count": 1
+        },
+        {
+          "vnum": 78106,
+          "count": 40
+        },
+        {
+          "vnum": 78206,
+          "count": 50
+        },
+        {
+          "vnum": 78205,
+          "count": 80
+        }
+      ],
+      "rewards": [
+        {
+          "vnum": 60101,
+          "count": 1
+        }
+      ],
+      "percent": 100,
+      "category": "christmas2021_pet",
+      "allow_copy": 0,
+      "gaya": 0,
+      "gold": 100000000
+    },
+    {
+      "npcs": [
+        20031
+      ],
+      "items": [
+        {
+          "vnum": 60104,
+          "count": 1
+        },
+        {
+          "vnum": 78106,
+          "count": 40
+        },
+        {
+          "vnum": 78206,
+          "count": 50
+        },
+        {
+          "vnum": 78205,
+          "count": 80
+        }
+      ],
+      "rewards": [
+        {
+          "vnum": 60103,
+          "count": 1
+        }
+      ],
+      "percent": 100,
+      "category": "christmas2021_pet",
+      "allow_copy": 0,
+      "gaya": 0,
+      "gold": 100000000
+    },
+    {
+      "npcs": [
+        20031
+      ],
+      "items": [
+        {
+          "vnum": 78006,
+          "count": 1
+        },
+        {
+          "vnum": 78107,
+          "count": 40
+        },
+        {
+          "vnum": 78206,
+          "count": 50
+        },
+        {
+          "vnum": 78205,
+          "count": 80
+        }
+      ],
+      "rewards": [
+        {
+          "vnum": 78005,
+          "count": 1
+        }
+      ],
+      "percent": 100,
+      "category": "christmas2021_effects2",
+      "allow_copy": 0,
+      "gaya": 0,
+      "gold": 100000000
+    },
+    {
+      "npcs": [
+        20031
+      ],
+      "items": [
+        {
+          "vnum": 78010,
+          "count": 1
+        },
+        {
+          "vnum": 78107,
+          "count": 40
+        },
+        {
+          "vnum": 78206,
+          "count": 50
+        },
+        {
+          "vnum": 78205,
+          "count": 80
+        }
+      ],
+      "rewards": [
+        {
+          "vnum": 78009,
+          "count": 1
+        }
+      ],
+      "percent": 100,
+      "category": "christmas2021_effects2",
+      "allow_copy": 0,
+      "gaya": 0,
+      "gold": 100000000
+    },
+    {
+      "npcs": [
+        20031
+      ],
+      "items": [
+        {
+          "vnum": 78014,
+          "count": 1
+        },
+        {
+          "vnum": 78107,
+          "count": 40
+        },
+        {
+          "vnum": 78206,
+          "count": 50
+        },
+        {
+          "vnum": 78205,
+          "count": 80
+        }
+      ],
+      "rewards": [
+        {
+          "vnum": 78013,
+          "count": 1
+        }
+      ],
+      "percent": 100,
+      "category": "christmas2021_effects2",
+      "allow_copy": 0,
+      "gaya": 0,
+      "gold": 100000000
+    },
+    {
+      "npcs": [
+        20031
+      ],
+      "items": [
+        {
+          "vnum": 78004,
+          "count": 1
+        },
+        {
+          "vnum": 78107,
+          "count": 40
+        },
+        {
+          "vnum": 78206,
+          "count": 50
+        },
+        {
+          "vnum": 78205,
+          "count": 80
+        }
+      ],
+      "rewards": [
+        {
+          "vnum": 78003,
+          "count": 1
+        }
+      ],
+      "percent": 100,
+      "category": "christmas2021_effects1",
+      "allow_copy": 0,
+      "gaya": 0,
+      "gold": 100000000
+    },
+    {
+      "npcs": [
+        20031
+      ],
+      "items": [
+        {
+          "vnum": 78008,
+          "count": 1
+        },
+        {
+          "vnum": 78107,
+          "count": 40
+        },
+        {
+          "vnum": 78206,
+          "count": 50
+        },
+        {
+          "vnum": 78205,
+          "count": 80
+        }
+      ],
+      "rewards": [
+        {
+          "vnum": 78007,
+          "count": 1
+        }
+      ],
+      "percent": 100,
+      "category": "christmas2021_effects1",
+      "allow_copy": 0,
+      "gaya": 0,
+      "gold": 100000000
+    },
+    {
+      "npcs": [
+        20031
+      ],
+      "items": [
+        {
+          "vnum": 78012,
+          "count": 1
+        },
+        {
+          "vnum": 78107,
+          "count": 40
+        },
+        {
+          "vnum": 78206,
+          "count": 50
+        },
+        {
+          "vnum": 78205,
+          "count": 80
+        }
+      ],
+      "rewards": [
+        {
+          "vnum": 78011,
+          "count": 1
+        }
+      ],
+      "percent": 100,
+      "category": "christmas2021_effects1",
+      "allow_copy": 0,
+      "gaya": 0,
+      "gold": 100000000
+    },
+    {
+      "npcs": [
+        20092
+      ],
+      "items": [
+        {
+          "vnum": 18140,
+          "count": 2
+        },
+        {
+          "vnum": 39066,
+          "count": 200
+        },
+        {
+          "vnum": 27987,
+          "count": 2000
+        },
+        {
+          "vnum": 80008,
+          "count": 30
+        }
+      ],
+      "rewards": [
+        {
+          "vnum": 18141,
+          "count": 1
+        }
+      ],
+      "percent": 100,
+      "category": "ETC",
+      "allow_copy": 53025,
+      "gaya": 0,
+      "gold": 0
+    },
+    {
+      "npcs": [
+        20092
+      ],
+      "items": [
+        {
+          "vnum": 18141,
+          "count": 2
+        },
+        {
+          "vnum": 39066,
+          "count": 200
+        },
+        {
+          "vnum": 27987,
+          "count": 2000
+        },
+        {
+          "vnum": 80008,
+          "count": 45
+        }
+      ],
+      "rewards": [
+        {
+          "vnum": 18142,
+          "count": 1
+        }
+      ],
+      "percent": 100,
+      "category": "ETC",
+      "allow_copy": 53025,
+      "gaya": 0,
+      "gold": 0
+    },
+    {
+      "npcs": [
+        20092
+      ],
+      "items": [
+        {
+          "vnum": 18142,
+          "count": 2
+        },
+        {
+          "vnum": 39066,
+          "count": 200
+        },
+        {
+          "vnum": 27987,
+          "count": 2000
+        },
+        {
+          "vnum": 80008,
+          "count": 60
+        }
+      ],
+      "rewards": [
+        {
+          "vnum": 18143,
+          "count": 1
+        }
+      ],
+      "percent": 100,
+      "category": "ETC",
+      "allow_copy": 53025,
+      "gaya": 0,
+      "gold": 0
+    },
+    {
+      "npcs": [
+        20092
+      ],
+      "items": [
+        {
+          "vnum": 70102,
+          "count": 50
+        }
+      ],
+      "rewards": [
+        {
+          "vnum": 71107,
+          "count": 1
+        }
+      ],
+      "percent": 100,
+      "category": "ETC",
+      "allow_copy": 53025,
+      "gaya": 0,
+      "gold": 0
+    },
+    {
+      "npcs": [
+        20092
+      ],
+      "items": [
+        {
+          "vnum": 71123,
+          "count": 2
+        },
+        {
+          "vnum": 71129,
+          "count": 2
+        },
+        {
+          "vnum": 27987,
+          "count": 1000
+        },
+        {
+          "vnum": 99998,
+          "count": 100
+        },
+        {
+          "vnum": 30271,
+          "count": 500
+        }
+      ],
+      "rewards": [
+        {
+          "vnum": 59020,
+          "count": 1
+        }
+      ],
+      "percent": 100,
+      "category": "CUBE_CATEGORY29",
+      "allow_copy": 53025,
+      "gaya": 0,
+      "gold": 0
+    },
+    {
+      "npcs": [
+        20092
+      ],
+      "items": [
+        {
+          "vnum": 71123,
+          "count": 2
+        },
+        {
+          "vnum": 71129,
+          "count": 2
+        },
+        {
+          "vnum": 27987,
+          "count": 1000
+        },
+        {
+          "vnum": 59020,
+          "count": 1
+        },
+        {
+          "vnum": 30271,
+          "count": 500
+        }
+      ],
+      "rewards": [
+        {
+          "vnum": 59021,
+          "count": 1
+        }
+      ],
+      "percent": 100,
+      "category": "CUBE_CATEGORY29",
+      "allow_copy": 53025,
+      "gaya": 0,
+      "gold": 0
+    },
+    {
+      "npcs": [
+        20092
+      ],
+      "items": [
+        {
+          "vnum": 71123,
+          "count": 2
+        },
+        {
+          "vnum": 71129,
+          "count": 2
+        },
+        {
+          "vnum": 27987,
+          "count": 1000
+        },
+        {
+          "vnum": 59021,
+          "count": 1
+        },
+        {
+          "vnum": 30271,
+          "count": 500
+        }
+      ],
+      "rewards": [
+        {
+          "vnum": 59022,
+          "count": 1
+        }
+      ],
+      "percent": 100,
+      "category": "CUBE_CATEGORY29",
+      "allow_copy": 53025,
+      "gaya": 0,
+      "gold": 0
+    },
+    {
+      "npcs": [
+        20092
+      ],
+      "items": [
+        {
+          "vnum": 71123,
+          "count": 2
+        },
+        {
+          "vnum": 71129,
+          "count": 2
+        },
+        {
+          "vnum": 27987,
+          "count": 1000
+        },
+        {
+          "vnum": 59022,
+          "count": 1
+        },
+        {
+          "vnum": 30271,
+          "count": 500
+        }
+      ],
+      "rewards": [
+        {
+          "vnum": 59023,
+          "count": 1
+        }
+      ],
+      "percent": 100,
+      "category": "CUBE_CATEGORY29",
+      "allow_copy": 53025,
+      "gaya": 0,
+      "gold": 0
+    },
+    {
+      "npcs": [
+        20092
+      ],
+      "items": [
+        {
+          "vnum": 71123,
+          "count": 2
+        },
+        {
+          "vnum": 71129,
+          "count": 2
+        },
+        {
+          "vnum": 27987,
+          "count": 1000
+        },
+        {
+          "vnum": 59023,
+          "count": 1
+        },
+        {
+          "vnum": 30271,
+          "count": 500
+        }
+      ],
+      "rewards": [
+        {
+          "vnum": 59024,
+          "count": 1
+        }
+      ],
+      "percent": 100,
+      "category": "CUBE_CATEGORY29",
+      "allow_copy": 53025,
+      "gaya": 0,
+      "gold": 0
+    },
+    {
+      "npcs": [
+        20092
+      ],
+      "items": [
+        {
+          "vnum": 71123,
+          "count": 2
+        },
+        {
+          "vnum": 71129,
+          "count": 2
+        },
+        {
+          "vnum": 27987,
+          "count": 1000
+        },
+        {
+          "vnum": 59024,
+          "count": 1
+        },
+        {
+          "vnum": 30271,
+          "count": 500
+        }
+      ],
+      "rewards": [
+        {
+          "vnum": 59025,
+          "count": 1
+        }
+      ],
+      "percent": 100,
+      "category": "CUBE_CATEGORY29",
+      "allow_copy": 53025,
+      "gaya": 0,
+      "gold": 0
+    },
+    {
+      "npcs": [
+        20092
+      ],
+      "items": [
+        {
+          "vnum": 71123,
+          "count": 2
+        },
+        {
+          "vnum": 71129,
+          "count": 2
+        },
+        {
+          "vnum": 27987,
+          "count": 1000
+        },
+        {
+          "vnum": 59025,
+          "count": 1
+        },
+        {
+          "vnum": 30271,
+          "count": 500
+        }
+      ],
+      "rewards": [
+        {
+          "vnum": 59026,
+          "count": 1
+        }
+      ],
+      "percent": 100,
+      "category": "CUBE_CATEGORY29",
+      "allow_copy": 53025,
+      "gaya": 0,
+      "gold": 0
+    },
+    {
+      "npcs": [
+        20092
+      ],
+      "items": [
+        {
+          "vnum": 71123,
+          "count": 2
+        },
+        {
+          "vnum": 71129,
+          "count": 2
+        },
+        {
+          "vnum": 27987,
+          "count": 1000
+        },
+        {
+          "vnum": 99998,
+          "count": 100
+        },
+        {
+          "vnum": 30271,
+          "count": 500
+        }
+      ],
+      "rewards": [
+        {
+          "vnum": 59010,
+          "count": 1
+        }
+      ],
+      "percent": 100,
+      "category": "CUBE_CATEGORY29",
+      "allow_copy": 53025,
+      "gaya": 0,
+      "gold": 0
+    },
+    {
+      "npcs": [
+        20092
+      ],
+      "items": [
+        {
+          "vnum": 71123,
+          "count": 2
+        },
+        {
+          "vnum": 71129,
+          "count": 2
+        },
+        {
+          "vnum": 27987,
+          "count": 1000
+        },
+        {
+          "vnum": 59010,
+          "count": 1
+        },
+        {
+          "vnum": 30271,
+          "count": 500
+        }
+      ],
+      "rewards": [
+        {
+          "vnum": 59011,
+          "count": 1
+        }
+      ],
+      "percent": 100,
+      "category": "CUBE_CATEGORY29",
+      "allow_copy": 53025,
+      "gaya": 0,
+      "gold": 0
+    },
+    {
+      "npcs": [
+        20092
+      ],
+      "items": [
+        {
+          "vnum": 71123,
+          "count": 2
+        },
+        {
+          "vnum": 71129,
+          "count": 2
+        },
+        {
+          "vnum": 27987,
+          "count": 1000
+        },
+        {
+          "vnum": 59011,
+          "count": 1
+        },
+        {
+          "vnum": 30271,
+          "count": 500
+        }
+      ],
+      "rewards": [
+        {
+          "vnum": 59012,
+          "count": 1
+        }
+      ],
+      "percent": 100,
+      "category": "CUBE_CATEGORY29",
+      "allow_copy": 53025,
+      "gaya": 0,
+      "gold": 0
+    },
+    {
+      "npcs": [
+        20092
+      ],
+      "items": [
+        {
+          "vnum": 71123,
+          "count": 2
+        },
+        {
+          "vnum": 71129,
+          "count": 2
+        },
+        {
+          "vnum": 27987,
+          "count": 1000
+        },
+        {
+          "vnum": 59012,
+          "count": 1
+        },
+        {
+          "vnum": 30271,
+          "count": 500
+        }
+      ],
+      "rewards": [
+        {
+          "vnum": 59013,
+          "count": 1
+        }
+      ],
+      "percent": 100,
+      "category": "CUBE_CATEGORY29",
+      "allow_copy": 53025,
+      "gaya": 0,
+      "gold": 0
+    },
+    {
+      "npcs": [
+        20092
+      ],
+      "items": [
+        {
+          "vnum": 71123,
+          "count": 2
+        },
+        {
+          "vnum": 71129,
+          "count": 2
+        },
+        {
+          "vnum": 27987,
+          "count": 1000
+        },
+        {
+          "vnum": 59013,
+          "count": 1
+        },
+        {
+          "vnum": 30271,
+          "count": 500
+        }
+      ],
+      "rewards": [
+        {
+          "vnum": 59014,
+          "count": 1
+        }
+      ],
+      "percent": 100,
+      "category": "CUBE_CATEGORY29",
+      "allow_copy": 53025,
+      "gaya": 0,
+      "gold": 0
+    },
+    {
+      "npcs": [
+        20092
+      ],
+      "items": [
+        {
+          "vnum": 71123,
+          "count": 2
+        },
+        {
+          "vnum": 71129,
+          "count": 2
+        },
+        {
+          "vnum": 27987,
+          "count": 1000
+        },
+        {
+          "vnum": 59014,
+          "count": 1
+        },
+        {
+          "vnum": 30271,
+          "count": 500
+        }
+      ],
+      "rewards": [
+        {
+          "vnum": 59015,
+          "count": 1
+        }
+      ],
+      "percent": 100,
+      "category": "CUBE_CATEGORY29",
+      "allow_copy": 53025,
+      "gaya": 0,
+      "gold": 0
+    },
+    {
+      "npcs": [
+        20092
+      ],
+      "items": [
+        {
+          "vnum": 71123,
+          "count": 2
+        },
+        {
+          "vnum": 71129,
+          "count": 2
+        },
+        {
+          "vnum": 27987,
+          "count": 1000
+        },
+        {
+          "vnum": 59015,
+          "count": 1
+        },
+        {
+          "vnum": 30271,
+          "count": 500
+        }
+      ],
+      "rewards": [
+        {
+          "vnum": 59016,
+          "count": 1
+        }
+      ],
+      "percent": 100,
+      "category": "CUBE_CATEGORY29",
+      "allow_copy": 53025,
+      "gaya": 0,
+      "gold": 0
+    },
+    {
+      "npcs": [
+        20092
+      ],
+      "items": [
+        {
+          "vnum": 71123,
+          "count": 2
+        },
+        {
+          "vnum": 71129,
+          "count": 2
+        },
+        {
+          "vnum": 27987,
+          "count": 1000
+        },
+        {
+          "vnum": 99998,
+          "count": 100
+        },
+        {
+          "vnum": 30271,
+          "count": 500
+        }
+      ],
+      "rewards": [
+        {
+          "vnum": 59000,
+          "count": 1
+        }
+      ],
+      "percent": 100,
+      "category": "CUBE_CATEGORY29",
+      "allow_copy": 53025,
+      "gaya": 0,
+      "gold": 0
+    },
+    {
+      "npcs": [
+        20092
+      ],
+      "items": [
+        {
+          "vnum": 71123,
+          "count": 2
+        },
+        {
+          "vnum": 71129,
+          "count": 2
+        },
+        {
+          "vnum": 27987,
+          "count": 1000
+        },
+        {
+          "vnum": 59000,
+          "count": 1
+        },
+        {
+          "vnum": 30271,
+          "count": 500
+        }
+      ],
+      "rewards": [
+        {
+          "vnum": 59001,
+          "count": 1
+        }
+      ],
+      "percent": 100,
+      "category": "CUBE_CATEGORY29",
+      "allow_copy": 53025,
+      "gaya": 0,
+      "gold": 0
+    },
+    {
+      "npcs": [
+        20092
+      ],
+      "items": [
+        {
+          "vnum": 71123,
+          "count": 2
+        },
+        {
+          "vnum": 71129,
+          "count": 2
+        },
+        {
+          "vnum": 27987,
+          "count": 1000
+        },
+        {
+          "vnum": 59001,
+          "count": 1
+        },
+        {
+          "vnum": 30271,
+          "count": 500
+        }
+      ],
+      "rewards": [
+        {
+          "vnum": 59002,
+          "count": 1
+        }
+      ],
+      "percent": 100,
+      "category": "CUBE_CATEGORY29",
+      "allow_copy": 53025,
+      "gaya": 0,
+      "gold": 0
+    },
+    {
+      "npcs": [
+        20092
+      ],
+      "items": [
+        {
+          "vnum": 71123,
+          "count": 2
+        },
+        {
+          "vnum": 71129,
+          "count": 2
+        },
+        {
+          "vnum": 27987,
+          "count": 1000
+        },
+        {
+          "vnum": 59002,
+          "count": 1
+        },
+        {
+          "vnum": 30271,
+          "count": 500
+        }
+      ],
+      "rewards": [
+        {
+          "vnum": 59003,
+          "count": 1
+        }
+      ],
+      "percent": 100,
+      "category": "CUBE_CATEGORY29",
+      "allow_copy": 53025,
+      "gaya": 0,
+      "gold": 0
+    },
+    {
+      "npcs": [
+        20092
+      ],
+      "items": [
+        {
+          "vnum": 71123,
+          "count": 2
+        },
+        {
+          "vnum": 71129,
+          "count": 2
+        },
+        {
+          "vnum": 27987,
+          "count": 1000
+        },
+        {
+          "vnum": 59003,
+          "count": 1
+        },
+        {
+          "vnum": 30271,
+          "count": 500
+        }
+      ],
+      "rewards": [
+        {
+          "vnum": 59004,
+          "count": 1
+        }
+      ],
+      "percent": 100,
+      "category": "CUBE_CATEGORY29",
+      "allow_copy": 53025,
+      "gaya": 0,
+      "gold": 0
+    },
+    {
+      "npcs": [
+        20092
+      ],
+      "items": [
+        {
+          "vnum": 71123,
+          "count": 2
+        },
+        {
+          "vnum": 71129,
+          "count": 2
+        },
+        {
+          "vnum": 27987,
+          "count": 1000
+        },
+        {
+          "vnum": 59004,
+          "count": 1
+        },
+        {
+          "vnum": 30271,
+          "count": 500
+        }
+      ],
+      "rewards": [
+        {
+          "vnum": 59005,
+          "count": 1
+        }
+      ],
+      "percent": 100,
+      "category": "CUBE_CATEGORY29",
+      "allow_copy": 53025,
+      "gaya": 0,
+      "gold": 0
+    },
+    {
+      "npcs": [
+        20092
+      ],
+      "items": [
+        {
+          "vnum": 71123,
+          "count": 2
+        },
+        {
+          "vnum": 71129,
+          "count": 2
+        },
+        {
+          "vnum": 27987,
+          "count": 1000
+        },
+        {
+          "vnum": 59005,
+          "count": 1
+        },
+        {
+          "vnum": 30271,
+          "count": 500
+        }
+      ],
+      "rewards": [
+        {
+          "vnum": 59006,
+          "count": 1
+        }
+      ],
+      "percent": 100,
+      "category": "CUBE_CATEGORY29",
+      "allow_copy": 53025,
+      "gaya": 0,
+      "gold": 0
+    },
+    {
+      "npcs": [
+        20092
+      ],
+      "items": [
+        {
+          "vnum": 53025,
+          "count": 1
+        },
+        {
+          "vnum": 27990,
+          "count": 1000
+        },
+        {
+          "vnum": 99998,
+          "count": 500
+        },
+        {
+          "vnum": 27992,
+          "count": 100
+        }
+      ],
+      "rewards": [
+        {
+          "vnum": 53290,
+          "count": 1
+        }
+      ],
+      "percent": 100,
+      "category": "Bracciali_LV90",
+      "allow_copy": 53025,
+      "gaya": 0,
+      "gold": 1000000000
+    },
+    {
+      "npcs": [
+        20092
+      ],
+      "items": [
+        {
+          "vnum": 53290,
+          "count": 1
+        },
+        {
+          "vnum": 27990,
+          "count": 1000
+        },
+        {
+          "vnum": 99998,
+          "count": 500
+        },
+        {
+          "vnum": 27993,
+          "count": 100
+        },
+        {
+          "vnum": 71129,
+          "count": 5
+        }
+      ],
+      "rewards": [
+        {
+          "vnum": 53291,
+          "count": 1
+        }
+      ],
+      "percent": 100,
+      "category": "Bracciali_LV90",
+      "allow_copy": 53290,
+      "gaya": 0,
+      "gold": 1000000000
+    },
+    {
+      "npcs": [
+        20092
+      ],
+      "items": [
+        {
+          "vnum": 53291,
+          "count": 1
+        },
+        {
+          "vnum": 27990,
+          "count": 1000
+        },
+        {
+          "vnum": 99998,
+          "count": 500
+        },
+        {
+          "vnum": 27994,
+          "count": 100
+        },
+        {
+          "vnum": 71123,
+          "count": 5
+        }
+      ],
+      "rewards": [
+        {
+          "vnum": 53292,
+          "count": 1
+        }
+      ],
+      "percent": 100,
+      "category": "Bracciali_LV90",
+      "allow_copy": 53291,
+      "gaya": 0,
+      "gold": 1000000000
+    },
+    {
+      "npcs": [
+        20092
+      ],
+      "items": [
+        {
+          "vnum": 53293,
+          "count": 1
+        },
+        {
+          "vnum": 27990,
+          "count": 1000
+        },
+        {
+          "vnum": 99998,
+          "count": 500
+        },
+        {
+          "vnum": 27992,
+          "count": 100
+        }
+      ],
+      "rewards": [
+        {
+          "vnum": 53294,
+          "count": 1
+        }
+      ],
+      "percent": 100,
+      "category": "Bracciali_LV90",
+      "allow_copy": 53293,
+      "gaya": 0,
+      "gold": 1000000000
+    },
+    {
+      "npcs": [
+        20092
+      ],
+      "items": [
+        {
+          "vnum": 53294,
+          "count": 1
+        },
+        {
+          "vnum": 27990,
+          "count": 1000
+        },
+        {
+          "vnum": 99998,
+          "count": 500
+        },
+        {
+          "vnum": 27993,
+          "count": 100
+        },
+        {
+          "vnum": 71129,
+          "count": 5
+        }
+      ],
+      "rewards": [
+        {
+          "vnum": 53295,
+          "count": 1
+        }
+      ],
+      "percent": 100,
+      "category": "Bracciali_LV90",
+      "allow_copy": 53294,
+      "gaya": 0,
+      "gold": 1000000000
+    },
+    {
+      "npcs": [
+        20092
+      ],
+      "items": [
+        {
+          "vnum": 53295,
+          "count": 1
+        },
+        {
+          "vnum": 27990,
+          "count": 1000
+        },
+        {
+          "vnum": 99998,
+          "count": 500
+        },
+        {
+          "vnum": 27994,
+          "count": 100
+        },
+        {
+          "vnum": 71123,
+          "count": 5
+        }
+      ],
+      "rewards": [
+        {
+          "vnum": 53296,
+          "count": 1
+        }
+      ],
+      "percent": 100,
+      "category": "Bracciali_LV90",
+      "allow_copy": 53295,
+      "gaya": 0,
+      "gold": 1000000000
+    },
+    {
+      "npcs": [
+        20092
+      ],
+      "items": [
+        {
+          "vnum": 611587,
+          "count": 5
+        },
+        {
+          "vnum": 71177,
+          "count": 5
+        }
+      ],
+      "rewards": [
+        {
+          "vnum": 611655,
+          "count": 1
+        }
+      ],
+      "percent": 100,
+      "category": "JEWELRY_LV100",
+      "allow_copy": 0,
+      "gaya": 0,
+      "gold": 0
+    },
+    {
+      "npcs": [
+        20092
+      ],
+      "items": [
+        {
+          "vnum": 611525,
+          "count": 5
+        },
+        {
+          "vnum": 23016,
+          "count": 5
+        }
+      ],
+      "rewards": [
+        {
+          "vnum": 611665,
+          "count": 1
+        }
+      ],
+      "percent": 100,
+      "category": "JEWELRY_LV100",
+      "allow_copy": 0,
+      "gaya": 0,
+      "gold": 0
+    },
+    {
+      "npcs": [
+        20092
+      ],
+      "items": [
+        {
+          "vnum": 14591,
+          "count": 5
+        },
+        {
+          "vnum": 14593,
+          "count": 5
+        }
+      ],
+      "rewards": [
+        {
+          "vnum": 611626,
+          "count": 1
+        }
+      ],
+      "percent": 100,
+      "category": "JEWELRY_LV100",
+      "allow_copy": 0,
+      "gaya": 0,
+      "gold": 0
+    },
+    {
+      "npcs": [
+        20377
+      ],
+      "items": [
+        {
+          "vnum": 18109,
+          "count": 1
+        },
+        {
+          "vnum": 70031,
+          "count": 12
+        },
+        {
+          "vnum": 71123,
+          "count": 10
+        },
+        {
+          "vnum": 71129,
+          "count": 10
+        },
+        {
+          "vnum": 30271,
+          "count": 40
+        }
+      ],
+      "rewards": [
+        {
+          "vnum": 18110,
+          "count": 1
+        }
+      ],
+      "percent": 100,
+      "category": "Cinture_PvP",
+      "allow_copy": 18109,
+      "gaya": 15,
+      "gold": 500000000
+    },
+    {
+      "npcs": [
+        20090
+      ],
+      "items": [
+        {
+          "vnum": 18009,
+          "count": 1
+        },
+        {
+          "vnum": 18019,
+          "count": 1
+        },
+        {
+          "vnum": 18029,
+          "count": 1
+        },
+        {
+          "vnum": 70031,
+          "count": 5
+        },
+        {
+          "vnum": 71123,
+          "count": 3
+        }
+      ],
+      "rewards": [
+        {
+          "vnum": 18080,
+          "count": 1
+        }
+      ],
+      "percent": 100,
+      "category": "Cinture_PvM",
+      "allow_copy": 18029,
+      "gaya": 5,
+      "gold": 100000000
+    },
+    {
+      "npcs": [
+        20090
+      ],
+      "items": [
+        {
+          "vnum": 18059,
+          "count": 1
+        },
+        {
+          "vnum": 18069,
+          "count": 1
+        },
+        {
+          "vnum": 70031,
+          "count": 10
+        },
+        {
+          "vnum": 71129,
+          "count": 5
+        },
+        {
+          "vnum": 27993,
+          "count": 5
+        }
+      ],
+      "rewards": [
+        {
+          "vnum": 18100,
+          "count": 1
+        }
+      ],
+      "percent": 100,
+      "category": "Cinture_PvP",
+      "allow_copy": 18059,
+      "gaya": 7,
+      "gold": 500000000
+    },
+    {
+      "npcs": [
+        20380
+      ],
+      "items": [
+        {
+          "vnum": 17509,
+          "count": 1
+        },
+        {
+          "vnum": 17529,
+          "count": 1
+        },
+        {
+          "vnum": 17549,
+          "count": 1
+        },
+        {
+          "vnum": 17569,
+          "count": 1
+        },
+        {
+          "vnum": 70031,
+          "count": 10
+        }
+      ],
+      "rewards": [
+        {
+          "vnum": 17570,
+          "count": 1
+        }
+      ],
+      "percent": 100,
+      "category": "JEWELRY_LV100",
+      "allow_copy": 17509,
+      "gaya": 15,
+      "gold": 300000000
+    },
+    {
+      "npcs": [
+        20380
+      ],
+      "items": [
+        {
+          "vnum": 15379,
+          "count": 1
+        },
+        {
+          "vnum": 15439,
+          "count": 1
+        },
+        {
+          "vnum": 27992,
+          "count": 15
+        },
+        {
+          "vnum": 27993,
+          "count": 8
+        },
+        {
+          "vnum": 27994,
+          "count": 5
+        }
+      ],
+      "rewards": [
+        {
+          "vnum": 15440,
+          "count": 1
+        }
+      ],
+      "percent": 100,
+      "category": "Scarpe_PvM_100",
+      "allow_copy": 15379,
+      "gaya": 3,
+      "gold": 200000000
+    },
+    {
+      "npcs": [
+        20380
+      ],
+      "items": [
+        {
+          "vnum": 15399,
+          "count": 1
+        },
+        {
+          "vnum": 15419,
+          "count": 1
+        },
+        {
+          "vnum": 70031,
+          "count": 10
+        },
+        {
+          "vnum": 71129,
+          "count": 10
+        },
+        {
+          "vnum": 71123,
+          "count": 10
+        }
+      ],
+      "rewards": [
+        {
+          "vnum": 15450,
+          "count": 1
+        }
+      ],
+      "percent": 100,
+      "category": "Scarpe_PvP_105",
+      "allow_copy": 15399,
+      "gaya": 15,
+      "gold": 700000000
+    },
+    {
+      "npcs": [
+        20021
+      ],
+      "items": [
+        {
+          "vnum": 12739,
+          "count": 1
+        },
+        {
+          "vnum": 70031,
+          "count": 10
+        },
+        {
+          "vnum": 71129,
+          "count": 12
+        },
+        {
+          "vnum": 71123,
+          "count": 10
+        },
+        {
+          "vnum": 27994,
+          "count": 10
+        }
+      ],
+      "rewards": [
+        {
+          "vnum": 12690,
+          "count": 1
+        }
+      ],
+      "percent": 100,
+      "category": "Elmi_pvp_115",
+      "allow_copy": 12739,
+      "gaya": 10,
+      "gold": 500000000
+    },
+    {
+      "npcs": [
+        20021
+      ],
+      "items": [
+        {
+          "vnum": 12759,
+          "count": 1
+        },
+        {
+          "vnum": 70031,
+          "count": 10
+        },
+        {
+          "vnum": 71129,
+          "count": 12
+        },
+        {
+          "vnum": 71123,
+          "count": 10
+        },
+        {
+          "vnum": 27994,
+          "count": 10
+        }
+      ],
+      "rewards": [
+        {
+          "vnum": 12710,
+          "count": 1
+        }
+      ],
+      "percent": 100,
+      "category": "Elmi_pvp_115",
+      "allow_copy": 12759,
+      "gaya": 10,
+      "gold": 500000000
+    },
+    {
+      "npcs": [
+        20021
+      ],
+      "items": [
+        {
+          "vnum": 12749,
+          "count": 1
+        },
+        {
+          "vnum": 70031,
+          "count": 10
+        },
+        {
+          "vnum": 71129,
+          "count": 12
+        },
+        {
+          "vnum": 71123,
+          "count": 10
+        },
+        {
+          "vnum": 27994,
+          "count": 10
+        }
+      ],
+      "rewards": [
+        {
+          "vnum": 12700,
+          "count": 1
+        }
+      ],
+      "percent": 100,
+      "category": "Elmi_pvp_115",
+      "allow_copy": 12749,
+      "gaya": 10,
+      "gold": 500000000
+    },
+    {
+      "npcs": [
+        20021
+      ],
+      "items": [
+        {
+          "vnum": 12769,
+          "count": 1
+        },
+        {
+          "vnum": 70031,
+          "count": 10
+        },
+        {
+          "vnum": 71129,
+          "count": 12
+        },
+        {
+          "vnum": 71123,
+          "count": 10
+        },
+        {
+          "vnum": 27994,
+          "count": 10
+        }
+      ],
+      "rewards": [
+        {
+          "vnum": 12720,
+          "count": 1
+        }
+      ],
+      "percent": 100,
+      "category": "Elmi_pvp_115",
+      "allow_copy": 12769,
+      "gaya": 10,
+      "gold": 500000000
+    },
+    {
+      "npcs": [
+        20094
+      ],
+      "items": [
+        {
+          "vnum": 149,
+          "count": 1
+        },
+        {
+          "vnum": 70031,
+          "count": 3
+        },
+        {
+          "vnum": 71129,
+          "count": 3
+        },
+        {
+          "vnum": 71123,
+          "count": 4
+        },
+        {
+          "vnum": 27992,
+          "count": 10
+        }
+      ],
+      "rewards": [
+        {
+          "vnum": 270,
+          "count": 1
+        }
+      ],
+      "percent": 100,
+      "category": "Armi_90",
+      "allow_copy": 149,
+      "gaya": 2,
+      "gold": 40000000
+    },
+    {
+      "npcs": [
+        20094
+      ],
+      "items": [
+        {
+          "vnum": 159,
+          "count": 1
+        },
+        {
+          "vnum": 70031,
+          "count": 3
+        },
+        {
+          "vnum": 71129,
+          "count": 3
+        },
+        {
+          "vnum": 71123,
+          "count": 4
+        },
+        {
+          "vnum": 27992,
+          "count": 10
+        }
+      ],
+      "rewards": [
+        {
+          "vnum": 280,
+          "count": 1
+        }
+      ],
+      "percent": 100,
+      "category": "Armi_90",
+      "allow_copy": 159,
+      "gaya": 2,
+      "gold": 40000000
+    },
+    {
+      "npcs": [
+        20094
+      ],
+      "items": [
+        {
+          "vnum": 3139,
+          "count": 1
+        },
+        {
+          "vnum": 70031,
+          "count": 3
+        },
+        {
+          "vnum": 71129,
+          "count": 3
+        },
+        {
+          "vnum": 71123,
+          "count": 4
+        },
+        {
+          "vnum": 27992,
+          "count": 10
+        }
+      ],
+      "rewards": [
+        {
+          "vnum": 3180,
+          "count": 1
+        }
+      ],
+      "percent": 100,
+      "category": "Armi_90",
+      "allow_copy": 3139,
+      "gaya": 2,
+      "gold": 40000000
+    },
+    {
+      "npcs": [
+        20094
+      ],
+      "items": [
+        {
+          "vnum": 2149,
+          "count": 1
+        },
+        {
+          "vnum": 70031,
+          "count": 3
+        },
+        {
+          "vnum": 71129,
+          "count": 3
+        },
+        {
+          "vnum": 71123,
+          "count": 4
+        },
+        {
+          "vnum": 27992,
+          "count": 10
+        }
+      ],
+      "rewards": [
+        {
+          "vnum": 2160,
+          "count": 1
+        }
+      ],
+      "percent": 100,
+      "category": "Armi_90",
+      "allow_copy": 2149,
+      "gaya": 2,
+      "gold": 40000000
+    },
+    {
+      "npcs": [
+        20094
+      ],
+      "items": [
+        {
+          "vnum": 1109,
+          "count": 1
+        },
+        {
+          "vnum": 70031,
+          "count": 3
+        },
+        {
+          "vnum": 71129,
+          "count": 3
+        },
+        {
+          "vnum": 71123,
+          "count": 4
+        },
+        {
+          "vnum": 27992,
+          "count": 10
+        }
+      ],
+      "rewards": [
+        {
+          "vnum": 4040,
+          "count": 1
+        }
+      ],
+      "percent": 100,
+      "category": "Armi_90",
+      "allow_copy": 1109,
+      "gaya": 2,
+      "gold": 40000000
+    },
+    {
+      "npcs": [
+        20094
+      ],
+      "items": [
+        {
+          "vnum": 7149,
+          "count": 1
+        },
+        {
+          "vnum": 70031,
+          "count": 3
+        },
+        {
+          "vnum": 71129,
+          "count": 3
+        },
+        {
+          "vnum": 71123,
+          "count": 4
+        },
+        {
+          "vnum": 27992,
+          "count": 10
+        }
+      ],
+      "rewards": [
+        {
+          "vnum": 7190,
+          "count": 1
+        }
+      ],
+      "percent": 100,
+      "category": "Armi_90",
+      "allow_copy": 7149,
+      "gaya": 2,
+      "gold": 40000000
+    },
+    {
+      "npcs": [
+        20094
+      ],
+      "items": [
+        {
+          "vnum": 5109,
+          "count": 1
+        },
+        {
+          "vnum": 70031,
+          "count": 3
+        },
+        {
+          "vnum": 71129,
+          "count": 3
+        },
+        {
+          "vnum": 71123,
+          "count": 4
+        },
+        {
+          "vnum": 27992,
+          "count": 10
+        }
+      ],
+      "rewards": [
+        {
+          "vnum": 5330,
+          "count": 1
+        }
+      ],
+      "percent": 100,
+      "category": "Armi_90",
+      "allow_copy": 5109,
+      "gaya": 2,
+      "gold": 40000000
+    },
+    {
+      "npcs": [
+        20094
+      ],
+      "items": [
+        {
+          "vnum": 279,
+          "count": 1
+        },
+        {
+          "vnum": 70031,
+          "count": 5
+        },
+        {
+          "vnum": 71129,
+          "count": 7
+        },
+        {
+          "vnum": 71123,
+          "count": 6
+        },
+        {
+          "vnum": 27993,
+          "count": 10
+        }
+      ],
+      "rewards": [
+        {
+          "vnum": 460,
+          "count": 1
+        }
+      ],
+      "percent": 100,
+      "category": "Armi_100",
+      "allow_copy": 279,
+      "gaya": 5,
+      "gold": 100000000
+    },
+    {
+      "npcs": [
+        20094
+      ],
+      "items": [
+        {
+          "vnum": 289,
+          "count": 1
+        },
+        {
+          "vnum": 70031,
+          "count": 5
+        },
+        {
+          "vnum": 71129,
+          "count": 7
+        },
+        {
+          "vnum": 71123,
+          "count": 6
+        },
+        {
+          "vnum": 27993,
+          "count": 10
+        }
+      ],
+      "rewards": [
+        {
+          "vnum": 470,
+          "count": 1
+        }
+      ],
+      "percent": 100,
+      "category": "Armi_100",
+      "allow_copy": 289,
+      "gaya": 5,
+      "gold": 100000000
+    },
+    {
+      "npcs": [
+        20094
+      ],
+      "items": [
+        {
+          "vnum": 3189,
+          "count": 1
+        },
+        {
+          "vnum": 70031,
+          "count": 5
+        },
+        {
+          "vnum": 71129,
+          "count": 7
+        },
+        {
+          "vnum": 71123,
+          "count": 6
+        },
+        {
+          "vnum": 27993,
+          "count": 10
+        }
+      ],
+      "rewards": [
+        {
+          "vnum": 3190,
+          "count": 1
+        }
+      ],
+      "percent": 100,
+      "category": "Armi_100",
+      "allow_copy": 3189,
+      "gaya": 5,
+      "gold": 100000000
+    },
+    {
+      "npcs": [
+        20094
+      ],
+      "items": [
+        {
+          "vnum": 2169,
+          "count": 1
+        },
+        {
+          "vnum": 70031,
+          "count": 5
+        },
+        {
+          "vnum": 71129,
+          "count": 7
+        },
+        {
+          "vnum": 71123,
+          "count": 6
+        },
+        {
+          "vnum": 27993,
+          "count": 10
+        }
+      ],
+      "rewards": [
+        {
+          "vnum": 2370,
+          "count": 1
+        }
+      ],
+      "percent": 100,
+      "category": "Armi_100",
+      "allow_copy": 2169,
+      "gaya": 5,
+      "gold": 100000000
+    },
+    {
+      "npcs": [
+        20094
+      ],
+      "items": [
+        {
+          "vnum": 4049,
+          "count": 1
+        },
+        {
+          "vnum": 70031,
+          "count": 5
+        },
+        {
+          "vnum": 71129,
+          "count": 7
+        },
+        {
+          "vnum": 71123,
+          "count": 6
+        },
+        {
+          "vnum": 27993,
+          "count": 10
+        }
+      ],
+      "rewards": [
+        {
+          "vnum": 1340,
+          "count": 1
+        }
+      ],
+      "percent": 100,
+      "category": "Armi_100",
+      "allow_copy": 4049,
+      "gaya": 5,
+      "gold": 100000000
+    },
+    {
+      "npcs": [
+        20094
+      ],
+      "items": [
+        {
+          "vnum": 7199,
+          "count": 1
+        },
+        {
+          "vnum": 70031,
+          "count": 5
+        },
+        {
+          "vnum": 71129,
+          "count": 7
+        },
+        {
+          "vnum": 71123,
+          "count": 6
+        },
+        {
+          "vnum": 27993,
+          "count": 10
+        }
+      ],
+      "rewards": [
+        {
+          "vnum": 7370,
+          "count": 1
+        }
+      ],
+      "percent": 100,
+      "category": "Armi_100",
+      "allow_copy": 7199,
+      "gaya": 5,
+      "gold": 100000000
+    },
+    {
+      "npcs": [
+        20094
+      ],
+      "items": [
+        {
+          "vnum": 5339,
+          "count": 1
+        },
+        {
+          "vnum": 70031,
+          "count": 5
+        },
+        {
+          "vnum": 71129,
+          "count": 7
+        },
+        {
+          "vnum": 71123,
+          "count": 6
+        },
+        {
+          "vnum": 27993,
+          "count": 10
+        }
+      ],
+      "rewards": [
+        {
+          "vnum": 5340,
+          "count": 1
+        }
+      ],
+      "percent": 100,
+      "category": "Armi_100",
+      "allow_copy": 5339,
+      "gaya": 5,
+      "gold": 100000000
+    },
+    {
+      "npcs": [
+        20378
+      ],
+      "items": [
+        {
+          "vnum": 469,
+          "count": 1
+        },
+        {
+          "vnum": 70031,
+          "count": 10
+        },
+        {
+          "vnum": 71129,
+          "count": 10
+        },
+        {
+          "vnum": 71123,
+          "count": 10
+        },
+        {
+          "vnum": 27994,
+          "count": 15
+        }
+      ],
+      "rewards": [
+        {
+          "vnum": 500,
+          "count": 1
+        }
+      ],
+      "percent": 100,
+      "category": "Armi_110",
+      "allow_copy": 469,
+      "gaya": 20,
+      "gold": 800000000
+    },
+    {
+      "npcs": [
+        20378
+      ],
+      "items": [
+        {
+          "vnum": 479,
+          "count": 1
+        },
+        {
+          "vnum": 70031,
+          "count": 10
+        },
+        {
+          "vnum": 71129,
+          "count": 10
+        },
+        {
+          "vnum": 71123,
+          "count": 10
+        },
+        {
+          "vnum": 27994,
+          "count": 15
+        }
+      ],
+      "rewards": [
+        {
+          "vnum": 510,
+          "count": 1
+        }
+      ],
+      "percent": 100,
+      "category": "Armi_110",
+      "allow_copy": 479,
+      "gaya": 20,
+      "gold": 800000000
+    },
+    {
+      "npcs": [
+        20378
+      ],
+      "items": [
+        {
+          "vnum": 3199,
+          "count": 1
+        },
+        {
+          "vnum": 70031,
+          "count": 10
+        },
+        {
+          "vnum": 71129,
+          "count": 10
+        },
+        {
+          "vnum": 71123,
+          "count": 10
+        },
+        {
+          "vnum": 27994,
+          "count": 15
+        }
+      ],
+      "rewards": [
+        {
+          "vnum": 3500,
+          "count": 1
+        }
+      ],
+      "percent": 100,
+      "category": "Armi_110",
+      "allow_copy": 3199,
+      "gaya": 20,
+      "gold": 800000000
+    },
+    {
+      "npcs": [
+        20378
+      ],
+      "items": [
+        {
+          "vnum": 2379,
+          "count": 1
+        },
+        {
+          "vnum": 70031,
+          "count": 10
+        },
+        {
+          "vnum": 71129,
+          "count": 10
+        },
+        {
+          "vnum": 71123,
+          "count": 10
+        },
+        {
+          "vnum": 27994,
+          "count": 15
+        }
+      ],
+      "rewards": [
+        {
+          "vnum": 2500,
+          "count": 1
+        }
+      ],
+      "percent": 100,
+      "category": "Armi_110",
+      "allow_copy": 2379,
+      "gaya": 20,
+      "gold": 800000000
+    },
+    {
+      "npcs": [
+        20378
+      ],
+      "items": [
+        {
+          "vnum": 1349,
+          "count": 1
+        },
+        {
+          "vnum": 70031,
+          "count": 10
+        },
+        {
+          "vnum": 71129,
+          "count": 10
+        },
+        {
+          "vnum": 71123,
+          "count": 10
+        },
+        {
+          "vnum": 27994,
+          "count": 15
+        }
+      ],
+      "rewards": [
+        {
+          "vnum": 1500,
+          "count": 1
+        }
+      ],
+      "percent": 100,
+      "category": "Armi_110",
+      "allow_copy": 1349,
+      "gaya": 20,
+      "gold": 800000000
+    },
+    {
+      "npcs": [
+        20378
+      ],
+      "items": [
+        {
+          "vnum": 7379,
+          "count": 1
+        },
+        {
+          "vnum": 70031,
+          "count": 10
+        },
+        {
+          "vnum": 71129,
+          "count": 10
+        },
+        {
+          "vnum": 71123,
+          "count": 10
+        },
+        {
+          "vnum": 27994,
+          "count": 15
+        }
+      ],
+      "rewards": [
+        {
+          "vnum": 7500,
+          "count": 1
+        }
+      ],
+      "percent": 100,
+      "category": "Armi_110",
+      "allow_copy": 7379,
+      "gaya": 20,
+      "gold": 800000000
+    },
+    {
+      "npcs": [
+        20378
+      ],
+      "items": [
+        {
+          "vnum": 5349,
+          "count": 1
+        },
+        {
+          "vnum": 70031,
+          "count": 10
+        },
+        {
+          "vnum": 71129,
+          "count": 10
+        },
+        {
+          "vnum": 71123,
+          "count": 10
+        },
+        {
+          "vnum": 27994,
+          "count": 15
+        }
+      ],
+      "rewards": [
+        {
+          "vnum": 5500,
+          "count": 1
+        }
+      ],
+      "percent": 100,
+      "category": "Armi_110",
+      "allow_copy": 5349,
+      "gaya": 20,
+      "gold": 800000000
+    },
+    {
+      "npcs": [
+        20378
+      ],
+      "items": [
+        {
+          "vnum": 439,
+          "count": 1
+        },
+        {
+          "vnum": 30271,
+          "count": 100
+        },
+        {
+          "vnum": 30280,
+          "count": 3
+        },
+        {
+          "vnum": 30278,
+          "count": 2
+        }
+      ],
+      "rewards": [
+        {
+          "vnum": 310,
+          "count": 1
+        }
+      ],
+      "percent": 100,
+      "category": "Armi_110_PvM",
+      "allow_copy": 0,
+      "gaya": 15,
+      "gold": 250000000
+    },
+    {
+      "npcs": [
+        20378
+      ],
+      "items": [
+        {
+          "vnum": 619,
+          "count": 1
+        },
+        {
+          "vnum": 30271,
+          "count": 100
+        },
+        {
+          "vnum": 30280,
+          "count": 3
+        },
+        {
+          "vnum": 30278,
+          "count": 2
+        }
+      ],
+      "rewards": [
+        {
+          "vnum": 300,
+          "count": 1
+        }
+      ],
+      "percent": 100,
+      "category": "Armi_110_PvM",
+      "allow_copy": 0,
+      "gaya": 15,
+      "gold": 250000000
+    },
+    {
+      "npcs": [
+        20378
+      ],
+      "items": [
+        {
+          "vnum": 659,
+          "count": 1
+        },
+        {
+          "vnum": 30271,
+          "count": 100
+        },
+        {
+          "vnum": 30280,
+          "count": 3
+        },
+        {
+          "vnum": 30278,
+          "count": 2
+        }
+      ],
+      "rewards": [
+        {
+          "vnum": 3220,
+          "count": 1
+        }
+      ],
+      "percent": 100,
+      "category": "Armi_110_PvM",
+      "allow_copy": 0,
+      "gaya": 15,
+      "gold": 250000000
+    },
+    {
+      "npcs": [
+        20378
+      ],
+      "items": [
+        {
+          "vnum": 699,
+          "count": 1
+        },
+        {
+          "vnum": 30271,
+          "count": 100
+        },
+        {
+          "vnum": 30280,
+          "count": 3
+        },
+        {
+          "vnum": 30278,
+          "count": 2
+        }
+      ],
+      "rewards": [
+        {
+          "vnum": 2200,
+          "count": 1
+        }
+      ],
+      "percent": 100,
+      "category": "Armi_110_PvM",
+      "allow_copy": 0,
+      "gaya": 15,
+      "gold": 250000000
+    },
+    {
+      "npcs": [
+        20378
+      ],
+      "items": [
+        {
+          "vnum": 739,
+          "count": 1
+        },
+        {
+          "vnum": 30271,
+          "count": 100
+        },
+        {
+          "vnum": 30280,
+          "count": 3
+        },
+        {
+          "vnum": 30278,
+          "count": 2
+        }
+      ],
+      "rewards": [
+        {
+          "vnum": 1180,
+          "count": 1
+        }
+      ],
+      "percent": 100,
+      "category": "Armi_110_PvM",
+      "allow_copy": 0,
+      "gaya": 15,
+      "gold": 250000000
+    },
+    {
+      "npcs": [
+        20378
+      ],
+      "items": [
+        {
+          "vnum": 779,
+          "count": 1
+        },
+        {
+          "vnum": 30271,
+          "count": 100
+        },
+        {
+          "vnum": 30280,
+          "count": 3
+        },
+        {
+          "vnum": 30278,
+          "count": 2
+        }
+      ],
+      "rewards": [
+        {
+          "vnum": 7300,
+          "count": 1
+        }
+      ],
+      "percent": 100,
+      "category": "Armi_110_PvM",
+      "allow_copy": 0,
+      "gaya": 15,
+      "gold": 250000000
+    },
+    {
+      "npcs": [
+        20378
+      ],
+      "items": [
+        {
+          "vnum": 779,
+          "count": 1
+        },
+        {
+          "vnum": 30271,
+          "count": 100
+        },
+        {
+          "vnum": 30280,
+          "count": 3
+        },
+        {
+          "vnum": 30278,
+          "count": 2
+        }
+      ],
+      "rewards": [
+        {
+          "vnum": 5160,
+          "count": 1
+        }
+      ],
+      "percent": 100,
+      "category": "Armi_110_PvM",
+      "allow_copy": 0,
+      "gaya": 15,
+      "gold": 250000000
+    },
+    {
+      "npcs": [
+        20086
+      ],
+      "items": [
+        {
+          "vnum": 11299,
+          "count": 1
+        },
+        {
+          "vnum": 70031,
+          "count": 1
+        },
+        {
+          "vnum": 27992,
+          "count": 3
+        },
+        {
+          "vnum": 27993,
+          "count": 2
+        },
+        {
+          "vnum": 27994,
+          "count": 1
+        }
+      ],
+      "rewards": [
+        {
+          "vnum": 12010,
+          "count": 1
+        }
+      ],
+      "percent": 100,
+      "category": "Armature_PvM_80",
+      "allow_copy": 11299,
+      "gaya": 0,
+      "gold": 30000000
+    },
+    {
+      "npcs": [
+        20086
+      ],
+      "items": [
+        {
+          "vnum": 11699,
+          "count": 1
+        },
+        {
+          "vnum": 70031,
+          "count": 1
+        },
+        {
+          "vnum": 27992,
+          "count": 3
+        },
+        {
+          "vnum": 27993,
+          "count": 2
+        },
+        {
+          "vnum": 27994,
+          "count": 1
+        }
+      ],
+      "rewards": [
+        {
+          "vnum": 12030,
+          "count": 1
+        }
+      ],
+      "percent": 100,
+      "category": "Armature_PvM_80",
+      "allow_copy": 11699,
+      "gaya": 0,
+      "gold": 30000000
+    },
+    {
+      "npcs": [
+        20086
+      ],
+      "items": [
+        {
+          "vnum": 11499,
+          "count": 1
+        },
+        {
+          "vnum": 70031,
+          "count": 1
+        },
+        {
+          "vnum": 27992,
+          "count": 3
+        },
+        {
+          "vnum": 27993,
+          "count": 2
+        },
+        {
+          "vnum": 27994,
+          "count": 1
+        }
+      ],
+      "rewards": [
+        {
+          "vnum": 12020,
+          "count": 1
+        }
+      ],
+      "percent": 100,
+      "category": "Armature_PvM_80",
+      "allow_copy": 11499,
+      "gaya": 0,
+      "gold": 30000000
+    },
+    {
+      "npcs": [
+        20086
+      ],
+      "items": [
+        {
+          "vnum": 11899,
+          "count": 1
+        },
+        {
+          "vnum": 70031,
+          "count": 1
+        },
+        {
+          "vnum": 27992,
+          "count": 3
+        },
+        {
+          "vnum": 27993,
+          "count": 2
+        },
+        {
+          "vnum": 27994,
+          "count": 1
+        }
+      ],
+      "rewards": [
+        {
+          "vnum": 12040,
+          "count": 1
+        }
+      ],
+      "percent": 100,
+      "category": "Armature_PvM_80",
+      "allow_copy": 11899,
+      "gaya": 0,
+      "gold": 30000000
+    },
+    {
+      "npcs": [
+        20086
+      ],
+      "items": [
+        {
+          "vnum": 12019,
+          "count": 1
+        },
+        {
+          "vnum": 70031,
+          "count": 3
+        },
+        {
+          "vnum": 71129,
+          "count": 4
+        },
+        {
+          "vnum": 71123,
+          "count": 4
+        },
+        {
+          "vnum": 27992,
+          "count": 5
+        }
+      ],
+      "rewards": [
+        {
+          "vnum": 20760,
+          "count": 1
+        }
+      ],
+      "percent": 100,
+      "category": "Armature_PvM_90",
+      "allow_copy": 12019,
+      "gaya": 3,
+      "gold": 50000000
+    },
+    {
+      "npcs": [
+        20086
+      ],
+      "items": [
+        {
+          "vnum": 12039,
+          "count": 1
+        },
+        {
+          "vnum": 70031,
+          "count": 3
+        },
+        {
+          "vnum": 71129,
+          "count": 4
+        },
+        {
+          "vnum": 71123,
+          "count": 4
+        },
+        {
+          "vnum": 27992,
+          "count": 5
+        }
+      ],
+      "rewards": [
+        {
+          "vnum": 20780,
+          "count": 1
+        }
+      ],
+      "percent": 100,
+      "category": "Armature_PvM_90",
+      "allow_copy": 12039,
+      "gaya": 3,
+      "gold": 50000000
+    },
+    {
+      "npcs": [
+        20086
+      ],
+      "items": [
+        {
+          "vnum": 12029,
+          "count": 1
+        },
+        {
+          "vnum": 70031,
+          "count": 3
+        },
+        {
+          "vnum": 71129,
+          "count": 4
+        },
+        {
+          "vnum": 71123,
+          "count": 4
+        },
+        {
+          "vnum": 27992,
+          "count": 5
+        }
+      ],
+      "rewards": [
+        {
+          "vnum": 20770,
+          "count": 1
+        }
+      ],
+      "percent": 100,
+      "category": "Armature_PvM_90",
+      "allow_copy": 12029,
+      "gaya": 3,
+      "gold": 50000000
+    },
+    {
+      "npcs": [
+        20086
+      ],
+      "items": [
+        {
+          "vnum": 12049,
+          "count": 1
+        },
+        {
+          "vnum": 70031,
+          "count": 3
+        },
+        {
+          "vnum": 71129,
+          "count": 4
+        },
+        {
+          "vnum": 71123,
+          "count": 4
+        },
+        {
+          "vnum": 27992,
+          "count": 5
+        }
+      ],
+      "rewards": [
+        {
+          "vnum": 20790,
+          "count": 1
+        }
+      ],
+      "percent": 100,
+      "category": "Armature_PvM_90",
+      "allow_copy": 12049,
+      "gaya": 3,
+      "gold": 50000000
+    },
+    {
+      "npcs": [
+        20383
+      ],
+      "items": [
+        {
+          "vnum": 20769,
+          "count": 1
+        },
+        {
+          "vnum": 30271,
+          "count": 100
+        },
+        {
+          "vnum": 30280,
+          "count": 3
+        },
+        {
+          "vnum": 30278,
+          "count": 2
+        }
+      ],
+      "rewards": [
+        {
+          "vnum": 19290,
+          "count": 1
+        }
+      ],
+      "percent": 100,
+      "category": "Armature_PvM_110",
+      "allow_copy": 0,
+      "gaya": 15,
+      "gold": 250000000
+    },
+    {
+      "npcs": [
+        20383
+      ],
+      "items": [
+        {
+          "vnum": 20789,
+          "count": 1
+        },
+        {
+          "vnum": 30271,
+          "count": 100
+        },
+        {
+          "vnum": 30280,
+          "count": 3
+        },
+        {
+          "vnum": 30278,
+          "count": 2
+        }
+      ],
+      "rewards": [
+        {
+          "vnum": 19690,
+          "count": 1
+        }
+      ],
+      "percent": 100,
+      "category": "Armature_PvM_110",
+      "allow_copy": 0,
+      "gaya": 15,
+      "gold": 250000000
+    },
+    {
+      "npcs": [
+        20383
+      ],
+      "items": [
+        {
+          "vnum": 20779,
+          "count": 1
+        },
+        {
+          "vnum": 30271,
+          "count": 100
+        },
+        {
+          "vnum": 30280,
+          "count": 3
+        },
+        {
+          "vnum": 30278,
+          "count": 2
+        }
+      ],
+      "rewards": [
+        {
+          "vnum": 19490,
+          "count": 1
+        }
+      ],
+      "percent": 100,
+      "category": "Armature_PvM_110",
+      "allow_copy": 0,
+      "gaya": 15,
+      "gold": 250000000
+    },
+    {
+      "npcs": [
+        20383
+      ],
+      "items": [
+        {
+          "vnum": 20799,
+          "count": 1
+        },
+        {
+          "vnum": 30271,
+          "count": 100
+        },
+        {
+          "vnum": 30280,
+          "count": 3
+        },
+        {
+          "vnum": 30278,
+          "count": 2
+        }
+      ],
+      "rewards": [
+        {
+          "vnum": 19890,
+          "count": 1
+        }
+      ],
+      "percent": 100,
+      "category": "Armature_PvM_110",
+      "allow_copy": 0,
+      "gaya": 15,
+      "gold": 250000000
+    },
+    {
+      "npcs": [
+        20086
+      ],
+      "items": [
+        {
+          "vnum": 11299,
+          "count": 1
+        },
+        {
+          "vnum": 70031,
+          "count": 3
+        },
+        {
+          "vnum": 71129,
+          "count": 5
+        },
+        {
+          "vnum": 71123,
+          "count": 4
+        },
+        {
+          "vnum": 27993,
+          "count": 8
+        }
+      ],
+      "rewards": [
+        {
+          "vnum": 20000,
+          "count": 1
+        }
+      ],
+      "percent": 100,
+      "category": "Armature_PvP_90",
+      "allow_copy": 11299,
+      "gaya": 3,
+      "gold": 50000000
+    },
+    {
+      "npcs": [
+        20086
+      ],
+      "items": [
+        {
+          "vnum": 11699,
+          "count": 1
+        },
+        {
+          "vnum": 70031,
+          "count": 3
+        },
+        {
+          "vnum": 71129,
+          "count": 5
+        },
+        {
+          "vnum": 71123,
+          "count": 4
+        },
+        {
+          "vnum": 27993,
+          "count": 8
+        }
+      ],
+      "rewards": [
+        {
+          "vnum": 20500,
+          "count": 1
+        }
+      ],
+      "percent": 100,
+      "category": "Armature_PvP_90",
+      "allow_copy": 11699,
+      "gaya": 3,
+      "gold": 50000000
+    },
+    {
+      "npcs": [
+        20086
+      ],
+      "items": [
+        {
+          "vnum": 11499,
+          "count": 1
+        },
+        {
+          "vnum": 70031,
+          "count": 3
+        },
+        {
+          "vnum": 71129,
+          "count": 5
+        },
+        {
+          "vnum": 71123,
+          "count": 4
+        },
+        {
+          "vnum": 27993,
+          "count": 8
+        }
+      ],
+      "rewards": [
+        {
+          "vnum": 20250,
+          "count": 1
+        }
+      ],
+      "percent": 100,
+      "category": "Armature_PvP_90",
+      "allow_copy": 11499,
+      "gaya": 3,
+      "gold": 50000000
+    },
+    {
+      "npcs": [
+        20086
+      ],
+      "items": [
+        {
+          "vnum": 11899,
+          "count": 1
+        },
+        {
+          "vnum": 70031,
+          "count": 3
+        },
+        {
+          "vnum": 71129,
+          "count": 5
+        },
+        {
+          "vnum": 71123,
+          "count": 4
+        },
+        {
+          "vnum": 27993,
+          "count": 8
+        }
+      ],
+      "rewards": [
+        {
+          "vnum": 20750,
+          "count": 1
+        }
+      ],
+      "percent": 100,
+      "category": "Armature_PvP_90",
+      "allow_copy": 11899,
+      "gaya": 3,
+      "gold": 50000000
+    },
+    {
+      "npcs": [
+        20086
+      ],
+      "items": [
+        {
+          "vnum": 20009,
+          "count": 1
+        },
+        {
+          "vnum": 70031,
+          "count": 4
+        },
+        {
+          "vnum": 71129,
+          "count": 7
+        },
+        {
+          "vnum": 71123,
+          "count": 6
+        },
+        {
+          "vnum": 27994,
+          "count": 8
+        }
+      ],
+      "rewards": [
+        {
+          "vnum": 20910,
+          "count": 1
+        }
+      ],
+      "percent": 100,
+      "category": "Armature_PvP_105",
+      "allow_copy": 20009,
+      "gaya": 10,
+      "gold": 100000000
+    },
+    {
+      "npcs": [
+        20086
+      ],
+      "items": [
+        {
+          "vnum": 20509,
+          "count": 1
+        },
+        {
+          "vnum": 70031,
+          "count": 4
+        },
+        {
+          "vnum": 71129,
+          "count": 7
+        },
+        {
+          "vnum": 71123,
+          "count": 6
+        },
+        {
+          "vnum": 27994,
+          "count": 8
+        }
+      ],
+      "rewards": [
+        {
+          "vnum": 20930,
+          "count": 1
+        }
+      ],
+      "percent": 100,
+      "category": "Armature_PvP_105",
+      "allow_copy": 20509,
+      "gaya": 10,
+      "gold": 100000000
+    },
+    {
+      "npcs": [
+        20086
+      ],
+      "items": [
+        {
+          "vnum": 20259,
+          "count": 1
+        },
+        {
+          "vnum": 70031,
+          "count": 4
+        },
+        {
+          "vnum": 71129,
+          "count": 7
+        },
+        {
+          "vnum": 71123,
+          "count": 6
+        },
+        {
+          "vnum": 27994,
+          "count": 8
+        }
+      ],
+      "rewards": [
+        {
+          "vnum": 20920,
+          "count": 1
+        }
+      ],
+      "percent": 100,
+      "category": "Armature_PvP_105",
+      "allow_copy": 20259,
+      "gaya": 10,
+      "gold": 100000000
+    },
+    {
+      "npcs": [
+        20086
+      ],
+      "items": [
+        {
+          "vnum": 20759,
+          "count": 1
+        },
+        {
+          "vnum": 70031,
+          "count": 4
+        },
+        {
+          "vnum": 71129,
+          "count": 7
+        },
+        {
+          "vnum": 71123,
+          "count": 6
+        },
+        {
+          "vnum": 27994,
+          "count": 8
+        }
+      ],
+      "rewards": [
+        {
+          "vnum": 20940,
+          "count": 1
+        }
+      ],
+      "percent": 100,
+      "category": "Armature_PvP_105",
+      "allow_copy": 20759,
+      "gaya": 10,
+      "gold": 100000000
+    },
+    {
+      "npcs": [
+        20383
+      ],
+      "items": [
+        {
+          "vnum": 20919,
+          "count": 1
+        },
+        {
+          "vnum": 70031,
+          "count": 8
+        },
+        {
+          "vnum": 71129,
+          "count": 10
+        },
+        {
+          "vnum": 71123,
+          "count": 10
+        },
+        {
+          "vnum": 27994,
+          "count": 15
+        }
+      ],
+      "rewards": [
+        {
+          "vnum": 12050,
+          "count": 1
+        }
+      ],
+      "percent": 100,
+      "category": "Armature_PvP_110",
+      "allow_copy": 20919,
+      "gaya": 20,
+      "gold": 800000000
+    },
+    {
+      "npcs": [
+        20383
+      ],
+      "items": [
+        {
+          "vnum": 20939,
+          "count": 1
+        },
+        {
+          "vnum": 70031,
+          "count": 8
+        },
+        {
+          "vnum": 71129,
+          "count": 10
+        },
+        {
+          "vnum": 71123,
+          "count": 10
+        },
+        {
+          "vnum": 27994,
+          "count": 15
+        }
+      ],
+      "rewards": [
+        {
+          "vnum": 12070,
+          "count": 1
+        }
+      ],
+      "percent": 100,
+      "category": "Armature_PvP_110",
+      "allow_copy": 20939,
+      "gaya": 20,
+      "gold": 800000000
+    },
+    {
+      "npcs": [
+        20383
+      ],
+      "items": [
+        {
+          "vnum": 20929,
+          "count": 1
+        },
+        {
+          "vnum": 70031,
+          "count": 8
+        },
+        {
+          "vnum": 71129,
+          "count": 10
+        },
+        {
+          "vnum": 71123,
+          "count": 10
+        },
+        {
+          "vnum": 27994,
+          "count": 15
+        }
+      ],
+      "rewards": [
+        {
+          "vnum": 12060,
+          "count": 1
+        }
+      ],
+      "percent": 100,
+      "category": "Armature_PvP_110",
+      "allow_copy": 20929,
+      "gaya": 20,
+      "gold": 800000000
+    },
+    {
+      "npcs": [
+        20383
+      ],
+      "items": [
+        {
+          "vnum": 20949,
+          "count": 1
+        },
+        {
+          "vnum": 70031,
+          "count": 8
+        },
+        {
+          "vnum": 71129,
+          "count": 10
+        },
+        {
+          "vnum": 71123,
+          "count": 10
+        },
+        {
+          "vnum": 27994,
+          "count": 15
+        }
+      ],
+      "rewards": [
+        {
+          "vnum": 12080,
+          "count": 1
+        }
+      ],
+      "percent": 100,
+      "category": "Armature_PvP_110",
+      "allow_copy": 20949,
+      "gaya": 20,
+      "gold": 800000000
+    },
+    {
+      "npcs": [
+        20018
+      ],
+      "items": [
+        {
+          "vnum": 12269,
+          "count": 1
+        },
+        {
+          "vnum": 27992,
+          "count": 8
+        },
+        {
+          "vnum": 27993,
+          "count": 5
+        },
+        {
+          "vnum": 27994,
+          "count": 3
+        }
+      ],
+      "rewards": [
+        {
+          "vnum": 12280,
+          "count": 1
+        }
+      ],
+      "percent": 100,
+      "category": "Elmi_pvm_80",
+      "allow_copy": 12269,
+      "gaya": 0,
+      "gold": 40000000
+    },
+    {
+      "npcs": [
+        20018
+      ],
+      "items": [
+        {
+          "vnum": 12539,
+          "count": 1
+        },
+        {
+          "vnum": 27992,
+          "count": 8
+        },
+        {
+          "vnum": 27993,
+          "count": 5
+        },
+        {
+          "vnum": 27994,
+          "count": 3
+        }
+      ],
+      "rewards": [
+        {
+          "vnum": 12540,
+          "count": 1
+        }
+      ],
+      "percent": 100,
+      "category": "Elmi_pvm_80",
+      "allow_copy": 12539,
+      "gaya": 0,
+      "gold": 40000000
+    },
+    {
+      "npcs": [
+        20018
+      ],
+      "items": [
+        {
+          "vnum": 12399,
+          "count": 1
+        },
+        {
+          "vnum": 27992,
+          "count": 8
+        },
+        {
+          "vnum": 27993,
+          "count": 5
+        },
+        {
+          "vnum": 27994,
+          "count": 3
+        }
+      ],
+      "rewards": [
+        {
+          "vnum": 12400,
+          "count": 1
+        }
+      ],
+      "percent": 100,
+      "category": "Elmi_pvm_80",
+      "allow_copy": 12399,
+      "gaya": 0,
+      "gold": 40000000
+    },
+    {
+      "npcs": [
+        20018
+      ],
+      "items": [
+        {
+          "vnum": 12679,
+          "count": 1
+        },
+        {
+          "vnum": 27992,
+          "count": 8
+        },
+        {
+          "vnum": 27993,
+          "count": 5
+        },
+        {
+          "vnum": 27994,
+          "count": 3
+        }
+      ],
+      "rewards": [
+        {
+          "vnum": 12680,
+          "count": 1
+        }
+      ],
+      "percent": 100,
+      "category": "Elmi_pvm_80",
+      "allow_copy": 12679,
+      "gaya": 0,
+      "gold": 40000000
+    },
+    {
+      "npcs": [
+        20018
+      ],
+      "items": [
+        {
+          "vnum": 12289,
+          "count": 1
+        },
+        {
+          "vnum": 70031,
+          "count": 10
+        },
+        {
+          "vnum": 71129,
+          "count": 10
+        },
+        {
+          "vnum": 71123,
+          "count": 8
+        },
+        {
+          "vnum": 27994,
+          "count": 8
+        }
+      ],
+      "rewards": [
+        {
+          "vnum": 12780,
+          "count": 1
+        }
+      ],
+      "percent": 100,
+      "category": "Elmi_pvm_95",
+      "allow_copy": 12289,
+      "gaya": 5,
+      "gold": 200000000
+    },
+    {
+      "npcs": [
+        20018
+      ],
+      "items": [
+        {
+          "vnum": 12549,
+          "count": 1
+        },
+        {
+          "vnum": 70031,
+          "count": 10
+        },
+        {
+          "vnum": 71129,
+          "count": 10
+        },
+        {
+          "vnum": 71123,
+          "count": 8
+        },
+        {
+          "vnum": 27994,
+          "count": 8
+        }
+      ],
+      "rewards": [
+        {
+          "vnum": 12800,
+          "count": 1
+        }
+      ],
+      "percent": 100,
+      "category": "Elmi_pvm_95",
+      "allow_copy": 12549,
+      "gaya": 5,
+      "gold": 200000000
+    },
+    {
+      "npcs": [
+        20018
+      ],
+      "items": [
+        {
+          "vnum": 12409,
+          "count": 1
+        },
+        {
+          "vnum": 70031,
+          "count": 10
+        },
+        {
+          "vnum": 71129,
+          "count": 10
+        },
+        {
+          "vnum": 71123,
+          "count": 8
+        },
+        {
+          "vnum": 27994,
+          "count": 8
+        }
+      ],
+      "rewards": [
+        {
+          "vnum": 12820,
+          "count": 1
+        }
+      ],
+      "percent": 100,
+      "category": "Elmi_pvm_95",
+      "allow_copy": 12409,
+      "gaya": 5,
+      "gold": 200000000
+    },
+    {
+      "npcs": [
+        20018
+      ],
+      "items": [
+        {
+          "vnum": 12689,
+          "count": 1
+        },
+        {
+          "vnum": 70031,
+          "count": 10
+        },
+        {
+          "vnum": 71129,
+          "count": 10
+        },
+        {
+          "vnum": 71123,
+          "count": 8
+        },
+        {
+          "vnum": 27994,
+          "count": 8
+        }
+      ],
+      "rewards": [
+        {
+          "vnum": 12840,
+          "count": 1
+        }
+      ],
+      "percent": 100,
+      "category": "Elmi_pvm_95",
+      "allow_copy": 12689,
+      "gaya": 5,
+      "gold": 200000000
+    },
+    {
+      "npcs": [
+        20018
+      ],
+      "items": [
+        {
+          "vnum": 12269,
+          "count": 1
+        },
+        {
+          "vnum": 70031,
+          "count": 8
+        },
+        {
+          "vnum": 71129,
+          "count": 9
+        },
+        {
+          "vnum": 71123,
+          "count": 5
+        },
+        {
+          "vnum": 27993,
+          "count": 10
+        }
+      ],
+      "rewards": [
+        {
+          "vnum": 12730,
+          "count": 1
+        }
+      ],
+      "percent": 100,
+      "category": "Elmi_pvp_105",
+      "allow_copy": 12269,
+      "gaya": 5,
+      "gold": 200000000
+    },
+    {
+      "npcs": [
+        20018
+      ],
+      "items": [
+        {
+          "vnum": 12539,
+          "count": 1
+        },
+        {
+          "vnum": 70031,
+          "count": 8
+        },
+        {
+          "vnum": 71129,
+          "count": 9
+        },
+        {
+          "vnum": 71123,
+          "count": 5
+        },
+        {
+          "vnum": 27993,
+          "count": 10
+        }
+      ],
+      "rewards": [
+        {
+          "vnum": 12750,
+          "count": 1
+        }
+      ],
+      "percent": 100,
+      "category": "Elmi_pvp_105",
+      "allow_copy": 12539,
+      "gaya": 5,
+      "gold": 200000000
+    },
+    {
+      "npcs": [
+        20018
+      ],
+      "items": [
+        {
+          "vnum": 12399,
+          "count": 1
+        },
+        {
+          "vnum": 70031,
+          "count": 8
+        },
+        {
+          "vnum": 71129,
+          "count": 9
+        },
+        {
+          "vnum": 71123,
+          "count": 5
+        },
+        {
+          "vnum": 27993,
+          "count": 10
+        }
+      ],
+      "rewards": [
+        {
+          "vnum": 12740,
+          "count": 1
+        }
+      ],
+      "percent": 100,
+      "category": "Elmi_pvp_105",
+      "allow_copy": 12399,
+      "gaya": 5,
+      "gold": 200000000
+    },
+    {
+      "npcs": [
+        20018
+      ],
+      "items": [
+        {
+          "vnum": 12679,
+          "count": 1
+        },
+        {
+          "vnum": 70031,
+          "count": 8
+        },
+        {
+          "vnum": 71129,
+          "count": 9
+        },
+        {
+          "vnum": 71123,
+          "count": 5
+        },
+        {
+          "vnum": 27993,
+          "count": 10
+        }
+      ],
+      "rewards": [
+        {
+          "vnum": 12760,
+          "count": 1
+        }
+      ],
+      "percent": 100,
+      "category": "Elmi_pvp_105",
+      "allow_copy": 12679,
+      "gaya": 5,
+      "gold": 200000000
+    },
+    {
+      "npcs": [
+        20349
+      ],
+      "items": [
+        {
+          "vnum": 71126,
+          "count": 1
+        },
+        {
+          "vnum": 71125,
+          "count": 1
+        }
+      ],
+      "rewards": [
+        {
+          "vnum": 71139,
+          "count": 1
+        }
+      ],
+      "percent": 100,
+      "category": "Mount_craft",
+      "allow_copy": 0,
+      "gaya": 15,
+      "gold": 200000000
+    },
+    {
+      "npcs": [
+        20349
+      ],
+      "items": [
+        {
+          "vnum": 52040,
+          "count": 1
+        },
+        {
+          "vnum": 71126,
+          "count": 1
+        }
+      ],
+      "rewards": [
+        {
+          "vnum": 71177,
+          "count": 1
+        }
+      ],
+      "percent": 100,
+      "category": "Mount_craft",
+      "allow_copy": 0,
+      "gaya": 15,
+      "gold": 200000000
+    },
+    {
+      "npcs": [
+        20349
+      ],
+      "items": [
+        {
+          "vnum": 53017,
+          "count": 1
+        }
+      ],
+      "rewards": [
+        {
+          "vnum": 53263,
+          "count": 1
+        }
+      ],
+      "percent": 100,
+      "category": "Pet_craft",
+      "allow_copy": 0,
+      "gaya": 15,
+      "gold": 200000000
+    },
+    {
+      "npcs": [
+        20349
+      ],
+      "items": [
+        {
+          "vnum": 53011,
+          "count": 1
+        },
+        {
+          "vnum": 53013,
+          "count": 1
+        },
+        {
+          "vnum": 53012,
+          "count": 1
+        }
+      ],
+      "rewards": [
+        {
+          "vnum": 53025,
+          "count": 1
+        }
+      ],
+      "percent": 100,
+      "category": "Pet_craft",
+      "allow_copy": 0,
+      "gaya": 15,
+      "gold": 200000000
+    },
+    {
+      "npcs": [
+        20503
+      ],
+      "items": [
+        {
+          "vnum": 28030,
+          "count": 5
+        },
+        {
+          "vnum": 28130,
+          "count": 5
+        },
+        {
+          "vnum": 28230,
+          "count": 5
+        },
+        {
+          "vnum": 28330,
+          "count": 5
+        }
+      ],
+      "rewards": [
+        {
+          "vnum": 50926,
+          "count": 5
+        }
+      ],
+      "percent": 100,
+      "category": "pietre_perforazione",
+      "allow_copy": 0,
+      "gaya": 0,
+      "gold": 25000000
+    },
+    {
+      "npcs": [
+        20503
+      ],
+      "items": [
+        {
+          "vnum": 28031,
+          "count": 5
+        },
+        {
+          "vnum": 28131,
+          "count": 5
+        },
+        {
+          "vnum": 28231,
+          "count": 5
+        },
+        {
+          "vnum": 28331,
+          "count": 5
+        }
+      ],
+      "rewards": [
+        {
+          "vnum": 50926,
+          "count": 5
+        }
+      ],
+      "percent": 100,
+      "category": "pietre_Colpo_Mort",
+      "allow_copy": 0,
+      "gaya": 0,
+      "gold": 25000000
+    },
+    {
+      "npcs": [
+        20503
+      ],
+      "items": [
+        {
+          "vnum": 28032,
+          "count": 5
+        },
+        {
+          "vnum": 28132,
+          "count": 5
+        },
+        {
+          "vnum": 28232,
+          "count": 5
+        },
+        {
+          "vnum": 28332,
+          "count": 5
+        }
+      ],
+      "rewards": [
+        {
+          "vnum": 50926,
+          "count": 5
+        }
+      ],
+      "percent": 100,
+      "category": "pietre_Ripetiz",
+      "allow_copy": 0,
+      "gaya": 0,
+      "gold": 25000000
+    },
+    {
+      "npcs": [
+        20503
+      ],
+      "items": [
+        {
+          "vnum": 28033,
+          "count": 5
+        },
+        {
+          "vnum": 28133,
+          "count": 5
+        },
+        {
+          "vnum": 28233,
+          "count": 5
+        },
+        {
+          "vnum": 28333,
+          "count": 5
+        }
+      ],
+      "rewards": [
+        {
+          "vnum": 50926,
+          "count": 5
+        }
+      ],
+      "percent": 100,
+      "category": "pietre_Guerriero",
+      "allow_copy": 0,
+      "gaya": 0,
+      "gold": 25000000
+    },
+    {
+      "npcs": [
+        20503
+      ],
+      "items": [
+        {
+          "vnum": 28034,
+          "count": 5
+        },
+        {
+          "vnum": 28134,
+          "count": 5
+        },
+        {
+          "vnum": 28234,
+          "count": 5
+        },
+        {
+          "vnum": 28334,
+          "count": 5
+        }
+      ],
+      "rewards": [
+        {
+          "vnum": 50926,
+          "count": 5
+        }
+      ],
+      "percent": 100,
+      "category": "pietre_Ninja",
+      "allow_copy": 0,
+      "gaya": 0,
+      "gold": 25000000
+    },
+    {
+      "npcs": [
+        20503
+      ],
+      "items": [
+        {
+          "vnum": 28035,
+          "count": 5
+        },
+        {
+          "vnum": 28135,
+          "count": 5
+        },
+        {
+          "vnum": 28235,
+          "count": 5
+        },
+        {
+          "vnum": 28335,
+          "count": 5
+        }
+      ],
+      "rewards": [
+        {
+          "vnum": 50926,
+          "count": 5
+        }
+      ],
+      "percent": 100,
+      "category": "pietre_sura",
+      "allow_copy": 0,
+      "gaya": 0,
+      "gold": 25000000
+    },
+    {
+      "npcs": [
+        20503
+      ],
+      "items": [
+        {
+          "vnum": 28036,
+          "count": 5
+        },
+        {
+          "vnum": 28136,
+          "count": 5
+        },
+        {
+          "vnum": 28236,
+          "count": 5
+        },
+        {
+          "vnum": 28336,
+          "count": 5
+        }
+      ],
+      "rewards": [
+        {
+          "vnum": 50926,
+          "count": 5
+        }
+      ],
+      "percent": 100,
+      "category": "pietre_Shamana",
+      "allow_copy": 0,
+      "gaya": 0,
+      "gold": 25000000
+    },
+    {
+      "npcs": [
+        20503
+      ],
+      "items": [
+        {
+          "vnum": 28037,
+          "count": 5
+        },
+        {
+          "vnum": 28137,
+          "count": 5
+        },
+        {
+          "vnum": 28237,
+          "count": 5
+        },
+        {
+          "vnum": 28337,
+          "count": 5
+        }
+      ],
+      "rewards": [
+        {
+          "vnum": 50926,
+          "count": 5
+        }
+      ],
+      "percent": 100,
+      "category": "pietre_Mostro",
+      "allow_copy": 0,
+      "gaya": 0,
+      "gold": 25000000
+    },
+    {
+      "npcs": [
+        20503
+      ],
+      "items": [
+        {
+          "vnum": 28038,
+          "count": 5
+        },
+        {
+          "vnum": 28138,
+          "count": 5
+        },
+        {
+          "vnum": 28238,
+          "count": 5
+        },
+        {
+          "vnum": 28338,
+          "count": 5
+        }
+      ],
+      "rewards": [
+        {
+          "vnum": 50926,
+          "count": 5
+        }
+      ],
+      "percent": 100,
+      "category": "pietre_Evasione",
+      "allow_copy": 0,
+      "gaya": 0,
+      "gold": 25000000
+    },
+    {
+      "npcs": [
+        20503
+      ],
+      "items": [
+        {
+          "vnum": 28039,
+          "count": 5
+        },
+        {
+          "vnum": 28139,
+          "count": 5
+        },
+        {
+          "vnum": 28239,
+          "count": 5
+        },
+        {
+          "vnum": 28339,
+          "count": 5
+        }
+      ],
+      "rewards": [
+        {
+          "vnum": 50926,
+          "count": 5
+        }
+      ],
+      "percent": 100,
+      "category": "pietre_Inchino",
+      "allow_copy": 0,
+      "gaya": 0,
+      "gold": 25000000
+    },
+    {
+      "npcs": [
+        20503
+      ],
+      "items": [
+        {
+          "vnum": 28040,
+          "count": 5
+        },
+        {
+          "vnum": 28140,
+          "count": 5
+        },
+        {
+          "vnum": 28240,
+          "count": 5
+        },
+        {
+          "vnum": 28340,
+          "count": 5
+        }
+      ],
+      "rewards": [
+        {
+          "vnum": 50926,
+          "count": 5
+        }
+      ],
+      "percent": 100,
+      "category": "pietre_Magia",
+      "allow_copy": 0,
+      "gaya": 0,
+      "gold": 25000000
+    },
+    {
+      "npcs": [
+        20503
+      ],
+      "items": [
+        {
+          "vnum": 28041,
+          "count": 5
+        },
+        {
+          "vnum": 28141,
+          "count": 5
+        },
+        {
+          "vnum": 28241,
+          "count": 5
+        },
+        {
+          "vnum": 28341,
+          "count": 5
+        }
+      ],
+      "rewards": [
+        {
+          "vnum": 50926,
+          "count": 5
+        }
+      ],
+      "percent": 100,
+      "category": "pietre_Vitalità",
+      "allow_copy": 0,
+      "gaya": 0,
+      "gold": 25000000
+    },
+    {
+      "npcs": [
+        20503
+      ],
+      "items": [
+        {
+          "vnum": 28042,
+          "count": 5
+        },
+        {
+          "vnum": 28142,
+          "count": 5
+        },
+        {
+          "vnum": 28242,
+          "count": 5
+        },
+        {
+          "vnum": 28342,
+          "count": 5
+        }
+      ],
+      "rewards": [
+        {
+          "vnum": 50926,
+          "count": 5
+        }
+      ],
+      "percent": 100,
+      "category": "pietre_Difesa",
+      "allow_copy": 0,
+      "gaya": 0,
+      "gold": 25000000
+    },
+    {
+      "npcs": [
+        20503
+      ],
+      "items": [
+        {
+          "vnum": 28043,
+          "count": 5
+        },
+        {
+          "vnum": 28143,
+          "count": 5
+        },
+        {
+          "vnum": 28243,
+          "count": 5
+        },
+        {
+          "vnum": 28343,
+          "count": 5
+        }
+      ],
+      "rewards": [
+        {
+          "vnum": 50926,
+          "count": 5
+        }
+      ],
+      "percent": 100,
+      "category": "pietre_Fretta",
+      "allow_copy": 0,
+      "gaya": 0,
+      "gold": 25000000
+    }
+  ]
+}

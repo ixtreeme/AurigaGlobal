@@ -268,7 +268,7 @@ public:
         case party_is_leader:{const auto party=ecs::SocialSystem::GetParty(ch);return V(party!=entt::null&&PartySystem::GetLeaderPID(party)==c.character);}
         case party_get_leader_name:{const auto lead=ecs::SocialSystem::GetPartyLeader(ch);return V(std::string(P::GetName(lead)));}
         case party_give_blacksmith:for(const auto member:Participants(ch))ecs::QuestSystem::SetFlag(member,"deviltower_zone.can_refine",1);return {};
-        case guild_get_id:{const auto* guild=ecs::SocialSystem::GetGuild(ch);return V(guild?static_cast<std::int64_t>(guild->GetID()):0LL);}
+        case guild_get_id:{const auto* guild=ecs::SocialSystem::GetGuild(ch);return V(guild?static_cast<std::int64_t>(guild->GetID()):std::int64_t{0});}
         case game_get_event_flag:return V(quest::CQuestManager::instance().GetEventFlag(str(0)));
         case mob_name:{const auto* mob=CMobManager::instance().Get(num(0));return V(mob?std::string(mob->m_table.szLocaleName[DEFAULT_LANGUAGE]):str(0));}
         case npc_get_vid:return V(static_cast<std::int64_t>(c.target));

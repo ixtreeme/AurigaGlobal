@@ -1,5 +1,8 @@
 # Telepített MariaDB használata helyben
 
+A szerver és a grafikus kezelő külön könyvtárban is működik;
+lásd a [telepítési elrendezést](deployment_layout.md).
+
 A Windows alatt szolgáltatásként futó MariaDB is használható a csomag saját
 adatbázisa helyett. A játék SQL-kapcsolatai továbbra is a `server.json` fájlban
 vannak. A folyamat kezelésének módját a külön `config/database.json` választja ki:

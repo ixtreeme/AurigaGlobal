@@ -270,7 +270,7 @@ class BenchPage(QWidget):
         if action=='wallet':before['gold']=next((w['balance'] for w in (self.bench or {}).get('wallets',[]) if w['currency']==1),0)
         rows=review.dict_rows(who,before,after,dict(count='Darabszám',level='Fejlesztés',cell='Leltárhely',gold='Yang',item='Tárgy',target='Céltárgy',tool='Felhasznált tárgy'))
         if action=='destroy' and selected:rows=[(who,self.name(selected),str(selected['count'])+' db','Megsemmisítés')]
-        if action in ('refine','attribute','socket'):rows.append((who,'Véletlen kimenetel','Jelenlegi tárgyállapot','A jóváhagyott művelet és anyagfelhasználás; az eredményt a szerver sorsolja'))
+        if action in ('refine','attribute','socket'):rows.append((who,'Véletlen kimenetel','Jelenlegi tárgyállapot','A kiválasztott művelet és anyagfelhasználás; az eredményt a szerver sorsolja'))
         if not rows:rows=[(who,message.rstrip('…'),'Jelenlegi állapot','A megadott művelet végrehajtása')]
         try:stage=review.request(self.owner,message.rstrip('…'),'bench',dict(action=action,owner=self.character_id,fields=fields),rows)
         except (api.EditorError,OSError,ValueError) as error:self.owner.error(str(error));return
@@ -436,7 +436,7 @@ class BenchPage(QWidget):
         root = self.owner.root
         def done(result):
             self.write('Mentési táblák telepítve. Mentés: ' + result.get('folder', '—')); self.attempted = None; self.status_info = None; self.reload()
-        self.run(lambda:review.publish(stage,self.owner,lambda data:bench.install(root)),done,'Jóváhagyott mentésitábla-telepítés…')
+        self.run(lambda:review.publish(stage,self.owner,lambda data:bench.install(root)),done,'mentésitábla-telepítés…')
 
     def ask_gold(self, title, default):
         text, ok = QInputDialog.getText(self, title, 'Yang (egész szám):', text=str(default))
@@ -467,7 +467,7 @@ class BenchPage(QWidget):
             done(result)
             if not any(row['id'] == owner and row.get('provisioned') for row in self.characters) and owner != bench.BENCH_OWNER:
                 self.fill_characters([dict(row, provisioned=row.get('provisioned') or row['id'] == owner) for row in self.characters])
-        self.run(lambda:review.publish(stage,self.owner,lambda data:bench.call(root,'setup',owner=data['owner'],reset=True,gold=data['gold'])),made,'Jóváhagyott karakter-előkészítés…')
+        self.run(lambda:review.publish(stage,self.owner,lambda data:bench.call(root,'setup',owner=data['owner'],reset=True,gold=data['gold'])),made,'karakter-előkészítés…')
 
     def set_gold(self):
         wallet = next((w for w in self.bench['wallets'] if w['currency'] == 1), None)

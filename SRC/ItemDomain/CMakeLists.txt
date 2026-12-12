@@ -52,6 +52,7 @@ add_library(AurigaItemCatalog
     SocketServices.cpp
     InstanceAttributes.cpp
     PersistentItems.cpp
+    GmItemGrant.cpp
     TypedInventoryWire.cpp
     TypedGround.cpp
     Containers.cpp

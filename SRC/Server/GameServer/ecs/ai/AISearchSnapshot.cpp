@@ -54,8 +54,8 @@ struct FastInputs {
     std::vector<Count> counts;
     void Changed(entt::registry&,entt::entity) { changed=true; }
     template<class T> void Watch() {
-        connections.emplace_back(g_registry.on_construct<T>().connect<&FastInputs::Changed>(*this));
-        connections.emplace_back(g_registry.on_destroy<T>().connect<&FastInputs::Changed>(*this));
+        connections.emplace_back(g_registry.on_construct<T>().template connect<&FastInputs::Changed>(*this));
+        connections.emplace_back(g_registry.on_destroy<T>().template connect<&FastInputs::Changed>(*this));
         counts.push_back({+[]()->size_t{return g_registry.storage<T>().size();},g_registry.storage<T>().size()});
     }
     explicit FastInputs(const ai::Snapshot& snapshot) {

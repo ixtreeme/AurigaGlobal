@@ -11,6 +11,7 @@ import sys
 import zipfile
 from server_package.data import DataBuilder, digest, validate_data, write_json
 from server_package.legacy import PackageError, central_config
+from ServerManager.package_layout import write_documents
 
 REPO = Path(__file__).resolve().parents[2]
 
@@ -28,7 +29,9 @@ def binary(build, name):
     filename = name + ('.exe' if os.name == 'nt' else '')
     component = name if name in ('Database','LoginServer') else 'GameServer'
     for path in (build / filename, build / 'SRC/Server' / component / 'RelWithDebInfo' / filename,
-                 build / 'SRC/Server' / component / filename):
+                 build / 'SRC/Server' / component / filename,
+                 build / 'SRC/ItemDomain/RelWithDebInfo' / filename, build / 'SRC/ItemDomain' / filename,
+                 build / 'SRC/Tools/RelWithDebInfo' / filename, build / 'SRC/Tools' / filename):
         if path.is_file(): return path
     raise PackageError('Missing current build executable: ' + name)
 
@@ -104,7 +107,7 @@ def build(source, output, build_dir, sql_port=3307):
     paths = data.convert()
     checks = validate_data(output, config)
     bin_dir = output / 'bin'; bin_dir.mkdir()
-    for name in ('Database','LoginServer','GameServer','ServerPackageCheck'):
+    for name in ('Database','LoginServer','GameServer','ServerPackageCheck','CatalogEditorTool'):
         original = binary(build_dir, name)
         shutil.copy2(original, bin_dir / original.name)
         for dll in original.parent.glob('*.dll'):
@@ -136,11 +139,6 @@ def build(source, output, build_dir, sql_port=3307):
                 if len(numbers) != 41: raise PackageError('Live skill-power curve must contain 41 numbers')
                 (output / 'db/live_locale.sql').write_text("UPDATE `common`.`locale` SET `mValue`='" + ' '.join(map(str, numbers)) + "' WHERE `mKey`='SKILL_POWER_BY_LEVEL';\n", encoding='utf-8')
                 break
-    shutil.copy2(REPO / 'docs/server_configuration.md', output / 'server_configuration.md')
-    shutil.copy2(REPO / 'docs/server2_package.md', output / 'server2_package.md')
-    (output / 'docs').mkdir(exist_ok=True)
-    shutil.copy2(REPO / 'docs/local_installed_database.md', output / 'docs/local_installed_database.md')
-    shutil.copy2(REPO / 'docs/lua55_quest_migration.md', output / 'lua55_quest_migration.md')
     (output / 'config').mkdir()
     (output / 'schemas').mkdir()
     shutil.copy2(REPO / 'config/server.json.example', output / 'config/server.json.example')
@@ -175,9 +173,10 @@ def build(source, output, build_dir, sql_port=3307):
                   certificate_sha256=fingerprint,
                   database_dump_found=False, database_import_required=True,
                   excluded=['old executables/core dumps/logs/PIDs','unused locale backup/map_0 archives',
+                            'retired vnum item JSON (the SQL catalog is authoritative)',
                             'raw client graphics and MSA (motions baked into db/motion.sql)'])
     write_json(output / 'conversion-report.json', report)
-    (output / 'README.md').write_text(readme(output, config_report, checks, paths), encoding='utf-8')
+    write_documents(output, output.parent / 'MD files')
     files = {}
     for relative, path in package_files(output): files[relative] = digest(path)
     write_json(output / 'package-manifest.json', dict(version=1, files=files))
@@ -265,7 +264,7 @@ def main():
     parser.add_argument('--build-dir', type=Path, default=REPO / 'build')
     parser.add_argument('--sql-port', type=int, default=3307)
     parser.add_argument('--archive', type=Path, help='Optional new ZIP output path')
-    parser.add_argument('--manager-dir', type=Path, help='Optional built Qt6 manager bundle to include')
+    parser.add_argument('--manager-dir', type=Path, help='Optional built Qt6 manager bundle to install beside the server')
     args = parser.parse_args()
     try:
         build(args.source, args.output, args.build_dir, args.sql_port)

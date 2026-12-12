@@ -7,7 +7,6 @@ from manager_ui import ACCENTS, ACCENT_ROLE, PAGE_ACCENTS, NavigationDelegate, l
 
 # IDs retain the existing page-stack positions; visual ordering is independent.
 DROP_PAGE = 10
-PENDING_PAGE = 11
 PAGES = {
     0: ('Szerver', 'Áttekintés', 'overview', 'Állapot, csatornák és a leggyakoribb szerverműveletek.', 'indítás leállítás core SQL ellenőrzés karbantartás'),
     1: ('Szerver', 'Beállítások', 'settings', 'A kiválasztott szerver hálózati, adatbázis- és játékszabály-beállításai.', 'konfiguráció port jelszó szint server.json'),
@@ -19,7 +18,6 @@ PAGES = {
     4: ('Üzemeltetés', 'Szervernaplók', 'logs', 'Naplók olvasása, keresés és szűrés hibatípus szerint.', 'log hiba warning figyelmeztetés'),
     6: ('Üzemeltetés', 'Összeomlások', 'warning', 'Összeomlási jelentések és a hibakereséshez szükséges adatok.', 'crash dump hibakeresés'),
     7: ('Üzemeltetés', 'Biztonsági mentések', 'backup', 'Mentések készítése, ellenőrzése és visszaállítása.', 'backup helyreállítás adatmentés'),
-    PENDING_PAGE: ('Üzemeltetés', 'Függő módosítások', 'backup', 'Ideiglenes szerkesztések összegyűjtése, áttekintése és közös jóváhagyása.', 'tervezet piszkozat ideiglenes feltöltés mentés jóváhagyás változás összesítő'),
     5: ('Kapcsolatok', 'Távoli elérés', 'remote', 'SSH-kapcsolatok, távoli build, feltöltés és telepítés.', 'ssh profil tunnel alagút fordítás csomag'),
 }
 

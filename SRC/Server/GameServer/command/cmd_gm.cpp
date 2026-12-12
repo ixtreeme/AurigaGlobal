@@ -28,6 +28,9 @@
 #include "../item/TypedQuestItems.hpp"
 #include <item/GuildConstruction.hpp>
 #include <charconv>
+#include <cmath>
+#include <locale>
+#include <sstream>
 #include "../ecs/services/MapWorld.hpp"
 #include "../ecs/services/MapFileService.hpp"
 #include "mob_manager.h"
@@ -86,6 +89,17 @@ bool ParseGMNumber(std::string_view text, T& value)
         return false;
     const auto result = std::from_chars(text.data(), text.data() + text.size(), value);
     return result.ec == std::errc{} && result.ptr == text.data() + text.size();
+}
+
+bool ParseGMRotation(std::string_view text, float& value)
+{
+    if (text.empty() || text.front() == '+')
+        return false;
+    // FreeBSD 14's libc++ has no floating-point from_chars overload.
+    std::istringstream input{std::string(text)};
+    input.imbue(std::locale::classic());
+    input >> std::noskipws >> value;
+    return input && input.eof() && std::isfinite(value);
 }
 }
 
@@ -2704,13 +2718,8 @@ ACMD(do_build)
 
 				float xRot = 0, yRot = 0, zRot = 0;
 				int32_t mapX = 0, mapY = 0;
-				const auto parse = [](const char* word, auto& value) {
-					const auto end = word + std::strlen(word);
-					const auto parsed = std::from_chars(word, end, value);
-					return parsed.ec == std::errc{} && parsed.ptr == end;
-				};
-				if (!parse(arg2, mapX) || !parse(arg3, mapY) || !parse(arg4, xRot) ||
-					!parse(arg5, yRot) || !parse(arg6, zRot))
+				if (!ParseGMNumber(arg2, mapX) || !ParseGMNumber(arg3, mapY) || !ParseGMRotation(arg4, xRot) ||
+					!ParseGMRotation(arg5, yRot) || !ParseGMRotation(arg6, zRot))
 					return;
 
 				const int32_t map = ecs::PlayerRuntime::GetMapIndex(character);

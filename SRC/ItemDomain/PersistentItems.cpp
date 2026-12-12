@@ -1,3 +1,4 @@
+#include <item/GmItemGrant.hpp>
 #include <item/PersistentItems.hpp>
 #include <item/ItemShopReceipt.hpp>
 #include <item/CostumeTransfer.hpp>
@@ -939,6 +940,7 @@ std::expected<void,E> ValidateItemCommit(const ItemCatalog& c,const ItemCommit& 
         r.outcomeCode!=GuildConstructionOutcome && r.outcomeCode!=GuildProgressOutcome && r.outcomeCode!=SkillPaletteOutcome) || !r.outcomeCode || r.kind<ItemOperationKind::Grant || r.kind>ItemOperationKind::Trade ||
        (r.petStudyCooldown && r.outcomeCode!=PetStudyOutcome) ||
        std::ranges::all_of(r.operationId,[](auto n){return !n;}))return std::unexpected(E::InvalidOperation);
+    if (!ValidateGmItemGrantCommit(c, r)) return std::unexpected(E::InvalidChange);
     if (inventorySort && !ValidInventorySort(c, r))
         return std::unexpected(E::InvalidChange);
     if (r.outcomeCode == ItemShopCostumeBirthOutcome)
@@ -1089,12 +1091,13 @@ std::expected<void,E> ValidateItemCommit(const ItemCatalog& c,const ItemCommit& 
         else if(p.destroyed || p.revision!=1 || RecallRequested(p) || r.outcomeCode==CompanionSealOutcome ||
             (p.growthPet && r.outcomeCode!=PetHatchOutcome))return std::unexpected(E::InvalidChange);
         if(!change.before && p.soul){const auto initial=MakeSoulState(c,p.key,p.refinementLevel);if(!initial || *initial!=*p.soul)return std::unexpected(E::InvalidChange);}
-        if (!change.before && r.kind == ItemOperationKind::Grant && (r.outcomeCode == 1 || IsItemShopPurchaseOutcome(r.outcomeCode)))
+        if (!change.before && r.kind == ItemOperationKind::Grant && (r.outcomeCode == 1 || IsItemShopPurchaseOutcome(r.outcomeCode) ||
+            (r.outcomeCode == GmItemGrantOutcome && !(r.result[3] & 1))))
         {
             const auto* rule = c.FindDefinitionRules(p.key, p.refinementLevel);
             if (rule && (rule->birthAddon || rule->birthAttributeProfile))
             {
-                const auto policy = GrantBirthPolicy(r);
+                const auto policy = r.outcomeCode == GmItemGrantOutcome ? std::optional{GrantBirthOptions{}} : GrantBirthPolicy(r);
                 if (!policy) return std::unexpected(E::InvalidChange);
                 const auto expected = InitialGrantAttributes(c, p.key, p.refinementLevel, r.operationId, p.id.Value(), *policy);
                 if (!expected || p.attributes != *expected) return std::unexpected(E::InvalidChange);

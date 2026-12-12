@@ -31,8 +31,6 @@ from crash_page import CrashPage
 from backup_page import BackupPage
 from item_page import ItemPage
 from drop_page import DropsPage
-from pending_changes import PendingChanges
-from pending_page import PendingPage
 from bench_page import BenchPage
 from manager_navigation import ManagerNavigation, PAGES
 from manager_ui import ACCENTS, PAGE_ACCENTS, STYLE, ChannelBox, DashboardContent, accent, card_layout, line_icon, metric_card, tone
@@ -461,7 +459,7 @@ class Editor(QWidget):
         self.saved_badge = QLabel('Mentett')
         self.saved_badge.setObjectName('SavedBadge')
         bar.addWidget(self.saved_badge)
-        self.save_button = button('Ideiglenes mentés', self.save, 'Primary')
+        self.save_button = button('Mentés', self.save, 'Primary')
         self.save_button.setProperty('role', 'success')
         self.save_button.setEnabled(False)
         bar.addWidget(self.save_button)
@@ -569,7 +567,6 @@ class Editor(QWidget):
             return False
 
     def display(self, document):
-        if hasattr(self.window,'pending_changes'):document=self.window.pending_changes.overlay_document(document)
         document.target_id = self.window.target_id()
         try:
             self.syncing = True
@@ -595,7 +592,7 @@ class Editor(QWidget):
             self.tabs.setCurrentIndex(0 if document.is_json and not document.parse_error else 1)
             self.filename.setText('Szerver beállításai' if document.relative == 'server.json' else Path(document.relative).name)
             self.filename.setToolTip(document.relative)
-            self.saved_badge.setText('Feltöltésre vár' if getattr(document,'staged',False) else 'Mentett')
+            self.saved_badge.setText('Mentett')
             self.saved_badge.setProperty('dirty', False)
             self.saved_badge.style().unpolish(self.saved_badge)
             self.saved_badge.style().polish(self.saved_badge)
@@ -646,15 +643,13 @@ class Editor(QWidget):
             payload = self.document.encoded(self.text())
             if getattr(self.document, 'target_id', None) != self.window.target_id():
                 raise api.EditorError('A megnyitott fájl másik szerverhez tartozik. Töltsd újra a kiválasztott célgépről.')
-            original=getattr(self.document,'staged_base',self.document)
+            original=self.document
             rows=review.text_rows(self.filename.text(),original.text,self.text(),self.document.is_json,LABELS)
             stage=review.request(self.window,'Állomány módosítása: '+self.filename.text(),'file',
                 dict(relative=self.document.relative,data=base64.b64encode(payload).decode('ascii'),expected_hash=self.document.digest,
                      base_data=base64.b64encode(original.original).decode('ascii'),encoding=original.encoding),rows)
             if stage is None:
-                if review.queued(self.window):self.dirty=False;self.display(self.window.pending_changes.overlay_document(original))
-                self.saved_badge.setText('Ideiglenesen mentve')
-                self.info.setText('Ideiglenesen mentve. Jóváhagyás nélkül az eredeti állomány változatlan.');return
+                self.info.setText('Nincs mentendő módosítás.');return
             approved=stage.begin(self.window);payload=base64.b64decode(approved['data'],validate=True)
             if self.window.is_remote():
                 relative = approved['relative']
@@ -970,11 +965,9 @@ class MainWindow(QMainWindow):
         self.item_page = ItemPage(self)
         self.bench_page = BenchPage(self)
         self.drop_page = DropsPage(self,self.item_page)
-        self.pending_changes=PendingChanges(self)
-        self.pending_page=PendingPage(self,self.pending_changes)
         self.profiles_changed()
         self.target_choice.currentIndexChanged.connect(self.target_selected)
-        for page in (self.overview, self.config_editor, self.data_page, self.quest_page, self.log_page, self.remote_page, self.crash_page, self.backup_page, self.item_page, self.bench_page, self.drop_page,self.pending_page):
+        for page in (self.overview, self.config_editor, self.data_page, self.quest_page, self.log_page, self.remote_page, self.crash_page, self.backup_page, self.item_page, self.bench_page, self.drop_page):
             self.pages.addWidget(page)
         body.addWidget(self.pages)
         self.navigation.currentRowChanged.connect(self.activate_page)
@@ -1033,7 +1026,6 @@ class MainWindow(QMainWindow):
         self.page_title.setToolTip(description)
         if page==8:self.item_page.catalog_activated()
         if page==10 and hasattr(self,'console'):self.refresh()
-        if page==11:self.pending_page.fill()
 
     def focus_navigation(self):
         self.navigation_search.setFocus()
@@ -1441,8 +1433,8 @@ class MainWindow(QMainWindow):
     def error(self, text):
         QMessageBox.warning(self, 'Nexoria szerverkezelő', text)
 
-    def busy(self,include_pending=True):
-        return (include_pending and hasattr(self,'pending_changes') and self.pending_changes.active) or (self.process is not None and self.process.state() != QProcess.ProcessState.NotRunning) or \
+    def busy(self):
+        return (self.process is not None and self.process.state() != QProcess.ProcessState.NotRunning) or \
             bool(hasattr(self, 'crash_page') and self.crash_page.active()) or \
             bool(hasattr(self, 'backup_page') and self.backup_page.active()) or \
             bool(hasattr(self, 'item_page') and self.item_page.active()) or \
@@ -1456,15 +1448,6 @@ class MainWindow(QMainWindow):
 
     def target_id(self):
         return (self.target_epoch, 'remote', self.remote_profile['id']) if self.is_remote() else (self.target_epoch, 'local', str(self.root))
-
-    def refresh_pending_views(self):
-        for editor in self.editors:
-            if editor.document is not None and not editor.dirty:editor.load(editor.document.relative,force=True)
-        if self.item_page.packet is not None and not self.item_page.dirty:
-            # Reload the real baseline after discard/publication; the loader overlays remaining drafts.
-            self.item_page.attempted=None
-            if not self.pending_changes.active and not self.item_page.active():self.item_page.reload_rewards()
-        self.pending_page.signature=None
 
     def state(self):
         if self.is_remote():
@@ -1751,8 +1734,8 @@ class MainWindow(QMainWindow):
         folder.mkdir(parents=True, exist_ok=True)
         return folder / ('job-' + secrets.token_hex(8) + '.log')
 
-    def job(self, arguments, callback=None,*,_pending=False):
-        if not _pending and arguments and arguments[0] in ('setup-db','prepare','apply-quests','reload-quests'):
+    def job(self, arguments, callback=None):
+        if arguments and arguments[0] in ('setup-db','prepare','apply-quests','reload-quests'):
             if self.busy() or (not self.root and not self.is_remote()):return
             descriptions={'setup-db':'SQL-sémák ellenőrzése és előkészítése','prepare':'Szerverfájlok előállítása a mentett beállításokból',
                           'apply-quests':'A mentett questforrások fordítása és aktiválása','reload-quests':'A mentett questforrások fordítása és élő újratöltése'}
@@ -1767,7 +1750,7 @@ class MainWindow(QMainWindow):
                 stage.finish(ok)
                 if original_callback:original_callback(ok)
         if self.is_remote():
-            if self.busy(include_pending=not _pending): return
+            if self.busy(): return
             self.console_toggle.setChecked(True)
             self.console.clear()
             self.console.appendPlainText('Távoli szerver: %s\nMűvelet: %s' % (self.remote_profile['name'], arguments[0]))
@@ -1782,7 +1765,7 @@ class MainWindow(QMainWindow):
             started=self.remote_request('action', dict(argv=list(arguments)), finished,error_callback=lambda message:callback(False) if callback else None)
             if not started and callback:callback(False)
             return
-        if not self.root or self.busy(include_pending=not _pending):
+        if not self.root or self.busy():
             return
         self.action_log, self.log_text = self.new_log(), ''
         self.console_toggle.setChecked(True)
@@ -1941,7 +1924,6 @@ class MainWindow(QMainWindow):
             self.backup_page.tick(state)
             self.item_page.tick(state)
             self.drop_page.tick(state)
-            self.pending_page.tick()
             self.bench_page.tick(state)
             busy = self.busy()
             actions = (self.prepare_button, self.check_button, self.start_button, self.stop_button, self.stop_db_button, self.setup_db_button, self.quest_reload_button, self.db_check_button,
@@ -2033,7 +2015,7 @@ class MainWindow(QMainWindow):
             for page in (self.data_page, self.quest_page): page.files.setEnabled(not busy)
             for editor in self.editors:
                 editor.tabs.setEnabled(not busy)
-                can_save = hasattr(self,'pending_changes') or not running or (state.get('hotreload') and editor.document and api.hotreload_file(editor.document.relative))
+                can_save = not running or (state.get('hotreload') and editor.document and api.hotreload_file(editor.document.relative))
                 editor.save_button.setEnabled(bool(editor.document and editor.dirty and not busy and can_save))
             if self.pages.currentWidget() == self.log_page and (not self.is_remote() or (self.remote_client and not self.remote_client.process and time.monotonic() >= self.remote_next_log)):
                 self.refresh_log()
@@ -2126,7 +2108,18 @@ def default_root():
     settings = QSettings('Auriga', 'ServerManager')
     candidates = [settings.value('package', '')]
     location = Path(sys.executable if getattr(sys, 'frozen', False) else __file__).resolve().parent
-    candidates += [location, *list(location.parents)[:3], Path('D:/AurigaGlobal/Server2-Local')]
+    binding = location / 'manager-manifest.json'
+    if binding.is_file():
+        try:
+            document = api.strict_json(binding.read_text(encoding='utf-8'))
+            package = document.get('server_package')
+            if document.get('version') == 1 and isinstance(package, str) and package:
+                candidates.append((location / package).resolve())
+        except (api.EditorError, OSError, ValueError, TypeError):
+            pass
+    candidates += [location, *list(location.parents)[:3]]
+    siblings = sorted(path for path in location.parent.iterdir() if path.is_dir() and (path / '.auriga-package.json').is_file())
+    if len(siblings) == 1: candidates += siblings
     for candidate in candidates:
         try:
             return api.package_root(candidate)
@@ -2139,7 +2132,7 @@ def run(arguments):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--package', type=Path)
     parser.add_argument('--screenshot', type=Path, help=argparse.SUPPRESS)
-    parser.add_argument('--screenshot-page', choices=['overview', 'settings', 'channels', 'data', 'quests', 'logs', 'remote', 'crashes', 'backups', 'items', 'bench', 'drops','pending'], default='overview', help=argparse.SUPPRESS)
+    parser.add_argument('--screenshot-page', choices=['overview', 'settings', 'channels', 'data', 'quests', 'logs', 'remote', 'crashes', 'backups', 'items', 'bench', 'drops'], default='overview', help=argparse.SUPPRESS)
     parser.add_argument('--screenshot-file', help=argparse.SUPPRESS)
     args = parser.parse_args(arguments)
     application = QApplication.instance() or QApplication([sys.argv[0]])
@@ -2153,7 +2146,7 @@ def run(arguments):
     window = MainWindow(args.package or default_root())
     if args.screenshot:
         window.resize(1320, 940)
-        window.navigation.setCurrentRow({'overview': 0, 'settings': 1, 'channels': 1, 'data': 2, 'quests': 3, 'logs': 4, 'remote': 5, 'crashes': 6, 'backups': 7, 'items': 8, 'bench': 9, 'drops':10,'pending':11}[args.screenshot_page])
+        window.navigation.setCurrentRow({'overview': 0, 'settings': 1, 'channels': 1, 'data': 2, 'quests': 3, 'logs': 4, 'remote': 5, 'crashes': 6, 'backups': 7, 'items': 8, 'bench': 9, 'drops':10}[args.screenshot_page])
         if args.screenshot_file and args.screenshot_page in ('data', 'quests'):
             page = window.data_page if args.screenshot_page == 'data' else window.quest_page
             page.editor.load(args.screenshot_file)

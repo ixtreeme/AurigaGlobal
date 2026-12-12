@@ -75,7 +75,7 @@ def add_pet_chest(catalog, rules, first_selected_id=None):
     first_seal = int(catalog['sequences']['15'])
     if first_selected_id is not None and first_seal != first_selected_id:
         raise api.EditorError('A petláda kiosztása a már lefoglalt társazonosítók utáni tartományból indul. '
-                              'Az előtte lévő, új társakat létrehozó tervezeteknek is érvényesülniük kell.')
+                              'Előbb mentsd el az új társakat a katalógusban.')
     if first_seal <= max((int(row[1]) for row in tables['item_base'] if row[0] == '15'), default=0):
         raise api.EditorError('The companion allocator would reuse an item key')
 

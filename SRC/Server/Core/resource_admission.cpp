@@ -1,3 +1,7 @@
+#if defined(_MSC_VER)
+// FreeBSD libc++ needs the shared_ptr atomic free functions.
+#define _SILENCE_CXX20_OLD_SHARED_PTR_ATOMIC_SUPPORT_DEPRECATION_WARNING
+#endif
 #include "resource_admission.h"
 #include <algorithm>
 #include <limits>
@@ -58,19 +62,19 @@ Actor::~Actor()
 {
     Invalidate();
 }
-Actor::Actor(Actor &&other) noexcept : state_(other.state_.exchange(nullptr)) {}
+Actor::Actor(Actor &&other) noexcept : state_(std::atomic_exchange(&other.state_, std::shared_ptr<State>{})) {}
 Actor &Actor::operator=(Actor &&other) noexcept
 {
     if (this != &other)
     {
         Invalidate();
-        state_.store(other.state_.exchange(nullptr));
+        std::atomic_store(&state_, std::atomic_exchange(&other.state_, std::shared_ptr<State>{}));
     }
     return *this;
 }
 bool Actor::Bind(Scope scope)
 {
-    const auto old = state_.load();
+    const auto old = std::atomic_load(&state_);
     if (!old || !Valid(scope))
         return false;
     std::lock_guard lock(old->mutex);
@@ -83,12 +87,12 @@ bool Actor::Bind(Scope scope)
     auto replacement = std::make_shared<State>(scope.entity);
     replacement->scope = scope;
     old->valid = false;
-    state_.store(std::move(replacement));
+    std::atomic_store(&state_, std::move(replacement));
     return true;
 }
 bool Actor::Matches(Scope scope) const
 {
-    const auto state = state_.load();
+    const auto state = std::atomic_load(&state_);
     if (!state)
         return false;
     std::lock_guard lock(state->mutex);
@@ -96,7 +100,7 @@ bool Actor::Matches(Scope scope) const
 }
 bool Actor::MatchesEntity(uint64_t entity, uint32_t player) const
 {
-    const auto state = state_.load();
+    const auto state = std::atomic_load(&state_);
     if (!state)
         return false;
     std::lock_guard lock(state->mutex);
@@ -105,7 +109,7 @@ bool Actor::MatchesEntity(uint64_t entity, uint32_t player) const
 }
 bool Actor::RecoverLegacy(uint64_t entity)
 {
-    const auto old = state_.load();
+    const auto old = std::atomic_load(&state_);
     if (!old)
         return false;
     std::lock_guard lock(old->mutex);
@@ -116,12 +120,12 @@ bool Actor::RecoverLegacy(uint64_t entity)
     if (old->paused ||
         std::any_of(old->active.begin(), old->active.end(), [](auto count) { return count != 0; }))
         return false;
-    state_.store(std::make_shared<State>(entity));
+    std::atomic_store(&state_, std::make_shared<State>(entity));
     return true;
 }
 void Actor::Invalidate()
 {
-    if (const auto state = state_.load())
+    if (const auto state = std::atomic_load(&state_))
     {
         std::lock_guard lock(state->mutex);
         state->valid = false;
@@ -138,7 +142,7 @@ std::optional<Permit> Enter(std::span<Actor *const> actors, Operation operation)
     {
         if (!actor)
             return {};
-        batch.states[batch.count++] = actor->state_.load();
+        batch.states[batch.count++] = std::atomic_load(&actor->state_);
     }
     const size_t domain = size_t(known - Operations.begin());
     if (!batch.Lock())
@@ -160,7 +164,7 @@ std::optional<Pause> TryPause(std::span<Actor *const> actors, Mask domains, play
     {
         if (!actor)
             return {};
-        batch.states[batch.count++] = actor->state_.load();
+        batch.states[batch.count++] = std::atomic_load(&actor->state_);
     }
     if (!batch.Lock())
         return {};
@@ -265,7 +269,7 @@ bool Pause::Current() const
 }
 bool Pause::Matches(const Actor &actor, Scope scope, Mask domains) const
 {
-    if (count_ != 1 || states_[0] != actor.state_.load() || domains_ != domains)
+    if (count_ != 1 || states_[0] != std::atomic_load(&actor.state_) || domains_ != domains)
         return false;
     std::lock_guard lock(states_[0]->mutex);
     return Owned(*states_[0]) && states_[0]->scope == scope && states_[0]->paused == domains_ &&

@@ -14,7 +14,7 @@ class DropsPage(QWidget):
         toolbar,toolbar_body=nexoria_panel(name='NxToolbar')
         bar=QHBoxLayout();bar.setSpacing(10)
         title=ToolbarTitle('NEXORIA · Dropműhely');bar.addWidget(title,1)
-        hint=QLabel('Helyi tervezet → ellenőrzés → jóváhagyás a Függő módosítások oldalon.');hint.setObjectName('Subtle');hint.setWordWrap(True)
+        hint=QLabel('Szerkesztés után a Mentés azonnal ellenőrzi és alkalmazza a változásokat. A futó core-ok újraindítás nélkül frissülnek.');hint.setObjectName('Subtle');hint.setWordWrap(True)
         self.start_db_button=QPushButton('Helyi adatbázis indítása');self.start_db_button.setProperty('role','success');self.start_db_button.clicked.connect(self.start_database)
         self.refresh_button=QPushButton('Dropok újraolvasása');self.refresh_button.setIcon(line_icon('refresh'));self.refresh_button.setProperty('role','reload');self.refresh_button.clicked.connect(controller.reload_rewards)
         self.reload_button=QPushButton('Élő verzió újratöltése');self.reload_button.setProperty('role','reload');self.reload_button.clicked.connect(controller.reload_live_drops)

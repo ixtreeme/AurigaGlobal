@@ -14,6 +14,7 @@ list(FILTER _game_sources EXCLUDE REGEX "/ecs/services/TimerService\\.cpp$")
 list(FILTER _game_sources EXCLUDE REGEX "/ecs/map/(MapRuntime|MapCatalog|MapRoutes|MapLocations|SectorQueries|SectorMembership|SectorTerrain|TerrainRegion|MapLifecycle|MapBootstrap|PrivateMaps|SpawnRuntime|MapActivityRuntime)\\.cpp$")
 set_property(TARGET GameServer PROPERTY SOURCES ${_game_sources})
 target_link_libraries(GameServer PRIVATE EnTT::EnTT)
+target_sources(GameServer PRIVATE item/GmItemSpawner.cpp)
 target_sources(GameServer PRIVATE
     ecs/ai/AISearchBatch.cpp
     ecs/ai/AISearchSnapshot.cpp

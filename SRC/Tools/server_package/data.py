@@ -87,32 +87,21 @@ class DataBuilder:
                 return self.converters['typed'].convert_regen(str(intermediate), str(target))
             self.invoke(source, target, convert)
 
-    def convert(self):
-        locale = self.source / 'share/locale/germany'
-        data = self.output / 'data'
-        modes = dict(group='group', group_group='group_group', mob_drop_item='mob_drop',
-                     drop_item_group='drop_item_group', special_item_group='special_item_group',
-                     common_drop_item='common_drop_item')
-        for filename, mode in modes.items():
-            self.group(locale / (filename + '.txt'), data / (filename + '.json'), mode,
+    def convert_global_tables(self, locale, data):
+        # Item definitions, drops, fishing rewards and soul rules come from the
+        # SQL catalog. Only active world tables belong in the runtime package.
+        for filename in ('group', 'group_group'):
+            self.group(locale / (filename + '.txt'), data / (filename + '.json'), filename,
                        reference=data / 'group.json' if filename == 'group_group' else None)
-        for filename in ('dragon_soul_table',):
-            self.group(locale / (filename + '.txt'), data / (filename + '.json'), 'named_rows', 'rows')
-        for mode, filename in (('blend','blend'),('cube','cube'),('fishing','fishing'),('gaya','gaya'),('guild','guild_renewal_levelup')):
+        for mode, filename in (('gaya','gaya'),('guild','guild_renewal_levelup')):
             source, target = locale / (filename + '.txt'), data / (filename + '.json')
             converter = self.converters['tables'].CONVERTERS[mode]
             self.invoke(source, target, lambda s=source, t=target, c=converter: c(str(s), str(t)))
-        for filename, columns, root_key in (('ori_to_new_table', ('ori','new'), 'pairs'), ('etc_drop_item', ('item','prob'), None)):
-            source, target = locale / (filename + '.txt'), data / (filename + '.json')
-            rows = []
-            for line in source.read_text(encoding='latin1').splitlines():
-                line = line.split('//', 1)[0].strip()
-                if not line or line.startswith('#'): continue
-                values = line.split()
-                if len(values) != 2: raise PackageError('Invalid two-column table: ' + filename)
-                rows.append(dict(zip(columns, (int(values[0]), int(values[1])) if root_key else (values[0], float(values[1])))))
-            write_json(target, {root_key: rows} if root_key else rows)
-            self.record(source, target, 'convert')
+
+    def convert(self):
+        locale = self.source / 'share/locale/germany'
+        data = self.output / 'data'
+        self.convert_global_tables(locale, data)
         for name in ('settings.lua','translate.lua','restart_city_pos.lua','BlueDragon.lua','monkey_dungeon.lua','oxquiz.lua','whisper.txt'):
             source = locale / name
             if source.is_file(): self.copy(source, data / name)

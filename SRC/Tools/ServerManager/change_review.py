@@ -1,8 +1,6 @@
-"""Durable temporary saves and an explicit, payload-bound publication review."""
+"""Payload-bound snapshots for direct writes, with target and integrity checks."""
 import base64,copy,datetime,difflib,gzip,hashlib,json,os,re,secrets
 from pathlib import Path
-from PySide6.QtCore import QAbstractTableModel,QModelIndex,Qt
-from PySide6.QtWidgets import QAbstractItemView,QDialog,QDialogButtonBox,QHeaderView,QLabel,QLineEdit,QPlainTextEdit,QTableView,QVBoxLayout
 import backend as api
 
 
@@ -29,9 +27,6 @@ def scope(owner):
         import ssh_connection
         return ['remote',profile['id'],ssh_connection.connection_route(profile)]
     return ['local',os.path.normcase(os.path.abspath(str(getattr(owner,'root',''))))]
-
-
-def queued(owner):return getattr(owner,'_last_queued_stage',None) is not None
 
 
 def directory(owner):
@@ -84,7 +79,7 @@ class Stage:
     def begin(self,owner):
         body,status=self.read()
         if not self.matches(owner,body) or status['state']!='approved':
-            raise api.EditorError('A feltöltéshez az adott szerver teljes mentési összesítőjének jóváhagyása szükséges.')
+            raise api.EditorError('A mentési művelet nem indítható el ezen a célgépen vagy ebben az állapotban.')
         for name,expected in body.get('files',{}).items():
             hasher=hashlib.sha256()
             with (self.path/'files'/name).open('rb') as file:
@@ -108,66 +103,13 @@ def publish(stage,owner,writer):
     stage.finish(True);return result
 
 
-class ReviewModel(QAbstractTableModel):
-    HEADERS=['Érintett elem','Módosítás','Korábbi érték','Új érték']
-    def __init__(self,rows,parent=None):super().__init__(parent);self.rows=rows;self.shown=list(range(len(rows)))
-    def rowCount(self,parent=QModelIndex()):return 0 if parent.isValid() else len(self.shown)
-    def columnCount(self,parent=QModelIndex()):return 4
-    def data(self,index,role=Qt.ItemDataRole.DisplayRole):
-        if index.isValid() and role in (Qt.ItemDataRole.DisplayRole,Qt.ItemDataRole.ToolTipRole):return self.rows[self.shown[index.row()]][index.column()]
-    def headerData(self,section,orientation,role=Qt.ItemDataRole.DisplayRole):
-        if role==Qt.ItemDataRole.DisplayRole and orientation==Qt.Orientation.Horizontal:return self.HEADERS[section]
-    def filter(self,text):
-        needle=text.casefold().strip();self.beginResetModel();self.shown=[i for i,row in enumerate(self.rows) if not needle or needle in ' '.join(row).casefold()];self.endResetModel()
-
-
-class ChangeReviewDialog(QDialog):
-    def __init__(self,owner,stage):
-        super().__init__(owner);self.stage=stage;body,_=stage.read();self.setWindowTitle('Mentési összesítő és jóváhagyás');self.resize(1180,760)
-        layout=QVBoxLayout(self);title=QLabel(body['title']);title.setObjectName('SectionTitle');title.setWordWrap(True);layout.addWidget(title)
-        destination=QLabel('Cél: '+body.get('destination',''));destination.setWordWrap(True);layout.addWidget(destination)
-        note=QLabel('Az ideiglenes mentés elkészült. A szerkesztett adatok még nem kerültek élesbe. Nézd át a teljes változáslistát, majd külön hagyd jóvá a feltöltést.')
-        note.setWordWrap(True);note.setObjectName('Subtle');layout.addWidget(note)
-        self.search=QLineEdit();self.search.setPlaceholderText('Keresés az összesítőben…');layout.addWidget(self.search)
-        self.table=QTableView();self.model=ReviewModel(body['rows'],self);self.table.setModel(self.model);self.table.setWordWrap(True);self.table.setAlternatingRowColors(True)
-        self.table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows);self.table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
-        self.table.verticalHeader().hide();self.table.verticalHeader().setDefaultSectionSize(76);header=self.table.horizontalHeader()
-        for column in range(4):header.setSectionResizeMode(column,QHeaderView.ResizeMode.Stretch if column>=2 else QHeaderView.ResizeMode.Interactive)
-        self.table.setColumnWidth(0,220);self.table.setColumnWidth(1,160)
-        layout.addWidget(self.table,1);self.count=QLabel();self.count.setObjectName('Subtle');layout.addWidget(self.count)
-        self.details=QPlainTextEdit();self.details.setReadOnly(True);self.details.setMaximumHeight(120);self.details.setPlaceholderText('Válassz egy sort a teljes változtatás elolvasásához.');layout.addWidget(self.details)
-        def selected(current,previous):
-            if current.isValid():
-                row=body['rows'][self.model.shown[current.row()]]
-                self.details.setPlainText(row[0]+' · '+row[1]+'\nKorábban: '+row[2]+'\nUtána: '+row[3])
-            else:self.details.clear()
-        self.table.selectionModel().currentChanged.connect(selected)
-        def filtered(text):self.model.filter(text);self.count.setText('%d látható / %d módosítás · a jóváhagyás a teljes listára vonatkozik.'%(self.model.rowCount(),len(body['rows'])))
-        self.search.textChanged.connect(filtered);filtered('')
-        buttons=QDialogButtonBox(QDialogButtonBox.StandardButton.Save|QDialogButtonBox.StandardButton.Cancel)
-        self.approve_button=buttons.button(QDialogButtonBox.StandardButton.Save);self.approve_button.setText('Jóváhagyás és feltöltés');self.approve_button.setProperty('role','success');self.approve_button.setAutoDefault(False)
-        back=buttons.button(QDialogButtonBox.StandardButton.Cancel);back.setText('Vissza a szerkesztéshez');back.setDefault(True)
-        buttons.accepted.connect(self.accept);buttons.rejected.connect(self.reject);layout.addWidget(buttons)
-
-
-def request(owner,title,kind,payload,rows,files=None,*,defer=True):
-    owner._last_queued_stage=None
-    queue=getattr(owner,'pending_changes',None)
-    if defer and queue is not None and not getattr(owner,'_pending_dispatch',False):
-        owner._last_queued_stage=queue.enqueue(title,kind,payload,rows,files)
-        if hasattr(owner,'statusBar'):owner.statusBar().showMessage('Ideiglenesen mentve. A Függő módosítások oldalon több szerkesztés együtt jóváhagyható.',12000)
-        return None
-    if getattr(owner,'_change_review_active',False):raise api.EditorError('Előbb zárd be a megnyitott mentési összesítőt.')
+def request(owner,title,kind,payload,rows,files=None):
+    """Prepare the clicked operation immediately; no queue or approval dialog."""
     rows=[tuple(str(value) for value in row) for row in rows]
-    if not rows:raise api.EditorError('Nincs feltöltendő módosítás.')
-    owner._change_review_active=True
-    try:
-        stage=Stage.create(owner,title,kind,payload,rows,files)
-        dialog=ChangeReviewDialog(owner,stage)
-        accepted=dialog.exec()==QDialog.DialogCode.Accepted;dialog.deleteLater()
-        if not accepted:return None
-        stage.approve(owner);return stage
-    finally:owner._change_review_active=False
+    if not rows:return None
+    stage=Stage.create(owner,title,kind,payload,rows,files)
+    stage.approve(owner)
+    return stage
 
 
 def value_text(value):

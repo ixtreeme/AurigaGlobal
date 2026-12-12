@@ -1339,7 +1339,7 @@ class ItemPage(QWidget):
         save_layout.addWidget(self.inline_error)
         actions = QHBoxLayout()
         self.check_button = QPushButton('Tárgy ellenőrzése'); self.check_button.clicked.connect(self.check)
-        self.save_button = QPushButton('Ideiglenes mentés'); self.save_button.setObjectName('Primary'); self.save_button.clicked.connect(self.save)
+        self.save_button = QPushButton('Mentés'); self.save_button.setObjectName('Primary'); self.save_button.clicked.connect(self.save)
         self.save_button.setProperty('role', 'success')
         self.discard_button = QPushButton('Módosítások visszaállítása'); self.discard_button.clicked.connect(self.discard_requested)
         self.save_note = QLabel(''); self.save_note.setObjectName('Subtle'); self.save_note.setWordWrap(True)
@@ -1540,7 +1540,7 @@ class ItemPage(QWidget):
         rows=review.reward_rows(before,rewards.model.encode(),draft.container_rows())
         self.review_write('Ládatartalom módosítása','container',dict(before=before,key=list(key),document=result),rows,
             lambda data:reward_catalog.save_contents(root,data['before'],tuple(data['key']),data['document']),self.rewards_saved,
-            'Jóváhagyott ládatartalom ellenőrzése és élő mentése…',failed,
+            'ládatartalom ellenőrzése és élő mentése…',failed,
             lambda:self.edit_container(key=key,document=result))
 
     def bulk_menu(self,button,item_provider=None):
@@ -1563,7 +1563,7 @@ class ItemPage(QWidget):
         self.review_write('Ládák és mobdropok tömeges módosítása','bulk_rewards',dict(before=before,plan=plan),
             review.reward_rows(before,plan['tables'],plan['containers']),
             lambda data:reward_catalog.save_bulk(root,data['before'],data['plan']),self.rewards_saved,
-            'Jóváhagyott jutalmak közös ellenőrzése és élő mentése…',failed,
+            'jutalmak közös ellenőrzése és élő mentése…',failed,
             lambda:self.open_bulk_rewards(state=snapshot))
 
     def open_group_distribution(self, group, *, operation='add', selected=(), error=None, update_state=None):
@@ -1595,7 +1595,7 @@ class ItemPage(QWidget):
         self.review_write(f"Tárgycsoport {action} · {group['name']}", 'bulk_rewards', dict(before=before, plan=plan),
                           review.reward_rows(before, plan['tables'], plan['containers']),
                           lambda data: reward_catalog.save_bulk(root, data['before'], data['plan']), self.rewards_saved,
-                          'Jóváhagyott tárgycsoport mentése a kijelölt helyeken…',
+                          'tárgycsoport mentése a kijelölt helyeken…',
                           lambda message: QTimer.singleShot(0, lambda: reopen(message)), reopen)
 
     def open_bulk_remove(self,*_,item=None,state=None,error=None):
@@ -1610,7 +1610,7 @@ class ItemPage(QWidget):
         self.review_write('Tárgy eltávolítása ládákból és mobdropokból','bulk_rewards',dict(before=before,plan=plan),
             review.reward_rows(before,plan['tables'],plan['containers']),
             lambda data:reward_catalog.save_bulk(root,data['before'],data['plan']),self.rewards_saved,
-            'Jóváhagyott eltávolítás mentése a kijelölt helyeken…',failed,
+            'eltávolítás mentése a kijelölt helyeken…',failed,
             lambda:self.open_bulk_remove(state=snapshot))
 
     def show_gathering(self):
@@ -1724,7 +1724,7 @@ class ItemPage(QWidget):
         tables=catalog.Catalog(packet,live_drops=True).apply_drops(document,original_id)
         self.review_write('Mobdroptábla módosítása','mob_drop',dict(before=packet,document=document,original_id=original_id),review.reward_rows(packet,tables),
             lambda data:catalog.save_drops(root,data['before'],data['document'],data['original_id']),done,
-            'Jóváhagyott droptábla ellenőrzése és mentése…',failed,lambda:self.open_drop_dialog(document,original_id))
+            'droptábla ellenőrzése és mentése…',failed,lambda:self.open_drop_dialog(document,original_id))
 
     def delete_selected_drop(self):
         identity = self.chosen_drop()
@@ -1750,7 +1750,7 @@ class ItemPage(QWidget):
             self.drops_saved(result)
         tables=catalog.Catalog(packet,live_drops=True).delete_drop_group(group_id)
         self.review_write('Mobdroptábla törlése','mob_drop_delete',dict(before=packet,group_id=group_id),review.reward_rows(packet,tables),
-            lambda data:catalog.delete_drops(root,data['before'],data['group_id']),done,'Jóváhagyott droptábla-törlés mentése…')
+            lambda data:catalog.delete_drops(root,data['before'],data['group_id']),done,'droptábla-törlés mentése…')
 
     def chosen_key(self):
         items = self.list.selectedItems()
@@ -2430,18 +2430,18 @@ class ItemPage(QWidget):
         self.resume_button.setText('Mentetlen piszkozat folytatása' if self.dirty or (has and self.original_key is None) else 'Megnyitott tárgy folytatása')
         self.check_button.setEnabled(has and not busy and self.packet is not None)
         running = bool(state.get('running'))
-        can_save = has and not busy and db and (not running or hasattr(self.owner,'pending_changes')) and (self.dirty or self.original_key is None)
+        can_save = has and not busy and db and not running and (self.dirty or self.original_key is None)
         self.save_button.setEnabled(can_save)
-        self.save_button.setText('Ideiglenes mentés')
+        self.save_button.setText('Mentés')
         self.discard_button.setEnabled(has and not busy and (self.dirty or self.original_key is None))
         self.discard_button.setText('Piszkozat eldobása…' if has and self.original_key is None else 'Módosítások visszaállítása…')
-        self.save_note.setText('Ideiglenesen most is menthetsz. A tárgydefiníciók feltöltése előtt állítsd le a játékszervert.' if has and running and hasattr(self.owner,'pending_changes') else 'A mentéshez állítsd le a helyi játékszervert.' if has and running else
+        self.save_note.setText('A mentéshez állítsd le a helyi játékszervert.' if has and running else
                                'Művelet folyamatban…' if busy else 'Az adatbázis nem érhető el; a mentéshez indítsd el.' if has and not db else
                                ('Ellenőrzés rendben. A piszkozat még nincs mentve.' if self.dirty or self.original_key is None else
                                 'Ellenőrzés rendben. A mentett értékek érvényesek.') if self.checked_document is not None else
                                'Mentetlen piszkozat. Mentés előtt a teljes katalógust ellenőrizzük.' if has and (self.dirty or self.original_key is None) else
                                'A tárgy betöltött értékei megegyeznek a mentett állapottal.' if has else '')
-        self.save_button.setToolTip(self.save_note.text() if not can_save else 'Mentés a helyi tervezetek közé. Több szerkesztés a Függő módosítások oldalon együtt jóváhagyható.')
+        self.save_button.setToolTip(self.save_note.text() if not can_save else 'Ellenőrzés és közvetlen mentés az adatbázisba.')
         if hasattr(self.owner,'drop_page'):self.owner.drop_page.sync()
 
     # --- background work ---------------------------------------------------------
@@ -2449,15 +2449,7 @@ class ItemPage(QWidget):
         try:stage=review.request(self.owner,title,kind,payload,rows)
         except (api.EditorError,OSError,ValueError) as error:self.owner.error(str(error));return
         if stage is None:
-            if review.queued(self.owner):
-                if kind=='item':
-                    self.dirty=False;key=tuple(int(payload['document']['base'][field]) for field in ('category_id','local_id'))
-                    self.loaded(self.owner.pending_changes.overlay_packet(payload['before']),key)
-                else:self.accept_reward_refresh(self.owner.pending_changes.overlay_packet(payload['before']))
-                self.status.setText('Ideiglenesen mentve. A Függő módosítások oldalon több szerkesztés együtt jóváhagyható.')
-                if hasattr(self.owner,'drop_page'):self.owner.drop_page.show_status(self.status.text())
-                return
-            self.status.setText('Ideiglenesen mentve. Jóváhagyás nélkül nem történt feltöltés.')
+            self.status.setText('Nincs mentendő módosítás.')
             if cancelled:QTimer.singleShot(0,cancelled)
             return
         self.run(lambda:review.publish(stage,self.owner,writer),done,message,failed)
@@ -2500,7 +2492,6 @@ class ItemPage(QWidget):
         self.run(lambda:catalog.request(root),self.accept_reward_refresh,'Dropadatok olvasása a helyi adatbázisból…')
 
     def accept_reward_refresh(self,packet):
-        if hasattr(self.owner,'pending_changes'):packet=self.owner.pending_changes.overlay_packet(packet)
         if self.packet is None or self.packet['hash']!=packet['hash']:
             if self.dirty or (self.document and self.original_key is None):
                 raise api.EditorError('A tárgykatalógus közben megváltozott. A Tárgykatalógus oldalon előbb rendezd a mentetlen piszkozatot.')
@@ -2516,7 +2507,6 @@ class ItemPage(QWidget):
         self.status.setText('Helyi tárgykatalógus · %d tárgytípus · %d kivezetett'%(len(items),sum(row['retired']=='1' for row in items)))
 
     def loaded(self, packet, select=None):
-        if hasattr(self.owner,'pending_changes'):packet=self.owner.pending_changes.overlay_packet(packet)
         on_drops = self.workspace.currentWidget() is self.drops_page
         on_containers=self.workspace.currentWidget() is self.containers_page
         self.packet = packet
@@ -2887,7 +2877,7 @@ class ItemPage(QWidget):
         if self.packet is None or self.document is None: return
         if self.workspace.currentWidget() != self.editor_page or self.active() or self.owner.busy(): return
         state = getattr(self, 'state', None) or {}
-        if not self.local() or not state.get('database_running') or (state.get('running') and not hasattr(self.owner,'pending_changes')):
+        if not self.local() or not state.get('database_running') or state.get('running'):
             self.show_form_error('A mentéshez válassz helyi szervert, indítsd el az adatbázist és állítsd le a játékszervert.')
             return
         if not self.dirty and self.original_key is not None: return
@@ -2904,7 +2894,7 @@ class ItemPage(QWidget):
         rows=[(readable_name(document['base']),*[self.changes_table.item(row,column).text() for column in range(3)]) for row in range(self.changes_table.rowCount())]
         self.review_write('Tárgytípus módosítása','item',dict(before=packet,document=document,key=key),rows,
             lambda data:catalog.save(root,data['before'],data['document'],tuple(data['key']) if data['key'] is not None else None),done,
-            'Jóváhagyott tárgy ellenőrzése és mentése…')
+            'tárgy ellenőrzése és mentése…')
 
     def discard(self):
         if self.original_key is None:

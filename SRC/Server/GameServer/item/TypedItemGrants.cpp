@@ -16,8 +16,8 @@ namespace items = auriga::item;
 using auriga::item::runtime::detail::ErrorText;
 using auriga::item::runtime::detail::NewOperationId;
 
-std::expected<void, TypedGrantRefusal> RequestTypedItemGrant(entt::entity character, const items::ItemGrant& grant,
-	std::function<void(bool written)> done)
+static std::expected<void, TypedGrantRefusal> RequestGrant(entt::entity character, const items::ItemGrant& grant,
+	std::function<void(bool written)> done, const items::GmItemCustomization* customization)
 {
 	if (!g_registry.valid(character))
 		return std::unexpected(TypedGrantRefusal::NotEnabled);
@@ -39,7 +39,8 @@ std::expected<void, TypedGrantRefusal> RequestTypedItemGrant(entt::entity charac
 	const auto ids = items::runtime::PeekInstanceIds(most);
 	const auto& state = typed->state;
 	auto timedGrant=grant;if(!timedGrant.createdAtUtcMs)timedGrant.createdAtUtcMs=TypedItemEffectNow();
-	auto commit = items::MakeGrantCommit(*catalog, NewOperationId(), state.fence, state.storages, state.items, timedGrant, ids);
+	auto commit = customization ? items::MakeGmItemGrantCommit(*catalog, NewOperationId(), state.fence, state.storages, state.items, timedGrant, ids, *customization) :
+        items::MakeGrantCommit(*catalog, NewOperationId(), state.fence, state.storages, state.items, timedGrant, ids);
 	if (!commit)
 	{
 		switch (commit.error())
@@ -91,4 +92,18 @@ std::expected<void, TypedGrantRefusal> RequestTypedItemGrant(entt::entity charac
 		return std::unexpected(TypedGrantRefusal::NotEnabled);
 	}
 	return {};
+}
+
+std::expected<void, TypedGrantRefusal> RequestTypedItemGrant(entt::entity character, const items::ItemGrant& grant,
+    std::function<void(bool)> done)
+{
+    return RequestGrant(character, grant, std::move(done), nullptr);
+}
+
+std::expected<void, TypedGrantRefusal> RequestTypedGmItemGrant(entt::entity character, const items::ItemGrant& grant,
+    const items::GmItemCustomization& options, std::function<void(bool)> done)
+{
+    if (!g_registry.valid(character) || ecs::PlayerRuntime::GetGMLevel(character) < GM_HIGH_WIZARD)
+        return std::unexpected(TypedGrantRefusal::Invalid);
+    return RequestGrant(character, grant, std::move(done), &options);
 }

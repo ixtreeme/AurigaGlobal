@@ -1,0 +1,1094 @@
+{
+  "groups": [
+    {
+      "name": "vnummapper",
+      "columns": [
+        "dragonsoulname",
+        "type"
+      ],
+      "rows": {
+        "1": {
+          "dragonsoulname": "¹é·æ¼®",
+          "type": "11"
+        },
+        "2": {
+          "dragonsoulname": "È­·æ¼®",
+          "type": "12"
+        },
+        "3": {
+          "dragonsoulname": "Ç³·æ¼®",
+          "type": "13"
+        },
+        "4": {
+          "dragonsoulname": "Ã¶·æ¼®",
+          "type": "14"
+        },
+        "5": {
+          "dragonsoulname": "³ú·æ¼®",
+          "type": "15"
+        },
+        "6": {
+          "dragonsoulname": "Èæ·æ¼®",
+          "type": "16"
+        }
+      }
+    },
+    {
+      "name": "basicapplys",
+      "groups": [
+        {
+          "name": "¹é·æ¼®",
+          "columns": [
+            "apply_type",
+            "apply_value"
+          ],
+          "rows": {
+            "1": {
+              "apply_type": "INT",
+              "apply_value": "10"
+            },
+            "2": {
+              "apply_type": "RESIST_ICE",
+              "apply_value": "12"
+            },
+            "3": {
+              "apply_type": "ATTBONUS_ICE",
+              "apply_value": "12"
+            }
+          }
+        },
+        {
+          "name": "È­·æ¼®",
+          "columns": [
+            "apply_type",
+            "apply_value"
+          ],
+          "rows": {
+            "1": {
+              "apply_type": "STR",
+              "apply_value": "10"
+            },
+            "2": {
+              "apply_type": "RESIST_FIRE",
+              "apply_value": "12"
+            },
+            "3": {
+              "apply_type": "ATTBONUS_FIRE",
+              "apply_value": "12"
+            }
+          }
+        },
+        {
+          "name": "Ç³·æ¼®",
+          "columns": [
+            "apply_type",
+            "apply_value"
+          ],
+          "rows": {
+            "1": {
+              "apply_type": "MAX_SP",
+              "apply_value": "500"
+            },
+            "2": {
+              "apply_type": "RESIST_WIND",
+              "apply_value": "12"
+            },
+            "3": {
+              "apply_type": "ATTBONUS_WIND",
+              "apply_value": "12"
+            }
+          }
+        },
+        {
+          "name": "Ã¶·æ¼®",
+          "columns": [
+            "apply_type",
+            "apply_value"
+          ],
+          "rows": {
+            "1": {
+              "apply_type": "DEX",
+              "apply_value": "10"
+            },
+            "2": {
+              "apply_type": "RESIST_EARTH",
+              "apply_value": "12"
+            },
+            "3": {
+              "apply_type": "ATTBONUS_EARTH",
+              "apply_value": "12"
+            }
+          }
+        },
+        {
+          "name": "³ú·æ¼®",
+          "columns": [
+            "apply_type",
+            "apply_value"
+          ],
+          "rows": {
+            "1": {
+              "apply_type": "MAX_HP",
+              "apply_value": "1500"
+            },
+            "2": {
+              "apply_type": "RESIST_ELEC",
+              "apply_value": "12"
+            },
+            "3": {
+              "apply_type": "ATTBONUS_ELEC",
+              "apply_value": "12"
+            }
+          }
+        },
+        {
+          "name": "Èæ·æ¼®",
+          "columns": [
+            "apply_type",
+            "apply_value"
+          ],
+          "rows": {
+            "1": {
+              "apply_type": "CON",
+              "apply_value": "10"
+            },
+            "2": {
+              "apply_type": "RESIST_DARK",
+              "apply_value": "12"
+            },
+            "3": {
+              "apply_type": "ATTBONUS_DARK",
+              "apply_value": "12"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "additionalapplys",
+      "groups": [
+        {
+          "name": "¹é·æ¼®",
+          "columns": [
+            "apply_type",
+            "apply_value",
+            "prob"
+          ],
+          "rows": {
+            "1": {
+              "apply_type": "ATT_BONUS_TO_SURA",
+              "apply_value": "15",
+              "prob": "10"
+            },
+            "2": {
+              "apply_type": "RESIST_SURA",
+              "apply_value": "15",
+              "prob": "10"
+            },
+            "3": {
+              "apply_type": "MAX_HP_PCT",
+              "apply_value": "20",
+              "prob": "10"
+            },
+            "4": {
+              "apply_type": "KILL_SP_RECOVER",
+              "apply_value": "10",
+              "prob": "10"
+            },
+            "5": {
+              "apply_type": "MAGIC_ATT_GRADE",
+              "apply_value": "15",
+              "prob": "10"
+            },
+            "6": {
+              "apply_type": "MAGIC_DEF_GRADE",
+              "apply_value": "15",
+              "prob": "10"
+            }
+          }
+        },
+        {
+          "name": "È­·æ¼®",
+          "columns": [
+            "apply_type",
+            "apply_value",
+            "prob"
+          ],
+          "rows": {
+            "1": {
+              "apply_type": "ATT_BONUS_TO_WARRIOR",
+              "apply_value": "15",
+              "prob": "10"
+            },
+            "2": {
+              "apply_type": "RESIST_WARRIOR",
+              "apply_value": "15",
+              "prob": "10"
+            },
+            "3": {
+              "apply_type": "GOLD_DOUBLE_BONUS",
+              "apply_value": "16",
+              "prob": "10"
+            },
+            "4": {
+              "apply_type": "HP_REGEN",
+              "apply_value": "10",
+              "prob": "10"
+            },
+            "5": {
+              "apply_type": "NORMAL_HIT_DEFEND_BONUS",
+              "apply_value": "15",
+              "prob": "10"
+            },
+            "6": {
+              "apply_type": "DEF_BONUS",
+              "apply_value": "200",
+              "prob": "10"
+            }
+          }
+        },
+        {
+          "name": "Ç³·æ¼®",
+          "columns": [
+            "apply_type",
+            "apply_value",
+            "prob"
+          ],
+          "rows": {
+            "1": {
+              "apply_type": "RESIST_MONSTER",
+              "apply_value": "12",
+              "prob": "10"
+            },
+            "2": {
+              "apply_type": "SKILL_DAMAGE_BONUS",
+              "apply_value": "15",
+              "prob": "10"
+            },
+            "3": {
+              "apply_type": "SKILL_DEFEND_BONUS",
+              "apply_value": "15",
+              "prob": "10"
+            },
+            "4": {
+              "apply_type": "ATT_BONUS",
+              "apply_value": "300",
+              "prob": "10"
+            },
+            "5": {
+              "apply_type": "ATT_BONUS_TO_MONSTER",
+              "apply_value": "12",
+              "prob": "10"
+            },
+            "6": {
+              "apply_type": "APPLY_ITEM_DROP_BONUS",
+              "apply_value": "12",
+              "prob": "10"
+            }
+          }
+        },
+        {
+          "name": "Ã¶·æ¼®",
+          "columns": [
+            "apply_type",
+            "apply_value",
+            "prob"
+          ],
+          "rows": {
+            "1": {
+              "apply_type": "ATT_BONUS_TO_ASSASSIN",
+              "apply_value": "15",
+              "prob": "10"
+            },
+            "2": {
+              "apply_type": "RESIST_ASSASSIN",
+              "apply_value": "15",
+              "prob": "10"
+            },
+            "3": {
+              "apply_type": "ATTBONUS_METIN",
+              "apply_value": "12",
+              "prob": "10"
+            },
+            "4": {
+              "apply_type": "MAX_SP_PCT",
+              "apply_value": "20",
+              "prob": "10"
+            },
+            "5": {
+              "apply_type": "KILL_HP_RECOVER",
+              "apply_value": "10",
+              "prob": "10"
+            },
+            "6": {
+              "apply_type": "SP_REGEN",
+              "apply_value": "10",
+              "prob": "10"
+            }
+          }
+        },
+        {
+          "name": "³ú·æ¼®",
+          "columns": [
+            "apply_type",
+            "apply_value",
+            "prob"
+          ],
+          "rows": {
+            "1": {
+              "apply_type": "ATT_BONUS_TO_SHAMAN",
+              "apply_value": "15",
+              "prob": "10"
+            },
+            "2": {
+              "apply_type": "RESIST_SHAMAN",
+              "apply_value": "15",
+              "prob": "10"
+            },
+            "3": {
+              "apply_type": "ATTBONUS_BOSS",
+              "apply_value": "12",
+              "prob": "10"
+            },
+            "4": {
+              "apply_type": "MAX_HP",
+              "apply_value": "3000",
+              "prob": "10"
+            },
+            "5": {
+              "apply_type": "EXP_DOUBLE_BONUS",
+              "apply_value": "16",
+              "prob": "10"
+            },
+            "6": {
+              "apply_type": "NORMAL_HIT_DAMAGE_BONUS",
+              "apply_value": "15",
+              "prob": "10"
+            }
+          }
+        },
+        {
+          "name": "Èæ·æ¼®",
+          "columns": [
+            "apply_type",
+            "apply_value",
+            "prob"
+          ],
+          "rows": {
+            "1": {
+              "apply_type": "BLOCK",
+              "apply_value": "10",
+              "prob": "10"
+            },
+            "2": {
+              "apply_type": "DODGE",
+              "apply_value": "10",
+              "prob": "10"
+            },
+            "3": {
+              "apply_type": "REFLECT_MELEE",
+              "apply_value": "10",
+              "prob": "10"
+            },
+            "4": {
+              "apply_type": "RESIST_CRITICAL",
+              "apply_value": "10",
+              "prob": "10"
+            },
+            "5": {
+              "apply_type": "RESIST_PENETRATE",
+              "apply_value": "10",
+              "prob": "10"
+            },
+            "6": {
+              "apply_type": "MAX_SP",
+              "apply_value": "1500",
+              "prob": "10"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "applynumsettings",
+      "groups": [
+        {
+          "name": "default",
+          "columns": [
+            "grade_normal",
+            "grade_brilliant",
+            "grade_rare",
+            "grade_ancient",
+            "grade_legendary",
+            "grade_myth"
+          ],
+          "rows": {
+            "basis": {
+              "grade_normal": "1",
+              "grade_brilliant": "1",
+              "grade_rare": "1",
+              "grade_ancient": "2",
+              "grade_legendary": "2",
+              "grade_myth": "3"
+            },
+            "add_min": {
+              "grade_normal": "0",
+              "grade_brilliant": "0",
+              "grade_rare": "0",
+              "grade_ancient": "0",
+              "grade_legendary": "0",
+              "grade_myth": "0"
+            },
+            "add_max": {
+              "grade_normal": "0",
+              "grade_brilliant": "1",
+              "grade_rare": "2",
+              "grade_ancient": "2",
+              "grade_legendary": "3",
+              "grade_myth": "3"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "weighttables",
+      "groups": [
+        {
+          "name": "default",
+          "groups": [
+            {
+              "name": "grade_normal",
+              "columns": [
+                "0",
+                "1",
+                "2",
+                "3",
+                "4",
+                "5",
+                "6"
+              ],
+              "rows": {
+                "step_lowest": {
+                  "0": "1",
+                  "1": "2",
+                  "2": "3",
+                  "3": "0",
+                  "4": "0",
+                  "5": "0",
+                  "6": "0"
+                },
+                "step_low": {
+                  "0": "2",
+                  "1": "3",
+                  "2": "4",
+                  "3": "0",
+                  "4": "0",
+                  "5": "0",
+                  "6": "0"
+                },
+                "step_mid": {
+                  "0": "3",
+                  "1": "4",
+                  "2": "5",
+                  "3": "6",
+                  "4": "0",
+                  "5": "0",
+                  "6": "0"
+                },
+                "step_high": {
+                  "0": "4",
+                  "1": "5",
+                  "2": "6",
+                  "3": "7",
+                  "4": "0",
+                  "5": "0",
+                  "6": "0"
+                },
+                "step_highest": {
+                  "0": "5",
+                  "1": "6",
+                  "2": "7",
+                  "3": "8",
+                  "4": "10",
+                  "5": "0",
+                  "6": "0"
+                }
+              }
+            },
+            {
+              "name": "grade_brilliant",
+              "columns": [
+                "0",
+                "1",
+                "2",
+                "3",
+                "4",
+                "5",
+                "6"
+              ],
+              "rows": {
+                "step_lowest": {
+                  "0": "3",
+                  "1": "4",
+                  "2": "5",
+                  "3": "6",
+                  "4": "0",
+                  "5": "0",
+                  "6": "0"
+                },
+                "step_low": {
+                  "0": "4",
+                  "1": "5",
+                  "2": "6",
+                  "3": "8",
+                  "4": "0",
+                  "5": "0",
+                  "6": "0"
+                },
+                "step_mid": {
+                  "0": "5",
+                  "1": "6",
+                  "2": "8",
+                  "3": "10",
+                  "4": "0",
+                  "5": "0",
+                  "6": "0"
+                },
+                "step_high": {
+                  "0": "6",
+                  "1": "8",
+                  "2": "10",
+                  "3": "12",
+                  "4": "15",
+                  "5": "0",
+                  "6": "0"
+                },
+                "step_highest": {
+                  "0": "8",
+                  "1": "10",
+                  "2": "12",
+                  "3": "15",
+                  "4": "20",
+                  "5": "0",
+                  "6": "0"
+                }
+              }
+            },
+            {
+              "name": "grade_rare",
+              "columns": [
+                "0",
+                "1",
+                "2",
+                "3",
+                "4",
+                "5",
+                "6"
+              ],
+              "rows": {
+                "step_lowest": {
+                  "0": "6",
+                  "1": "7",
+                  "2": "9",
+                  "3": "11",
+                  "4": "15",
+                  "5": "0",
+                  "6": "0"
+                },
+                "step_low": {
+                  "0": "7",
+                  "1": "9",
+                  "2": "11",
+                  "3": "15",
+                  "4": "20",
+                  "5": "0",
+                  "6": "0"
+                },
+                "step_mid": {
+                  "0": "9",
+                  "1": "11",
+                  "2": "15",
+                  "3": "20",
+                  "4": "25",
+                  "5": "0",
+                  "6": "0"
+                },
+                "step_high": {
+                  "0": "11",
+                  "1": "15",
+                  "2": "20",
+                  "3": "25",
+                  "4": "30",
+                  "5": "0",
+                  "6": "0"
+                },
+                "step_highest": {
+                  "0": "15",
+                  "1": "20",
+                  "2": "25",
+                  "3": "30",
+                  "4": "40",
+                  "5": "0",
+                  "6": "0"
+                }
+              }
+            },
+            {
+              "name": "grade_ancient",
+              "columns": [
+                "0",
+                "1",
+                "2",
+                "3",
+                "4",
+                "5",
+                "6"
+              ],
+              "rows": {
+                "step_lowest": {
+                  "0": "10",
+                  "1": "12",
+                  "2": "15",
+                  "3": "18",
+                  "4": "20",
+                  "5": "0",
+                  "6": "0"
+                },
+                "step_low": {
+                  "0": "12",
+                  "1": "15",
+                  "2": "18",
+                  "3": "20",
+                  "4": "25",
+                  "5": "0",
+                  "6": "0"
+                },
+                "step_mid": {
+                  "0": "15",
+                  "1": "18",
+                  "2": "20",
+                  "3": "25",
+                  "4": "35",
+                  "5": "0",
+                  "6": "0"
+                },
+                "step_high": {
+                  "0": "18",
+                  "1": "20",
+                  "2": "25",
+                  "3": "35",
+                  "4": "40",
+                  "5": "0",
+                  "6": "0"
+                },
+                "step_highest": {
+                  "0": "20",
+                  "1": "25",
+                  "2": "35",
+                  "3": "40",
+                  "4": "60",
+                  "5": "80",
+                  "6": "0"
+                }
+              }
+            },
+            {
+              "name": "grade_legendary",
+              "columns": [
+                "0",
+                "1",
+                "2",
+                "3",
+                "4",
+                "5",
+                "6"
+              ],
+              "rows": {
+                "step_lowest": {
+                  "0": "30",
+                  "1": "35",
+                  "2": "40",
+                  "3": "45",
+                  "4": "50",
+                  "5": "0",
+                  "6": "0"
+                },
+                "step_low": {
+                  "0": "35",
+                  "1": "40",
+                  "2": "45",
+                  "3": "50",
+                  "4": "55",
+                  "5": "0",
+                  "6": "0"
+                },
+                "step_mid": {
+                  "0": "40",
+                  "1": "45",
+                  "2": "50",
+                  "3": "55",
+                  "4": "65",
+                  "5": "0",
+                  "6": "0"
+                },
+                "step_high": {
+                  "0": "45",
+                  "1": "50",
+                  "2": "55",
+                  "3": "65",
+                  "4": "75",
+                  "5": "90",
+                  "6": "0"
+                },
+                "step_highest": {
+                  "0": "50",
+                  "1": "55",
+                  "2": "65",
+                  "3": "75",
+                  "4": "90",
+                  "5": "105",
+                  "6": "120"
+                }
+              }
+            },
+            {
+              "name": "grade_myth",
+              "columns": [
+                "0",
+                "1",
+                "2",
+                "3",
+                "4",
+                "5",
+                "6"
+              ],
+              "rows": {
+                "step_lowest": {
+                  "0": "35",
+                  "1": "40",
+                  "2": "45",
+                  "3": "50",
+                  "4": "55",
+                  "5": "0",
+                  "6": "0"
+                },
+                "step_low": {
+                  "0": "45",
+                  "1": "50",
+                  "2": "55",
+                  "3": "60",
+                  "4": "65",
+                  "5": "0",
+                  "6": "0"
+                },
+                "step_mid": {
+                  "0": "50",
+                  "1": "55",
+                  "2": "60",
+                  "3": "70",
+                  "4": "80",
+                  "5": "0",
+                  "6": "0"
+                },
+                "step_high": {
+                  "0": "65",
+                  "1": "75",
+                  "2": "85",
+                  "3": "95",
+                  "4": "105",
+                  "5": "120",
+                  "6": "0"
+                },
+                "step_highest": {
+                  "0": "75",
+                  "1": "85",
+                  "2": "95",
+                  "3": "105",
+                  "4": "120",
+                  "5": "135",
+                  "6": "160"
+                }
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "refinegradetables",
+      "groups": [
+        {
+          "name": "default",
+          "columns": [
+            "need_count",
+            "fee",
+            "grade_normal",
+            "grade_brilliant",
+            "grade_rare",
+            "grade_ancient",
+            "grade_legendary",
+            "grade_myth"
+          ],
+          "rows": {
+            "grade_normal": {
+              "need_count": "2",
+              "fee": "30000",
+              "grade_normal": "0",
+              "grade_brilliant": "100",
+              "grade_rare": "0",
+              "grade_ancient": "0",
+              "grade_legendary": "0",
+              "grade_myth": "0"
+            },
+            "grade_brilliant": {
+              "need_count": "2",
+              "fee": "50000",
+              "grade_normal": "0",
+              "grade_brilliant": "0",
+              "grade_rare": "100",
+              "grade_ancient": "0",
+              "grade_legendary": "0",
+              "grade_myth": "0"
+            },
+            "grade_rare": {
+              "need_count": "2",
+              "fee": "70000",
+              "grade_normal": "0",
+              "grade_brilliant": "0",
+              "grade_rare": "0",
+              "grade_ancient": "100",
+              "grade_legendary": "0",
+              "grade_myth": "0"
+            },
+            "grade_ancient": {
+              "need_count": "2",
+              "fee": "100000",
+              "grade_normal": "0",
+              "grade_brilliant": "0",
+              "grade_rare": "0",
+              "grade_ancient": "0",
+              "grade_legendary": "100",
+              "grade_myth": "0"
+            },
+            "grade_legendary": {
+              "need_count": "2",
+              "fee": "150000",
+              "grade_normal": "0",
+              "grade_brilliant": "0",
+              "grade_rare": "0",
+              "grade_ancient": "0",
+              "grade_legendary": "0",
+              "grade_myth": "100"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "refinesteptables",
+      "groups": [
+        {
+          "name": "default",
+          "columns": [
+            "need_count",
+            "fee",
+            "step_lowest",
+            "step_low",
+            "step_mid",
+            "step_high",
+            "step_highest"
+          ],
+          "rows": {
+            "step_lowest": {
+              "need_count": "2",
+              "fee": "20000",
+              "step_lowest": "10",
+              "step_low": "90",
+              "step_mid": "0",
+              "step_high": "0",
+              "step_highest": "0"
+            },
+            "step_low": {
+              "need_count": "2",
+              "fee": "30000",
+              "step_lowest": "0",
+              "step_low": "10",
+              "step_mid": "90",
+              "step_high": "0",
+              "step_highest": "0"
+            },
+            "step_mid": {
+              "need_count": "2",
+              "fee": "40000",
+              "step_lowest": "0",
+              "step_low": "0",
+              "step_mid": "10",
+              "step_high": "90",
+              "step_highest": "0"
+            },
+            "step_high": {
+              "need_count": "2",
+              "fee": "50000",
+              "step_lowest": "0",
+              "step_low": "0",
+              "step_mid": "0",
+              "step_high": "10",
+              "step_highest": "90"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "refinestrengthtables",
+      "groups": [
+        {
+          "name": "default",
+          "columns": [
+            "fee",
+            "0",
+            "1",
+            "2",
+            "3",
+            "4",
+            "5"
+          ],
+          "rows": {
+            "material_ds_refine_normal": {
+              "fee": "150000",
+              "0": "100",
+              "1": "80",
+              "2": "70",
+              "3": "50",
+              "4": "50",
+              "5": "50"
+            },
+            "material_ds_refine_blessed": {
+              "fee": "250000",
+              "0": "100",
+              "1": "90",
+              "2": "80",
+              "3": "60",
+              "4": "55",
+              "5": "55"
+            },
+            "material_ds_refine_holly": {
+              "fee": "350000",
+              "0": "100",
+              "1": "95",
+              "2": "85",
+              "3": "70",
+              "4": "60",
+              "5": "60"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "dragonheartexttables",
+      "groups": [
+        {
+          "name": "default",
+          "columns": [
+            "1",
+            "2",
+            "3",
+            "4",
+            "5"
+          ],
+          "rows": {
+            "charging": {
+              "1": "0",
+              "2": "5",
+              "3": "15",
+              "4": "30",
+              "5": "50"
+            },
+            "grade_normal": {
+              "1": "50",
+              "2": "35",
+              "3": "12",
+              "4": "2",
+              "5": "1"
+            },
+            "grade_brilliant": {
+              "1": "35",
+              "2": "40",
+              "3": "20",
+              "4": "4",
+              "5": "1"
+            },
+            "grade_rare": {
+              "1": "20",
+              "2": "35",
+              "3": "30",
+              "4": "12",
+              "5": "3"
+            },
+            "grade_ancient": {
+              "1": "15",
+              "2": "30",
+              "3": "35",
+              "4": "15",
+              "5": "5"
+            },
+            "grade_legendary": {
+              "1": "10",
+              "2": "20",
+              "3": "40",
+              "4": "20",
+              "5": "10"
+            },
+            "grade_myth": {
+              "1": "10",
+              "2": "20",
+              "3": "40",
+              "4": "20",
+              "5": "10"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "dragonsoulexttables",
+      "groups": [
+        {
+          "name": "default",
+          "columns": [
+            "prob",
+            "byproduct"
+          ],
+          "rows": {
+            "grade_normal": {
+              "prob": "100",
+              "byproduct": "30270"
+            },
+            "grade_brilliant": {
+              "prob": "100",
+              "byproduct": "30270"
+            },
+            "grade_rare": {
+              "prob": "100",
+              "byproduct": "30270"
+            },
+            "grade_ancient": {
+              "prob": "100",
+              "byproduct": "30270"
+            },
+            "grade_legendary": {
+              "prob": "100",
+              "byproduct": "30270"
+            },
+            "grade_myth": {
+              "prob": "100",
+              "byproduct": "30270"
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

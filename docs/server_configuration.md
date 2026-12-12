@@ -2,7 +2,7 @@
 
 A Database, LoginServer és minden GameServer-példány ugyanazt a **server.json**
 fájlt olvassa. A régi, munkakönyvtárankénti `conf.json` automatikus betöltése
-megszűnt. A folyamatok külön futnak, külön munkakönyvtárral és naplókkal.
+megszűnt. A folyamatok külön futnak, közös szervergyökérrel és külön naplókkal.
 
 Minta: [config/server.json.example](../config/server.json.example).
 Szerkezeti JSON-séma: [server.schema.json](schemas/server.schema.json).

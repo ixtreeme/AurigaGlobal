@@ -123,11 +123,11 @@ class DropGroupDialog(QDialog):
         self.total = QLabel(); self.total.setObjectName('Subtle'); self.total.setWordWrap(True)
         row.addWidget(add); row.addWidget(remove); row.addWidget(self.total, 1); layout.addWidget(action_row(row))
         for entry in document.get('entries') or []: self.append(entry)
-        self.note = QLabel(save_note or 'A módosítások ideiglenes mentésbe kerülnek; a feltöltés és az élő frissítés a közös jóváhagyás után indul.'); self.note.setObjectName('Subtle'); self.note.setWordWrap(True)
+        self.note = QLabel(save_note or 'A Mentés ellenőrzi és közvetlenül elmenti a változásokat, majd frissíti a futó core-okat.'); self.note.setObjectName('Subtle'); self.note.setWordWrap(True)
         layout.addWidget(self.note)
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
         self.save_button = buttons.button(QDialogButtonBox.StandardButton.Ok)
-        self.save_button.setText('Ideiglenes mentés'); self.save_button.setEnabled(not save_note)
+        self.save_button.setText('Mentés'); self.save_button.setEnabled(not save_note)
         buttons.button(QDialogButtonBox.StandardButton.Cancel).setText('Mégse')
         self.delete_button = None
         if original_id is not None:

@@ -131,7 +131,7 @@ class RemotePackages:
             if operation in ('install','update'):
                 rows=[(profile['name'],'Csomagtelepítési terv' if operation=='install' else 'Elérhető csomagok jegyzéke',
                     'Jelenlegi állapot',self.plan['plan'] if operation=='install' else 'Csomagkatalógus frissítése')]
-                if not work.approve('Távoli csomagművelet',request,rows):return
+                if not work.prepare_operation('Távoli csomagművelet',request,rows):return
                 request=work.request
             if operation in ('plan', 'install', 'update'):
                 self.invalidate()

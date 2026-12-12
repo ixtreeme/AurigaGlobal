@@ -135,23 +135,6 @@ class BackupPage(QWidget):
         if self.task is None and self.transfer is None and self.temporary:
             self.temporary.cleanup();self.temporary=None
         self.status.setText(text);self.invalidate()
-        self.pending_done(False,text)
-
-    def pending_done(self,ok,message=''):
-        callback=getattr(self,'pending_callback',None);self.pending_callback=None
-        if callback:
-            from PySide6.QtCore import QTimer
-            QTimer.singleShot(0,lambda:callback(ok,message))
-
-    def execute_pending_import(self,stage,data,callback):
-        value=dict(data['arguments']);value['path']=str(stage.path/'files/backup.tar.gz');self.pending_callback=callback;self.import_stage=stage
-        if not self.owner.is_remote():
-            self.run('backup-import',value,lambda result:self.pending_done(True),stage=stage);return
-        self.temporary=tempfile.TemporaryDirectory(prefix='auriga-approved-backup-');identity=secrets.token_hex(12)
-        def prepared(packet):
-            def uploaded():self.run('backup-import',dict(transfer=identity,sha256=value['sha256']),lambda result:(self.transfer_done('Archívum feltöltve.'),self.pending_done(True)),stage=stage)
-            self.start_sftp('put',packet['path'],Path(value['path']),uploaded)
-        self.run('backup-upload-prepare',dict(transfer=identity),prepared)
 
     def run_local(self,function,callback):
         task=BackupTask(function,self);self.task=task
@@ -180,10 +163,10 @@ class BackupPage(QWidget):
                 if not plan.get('replace'):rows.append(('Visszaállítás','Fájlok száma','Jelenlegi állapot',str(plan.get('files',0))))
                 rows.extend((name,'Többletfájl','Meglévő','Törlés') for name in plan.get('remove',[]))
                 rows.extend((row['host']+':'+str(row['port']),'SQL-adatbázisok teljes felülírása',', '.join(row['databases']),'Mentés állapota') for row in plan.get('sql',[]))
-            try:stage=review.request(self.owner,'Mentési művelet jóváhagyása',operation,dict(arguments=args,plan=self.plan if operation=='backup-restore' else None,
+            try:stage=review.request(self.owner,'Biztonsági mentési művelet',operation,dict(arguments=args,plan=self.plan if operation=='backup-restore' else None,
                 before_policy=self.data.get('policy') if operation=='backup-policy' else None),rows)
             except (api.EditorError,OSError,ValueError) as error:self.failed(str(error));return
-            if stage is None:self.status.setText('Ideiglenes mentés elkészült. Nem történt feltöltés.');return
+            if stage is None:self.status.setText('Nincs mentendő módosítás.');return
             try:args=stage.begin(self.owner)['arguments']
             except (api.EditorError,OSError,ValueError) as error:self.failed(str(error));return
         original_callback=callback
@@ -340,7 +323,7 @@ class BackupPage(QWidget):
                     [(Path(source).name,'Mentési archívum','Nincs a mentéstárban','Betöltés; a szerveradatok visszaállítása külön művelet')],
                     files={'backup.tar.gz':value})
                 if stage is None:
-                    self.temporary.cleanup();self.temporary=None;self.status.setText('Ideiglenes mentés elkészült. Nem történt feltöltés.');return
+                    self.temporary.cleanup();self.temporary=None;self.status.setText('Nincs betöltendő mentés.');return
                 value=stage.begin(self.owner)['arguments'];value['path']=str(stage.path/'files/backup.tar.gz')
             except (api.EditorError,OSError,ValueError) as error:self.failed(str(error));return
             if not self.owner.is_remote():

@@ -1,5 +1,9 @@
 # Server2 átalakított localhost csomag – 2026-10-20
 
+Az alábbiak a kezdeti csomagelőállítás történeti jegyzetei. Az aktuális
+könyvtárszerkezetet, indítást és frissítést a [telepítési leírás](deployment_layout.md)
+és a [csomag használata](server_package_readme.md) ismerteti.
+
 Forrásmentés: `D:/AurigaGlobal/Server2/srv1`.
 Elkészült csomag: `D:/AurigaGlobal/Server2-Local`.
 A letöltött szerver FreeBSD-binárisokat tartalmaz; az új csomag Windowsos
@@ -8,7 +12,7 @@ localhost futtatáshoz tartalmazza a módosított Database/LoginServer/GameServe
 ## Ismételhető előállítás
 
 ```powershell
-cmake --build build --config RelWithDebInfo --target Database LoginServer GameServer ServerPackageCheck --parallel 4
+cmake --build build --config RelWithDebInfo --target Database LoginServer GameServer ServerPackageCheck CatalogEditorTool --parallel 4
 python -B SRC/Tools/prepare_server.py --source D:/AurigaGlobal/Server2 --output D:/AurigaGlobal/Server2-Local --build-dir build --archive D:/AurigaGlobal/Server2-Local.zip
 ```
 

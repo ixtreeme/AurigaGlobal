@@ -397,9 +397,7 @@ class RemotePage(QWidget):
                     password_fingerprints[role]=review.digest(password.encode('utf-8'))
                     rows.append((profile['name'],'SSH-jelszó · '+('Célgép' if role=='target' else 'Ugrógép'),'Korábbi állapot','Új, rejtett jelszó'))
             stage=review.request(self.owner,'SSH-profil mentése','ssh_profile',dict(profile=profile,previous=previous,updated=updated,password_fingerprints=password_fingerprints),rows)
-            if stage is None:
-                if review.queued(self.owner):self.dirty=False;self.save_button.setText('Profil mentése');self.status.setText('Profil ideiglenesen mentve. Feltöltés a Függő módosítások oldalon hagyható jóvá.')
-                return
+            if stage is None:self.status.setText('Nincs mentendő módosítás.');return
             def write(data):
                 for role,expected in data['password_fingerprints'].items():
                     if review.digest(getattr(self,role)['password'].text().encode('utf-8'))!=expected:raise EditorError('Az SSH-jelszó az összesítő óta megváltozott.')

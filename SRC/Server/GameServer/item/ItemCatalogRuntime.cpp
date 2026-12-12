@@ -1,3 +1,7 @@
+#if defined(_MSC_VER)
+// FreeBSD libc++ needs the shared_ptr atomic free functions.
+#define _SILENCE_CXX20_OLD_SHARED_PTR_ATOMIC_SUPPORT_DEPRECATION_WARNING
+#endif
 #include "stdafx.h"
 #include "ItemCatalogRuntime.hpp"
 #include <Core/server_config.h>
@@ -21,15 +25,15 @@ namespace auriga::item::runtime
 {
 namespace
 {
-std::atomic<std::shared_ptr<const ItemCatalog>> g_catalog;
-std::atomic<std::shared_ptr<const sql::LiveMobDrops>> g_drops;
+std::shared_ptr<const ItemCatalog> g_catalog;
+std::shared_ptr<const sql::LiveMobDrops> g_drops;
 bool dropReadPending=false;
 std::chrono::steady_clock::time_point nextDropPoll{};
 std::string dropInstance,dropTokenHash,dropError;
 
 void WriteDropStatus()
 {
-    const auto state=g_drops.load();if(!state || dropTokenHash.empty())return;
+    const auto state=std::atomic_load(&g_drops);if(!state || dropTokenHash.empty())return;
 #ifdef _WIN32
     const int pid=_getpid();
 #else
@@ -114,24 +118,24 @@ std::expected<std::optional<CatalogSummary>, std::string> LoadCatalogAtBoot(cons
 	auto catalog = sql::ReadCatalog(connection, pin);
 	if (!catalog) return std::unexpected("the protos catalog is not usable: " + Describe(catalog.error()));
 	CatalogSummary summary { Hex((*catalog)->ContentHash()), (*catalog)->Revision(), (*catalog)->Entries().size() };
-	g_catalog.store(std::move(*catalog));
-    g_drops.store(nullptr);dropReadPending=false;dropError.clear();nextDropPoll={};
+	std::atomic_store(&g_catalog,std::move(*catalog));
+    std::atomic_store(&g_drops,std::shared_ptr<const sql::LiveMobDrops>{});dropReadPending=false;dropError.clear();nextDropPoll={};
 	return std::optional<CatalogSummary> { std::move(summary) };
 }
 
 std::shared_ptr<const ItemCatalog> CurrentCatalog() noexcept
 {
-	return g_catalog.load();
+	return std::atomic_load(&g_catalog);
 }
 std::shared_ptr<const ItemCatalog> CurrentDropCatalog() noexcept
 {
-    const auto state=g_drops.load();return state?state->catalog:CurrentCatalog();
+    const auto state=std::atomic_load(&g_drops);return state?state->catalog:CurrentCatalog();
 }
 std::expected<void,std::string> LoadLiveDropCatalog(CAsyncSQL& db,std::shared_ptr<const ItemCatalog> base)
 {
     auto loaded=sql::ReadLiveMobDrops(db,std::move(base));
     if(!loaded)return std::unexpected("Cannot load live drops: "+loaded.error());
-    if(*loaded)g_drops.store(std::make_shared<const sql::LiveMobDrops>(std::move(**loaded)));
+    if(*loaded)std::atomic_store(&g_drops,std::make_shared<const sql::LiveMobDrops>(std::move(**loaded)));
     return {};
 }
 void ConfigureDropReloadControl(const std::string& instance)
@@ -148,7 +152,7 @@ void TickLiveDropReload()
     nextDropPoll=now+std::chrono::seconds(1);
     try{WriteDropStatus();}catch(const std::exception& e){LOG_ERROR("Drop reload status: {}",e.what());}
     if(dropReadPending)return;
-    const auto state=g_drops.load();const auto base=CurrentCatalog();if(!base)return;
+    const auto state=std::atomic_load(&g_drops);const auto base=CurrentCatalog();if(!base)return;
     dropReadPending=ItemStore::Instance().Submit([base,known=state && state->supported?std::optional(state->release):std::nullopt](CAsyncSQL& db,const ItemCatalog&)->ItemStore::Completion{
         auto loaded=sql::ReadLiveMobDrops(db,base,known);
         return [loaded=std::move(loaded)]()mutable{
@@ -156,8 +160,8 @@ void TickLiveDropReload()
             if(!loaded){if(dropError!=loaded.error())LOG_ERROR("Drop reload retained previous release: {}",loaded.error());dropError=loaded.error();}
             else{
                 dropError.clear();
-                if(*loaded){auto next=std::make_shared<const sql::LiveMobDrops>(std::move(**loaded));const auto old=g_drops.load();
-                    if(!old || old->release!=next->release || old->hash!=next->hash || old->supported!=next->supported){g_drops.store(next);LOG_INFO("Live drops activated release={} hash={}",next->release,next->hash);}}
+                if(*loaded){auto next=std::make_shared<const sql::LiveMobDrops>(std::move(**loaded));const auto old=std::atomic_load(&g_drops);
+                    if(!old || old->release!=next->release || old->hash!=next->hash || old->supported!=next->supported){std::atomic_store(&g_drops,next);LOG_INFO("Live drops activated release={} hash={}",next->release,next->hash);}}
             }
             try{WriteDropStatus();}catch(const std::exception& e){LOG_ERROR("Drop reload status: {}",e.what());}
         };
@@ -166,6 +170,6 @@ void TickLiveDropReload()
 
 bool TypedDropsEnabled() noexcept
 {
-	return g_catalog.load() != nullptr;
+	return std::atomic_load(&g_catalog) != nullptr;
 }
 } // namespace auriga::item::runtime

@@ -42,6 +42,7 @@ ACMD(do_daily_reward_reload);
 ACMD(do_warp);
 ACMD(do_goto);
 ACMD(do_item);
+ACMD(do_gm_items);
 ACMD(do_benchmark);
 ACMD(do_mob);
 ACMD(do_woodcut);
@@ -383,6 +384,7 @@ struct command_info cmd_info[] =
 	{ "geteventflag",	do_get_event_flag,	0,			POS_DEAD,	GM_IMPLEMENTOR	},
 
 	{ "item",		do_item,		0,			POS_DEAD,	GM_HIGH_WIZARD		},
+    { "gm_items", do_gm_items, 0, POS_DEAD, GM_PLAYER }, // Handler checks the real GM level, including test servers.
 
 	{ "mob",		do_mob,			0,			POS_DEAD,	GM_HIGH_WIZARD	},
 	{ "woodcut", do_woodcut, 0, POS_STANDING, GM_PLAYER },

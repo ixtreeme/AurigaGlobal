@@ -58,7 +58,8 @@ class Actor final
     friend class Pause;
     friend std::optional<Permit> Enter(std::span<Actor *const>, Operation);
     friend std::optional<Pause> TryPause(std::span<Actor *const>, Mask, player_session::Token);
-    std::atomic<std::shared_ptr<State>> state_;
+    // shared_ptr atomic operations also work with the system libc++ on FreeBSD 14.
+    std::shared_ptr<State> state_;
 };
 // A permit owns state, never an ECS pointer. All participating actors enter or
 // none do. Hold across callbacks and through the entire operation/publication.

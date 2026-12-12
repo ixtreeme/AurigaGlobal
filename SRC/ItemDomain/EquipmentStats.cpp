@@ -20,10 +20,10 @@ std::optional<std::int64_t> EquipmentStats::BonusMilli(BonusId id) const noexcep
 {
     const auto base=CanonicalBonusId(static_cast<unsigned>(id));
     const auto* definition=FindBonusDefinition(base);if(!definition)return {};
-    const auto factor=definition->unit==BonusUnit::Integer ? 1000LL : definition->unit==BonusUnit::BasisPoints ? 10LL : 1LL;
+    const std::int64_t factor=definition->unit==BonusUnit::Integer ? 1000 : definition->unit==BonusUnit::BasisPoints ? 10 : 1;
     const auto value=bonuses[base];
     if(value>INT64_MAX/factor || value<INT64_MIN/factor)return {};
-    auto total=value*factor;const auto precise=PreciseBonusId(base);
+    std::int64_t total=value*factor;const auto precise=PreciseBonusId(base);
     if(precise && !Add(total,bonuses[precise]))return {};
     return total;
 }

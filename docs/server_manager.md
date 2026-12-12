@@ -13,7 +13,7 @@ Naplóik a csomag `logs` mappájában, példányneves fájlokban jelennek meg
 A céhképek közös helye `data/guild`, a vezérlőfájloké `run/control`.
 A kezelő új core létrehozásakor nem hoz létre külön CH/core mappát.
 
-A kész csomagban: `manager/AurigaServerManager.exe`, vagy a gyökérben
+A szerver melletti `manager/AurigaServerManager.exe`, vagy a közös gyökérben
 található `Szerverkezelo.cmd`. A teljes `manager` mappát együtt kell tartani,
 az EXE mellett levő `_internal` tartalmazza a Qt6 és Python függőségeit.
 Külön Qt-/Python-telepítés nem kell az alkalmazás futtatásához.
@@ -24,58 +24,29 @@ ablakméretet a felhasználó Qt-beállításaiban tárolja; jelszavakat nem tes
 
 ## Tájékozódás az alkalmazásban
 
-### Ideiglenes mentés és jóváhagyás
+### Közvetlen mentés és végrehajtás
 
-Az **Ideiglenes mentés** tartós helyi tervezetet készít. Több tárgy, láda,
-mobdrop vagy fájl egymás után szerkeszthető; a következő megnyitás már a
-tervezet értékeit mutatja. Az éles szerveradatok eközben változatlanok.
-Ugyanannak az elemnek az újabb mentése a meglévő tervezetet frissíti,
-az összesítő pedig továbbra is az eredeti és a legutolsó értéket hasonlítja össze.
+A **Mentés** gomb az adott szerkesztést azonnal ellenőrzi és elmenti a
+kiválasztott szerveren. Nincs külön gyűjtőoldal vagy második jóváhagyási
+lépés. Az SSH-profilok mentése, a próbapadműveletek, a biztonsági mentések,
+a questaktiválás és a távoli build/feltöltés/telepítés is közvetlenül az
+adott oldalon indítható.
 
-A külön **Függő módosítások** oldalon név szerint kereshetsz, kijelölheted a
-tervezeteket, folytathatod a szerkesztést vagy visszavonhatod a helyi változatot.
-Az **Összes átnézése és feltöltése…** egy közös összesítőt nyit az aktuális
-szerver összes tervezetéről. A **Kijelöltek átnézése…** a kijelölt részhalmazt
-nyitja meg. A keresés által elrejtett elemek is az „Összes” csomagjához tartoznak.
-A **Minden szerver** szűrővel más célgépek tervezetei is megtekinthetők;
-feltöltéshez a felső választóban az eredeti szervert kell kiválasztani.
+A tárgydefiníciókat leállított helyi játékszervernél lehet adatbázisba
+menteni. Előbb mentsd az új tárgytípust, utána add hozzá a jutalmakhoz.
+A ládatartalom és a mobdrop mentése futás közben is alkalmazható, a
+core-ok visszaigazolása az eredménynél jelenik meg. A hotreloadot támogató
+questforrások futó szervernél is menthetők; a többi fájlhoz leállítás kell.
 
-Az összesítő az érintett elemet, a módosított mezőt és a korábbi/új értéket
-mutatja, kereshető és külön teljes szöveges részlettel rendelkezik.
+A natív validálás, verzió- és célgépellenőrzés, fájlütközés-felismerés,
+tranzakciók és a műveletekhez tartozó védőmentések megmaradtak. A közvetlen
+művelet saját, ellenőrzőösszeggel védett pillanatképből fut; az eredményét
+naplózza. Sikertelen vagy megszakadt műveletet nem ismétel meg automatikusan.
 
-Csak a **Jóváhagyás és feltöltés** indítja el a mentést és az ahhoz tartozó
-élő frissítést. A **Vissza a szerkesztéshez**, az ablak bezárása és az
-alapértelmezett Enter visszalép; ilyenkor a szerveradatok változatlanok,
-a tervezetek a függő listában maradnak, az app bezárása után is.
-A jóváhagyott pillanatkép tartalmát és
-célgépét az app feltöltés előtt újra ellenőrzi. A meglévő natív validálás,
-verzióellenőrzés és biztonsági mentés ezután is érvényes.
-
-A tárgyak, ládák és mobdropok egy adatbázis-tranzakcióban kerülnek mentésre,
-így új tárgy és az arra hivatkozó jutalom is közös csomagba tehető. Kizárólag
-jutalmak esetén egyetlen új élő verzió készül. A fájl- és üzemeltetési műveletek
-igazolt eredménnyel, egymás után futnak. Hiba után az app megmutatja a már
-feltöltött tételek számát, és a hátralévőknél megáll. Bizonytalan helyi fájl-
-és katalógusfeltöltéshez a **Feltöltési eredmény ellenőrzése** művelet használható;
-gazdasági műveletet az app nem ismétel meg automatikusan.
-
-Ez vonatkozik a tárgyakra, ládatartalomra, mobdropokra, tömeges hozzáadásra,
-eltávolításra és esély/darabszám módosításra, konfigurációra, adat- és
-questfájlokra, próbapadműveletekre, SSH-profilokra, mentési beállításokra,
-visszaállításra, archívumimportálásra és a távoli írási műveletekre is.
-Fordításnál vagy sorsolásos próbapadműveletnél az összesítő a végrehajtandó
-művelet paramétereit mutatja; az eredmény a végrehajtás során keletkezik.
-
-A helyi pillanatképek a
-`%LOCALAPPDATA%/AurigaServerManager/temporary-changes/pending` mappába kerülnek.
-Az adatfájlok teljes tartalmát is megőrzik, ezért ezt a saját mentéseidhez
-hasonlóan kezeld. Az SSH-jelszavak továbbra sem kerülnek ezekbe a fájlokba;
-az összesítő a titkos mezők értékét eltakarja. Sikertelen vagy megszakadt
-feltöltést az app nem ismétel meg automatikusan.
-A korábbi kezelőverzió ideiglenes mentései a **Korábbi ideiglenes mentések…**
-ablakban megtekinthetők és kifejezetten átvehetők az új függő listába.
-
-[A gyűjtőoldal előnézete](reports/ui/2026-11-17_pending_changes.png).
+A régi, még fel nem töltött tervezetek fájljai változatlanul megmaradnak a
+`%LOCALAPPDATA%/AurigaServerManager/temporary-changes/pending` mappában.
+Az új kezelő nem tölti be őket a szerkesztőkbe, és nem alkalmazza őket
+induláskor. A mentési ütközés ellenőrzése mindig a tényleges szerveradatból indul.
 
 ### Külön Dropok oldal
 
@@ -93,8 +64,7 @@ hogy kivedd őket. Ctrl/Shift kijelöléssel több tárgy vagy sor mozgatható e
 Dupla kattintással és a **Kijelöltek hozzáadása →** gombbal is hozzáadhatsz.
 Az eredeti darabszám, esély, fejlesztési szint és bónuszolási beállítás a
 többi sorban megmarad. A láda összes jutalmának kivétele üres, jutalom nélküli
-ládát eredményez. A mentés a Függő módosítások közé kerül, a feltöltéshez
-továbbra is közös jóváhagyás szükséges.
+ládát eredményez. A Mentés ellenőrzés után közvetlenül alkalmazza a változást.
 
 A katalógus és a választók a kliens eredeti ikonjait használják. Az ikoncsomag
 a kezelő része, Unity-telepítés nélkül is működik. A látható ikonok igény szerint
@@ -159,7 +129,7 @@ Az **Áttekintés → Szervervezérlés → CH-k és core-ok…**, illetve a
 
 A **Módosítások átvétele** visszaviszi a tervezetet a meglévő konfigurációs
 szerkesztőbe, a többi nem mentett mezővel együtt. A véglegesítéshez kattints az
-**Ideiglenes mentés** gombra, majd a **Függő módosítások** oldalon hagyd jóvá a feltöltést. A natív ellenőrzés ellenőrzi többek között
+**Mentés** gombra. A módosítás ellenőrzés után közvetlenül az adatbázisba kerül. A natív ellenőrzés ellenőrzi többek között
 a portütközéseket és az azonosítókat, majd biztonsági másolat készül.
 Futó játék mellett tervezni lehet, menteni leállítás után lehet. Ha kizárólag
 a `game_servers` tartalma változik, a helyi MariaDB-t nem szükséges leállítani;
@@ -896,7 +866,7 @@ A **Kapcsolatok és eszközök → Feltöltés** fülön:
    látszanak. A változatlan fájlokat nem listázza és nem tölti fel; önmagában
    az eltérő dátum sem jelent módosítást. Az összesítő jelzi a kihagyott fájlok
    számát. Az ellenőrzés a célon nem hoz létre fájlt vagy mappát.
-   Az eredeti fájl későbbi szerkesztése nem változtatja meg a jóváhagyott bájtokat.
+   Az eredeti fájl későbbi szerkesztése nem változtatja meg a feltöltési pillanatkép bájtjait.
 4. Meglévő fájlok cseréjéhez jelöld be a **Meglévő fájlok felülírása** kapcsolót,
    majd kattints a **Feltöltés indítása** gombra. Az összehasonlítás nem a Git
    állapotát, hanem a helyi és távoli fájlok tényleges tartalmát vizsgálja.
@@ -927,7 +897,7 @@ aktuális változatot nem írja felül és nem törli. Felülírásnál a régi 
 egymáshoz az útvonalakat és a számozott mentéseket. Ezután fájlonként atomikus
 csere történik. Kezelt telepítési hiba esetén a már elvégzett cseréket visszaállítja.
 
-A kiválasztáson és a jóváhagyott törlési listán kívüli fájlokat megtartja.
+A kiválasztáson és a kifejezetten kiválasztott törlési listán kívüli fájlokat megtartja.
 A hiányzó üres mappákat is létrehozza, a kiürült távoli mappákat megtartja. Linkelt
 célútvonalakat és kiválasztott symlink/junction forrásokat elutasít.
 Meglévő fájl Unix-jogai megmaradnak; az új fájlok `0644` jogosultságot kapnak.
@@ -1199,7 +1169,11 @@ Már telepített kezelő frissítésekor előbb zárd be a régi ablakot, majd a
 `install_manager.py` parancshoz add meg a `--update` kapcsolót. Ez csak a
 manifest szerint saját GUI-fájlokat frissíti; a `server.json` és a játékadatok
 felhasználói módosításai megmaradnak. A lecserélt GUI-fájlok a
-`run/manager-updates` mappába kerülnek. A futó alkalmazást a frissítő nem állítja le.
+a rendszer ideiglenes könyvtárának `auriga-manager-updates` mappájába kerülnek;
+ez `--backup-dir` kapcsolóval módosítható. A futó alkalmazást a frissítő nem állítja le.
+Az [új telepítési elrendezésben](deployment_layout.md) a kezelő, a dokumentáció és
+a szerver külön fájljegyzéket használ. A kezelő frissítése nem teszi vissza a
+grafikus alkalmazást a szervercsomagba.
 
 ## Tárgymásolás és mentésvédelem — 2026-10-28
 
