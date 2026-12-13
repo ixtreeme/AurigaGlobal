@@ -9,6 +9,7 @@
 namespace auriga::item::persistence { struct LoadedItemOwner; }
 
 void SendTypedInventory(entt::entity character);
+void SendTypedInventoryAfterBeltMove(entt::entity character);
 // A ground item can be picked up while its former owner is on another core.
 void NotifyRemoteTypedItemOwner(const auriga::item::persistence::LoadedItemOwner&);
 void RefreshRemoteTypedItemOwner(std::uint32_t pid, std::uint64_t session, std::uint64_t revision);

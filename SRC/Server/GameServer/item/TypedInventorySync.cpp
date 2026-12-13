@@ -136,7 +136,9 @@ ACMD(do_typed_belt_inventory)
     SendTypedInventory(character);
 }
 
-void SendTypedInventory(entt::entity character)
+namespace {
+struct LastInventoryDetails { std::vector<std::byte> bytes; };
+void SendTypedInventoryImpl(entt::entity character, bool omitIdenticalDetails)
 {
 	UpdateTypedCostumes(character);
 	const auto companion = RefreshTypedCompanion(character);
@@ -196,7 +198,12 @@ void SendTypedInventory(entt::entity character)
 		LOG_ERROR("TypedItems: pid {} inventory not encodable (error {})", ecs::PlayerRuntime::GetPlayerID(character), static_cast<int>(bytes.error()));
 		return;
 	}
-	desc->LargePacket(details->data(), static_cast<int>(details->size()));
+    const auto* previous=g_registry.try_get<LastInventoryDetails>(character);
+    if(!omitIdenticalDetails || !previous || previous->bytes!=*details)
+    {
+        desc->LargePacket(details->data(), static_cast<int>(details->size()));
+        g_registry.emplace_or_replace<LastInventoryDetails>(character,LastInventoryDetails{std::move(*details)});
+    }
 	const int size = static_cast<int>(bytes->size());
 	if (size > 16 * 1024)
 		desc->LargePacket(bytes->data(), size);
@@ -209,3 +216,6 @@ void SendTypedInventory(entt::entity character)
     SendTypedCostumeAppearance(character,character);
     RefreshTypedStoneExchange(character);
 }
+}
+void SendTypedInventory(entt::entity character) { SendTypedInventoryImpl(character,false); }
+void SendTypedInventoryAfterBeltMove(entt::entity character) { SendTypedInventoryImpl(character,true); }

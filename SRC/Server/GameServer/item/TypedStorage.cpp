@@ -78,8 +78,20 @@ void ReplyForRequest(entt::entity e,const Request& request,Status status)
     reply->nonce=request.nonce;
     Reply(e,reply,status);
 }
-std::expected<Bundle,E> Load(CAsyncSQL& db,const item::ItemCatalog& c,item::StorageActor facts,Request r,std::uint64_t session,std::string_view accountLogin){
+std::expected<Bundle,E> Load(CAsyncSQL& db,const item::ItemCatalog& c,item::StorageActor facts,Request r,std::uint64_t session,std::string_view accountLogin,std::optional<sql::LoadedItemOwner> directActor){
     Bundle b;b.facts=facts;b.choice={static_cast<item::StorageRoute>(r.route),static_cast<item::StorageCommand>(r.command),r.subject,r.units,r.cell,0};const item::ItemOwner actor{item::ItemOwnerKind::Character,facts.pid},account{item::ItemOwnerKind::Account,facts.account};
+    if(directActor)
+    {
+        // The live actor is already owned by this session. Read the shared account once;
+        // the transactional owner fences arbitrate concurrent changes on either side.
+        if(!facts.admitted || directActor->fence.owner!=actor || directActor->fence.sessionGeneration!=session)
+            return std::unexpected(E::RequirementNotMet);
+        auto accountState=sql::LoadCurrentItemOwner(db,c,account);
+        if(!accountState)return std::unexpected(accountState.error());
+        b.actor=std::move(*directActor);
+        b.account=std::move(*accountState);
+        return b;
+    }
     if(r.route==unsigned(item::StorageRoute::Mail) && r.command==unsigned(item::StorageCommand::Send)){const auto end=std::find(std::begin(r.recipient),std::end(r.recipient),'\0');if(end==std::end(r.recipient) || end==std::begin(r.recipient))return std::unexpected(E::InvalidOwner);std::unique_ptr<SQLMsg> m(db.DirectQueryPrepared("SELECT id FROM player.player WHERE name=? LIMIT 2",{SqlParam::Text(std::string(std::begin(r.recipient),end))}));if(!m || m->uiSQLErrno || !m->Get() || m->Get()->uiNumRows!=1)return std::unexpected(E::InvalidOwner);auto row=m->Get()->FetchRow();if(!row || !row[0])return std::unexpected(E::InvalidOwner);const auto text=std::string_view(row[0]);const auto parsed=std::from_chars(text.data(),text.data()+text.size(),b.choice.recipient);if(parsed.ec!=std::errc{} || parsed.ptr!=text.data()+text.size() || b.choice.recipient==facts.pid)return std::unexpected(E::InvalidOwner);}
     std::optional<item::ItemOwner> remote;if(r.route==unsigned(item::StorageRoute::Guild)){if(!facts.guildMember || !facts.guild)return std::unexpected(E::RequirementNotMet);remote=item::ItemOwner{item::ItemOwnerKind::Guild,facts.guild};}else if(b.choice.recipient)remote=item::ItemOwner{item::ItemOwnerKind::Character,b.choice.recipient};
     for(const auto owner:{actor,account})if(const auto ok=sql::EnsureRuntimeStorageOwner(db,c,owner);!ok)return std::unexpected(ok.error());if(remote)if(const auto ok=sql::EnsureRuntimeStorageOwner(db,c,*remote);!ok)return std::unexpected(ok.error());
@@ -91,7 +103,9 @@ std::expected<item::StoragePlan,E> Plan(const item::ItemCatalog& c,const TypedSt
 bool Fresh(const Bundle& old,const Bundle& now,const item::ItemCommit& quote){const auto check=[&](const auto& a,const auto& b){return a.fence==b.fence || (a.fence.owner.kind==item::ItemOwnerKind::Character && OnlyTypedAccessoryClockChanges(a.fence,b.fence));};if(!check(old.actor,now.actor) || old.account.fence!=now.account.fence || old.remote.has_value()!=now.remote.has_value() || (old.remote && !check(*old.remote,*now.remote)))return false;for(const auto& ch:quote.items)if(ch.before){const auto& owner=ch.before->owner==now.actor.fence.owner?now.actor:ch.before->owner==now.account.fence.owner?now.account:*now.remote;const auto i=std::ranges::find(owner.items,ch.before->id,&item::PersistentItem::id);if(i==owner.items.end() || *i!=*ch.before)return false;}return true;}
 void Fetch(entt::entity e,const std::shared_ptr<TypedStorageSession>& s,bool confirm){
     auto permit=ecs::resource_admission::Enter({e},auriga::resource_admission::Operation::ItemUse);if(!permit || !permit->Current()){s->status=Denied;Reply(e,s,Denied);return;}auto held=std::make_shared<auriga::resource_admission::Permit>(std::move(*permit));const auto pid=ecs::PlayerRuntime::GetPlayerID(e);const auto token=g_registry.get<ecs::TypedItemLogin>(e).token;const auto generation=g_registry.get<ecs::TypedItems>(e).state.fence.sessionGeneration;const auto facts=Facts(e,s->request);const auto request=s->request;const std::string accountLogin=ecs::PlayerRuntime::GetDesc(e)->GetAccountTable().login;s->pending=true;g_registry.emplace_or_replace<ecs::TypedItemBusy>(e);
-    if(!store::ItemStore::Instance().Submit([pid,token,generation,facts,request,s,confirm,held,accountLogin](CAsyncSQL& db,const item::ItemCatalog& c)->store::ItemStore::Completion{auto loaded=Load(db,c,facts,request,generation,accountLogin);return [pid,token,s,confirm,held,loaded=std::move(loaded)]()mutable{
+    auto directActor=request.action==DirectCollectionMove
+        ? std::optional{g_registry.get<ecs::TypedItems>(e).state} : std::nullopt;
+    if(!store::ItemStore::Instance().Submit([pid,token,generation,facts,request,s,confirm,held,accountLogin,directActor=std::move(directActor)](CAsyncSQL& db,const item::ItemCatalog& c) mutable ->store::ItemStore::Completion{auto loaded=Load(db,c,facts,request,generation,accountLogin,std::move(directActor));return [pid,token,s,confirm,held,loaded=std::move(loaded)]()mutable{
         const auto e=Current(pid,token);if(e==entt::null || Session(e)!=s)return;const auto release=[&](){s->pending=false;g_registry.remove<ecs::TypedItemBusy>(e);};if(!loaded || !Admitted(e) || !held->Current()){release();s->status=loaded?Denied:Failed;if(!loaded)LOG_WARN("TypedStorage: route {} command {} load failed ({})",s->request.route,s->request.command,static_cast<unsigned>(loaded.error()));Reply(e,s,s->status);PumpTypedItemGrants(e);return;}const auto now=Facts(e,s->request);if(now.account!=loaded->facts.account || now.guild!=loaded->facts.guild){release();s->status=Denied;s->loaded.reset();Reply(e,s,Denied);return;}loaded->facts=now;g_registry.emplace_or_replace<ecs::TypedItems>(e,loaded->actor);
         const auto catalog=store::CurrentCatalog();const auto ids=store::PeekInstanceIds(item::MaxItemCommitItems);
         const bool direct=s->request.action==DirectCollectionMove;

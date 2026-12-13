@@ -262,7 +262,7 @@ bool QueueSkillPaletteReset(entt::entity character, std::function<void(bool)> do
 void RequestTypedItemMove(entt::entity character, std::uint64_t itemId, std::uint8_t storageKind, std::uint64_t storageId, std::uint32_t cell)
 {
     if(TypedGatheringActive(character)){Tell(character,"Gyűjtés közben a tárgyak nem helyezhetők át.");return;}
-	if (!g_registry.valid(character))
+	if (!g_registry.valid(character) || !PlayerItemActions::CanHandleItems(character))
 		return;
 	auto* typed = g_registry.try_get<ecs::TypedItems>(character);
 	const auto* login = g_registry.try_get<ecs::TypedItemLogin>(character);
@@ -314,11 +314,13 @@ void RequestTypedItemMove(entt::entity character, std::uint64_t itemId, std::uin
 		if (!items::BuildEquipmentStats(*catalog, state.fence.owner, equipped))
 		{ Tell(character, "Ez a felszerelés még nem támogatott vagy túl nagy statértéket tartalmaz."); SendTypedInventory(character); return; }
 	}
+	const bool beltMove = target.kind == items::ItemStorageKind::BeltInventory ||
+        current->placement->kind == items::ItemStorageKind::BeltInventory;
 	const uint32_t pid = ecs::PlayerRuntime::GetPlayerID(character);
 	const uint64_t token = login->token;
 	g_registry.emplace_or_replace<ecs::TypedItemBusy>(character);
 	const bool queued = items::runtime::RequestCommit(typed->state.fence.owner, typed->state.fence.sessionGeneration, std::move(*commit),
-		[pid, token](items::runtime::CommitOutcome outcome) {
+		[pid, token, beltMove](items::runtime::CommitOutcome outcome) {
 			const entt::entity entity = CHARACTER_MANAGER::instance().FindEntityByPID(pid);
 			const auto* current = entity != entt::null && g_registry.valid(entity) ? g_registry.try_get<ecs::TypedItemLogin>(entity) : nullptr;
 			if (!current || current->token != token)
@@ -333,7 +335,8 @@ void RequestTypedItemMove(entt::entity character, std::uint64_t itemId, std::uin
 				LOG_INFO("TypedItems: pid {} move refused by the store (error {})", pid, static_cast<int>(outcome.write.error()));
 				ecs::ChatSystem::Send(entity, CHAT_TYPE_INFO, "A tárgyművelet nem sikerült: %s.", ErrorText(outcome.write.error()));
 			}
-			SendTypedInventory(entity);
+			if (beltMove && outcome.write) SendTypedInventoryAfterBeltMove(entity);
+            else SendTypedInventory(entity);
 			PumpTypedItemGrants(entity); // drops that waited for this answer
 		});
 	if (!queued)
