@@ -15,7 +15,11 @@ std::expected<std::vector<std::byte>,TypedInventoryWireError> EncodeStorageSnaps
     if(collection && !s.layouts.empty())
         for(const auto& [key,entry]:c.Entries())
             if(CollectionAcceptsDefinition(entry,s.route))detailStates.push_back(ItemGrant{key,0,1});
-    const auto inventory=EncodeTypedInventory(c,std::span(&layout,1),{},projected);
+    // Collection errors without an authorized snapshot carry no layout. The
+    // generic warehouse fallback belongs only to the older storage routes.
+    const auto layouts=collection && s.layouts.empty() ? std::span<const ItemStorageLayout>{} :
+        std::span<const ItemStorageLayout>{&layout,1};
+    const auto inventory=EncodeTypedInventory(c,layouts,{},projected);
     // Recipe dependencies are unrelated to the collection's list of accepted seals.
     const auto details=EncodeTypedItemDetails(c,projected,false,detailStates,{},!collection);
     if(!inventory || !details)return std::unexpected(E::BadValue);

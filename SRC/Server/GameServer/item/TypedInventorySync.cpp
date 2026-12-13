@@ -1,5 +1,6 @@
 #include "stdafx.h"
 #include "TypedInventorySync.hpp"
+#include "TypedStorage.hpp"
 #include "TypedStoneExchange.hpp"
 #include "ItemCatalogRuntime.hpp"
 #include "ItemStore.hpp"
@@ -98,6 +99,7 @@ void RefreshRemoteTypedItemOwner(std::uint32_t pid, std::uint64_t session, std::
 
 void TickTypedItemRefreshes()
 {
+    TickDeferredTypedStorage();
 	std::vector<entt::entity> pending;
 	for (auto entity : g_registry.view<ecs::TypedItemRefresh>()) pending.push_back(entity);
 	for (auto entity : pending) PumpRemoteTypedItemRefresh(entity);
