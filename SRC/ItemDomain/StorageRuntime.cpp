@@ -69,17 +69,20 @@ std::expected<StoragePlan,E> Build(const ItemCatalog& c,std::array<std::uint8_t,
     out.result=Encode(d);return StoragePlan{std::move(out),d.amount,d.units};
 }
 }
-bool CanStoreInCollection(const ItemCatalog& catalog, const PersistentItem& item, StorageRoute route)
+bool CollectionAcceptsDefinition(const ItemCatalogEntry& entry, StorageRoute route)
 {
-    if (!IsCollectionRoute(route) || !Portable(item))
-        return false;
-    const auto* entry=catalog.Find(item.key);
-    const auto* companion=entry ? std::get_if<ItemCompanionRow>(&entry->category) : nullptr;
-    if (!companion || companion->clock!=CompanionClock::Permanent || entry->base.retired)
+    const auto* companion=std::get_if<ItemCompanionRow>(&entry.category);
+    if (!IsCollectionRoute(route) || !companion || companion->clock!=CompanionClock::Permanent || entry.base.retired)
         return false;
     return route==StorageRoute::MountCollection
         ? companion->kind==CompanionKind::Mount
         : companion->kind==CompanionKind::Pet;
+}
+
+bool CanStoreInCollection(const ItemCatalog& catalog, const PersistentItem& item, StorageRoute route)
+{
+    const auto* entry=catalog.Find(item.key);
+    return entry && Portable(item) && CollectionAcceptsDefinition(*entry, route);
 }
 
 std::optional<StorageAuthorization> StorageWriteAuthorization(const ItemCommit& r){const auto d=Read(r.result);if(!d || (r.outcomeCode!=StorageOutcome && r.outcomeCode!=AccountWalletOutcome))return {};return StorageAuthorization{d->actor,d->choice};}

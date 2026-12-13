@@ -31,6 +31,7 @@ struct StorageChoice {
 };
 bool CanMintAccountVoucher(const ItemCatalogEntry&) noexcept;
 bool CanStoreInCollection(const ItemCatalog&, const PersistentItem&, StorageRoute);
+bool CollectionAcceptsDefinition(const ItemCatalogEntry&, StorageRoute);
 struct StoragePlan {ItemCommit commit;std::uint64_t amount=0;std::uint32_t units=0;};
 // Every shared-owner write includes the authenticated character's session fence.
 // Shared account/guild generations are not claimed by individual character logins.
