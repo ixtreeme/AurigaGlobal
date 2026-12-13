@@ -37,6 +37,7 @@ namespace item=auriga::item;namespace store=item::runtime;namespace sql=item::pe
 struct Request {std::uint8_t header=201,action=0,route=1,command=0;std::uint64_t nonce=0,subject=0;std::uint32_t units=0,cell=UINT32_MAX,npc=0;char recipient[25]{};};
 #pragma pack(pop)
 static_assert(sizeof(Request)==57);
+constexpr std::uint8_t DirectCollectionMove=5;
 enum Status:std::uint8_t {Ready,Applied,Denied,Stale,Invalid,Pending,Closed,Failed};
 struct Bundle {sql::LoadedItemOwner actor,account;std::optional<sql::LoadedItemOwner> remote;item::StorageActor facts;item::StorageChoice choice;};
 struct TypedStorageSession {Request request;std::uint64_t nonce=0;std::array<std::uint8_t,16> operation{};std::optional<Bundle> loaded;std::optional<item::StoragePlan> quote;bool pending=false,attempted=false;Status status=Ready;};
@@ -60,7 +61,15 @@ void Reply(entt::entity e,const std::shared_ptr<TypedStorageSession>& s,Status s
         const auto storageId=item::AccountStorageId(route);
         for(const auto& l:owner->storages)if(l.storage.kind==kind && l.storage.id==storageId)view.layouts.push_back(l);for(const auto& i:owner->items)if(!i.destroyed && i.placement && i.placement->kind==kind && i.placement->storageId==storageId){if(route==item::StorageRoute::Wallet){const auto* row=std::get_if<item::ItemCurrencyTokenRow>(&c->Find(i.key)->category);if(!row || row->currency!=item::WalletCurrency::DragonCoin)continue;}view.items.push_back(i);}view.canDeposit=route==item::StorageRoute::Bank?view.actor.bankInRange:route==item::StorageRoute::Guild?view.actor.guildMember:route==item::StorageRoute::Mail || route==item::StorageRoute::Wallet || item::IsCollectionRoute(route);view.canWithdraw=route==item::StorageRoute::Bank?view.actor.bankInRange:route==item::StorageRoute::Guild?view.actor.guildLeader:true;
     }
-    const auto wire=item::EncodeStorageSnapshot(*c,view);SendTypedInventory(e);if(wire)d->LargePacket(wire->data(),static_cast<int>(wire->size()));
+    const bool direct=s->request.action==DirectCollectionMove;
+    const auto wire=item::EncodeStorageSnapshot(*c,view,!direct);
+    if(!direct || status!=Pending)SendTypedInventory(e);
+    if(wire)
+    {
+        if(s->request.action==1 && status==Ready && item::IsCollectionRoute(view.route))
+            ecs::ChatSystem::Send(e,CHAT_TYPE_COMMAND,"typed_collection_move 1");
+        d->LargePacket(wire->data(),static_cast<int>(wire->size()));
+    }
 }
 void ReplyForRequest(entt::entity e,const Request& request,Status status)
 {
@@ -85,7 +94,8 @@ void Fetch(entt::entity e,const std::shared_ptr<TypedStorageSession>& s,bool con
     if(!store::ItemStore::Instance().Submit([pid,token,generation,facts,request,s,confirm,held,accountLogin](CAsyncSQL& db,const item::ItemCatalog& c)->store::ItemStore::Completion{auto loaded=Load(db,c,facts,request,generation,accountLogin);return [pid,token,s,confirm,held,loaded=std::move(loaded)]()mutable{
         const auto e=Current(pid,token);if(e==entt::null || Session(e)!=s)return;const auto release=[&](){s->pending=false;g_registry.remove<ecs::TypedItemBusy>(e);};if(!loaded || !Admitted(e) || !held->Current()){release();s->status=loaded?Denied:Failed;if(!loaded)LOG_WARN("TypedStorage: route {} command {} load failed ({})",s->request.route,s->request.command,static_cast<unsigned>(loaded.error()));Reply(e,s,s->status);PumpTypedItemGrants(e);return;}const auto now=Facts(e,s->request);if(now.account!=loaded->facts.account || now.guild!=loaded->facts.guild){release();s->status=Denied;s->loaded.reset();Reply(e,s,Denied);return;}loaded->facts=now;g_registry.emplace_or_replace<ecs::TypedItems>(e,loaded->actor);
         const auto catalog=store::CurrentCatalog();const auto ids=store::PeekInstanceIds(item::MaxItemCommitItems);
-        if(!confirm){
+        const bool direct=s->request.action==DirectCollectionMove;
+        if(!confirm && !direct){
             if(item::IsCollectionRoute(static_cast<item::StorageRoute>(s->request.route)))
                 AccountCollectionSystem::Apply(e,loaded->account);
             s->loaded=std::move(*loaded);
@@ -96,7 +106,19 @@ void Fetch(entt::entity e,const std::shared_ptr<TypedStorageSession>& s,bool con
             }else s->status=Ready;
             release();Reply(e,s,s->status);PumpTypedItemGrants(e);return;
         }
-        if(!s->loaded || !s->quote || !Fresh(*s->loaded,*loaded,s->quote->commit)){s->loaded=std::move(*loaded);release();s->status=Stale;Reply(e,s,Stale);PumpTypedItemGrants(e);return;}auto plan=Plan(*catalog,*s,*loaded,ids);s->loaded=std::move(*loaded);if(!plan || plan->amount!=s->quote->amount || plan->units!=s->quote->units){release();s->status=Stale;Reply(e,s,Stale);PumpTypedItemGrants(e);return;}
+        if(confirm && (!s->loaded || !s->quote || !Fresh(*s->loaded,*loaded,s->quote->commit)))
+        {
+            s->loaded=std::move(*loaded);
+            release();s->status=Stale;Reply(e,s,Stale);PumpTypedItemGrants(e);return;
+        }
+        auto plan=Plan(*catalog,*s,*loaded,ids);
+        s->loaded=std::move(*loaded);
+        const bool valid=plan && (direct ? plan->commit.items.size()==1 :
+            plan->amount==s->quote->amount && plan->units==s->quote->units);
+        if(!valid)
+        {
+            release();s->status=direct?Invalid:Stale;Reply(e,s,s->status);PumpTypedItemGrants(e);return;
+        }
         std::vector<store::OwnerRead> reads;for(const auto& f:plan->commit.owners)reads.push_back({f.owner,f.owner.kind==item::ItemOwnerKind::Character && f.owner.id==pid?f.sessionGeneration:0});unsigned spent=0;for(const auto& ch:plan->commit.items)if(!ch.before)spent++;s->status=Pending;
         if(!store::RequestCommitMany(reads,std::move(plan->commit),[pid,token,s,held](store::MultiCommitOutcome result)mutable{const auto e=Current(pid,token);if(e==entt::null || Session(e)!=s)return;for(auto& state:result.states)if(state){if(state->fence.owner==s->loaded->actor.fence.owner){s->loaded->actor=*state;g_registry.emplace_or_replace<ecs::TypedItems>(e,*state);}else if(state->fence.owner==s->loaded->account.fence.owner)
             {
@@ -109,7 +131,15 @@ void Fetch(entt::entity e,const std::shared_ptr<TypedStorageSession>& s,bool con
     };})){s->pending=false;g_registry.remove<ecs::TypedItemBusy>(e);s->status=Failed;Reply(e,s,Failed);}
 }
 }
-bool HandleTypedStoragePacket(entt::entity e,const char* bytes){const auto r=*reinterpret_cast<const Request*>(bytes);if(!g_registry.valid(e))return true;if(r.route<1 || r.route>unsigned(item::StorageRoute::PetCollection) || r.action<1 || r.action>4 || !std::memchr(r.recipient,0,sizeof(r.recipient)))return true;auto s=Session(e);if(s && s->pending){Reply(e,s,Pending);return true;}if(r.action==3 && s && s->attempted && s->nonce==r.nonce && Same(s->request,r)){Reply(e,s,s->status);return true;}
+bool HandleTypedStoragePacket(entt::entity e,const char* bytes){const auto r=*reinterpret_cast<const Request*>(bytes);if(!g_registry.valid(e))return true;if(r.route<1 || r.route>unsigned(item::StorageRoute::PetCollection) || r.action<1 || r.action>DirectCollectionMove || !std::memchr(r.recipient,0,sizeof(r.recipient)))return true;
+    const bool direct=r.action==DirectCollectionMove;
+    if(direct && (!item::IsCollectionRoute(static_cast<item::StorageRoute>(r.route)) ||
+        r.command<1 || r.command>3 || !r.subject || r.units!=1 || r.cell==UINT32_MAX || r.nonce))
+    {
+        ReplyForRequest(e,r,Invalid);
+        return true;
+    }
+    auto s=Session(e);if(s && s->pending){Reply(e,s,Pending);return true;}if(r.action==3 && s && s->attempted && s->nonce==r.nonce && Same(s->request,r)){Reply(e,s,s->status);return true;}
     if(r.action==4){g_registry.remove<DeferredStorageRequest>(e);g_registry.remove<TypedStorageReference>(e);ReplyForRequest(e,r,Closed);return true;}
     if(const auto* deferred=g_registry.try_get<DeferredStorageRequest>(e)){ReplyForRequest(e,deferred->request,Pending);return true;}
     if(!Admitted(e)){ReplyForRequest(e,r,Denied);return true;}
@@ -123,7 +153,23 @@ bool HandleTypedStoragePacket(entt::entity e,const char* bytes){const auto r=*re
         else ReplyForRequest(e,r,Denied);
         return true;
     }
-    if(r.action==1 || r.action==2){if(r.nonce)return true;s=std::make_shared<TypedStorageSession>();s->request=r;if(r.action==2 && (!r.subject || r.command<1 || r.command>6 || RAND_bytes(reinterpret_cast<unsigned char*>(&s->nonce),8)!=1 || !s->nonce || RAND_bytes(s->operation.data(),16)!=1)){Reply(e,s,Invalid);return true;}g_registry.emplace_or_replace<TypedStorageReference>(e,s);Fetch(e,s,false);return true;}
+    if(r.action==1 || r.action==2 || direct)
+    {
+        if(r.nonce)return true;
+        s=std::make_shared<TypedStorageSession>();
+        s->request=r;
+        const bool preview=r.action==2;
+        if((preview && (!r.subject || r.command<1 || r.command>6 ||
+            RAND_bytes(reinterpret_cast<unsigned char*>(&s->nonce),8)!=1 || !s->nonce)) ||
+            ((preview || direct) && RAND_bytes(s->operation.data(),16)!=1))
+        {
+            Reply(e,s,Invalid);
+            return true;
+        }
+        g_registry.emplace_or_replace<TypedStorageReference>(e,s);
+        Fetch(e,s,false);
+        return true;
+    }
     if(!s || !s->quote || s->nonce!=r.nonce || !Same(s->request,r)){if(!s){s=std::make_shared<TypedStorageSession>();s->request=r;}Reply(e,s,Stale);return true;}s->attempted=true;Fetch(e,s,true);return true;
 }
 void TickDeferredTypedStorage()

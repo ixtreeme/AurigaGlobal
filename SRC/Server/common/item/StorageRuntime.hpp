@@ -50,5 +50,5 @@ struct StorageSnapshot {
     std::uint64_t coins=0,walletRevision=0;bool canDeposit=false,canWithdraw=false;
     std::string message;
 };
-std::expected<std::vector<std::byte>,TypedInventoryWireError> EncodeStorageSnapshot(const ItemCatalog&,const StorageSnapshot&);
+std::expected<std::vector<std::byte>,TypedInventoryWireError> EncodeStorageSnapshot(const ItemCatalog&,const StorageSnapshot&,bool includeCollectionCatalogue=true);
 }
