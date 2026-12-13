@@ -10,6 +10,7 @@
 #include "../ecs/components/status_components.hpp"
 #include "../ecs/components/quest_components.hpp"
 #include "../ecs/systems/CombatSystem.hpp"
+#include "../ecs/systems/ChatSystem.hpp"
 #include "../ecs/systems/PlayerItemActions.hpp"
 #include "../ecs/systems/PlayerRuntimeSystem.hpp"
 #include "../ecs/systems/PointSystem.hpp"
@@ -39,6 +40,7 @@ struct TypedContainerOpeningSession
     std::uint64_t token=0;items::ItemOwnerFence fence{};
     std::optional<items::PersistentItem> box,key;std::vector<std::uint64_t> keys;std::vector<std::uint16_t> won;
     std::chrono::steady_clock::time_point expires=std::chrono::steady_clock::now()+std::chrono::minutes(5);
+    std::optional<items::ContainerBatchResult> batch;
     bool pending=false,attempted=false;Status status=Status::Ready;
 };
 std::uint64_t Nonce(){std::uint64_t n=0;while(!n)if(RAND_bytes(reinterpret_cast<unsigned char*>(&n),sizeof(n))!=1)return 0;return n;}
@@ -97,10 +99,15 @@ void Reply(entt::entity e,Status status)
     const auto c=s && s->rewards?s->rewards:store::CurrentDropCatalog();if(!c)return;
     const auto packet=items::EncodeContainerOpening(*c,s ? s->token : 0,s && s->box ? &*s->box : nullptr,s && s->key ? &*s->key : nullptr,
         s ? s->fence.revision : 0,status,s ? std::span<const std::uint64_t>(s->keys) : std::span<const std::uint64_t>{},
-        s && status==Status::Opened ? std::span<const std::uint16_t>(s->won) : std::span<const std::uint16_t>{});
+        s && status==Status::Opened ? std::span<const std::uint16_t>(s->won) : std::span<const std::uint16_t>{},
+        s && status==Status::Opened ? s->batch : std::nullopt);
     if(status==Status::Opened || status==Status::Failed)SendTypedInventory(e);
     auto* desc=g_registry.valid(e) ? ecs::PlayerRuntime::GetDesc(e) : nullptr;
-    if(desc && desc->IsPhase(PHASE_GAME) && packet)desc->LargePacket(packet->data(),static_cast<int>(packet->size()));
+    if(desc && desc->IsPhase(PHASE_GAME) && packet)
+    {
+        if(status==Status::Ready)ecs::ChatSystem::Send(e,CHAT_TYPE_COMMAND,"typed_chest_batch 1");
+        desc->LargePacket(packet->data(),static_cast<int>(packet->size()));
+    }
 }
 void Close(entt::entity e)
 {if(!g_registry.valid(e))return;const auto* s=g_registry.try_get<TypedContainerOpeningSession>(e);if(s && s->pending){Reply(e,Status::Pending);return;}g_registry.remove<TypedContainerOpeningSession>(e);Reply(e,Status::Closed);}
@@ -149,8 +156,12 @@ bool HandleTypedContainerOpeningPacket(entt::entity e,const char* data)
         if(r.key && (!next.key || next.key->id.Value()!=r.key))next.status=Status::WrongKey;
         g_registry.emplace_or_replace<TypedContainerOpeningSession>(e,std::move(next));s=g_registry.try_get<TypedContainerOpeningSession>(e);if(s)Reply(e,s->status);return true;
     }
-    if(!s || s->token!=r.session || !s->box || s->box->id.Value()!=r.box || (s->key ? s->key->id.Value() : 0)!=r.key){Reply(e,Status::Stale);return true;}
-    if(r.action==3){Close(e);return true;}if(r.action!=2){Reply(e,Status::Invalid);return true;}
+    const bool batch=r.action==4;
+    if(!s || s->token!=r.session || !s->box || s->box->id.Value()!=r.box ||
+        (!batch && (s->key ? s->key->id.Value() : 0)!=r.key)){Reply(e,Status::Stale);return true;}
+    if(r.action==3){Close(e);return true;}
+    if((r.action!=2 && !batch) || (batch && (!r.key || r.key>items::ContainerBatchLimit)))
+    {Reply(e,Status::Invalid);return true;}
     if(s->attempted){Reply(e,s->status);return true;}
     s->attempted=true;
     s->expires=std::chrono::steady_clock::now()+std::chrono::minutes(5);
@@ -175,17 +186,26 @@ bool HandleTypedContainerOpeningPacket(entt::entity e,const char* data)
     if(plain && g_BoxUseTimeLimitValue && std::uint32_t(get_dword_time()-ecs::PlayerRuntime::GetBoxUseTime(e))<g_BoxUseTimeLimitValue){s->status=Status::Cooldown;Reply(e,s->status);return true;}
 #endif
     const auto operation=Operation();if(!operation){s->status=Status::Failed;Reply(e,s->status);return true;}
-    auto plan=items::MakeContainerOpeningCommit(*base,*operation,s->fence,typed->state.storages,typed->state.items,typed->state.wallets,
-        {s->box->id,s->key ? std::optional(s->key->id) : std::nullopt,Actor(e,*c,s->box->key),TypedItemEffectNow()},store::PeekInstanceIds(items::MaxItemCommitItems),
-        Draw,c.get());
-    if(!plan){s->status=Refusal(plan.error());Reply(e,s->status);return true;}
+    const items::ContainerOpeningRequest opening{s->box->id,s->key ? std::optional(s->key->id) : std::nullopt,
+        Actor(e,*c,s->box->key),TypedItemEffectNow()};
+    const auto ids=store::PeekInstanceIds(items::MaxItemCommitItems);
+    auto plan=[&]() -> std::expected<items::ContainerOpeningPlan,items::ContainerOpeningError> {
+        if(!batch)return items::MakeContainerOpeningCommit(*base,*operation,s->fence,typed->state.storages,
+            typed->state.items,typed->state.wallets,opening,ids,Draw,c.get());
+        auto result=items::MakeContainerBatchCommit(*base,*operation,s->fence,typed->state.storages,
+            typed->state.items,typed->state.wallets,opening,static_cast<std::uint32_t>(r.key),ids,Draw,c.get());
+        if(!result)return std::unexpected(result.error());
+        s->batch=items::ContainerBatchResult{result->opened,result->stop?Refusal(*result->stop):Status::Ready};
+        return std::move(result->plan);
+    }();
+    if(!plan){s->status=Refusal(plan.error());Reply(e,s,s->status);return true;}
     const auto fence=s->fence;const auto pid=ecs::PlayerRuntime::GetPlayerID(e);const auto token=login->token;const auto nonce=s->token;
     const bool gift=std::get<items::ItemContainerRow>(c->Find(s->box->key)->category).kind==items::ContainerKind::Use;
     auto held=std::make_shared<auriga::resource_admission::Permit>(std::move(*permit));if(!held->Current())return true;
     store::SpendInstanceIds(std::ranges::count_if(plan->commit.items,[](const auto& change){return !change.before;}));
     s->pending=true;s->status=Status::Pending;s->won=plan->won;g_registry.insert<ecs::TypedItemBusy>(&e,&e+1);
     if(Current(pid,token)!=e || !held->Current()){if(Current(pid,token)==e){g_registry.remove<ecs::TypedItemBusy>(e);if(auto* s=g_registry.try_get<TypedContainerOpeningSession>(e);s && s->token==nonce){s->pending=false;s->status=Status::Failed;Reply(e,s->status);}}return true;}
-    const auto complete=[pid,token,nonce,held,gift,world=plan->worldRewards,map=ecs::PlayerRuntime::GetMapIndex(e),x=ecs::PlayerRuntime::GetX(e),y=ecs::PlayerRuntime::GetY(e)](store::CommitOutcome outcome) {
+    const auto complete=[pid,token,nonce,held,gift,opened=s->batch?s->batch->opened:1u,world=plan->worldRewards,map=ecs::PlayerRuntime::GetMapIndex(e),x=ecs::PlayerRuntime::GetX(e),y=ecs::PlayerRuntime::GetY(e)](store::CommitOutcome outcome) {
         // The world result belongs to the completed opening, even if its owner
         // disconnected while SQL committed. Receipt replay never spawns again.
         items::DispatchContainerWorldRewards(world,outcome.write.has_value(),outcome.write && outcome.write->replay,[&](const auto& reward){ApplyWorldRewards(std::span(&reward,1),map,x,y);});
@@ -197,7 +217,7 @@ bool HandleTypedContainerOpeningPacket(entt::entity e,const char* data)
             ecs::PlayerRuntime::SetBoxUseTime(e,get_dword_time());
 #endif
 #ifdef ENABLE_RANKING
-            const auto points=ecs::PlayerRuntime::GetRankPoints(e,17);if(points<INT64_MAX)ecs::PlayerRuntime::SetRankPoints(e,17,points+1);
+            const auto points=ecs::PlayerRuntime::GetRankPoints(e,17);if(points<=INT64_MAX-opened)ecs::PlayerRuntime::SetRankPoints(e,17,points+opened);
 #endif
         }
         if(Current(pid,token)!=e)return;

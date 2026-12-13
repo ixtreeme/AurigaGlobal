@@ -133,16 +133,112 @@ std::expected<ContainerOpeningPlan,E> MakeContainerOpeningCommit(const ItemCatal
     const auto picked=PlanContainerOpen(rewards,*checked,draw);if(!picked)return std::unexpected(E::Invalid);
     return Build(c,operation,fence,layouts,inventory,wallets,request,ids,picked->rewards);
 }
+std::expected<ContainerBatchPlan,E> MakeContainerBatchCommit(const ItemCatalog& c,
+    std::array<std::uint8_t,16> operation,ItemOwnerFence fence,std::span<const ItemStorageLayout> layouts,
+    std::span<const PersistentItem> inventory,std::span<const ItemWallet> wallets,ContainerOpeningRequest request,
+    std::uint32_t count,std::span<const ItemInstanceId> ids,const LootDraw& draw,const ItemCatalog* rewardCatalog)
+{
+    if(!count || count>ContainerBatchLimit)return std::unexpected(E::Invalid);
+    const auto& rules=rewardCatalog?*rewardCatalog:c;
+    const auto checked=CheckContainerOpening(rules,request,fence.owner,inventory);
+    if(!checked)return std::unexpected(checked.error());
+    const auto& row=std::get<ItemContainerRow>(rules.Find(checked->container)->category);
+    const auto& profile=rules.FindLoot(*row.lootProfile)->Data();
+
+    // Bound planning work per game tick and bound the number of distinct writes
+    // before drawing. Every individual opening still admits all possible rewards.
+    count=std::min<std::uint32_t>(count, std::max<std::uint32_t>(1,4096u/std::max<std::size_t>(1,profile.entries.size())));
+    if(std::ranges::any_of(profile.entries,[](const auto& reward){return ContainerWorldSpawn(reward.kind);}))count=1;
+    count=std::min(count,checked->containerUnits);
+    if(request.key)count=std::min(count,checked->keyUnits);
+    std::size_t worst=0;
+    for(const auto& reward:profile.entries)
+        if(reward.kind==LootRewardKind::Item)
+        {
+            const auto units=static_cast<std::size_t>(std::min<std::uint64_t>(MaxItemCommitItems,reward.amount));
+            worst=profile.mode==LootPickMode::WeightedOne?std::max(worst,units):std::min(MaxItemCommitItems,worst+units);
+        }
+    worst=std::min(MaxItemCommitItems,worst+2);
+    std::vector<PersistentItem> working(inventory.begin(),inventory.end());
+    std::vector<ItemWallet> funds(wallets.begin(),wallets.end());
+    std::set<ItemInstanceId> touched;
+    std::size_t usedIds=0;
+    ContainerBatchPlan result;
+    auto& out=result.plan.commit;
+    std::array<std::uint32_t,MaxLootEntries+1> wins{};
+    for(;result.opened<count;++result.opened)
+    {
+        if(result.opened && (touched.size()+worst>MaxItemCommitItems || working.size()>=MaxLoadedOwnerItems))
+            break;
+        auto step=MakeContainerOpeningCommit(c,operation,fence,layouts,working,funds,request,ids.subspan(usedIds),draw,rewardCatalog);
+        if(!step)
+        {
+            if(!result.opened)return std::unexpected(step.error());
+            result.stop=step.error();
+            break;
+        }
+        for(const auto& change:step->commit.items)
+        {
+            touched.insert(change.after.id);
+            if(change.before)
+                *std::ranges::find(working,change.after.id,&PersistentItem::id)=change.after;
+            else
+            {
+                working.push_back(change.after);
+                ++usedIds;
+            }
+        }
+        for(const auto& change:step->commit.wallets)
+        {
+            auto& wallet=*std::ranges::find(funds,change.after.currency,&ItemWallet::currency);
+            wallet.balance=change.after.balance;
+        }
+        for(const auto& layout:step->commit.storages)
+            if(std::ranges::find(out.storages,layout)==out.storages.end())out.storages.push_back(layout);
+        for(auto entry:step->won)++wins[entry];
+        result.plan.gold+=step->gold;
+        result.plan.worldRewards.insert(result.plan.worldRewards.end(),step->worldRewards.begin(),step->worldRewards.end());
+    }
+    if(!result.opened)return std::unexpected(E::Invalid);
+    out.operationId=operation;
+    out.catalogRevision=c.Revision();out.catalogHash=c.ContentHash();
+    out.kind=ItemOperationKind::Service;out.owners={fence};out.outcomeCode=ContainerOpeningOutcome;
+    out.result={'B','O','X',2};
+    const auto put=[&](std::uint64_t value,unsigned n){for(unsigned i=0;i<n;++i)out.result.push_back(static_cast<std::uint8_t>(value>>(8*i)));};
+    put(request.box.Value(),8);put(request.key?request.key->Value():0,8);put(result.opened,4);
+    for(std::size_t entry=1;entry<wins.size();++entry)
+        if(wins[entry]) { result.plan.won.push_back(static_cast<std::uint16_t>(entry));put(entry,2);put(wins[entry],4); }
+    for(std::size_t i=0;i<inventory.size();++i)
+        if(touched.contains(inventory[i].id))
+        {
+            working[i].revision=inventory[i].revision+1;
+            out.items.push_back({inventory[i],working[i]});
+        }
+    for(std::size_t i=inventory.size();i<working.size();++i)
+    {
+        working[i].revision=1;
+        out.items.push_back({{},working[i]});
+    }
+    for(std::size_t i=0;i<wallets.size();++i)
+        if(wallets[i].balance!=funds[i].balance)
+        {
+            ++funds[i].revision;
+            out.wallets.push_back({wallets[i],funds[i]});
+        }
+    if(!ValidateItemCommit(c,out))return std::unexpected(E::Invalid);
+    return result;
+}
+
 std::expected<std::vector<std::byte>,TypedInventoryWireError> EncodeContainerOpening(const ItemCatalog& c,
     std::uint64_t session,const PersistentItem* box,const PersistentItem* key,std::uint64_t revision,ContainerOpeningStatus status,
-    std::span<const std::uint64_t> keys,std::span<const std::uint16_t> won)
+    std::span<const std::uint64_t> keys,std::span<const std::uint16_t> won,std::optional<ContainerBatchResult> batch)
 {
     const auto* entry=box ? c.Find(box->key) : nullptr;const auto* row=entry ? std::get_if<ItemContainerRow>(&entry->category) : nullptr;
     const auto* profile=row && row->lootProfile ? c.FindLoot(*row->lootProfile) : nullptr;
     if(static_cast<unsigned>(status)>15 || (box ? (!session || !revision || !row) : (session || key || revision || !keys.empty() || !won.empty() || status==ContainerOpeningStatus::Ready || status==ContainerOpeningStatus::Opened || status==ContainerOpeningStatus::Pending)) || keys.size()>MaxLoadedOwnerItems || won.size()>MaxLootEntries)return std::unexpected(TypedInventoryWireError::BadValue);
     std::vector<std::byte> out;const auto put=[&](std::uint64_t v,unsigned n){for(unsigned i=0;i<n;++i)out.push_back(std::byte((v>>(i*8))&255));};
     const auto putKey=[&](const PersistentItem* item){put(item ? static_cast<unsigned>(item->key.Category()) : 0,2);put(item ? item->key.LocalId() : 0,4);put(item ? item->refinementLevel : 0,2);};
-    put(233,1);put(0,4);put(2,1);put(static_cast<unsigned>(status),1);put(session,8);put(box ? box->id.Value() : 0,8);put(key ? key->id.Value() : 0,8);put(revision,8);putKey(box);putKey(key);
+    put(233,1);put(0,4);put(batch?3:2,1);put(static_cast<unsigned>(status),1);put(session,8);put(box ? box->id.Value() : 0,8);put(key ? key->id.Value() : 0,8);put(revision,8);if(batch){put(batch->opened,4);put(static_cast<unsigned>(batch->stop),1);}putKey(box);putKey(key);
     put(row ? static_cast<unsigned>(row->kind) : 0,1);put(row ? row->lockId : 0,2);put(profile ? static_cast<unsigned>(profile->Data().mode) : 0,1);
     put(keys.size(),2);for(auto id:keys)put(id,8);put(profile ? profile->Data().entries.size() : 0,2);
     std::vector<ItemGrant> extra;if(box)extra.push_back({box->key,box->refinementLevel,1});if(key)extra.push_back({key->key,key->refinementLevel,1});
