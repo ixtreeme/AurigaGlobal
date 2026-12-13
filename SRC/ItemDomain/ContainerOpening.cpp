@@ -131,7 +131,12 @@ std::expected<ContainerOpeningPlan,E> MakeContainerOpeningCommit(const ItemCatal
         }
     }
     const auto picked=PlanContainerOpen(rewards,*checked,draw);if(!picked)return std::unexpected(E::Invalid);
-    return Build(c,operation,fence,layouts,inventory,wallets,request,ids,picked->rewards);
+    auto plan=Build(c,operation,fence,layouts,inventory,wallets,request,ids,picked->rewards);
+    if(plan)
+        for(const auto& reward:picked->rewards)
+            if(reward.kind==LootRewardKind::Item && reward.item)
+                plan->received.push_back({*reward.item,reward.refinementLevel,static_cast<std::uint32_t>(reward.amount)});
+    return plan;
 }
 std::expected<ContainerBatchPlan,E> MakeContainerBatchCommit(const ItemCatalog& c,
     std::array<std::uint8_t,16> operation,ItemOwnerFence fence,std::span<const ItemStorageLayout> layouts,
@@ -196,6 +201,7 @@ std::expected<ContainerBatchPlan,E> MakeContainerBatchCommit(const ItemCatalog& 
         for(const auto& layout:step->commit.storages)
             if(std::ranges::find(out.storages,layout)==out.storages.end())out.storages.push_back(layout);
         for(auto entry:step->won)++wins[entry];
+        result.plan.received.insert(result.plan.received.end(),step->received.begin(),step->received.end());
         result.plan.gold+=step->gold;
         result.plan.worldRewards.insert(result.plan.worldRewards.end(),step->worldRewards.begin(),step->worldRewards.end());
     }

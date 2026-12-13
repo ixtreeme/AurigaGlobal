@@ -11,6 +11,11 @@
 #include "TypedSoulClock.hpp"
 #include "ItemCatalogRuntime.hpp"
 #include "../core/GameConfig.h"
+#include "../ecs/Registry.hpp"
+#include "../ecs/systems/ChatSystem.hpp"
+#include "../entity/char_manager.h"
+#include <item/TypedPickupReceipt.hpp>
+#include <item/ContainerOpening.hpp>
 
 #include <SQL/AsyncSQL.h>
 #include <StoragePersistenceSql.hpp>
@@ -26,6 +31,28 @@
 
 namespace auriga::item::runtime
 {
+void SendItemReceipts(entt::entity entity,std::span<const ItemGrant> grants)
+{
+    const auto catalog=CurrentCatalog();
+    if(!catalog || grants.empty())return;
+    std::map<std::pair<ItemKey,std::uint16_t>,std::uint64_t> quantities;
+    for(const auto& grant:grants)
+        quantities[{grant.key,grant.refinementLevel}]+=grant.count;
+    for(const auto& [item,count]:quantities)
+    {
+        const auto* definition=catalog->Find(item.first);
+        if(!definition || catalog->CurrencyMode(item.first)==CurrencyTokenMode::GroundGold)continue;
+        auto remaining=count;
+        while(remaining)
+        {
+            const auto units=static_cast<std::uint32_t>(std::min<std::uint64_t>(remaining,UINT32_MAX));
+            if(const auto text=TypedPickupReceipt({item.first,item.second,units},definition->base.nameKey))
+                ecs::ChatSystem::SendNew(entity,CHAT_TYPE_INFO_ITEM,102,"%s",text->c_str());
+            remaining-=units;
+        }
+    }
+}
+
 namespace { std::vector<persistence::CharacterBirthProfile> characterBirth; }
 std::expected<void,std::string> LoadNativeCharacterBirth(const std::string& file)
 {
@@ -372,6 +399,21 @@ struct PendingCommit
 	bool reconciling = false;
 };
 
+void SendReceivedItems(const ItemCommit& commit)
+{
+    // Chest contents come from the accepted draws, which preserve even rewards
+    // that are the same item as a consumed chest or key.
+    if(commit.outcomeCode==ContainerOpeningOutcome || commit.items.empty())return;
+    for (const auto& owner:commit.owners)
+    {
+        if(owner.owner.kind!=ItemOwnerKind::Character)continue;
+        const auto entity=CHARACTER_MANAGER::instance().FindEntityByPID(static_cast<std::uint32_t>(owner.owner.id));
+        const auto* current=g_registry.valid(entity)?g_registry.try_get<ecs::TypedItems>(entity):nullptr;
+        if(!current || current->state.fence.sessionGeneration!=owner.sessionGeneration)continue;
+        SendItemReceipts(entity,ReceivedItems(commit,owner.owner));
+    }
+}
+
 bool QueueCommit(std::shared_ptr<PendingCommit> pending, std::chrono::milliseconds delay = {})
 {
 	return ItemStore::Instance().Submit([pending](CAsyncSQL& sql, const ItemCatalog& catalog) -> ItemStore::Completion {
@@ -405,7 +447,11 @@ bool QueueCommit(std::shared_ptr<PendingCommit> pending, std::chrono::millisecon
                 return [pending] { QueueCommit(pending,std::chrono::seconds(1)); };
             outcome.states.push_back(std::move(state));
         }
-		return [pending, outcome = std::move(outcome)]() mutable { pending->done(std::move(outcome)); };
+        const bool notify=outcome.write && (!outcome.write->replay || pending->reconciling);
+        return [pending, notify, outcome = std::move(outcome)]() mutable {
+            pending->done(std::move(outcome));
+            if(notify)SendReceivedItems(pending->commit);
+        };
 	}, delay);
 }
 } // namespace

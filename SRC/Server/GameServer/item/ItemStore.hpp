@@ -7,6 +7,7 @@
 // when the typed catalog is loaded (items.catalog = "required").
 #include <ItemPersistenceSql.hpp>
 #include "ItemBackendState.hpp"
+#include <entt/entity/fwd.hpp>
 
 #include <chrono>
 #include <condition_variable>
@@ -127,6 +128,7 @@ struct MultiCommitOutcome
 	std::vector<std::expected<persistence::LoadedItemOwner, ItemPersistenceError>> states;
 };
 bool RequestCommitMany(std::vector<OwnerRead>, ItemCommit, std::function<void(MultiCommitOutcome)>);
+void SendItemReceipts(entt::entity, std::span<const ItemGrant>);
 } // namespace auriga::item::runtime
 
 namespace ecs

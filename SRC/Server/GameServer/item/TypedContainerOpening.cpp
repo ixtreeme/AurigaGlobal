@@ -215,7 +215,7 @@ bool HandleTypedContainerOpeningPacket(entt::entity e,const char* data)
     store::SpendInstanceIds(std::ranges::count_if(plan->commit.items,[](const auto& change){return !change.before;}));
     s->pending=true;s->status=Status::Pending;s->won=plan->won;g_registry.insert<ecs::TypedItemBusy>(&e,&e+1);
     if(Current(pid,token)!=e || !held->Current()){if(Current(pid,token)==e){g_registry.remove<ecs::TypedItemBusy>(e);if(auto* s=g_registry.try_get<TypedContainerOpeningSession>(e);s && s->token==nonce){s->pending=false;s->status=Status::Failed;Reply(e,s->status);}}return true;}
-    const auto complete=[pid,token,nonce,held,gift,opened=s->batch?s->batch->opened:1u,world=plan->worldRewards,map=ecs::PlayerRuntime::GetMapIndex(e),x=ecs::PlayerRuntime::GetX(e),y=ecs::PlayerRuntime::GetY(e)](store::CommitOutcome outcome) {
+    const auto complete=[pid,token,nonce,held,gift,opened=s->batch?s->batch->opened:1u,world=std::move(plan->worldRewards),received=std::move(plan->received),map=ecs::PlayerRuntime::GetMapIndex(e),x=ecs::PlayerRuntime::GetX(e),y=ecs::PlayerRuntime::GetY(e)](store::CommitOutcome outcome) {
         // The world result belongs to the completed opening, even if its owner
         // disconnected while SQL committed. Receipt replay never spawns again.
         items::DispatchContainerWorldRewards(world,outcome.write.has_value(),outcome.write && outcome.write->replay,[&](const auto& reward){ApplyWorldRewards(std::span(&reward,1),map,x,y);});
@@ -231,7 +231,9 @@ bool HandleTypedContainerOpeningPacket(entt::entity e,const char* data)
 #endif
         }
         if(Current(pid,token)!=e)return;
-        if(auto* s=g_registry.try_get<TypedContainerOpeningSession>(e);s && s->token==nonce){s->pending=false;s->status=outcome.write ? Status::Opened : Status::Failed;Reply(e,s->status);}else SendTypedInventory(e);PumpTypedItemGrants(e);
+        if(auto* s=g_registry.try_get<TypedContainerOpeningSession>(e);s && s->token==nonce){s->pending=false;s->status=outcome.write ? Status::Opened : Status::Failed;Reply(e,s->status);}else SendTypedInventory(e);
+        if(outcome.write && Current(pid,token)==e)store::SendItemReceipts(e,received);
+        PumpTypedItemGrants(e);
     };
     if(!store::RequestCommit(fence.owner,fence.sessionGeneration,std::move(plan->commit),complete))
     {g_registry.remove<ecs::TypedItemBusy>(e);if(auto* s=g_registry.try_get<TypedContainerOpeningSession>(e);s && s->token==nonce){s->pending=false;s->status=Status::Failed;Reply(e,s->status);}}

@@ -54,7 +54,6 @@
 #include <Core/Logging.hpp>
 #include <item/ItemCatalog.hpp>
 #include <item/TypedGround.hpp>
-#include <item/TypedPickupReceipt.hpp>
 
 #include <algorithm>
 #include <chrono>
@@ -241,17 +240,6 @@ bool PickupOwned(entt::entity character,ground::Handle handle);
 bool GroundAdmission(entt::entity character);
 }
 
-namespace {
-void SendTypedPickupReceipt(entt::entity receiver, const items::ItemGrant& grant)
-{
-    const auto catalog=items::runtime::CurrentCatalog();
-    if(!g_registry.valid(receiver)||!catalog)return;
-    const auto* entry=catalog->Find(grant.key);
-    if(!entry||catalog->CurrencyMode(grant.key)==items::CurrencyTokenMode::GroundGold)return;
-    if(const auto text=items::TypedPickupReceipt(grant,entry->base.nameKey))
-        ecs::ChatSystem::SendNew(receiver,CHAT_TYPE_INFO_ITEM,102,"%s",text->c_str());
-}
-}
 bool PickupTypedLoot(entt::entity character,std::uint32_t vid)
 {
     SetupGroundLoot();
@@ -272,8 +260,6 @@ bool PickupTypedLoot(entt::entity character,std::uint32_t vid)
     const auto decision=items::DecideGroundPickup(entry->loot,now,picker,claimantInParty);
     if(decision==items::GroundPickup::Refused) {Tell(character,"Ez a zsákmány még nem a tiéd.");return true;}
     const auto receiver=decision==items::GroundPickup::Claimant?claimant:character;
-    const auto* receiverLogin=g_registry.try_get<ecs::TypedItemLogin>(receiver);
-    const auto receiptToken=receiverLogin?receiverLogin->token:0;
     const auto receiptGrant=entry->loot.grant;const auto currency=entry->currency;
     const auto catalog=items::runtime::CurrentCatalog();
     const bool money=catalog&&catalog->CurrencyMode(receiptGrant.key)==items::CurrencyTokenMode::GroundGold;
@@ -281,13 +267,10 @@ bool PickupTypedLoot(entt::entity character,std::uint32_t vid)
     if(!ground::Placed(handle))return true;
     // Mark pending before entering a leaf that is permitted to complete inline.
     const auto operation=ground::Begin(handle);if(!operation)return true;
-    const auto done=[handle,operation=*operation,receiver,receiptToken,receiptGrant](bool written) {
+    const auto done=[handle,operation=*operation](bool written) {
         if(!ground::OperationCurrent(handle,operation))return;
-        if(written) {
-            const auto* login=g_registry.valid(receiver)?g_registry.try_get<ecs::TypedItemLogin>(receiver):nullptr;
-            if(login&&login->token==receiptToken)SendTypedPickupReceipt(receiver,receiptGrant);
-            if(ground::OperationCurrent(handle,operation))ground::Retire(handle);
-        } else ground::Complete(handle,operation);
+        if(written)ground::Retire(handle);
+        else ground::Complete(handle,operation);
     };
     std::expected<void,TypedGrantRefusal> sent;
     try {
@@ -446,7 +429,7 @@ void TransferOwned(ground::Handle handle,entt::entity picker)
     const auto* receiving=picker!=entt::null?g_registry.try_get<ecs::TypedItems>(picker):nullptr;
     if(receiver&&!receiving)return;
     const auto session=receiving?receiving->state.fence.sessionGeneration:0;
-    const auto source=entry->sourcePid;const auto grant=entry->loot.grant;const auto vid=entry->vid;
+    const auto source=entry->sourcePid;const auto vid=entry->vid;
     const auto id=items::ItemInstanceId::Create(entry->ownedId);const auto run=runtime::ItemStore::Instance().GroundRun();
     if(!id||!run)return;
     const auto operation=ground::Begin(handle);if(!operation)return;
@@ -457,7 +440,7 @@ void TransferOwned(ground::Handle handle,entt::entity picker)
     const auto planDelivered=std::make_shared<bool>(false),finished=std::make_shared<bool>(false);
     bool queued{};
     try {
-    queued=runtime::ItemStore::Instance().Submit([handle,operation=*operation,vid,source,receiver,session,grant,id=*id,run=*run,op=GroundOperation(),locks,planDelivered,finished](CAsyncSQL& sql,const items::ItemCatalog& catalog)->runtime::ItemStore::Completion {
+    queued=runtime::ItemStore::Instance().Submit([handle,operation=*operation,vid,source,receiver,session,id=*id,run=*run,op=GroundOperation(),locks,planDelivered,finished](CAsyncSQL& sql,const items::ItemCatalog& catalog)->runtime::ItemStore::Completion {
         try {
         auto owner=persistence::LoadCurrentItemOwner(sql,catalog,{items::ItemOwnerKind::Character,source});
         std::expected<items::ItemCommit,items::ItemPersistenceError> commit=std::unexpected(items::ItemPersistenceError::SqlFailure);
@@ -479,7 +462,7 @@ void TransferOwned(ground::Handle handle,entt::entity picker)
             }
         }
         if(commit) {commit->ground=run;commit->ground->instance=id.Value();commit->ground->create=false;}
-        return [handle,operation,vid,receiver,grant,locks,planDelivered,finished,reads=std::move(reads),commit=std::move(commit)]() mutable {
+        return [handle,operation,vid,receiver,locks,planDelivered,finished,reads=std::move(reads),commit=std::move(commit)]() mutable {
             if(std::exchange(*planDelivered,true))return;
             auto failure=[&] {if(std::exchange(*finished,true))return;GroundFailure(handle,operation,locks);};
             try {
@@ -489,18 +472,13 @@ void TransferOwned(ground::Handle handle,entt::entity picker)
                 else LOG_ERROR("OwnedGround: vid {} planning refused (error {})",vid,static_cast<int>(commit.error()));
                 failure();return;
             }
-            if(!runtime::RequestCommitMany(std::move(reads),std::move(*commit),[handle,operation,vid,locks,receiver,grant,finished](runtime::MultiCommitOutcome outcome) mutable {
+            if(!runtime::RequestCommitMany(std::move(reads),std::move(*commit),[handle,operation,vid,locks,finished](runtime::MultiCommitOutcome outcome) mutable {
                 if(std::exchange(*finished,true))return;
                 std::exception_ptr output;
                 try {FinishOwners(std::move(outcome.states),locks);}catch(...) {output=std::current_exception();}
                 if(ground::OperationCurrent(handle,operation)) {
                     if(outcome.write) {
-                        try {
-                            const auto target=Online(receiver);const auto fence=std::ranges::find(locks,receiver,&Lock::first);
-                            const auto* login=target!=entt::null?g_registry.try_get<ecs::TypedItemLogin>(target):nullptr;
-                            if(login&&fence!=locks.end()&&login->token==fence->second)SendTypedPickupReceipt(target,grant);
-                        } catch(...) {if(!output)output=std::current_exception();}
-                        if(ground::OperationCurrent(handle,operation))ground::Retire(handle);
+                        ground::Retire(handle);
                     } else {
                         ground::Complete(handle,operation);
                         LOG_ERROR("OwnedGround: vid {} write refused (error {})",vid,static_cast<int>(outcome.write.error()));

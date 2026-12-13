@@ -10,7 +10,7 @@ struct ContainerActor { std::uint16_t level=0; std::uint8_t characterClass=0,sex
 struct ContainerOpeningRequest { ItemInstanceId box; std::optional<ItemInstanceId> key; ContainerActor actor; std::uint64_t nowUtcMs=0; };
 struct ContainerWorldReward {LootRewardKind kind{};std::uint32_t definition=0;bool operator==(const ContainerWorldReward&)const=default;};
 constexpr bool ContainerWorldSpawn(LootRewardKind kind) noexcept {return kind==LootRewardKind::SpawnMonster || kind==LootRewardKind::SpawnMonsterGroup;}
-struct ContainerOpeningPlan { ItemCommit commit; std::vector<std::uint16_t> won; std::uint64_t gold=0; std::vector<ContainerWorldReward> worldRewards; };
+struct ContainerOpeningPlan { ItemCommit commit; std::vector<std::uint16_t> won; std::uint64_t gold=0; std::vector<ContainerWorldReward> worldRewards; std::vector<ItemGrant> received; };
 std::size_t DispatchContainerWorldRewards(std::span<const ContainerWorldReward>,bool written,bool replay,const std::function<void(const ContainerWorldReward&)>&);
 inline constexpr std::uint16_t ContainerOpeningOutcome=0x1301;
 inline constexpr std::uint32_t ContainerBatchLimit=64;
