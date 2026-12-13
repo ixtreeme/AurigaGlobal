@@ -203,7 +203,7 @@ bool HandleTypedContainerOpeningPacket(entt::entity e,const char* data)
         s->batch=items::ContainerBatchResult{result->opened,result->stop?Refusal(*result->stop):Status::Ready};
         return std::move(result->plan);
     }();
-    if(!plan){s->status=Refusal(plan.error());Reply(e,s,s->status);return true;}
+    if(!plan){s->status=Refusal(plan.error());Reply(e,s->status);return true;}
     const auto fence=s->fence;const auto pid=ecs::PlayerRuntime::GetPlayerID(e);const auto token=login->token;const auto nonce=s->token;
     const bool gift=std::get<items::ItemContainerRow>(c->Find(s->box->key)->category).kind==items::ContainerKind::Use;
     auto held=std::make_shared<auriga::resource_admission::Permit>(std::move(*permit));if(!held->Current())return true;
