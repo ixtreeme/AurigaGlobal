@@ -16,6 +16,7 @@
 void RequestTypedItemMove(entt::entity character, std::uint64_t itemId, std::uint8_t storageKind, std::uint64_t storageId, std::uint32_t cell);
 // CG_TYPED_ITEM_MOVE (225) payload; false when the packet is malformed.
 bool HandleTypedItemMovePacket(entt::entity character, const char* data);
+void HandleTypedStackSplitPacket(entt::entity character, const char* data);
 // Uses one typed item (F4 C5): instant recovery consumables so far. The item
 // is spent through the store first; the healing follows its success.
 void RequestTypedItemUse(entt::entity character, std::uint64_t itemId);

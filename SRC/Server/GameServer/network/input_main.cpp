@@ -311,6 +311,9 @@ int CInputMain::Analyze(LPDESC d, uint8_t bHeader, const char * c_pData)
 		case HEADER_CG_TYPED_ITEM_MOVE:
 			HandleTypedItemMovePacket(character, c_pData);
 			break;
+		case HEADER_CG_TYPED_STACK_SPLIT:
+			HandleTypedStackSplitPacket(character, c_pData);
+			break;
 
 		case HEADER_CG_TYPED_ITEM_USE:
 			HandleTypedItemUsePacket(character, c_pData);

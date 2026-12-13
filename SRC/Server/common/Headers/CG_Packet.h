@@ -419,6 +419,16 @@ typedef struct command_typed_item_move
 	uint32_t	dwCell;
 } TPacketCGTypedItemMove;
 
+typedef struct command_typed_stack_split
+{
+    uint8_t bHeader;
+    uint64_t qwItemId;
+    uint32_t dwExpectedCount;
+    uint32_t dwUnits;
+    uint64_t qwStorageId;
+    uint32_t dwCell;
+} TPacketCGTypedStackSplit;
+
 // Typed item system (F4 C5): use one typed item (instant recovery so far).
 typedef struct command_typed_item_use
 {

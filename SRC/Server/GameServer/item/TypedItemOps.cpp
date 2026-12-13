@@ -351,6 +351,64 @@ bool HandleTypedItemMovePacket(entt::entity character, const char* data)
 	return true;
 }
 
+static_assert(sizeof(TPacketCGTypedStackSplit)==29);
+
+void HandleTypedStackSplitPacket(entt::entity character, const char* data)
+{
+    if(!data || !g_registry.valid(character) || !ecs::PlayerRuntime::IsPC(character) ||
+        ecs::PlayerRuntime::IsObserverMode(character) || !PlayerItemActions::CanHandleItems(character) ||
+        TypedGatheringActive(character))return;
+    const auto* typed=g_registry.try_get<ecs::TypedItems>(character);
+    const auto* login=g_registry.try_get<ecs::TypedItemLogin>(character);
+    const auto catalog=items::runtime::CurrentCatalog();
+    if(!typed || !login || !catalog)return;
+    if(g_registry.all_of<ecs::TypedItemBusy>(character))
+    {
+        Tell(character,"Az előző tárgyművelet még folyamatban van.");
+        return;
+    }
+
+    const auto packet=*reinterpret_cast<const TPacketCGTypedStackSplit*>(data);
+    const auto id=items::ItemInstanceId::Create(packet.qwItemId);
+    if(!id || !packet.dwUnits || packet.dwUnits>=packet.dwExpectedCount)return;
+    const auto ids=items::runtime::PeekInstanceIds(1);
+    if(ids.empty())
+    {
+        Tell(character,"A kötegbontás most nem elérhető. Próbáld újra.");
+        return;
+    }
+    const auto& state=typed->state;
+    const items::ItemPlacement target{items::ItemStorageKind::Inventory,packet.qwStorageId,packet.dwCell};
+    auto commit=items::MakeSplitStackCommit(*catalog,NewOperationId(),state.fence,state.storages,state.items,
+        *id,ids.front(),packet.dwExpectedCount,packet.dwUnits,target);
+    if(!commit)
+    {
+        ecs::ChatSystem::Send(character,CHAT_TYPE_INFO,"A köteg nem bontható: %s.",ErrorText(commit.error()));
+        SendTypedInventory(character);
+        return;
+    }
+    items::runtime::SpendInstanceIds(1);
+    const auto fence=state.fence;
+    const auto pid=ecs::PlayerRuntime::GetPlayerID(character);
+    const auto token=login->token;
+    g_registry.emplace_or_replace<ecs::TypedItemBusy>(character);
+    if(!items::runtime::RequestCommit(fence.owner,fence.sessionGeneration,std::move(*commit),
+        [pid,token](items::runtime::CommitOutcome outcome){
+            const auto entity=CHARACTER_MANAGER::instance().FindEntityByPID(pid);
+            const auto* current=g_registry.valid(entity)?g_registry.try_get<ecs::TypedItemLogin>(entity):nullptr;
+            if(!current || current->token!=token)return;
+            g_registry.remove<ecs::TypedItemBusy>(entity);
+            if(outcome.state)g_registry.emplace_or_replace<ecs::TypedItems>(entity,std::move(*outcome.state));
+            if(!outcome.write)ecs::ChatSystem::Send(entity,CHAT_TYPE_INFO,"A kötegbontás nem sikerült: %s.",ErrorText(outcome.write.error()));
+            SendTypedInventory(entity);
+            PumpTypedItemGrants(entity);
+        }))
+    {
+        g_registry.remove<ecs::TypedItemBusy>(character);
+        Tell(character,"A kötegbontás nem indult el. Próbáld újra.");
+    }
+}
+
 // Test command until the client inventory UI exists (F5):
 // /typed_move <from cell> <to cell>   (main inventory, storage 1)
 ACMD(do_typed_move)

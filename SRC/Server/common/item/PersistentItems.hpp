@@ -206,6 +206,9 @@ std::expected<ItemCommit,ItemPersistenceError> MakeSocketServiceCommit(const Ite
 // free: no swap, no stack merge and no equipping here (each a later slice).
 std::expected<ItemCommit,ItemPersistenceError> MakeMoveCommit(const ItemCatalog&,std::array<std::uint8_t,16> operationId,
     ItemOwnerFence,std::span<const ItemStorageLayout>,std::span<const PersistentItem>,ItemInstanceId,ItemPlacement target);
+std::expected<ItemCommit,ItemPersistenceError> MakeSplitStackCommit(const ItemCatalog&,std::array<std::uint8_t,16> operationId,
+    ItemOwnerFence,std::span<const ItemStorageLayout>,std::span<const PersistentItem>,ItemInstanceId source,
+    ItemInstanceId newId,std::uint32_t expectedCount,std::uint32_t units,ItemPlacement target);
 // The character facts the equip rules read; the owner thread supplies them.
 struct CostumeElapsed {std::uint64_t instance=0,elapsedMs=0;};
 struct EquipContext

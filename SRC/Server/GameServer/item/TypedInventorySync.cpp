@@ -165,6 +165,7 @@ void SendTypedInventory(entt::entity character)
 	else
 		desc->Packet(bytes->data(), size);
 	SendTypedEquipment(character);
+	ecs::ChatSystem::Send(character, CHAT_TYPE_COMMAND, "typed_stack_split 1");
     SendTypedCostumeAppearance(character,character);
     RefreshTypedStoneExchange(character);
 }

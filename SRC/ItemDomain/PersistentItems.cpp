@@ -1383,22 +1383,31 @@ std::expected<ItemCommit,E> Relocate(const ItemCatalog& c,const std::array<std::
         return it==storages.end()?nullptr:&*it;};
     std::vector<ItemStorageLayout> touched;
     for(const auto& change:changes)
-        for(const auto* p:{&*change.before->placement,&*change.after.placement})
+        for(const auto* p:{change.before && change.before->placement ? &*change.before->placement : nullptr,
+                           change.after.placement ? &*change.after.placement : nullptr})
         {
+            if(!p)continue;
             const auto* layout=layoutOf(*p);if(!layout)return std::unexpected(E::InvalidStorage);
             if(std::ranges::find(touched,*layout)==touched.end())touched.push_back(*layout);
         }
     std::set<std::pair<ItemStorage,std::uint32_t>> taken;
+    const auto occupy=[&](const PersistentItem& item)->std::expected<void,E>{
+        if(item.destroyed || !item.placement)return {};
+        const auto* layout=layoutOf(*item.placement);
+        if(!layout || std::ranges::find(touched,*layout)==touched.end())return {};
+        const auto cells=OccupiedItemCells(c,item,*layout);if(!cells)return std::unexpected(cells.error());
+        for(const auto cell:*cells)if(!taken.emplace(layout->storage,cell).second)return std::unexpected(E::InvalidPlacement);
+        return {};
+    };
     for(const auto& item:inventory)
     {
         if(item.destroyed || !item.placement)continue;
         const auto changed=std::ranges::find_if(changes,[&](const ItemChange& ch){return ch.after.id==item.id;});
         const auto& placed=changed==changes.end()?item:changed->after;
-        const auto* layout=layoutOf(*placed.placement);
-        if(!layout || std::ranges::find(touched,*layout)==touched.end())continue;
-        const auto cells=OccupiedItemCells(c,placed,*layout);if(!cells)return std::unexpected(cells.error());
-        for(const auto cell:*cells)if(!taken.emplace(layout->storage,cell).second)return std::unexpected(E::InvalidPlacement);
+        if(auto valid=occupy(placed);!valid)return std::unexpected(valid.error());
     }
+    for(const auto& change:changes)if(!change.before)
+        if(auto valid=occupy(change.after);!valid)return std::unexpected(valid.error());
     ItemCommit r;r.operationId=operationId;r.catalogRevision=c.Revision();r.catalogHash=c.ContentHash();r.kind=ItemOperationKind::Move;
     r.owners={owner};r.storages=std::move(touched);r.items=std::move(changes);r.outcomeCode=1;r.result={static_cast<std::uint8_t>(ItemOperationKind::Move)};
     if(auto valid=ValidateItemCommit(c,r);!valid)return std::unexpected(valid.error());
@@ -1472,6 +1481,27 @@ std::expected<ItemCommit,E> MakeMoveCommit(const ItemCatalog& c,std::array<std::
     }
     auto moved=*source;moved.revision++;moved.placement=target;
     return Relocate(c,operationId,owner,storages,inventory,{{*source,moved}});
+}
+std::expected<ItemCommit,E> MakeSplitStackCommit(const ItemCatalog& c,std::array<std::uint8_t,16> operationId,ItemOwnerFence owner,
+    std::span<const ItemStorageLayout> storages,std::span<const PersistentItem> inventory,ItemInstanceId id,
+    ItemInstanceId newId,std::uint32_t expectedCount,std::uint32_t units,ItemPlacement target)
+{
+    const auto* source=Placed(inventory,owner,id);
+    if(!source)return std::unexpected(E::MissingItem);
+    if(owner.owner.kind!=ItemOwnerKind::Character || source->placement->kind!=ItemStorageKind::Inventory ||
+        target.kind!=ItemStorageKind::Inventory)return std::unexpected(E::UnsupportedState);
+    if(source->count!=expectedCount || !units || units>=source->count ||
+        std::ranges::find(inventory,newId,&PersistentItem::id)!=inventory.end())return std::unexpected(E::InvalidChange);
+    if(auto valid=ValidatePersistentItem(c,*source);!valid)return std::unexpected(valid.error());
+    auto remainder=*source;
+    remainder.revision++;
+    remainder.count-=units;
+    auto split=*source;
+    split.id=newId;
+    split.revision=1;
+    split.count=units;
+    split.placement=target;
+    return Relocate(c,operationId,owner,storages,inventory,{{*source,remainder},{std::nullopt,split}});
 }
 std::expected<ItemCommit,E> MakeEquipCommit(const ItemCatalog& c,std::array<std::uint8_t,16> operationId,ItemOwnerFence owner,
     std::span<const ItemStorageLayout> storages,std::span<const PersistentItem> inventory,ItemInstanceId id,EquipContext who)
