@@ -1,6 +1,7 @@
 #include "stdafx.h"
 #include "../pet/AccountCollectionSystem.hpp"
 #include "TypedStorage.hpp"
+#include "TypedContainerOpening.hpp"
 #include <CurrencyAwardsSql.hpp>
 #include <NativeAwardsSql.hpp>
 #include "TypedInventorySync.hpp"
@@ -156,6 +157,10 @@ bool HandleTypedStoragePacket(entt::entity e,const char* bytes){const auto r=*re
     auto s=Session(e);if(s && s->pending){Reply(e,s,Pending);return true;}if(r.action==3 && s && s->attempted && s->nonce==r.nonce && Same(s->request,r)){Reply(e,s,s->status);return true;}
     if(r.action==4){g_registry.remove<DeferredStorageRequest>(e);g_registry.remove<TypedStorageReference>(e);ReplyForRequest(e,r,Closed);return true;}
     if(const auto* deferred=g_registry.try_get<DeferredStorageRequest>(e)){ReplyForRequest(e,deferred->request,Pending);return true;}
+    // Opening another inventory is a read-only transition out of an idle chest
+    // dialog. This also recovers older clients that hid it without sending Close.
+    if(r.action==1 && !r.nonce && !r.command && item::IsCollectionRoute(static_cast<item::StorageRoute>(r.route)))
+        CloseIdleTypedContainerOpening(e);
     if(!Admitted(e)){ReplyForRequest(e,r,Denied);return true;}
     if(g_registry.all_of<ecs::TypedItemBusy>(e))
     {

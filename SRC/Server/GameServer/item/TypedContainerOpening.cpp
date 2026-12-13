@@ -116,6 +116,11 @@ bool TypedContainerOpeningActive(entt::entity e)
 {
     return g_registry.valid(e) && g_registry.all_of<TypedContainerOpeningSession>(e);
 }
+void CloseIdleTypedContainerOpening(entt::entity e)
+{
+    const auto* session=g_registry.valid(e)?g_registry.try_get<TypedContainerOpeningSession>(e):nullptr;
+    if(session && !session->pending)Close(e);
+}
 void TickTypedContainerOpening()
 {
     const auto now=std::chrono::steady_clock::now();
