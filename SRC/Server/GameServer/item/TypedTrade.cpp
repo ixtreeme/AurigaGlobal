@@ -13,6 +13,7 @@
 #include "../ecs/components/character_runtime_components.hpp"
 #include "../ecs/components/social_components.hpp"
 #include "../ecs/systems/CombatSystem.hpp"
+#include "../ecs/systems/ChatSystem.hpp"
 #include "../ecs/systems/PlayerItemActions.hpp"
 #include "../ecs/systems/PlayerRuntimeSystem.hpp"
 #include "../ecs/systems/SessionSystem.hpp"
@@ -178,13 +179,25 @@ void Commit(const std::shared_ptr<Session>& s)
     if(!commit){ResetApprovals(*s);Reply(s,Error(commit.error()));return;}
     store::SpendInstanceIds(std::ranges::count_if(commit->items,[](const auto& change){return !change.before;}));
     s->view.phase=Phase::Committing;Reply(s,Status::Pending);
-    const bool queued=store::RequestCommitMany({{offers[0].owner.owner,0},{offers[1].owner.owner,0}},std::move(*commit),[s](store::MultiCommitOutcome outcome) {
+    const bool queued=store::RequestCommitMany({{offers[0].owner.owner,0},{offers[1].owner.owner,0}},std::move(*commit),[s,offers](store::MultiCommitOutcome outcome) {
         for(auto& state:outcome.states)if(state)
         {
             const auto e=CHARACTER_MANAGER::instance().FindEntityByPID(static_cast<std::uint32_t>(state->fence.owner.id));
             auto* current=e!=entt::null && g_registry.valid(e) ? g_registry.try_get<ecs::TypedItems>(e) : nullptr;
             if(current && current->state.fence.sessionGeneration==state->fence.sessionGeneration && current->state.fence.revision<=state->fence.revision)
-            {g_registry.emplace_or_replace<ecs::TypedItems>(e,std::move(*state));SendTypedInventory(e);}
+            {
+                if(outcome.write)
+                {
+                    const auto peer=state->fence.owner==offers[0].owner.owner ? 1 : 0;
+                    // Pair the incoming offer with the snapshot so outgoing Yang
+                    // does not reduce (or duplicate) the receipt shown to its owner.
+                    const auto gold=std::ranges::find(state->wallets,items::WalletCurrency::Gold,&items::ItemWallet::currency);
+                    if(offers[peer].gold && gold!=state->wallets.end() && Current(*s,1-peer))
+                        ecs::ChatSystem::Send(e,CHAT_TYPE_COMMAND,"typed_trade_yang %llu %llu",
+                            static_cast<unsigned long long>(offers[peer].gold),static_cast<unsigned long long>(gold->balance));
+                }
+                g_registry.emplace_or_replace<ecs::TypedItems>(e,std::move(*state));SendTypedInventory(e);
+            }
             else if(!current)NotifyRemoteTypedItemOwner(*state);
         }
         Close(s,outcome.write ? Status::Completed : Status::Failed);
