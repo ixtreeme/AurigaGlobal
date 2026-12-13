@@ -4,7 +4,7 @@
 #include <span>
 
 namespace PlayerItemActions {
-bool CanHandleItems(entt::entity owner, bool skipRefine = false, bool skipObserver = false);
+bool CanHandleItems(entt::entity owner, bool skipRefine = false, bool skipObserver = false, bool allowContainer = false);
 bool IsItemLoaded(entt::entity);
 void SetItemLoaded(entt::entity);
 ecs::QuickSlots MakeQuickSlots(std::span<const TQuickslot, QUICKSLOT_MAX_NUM> saved);

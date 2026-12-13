@@ -2,6 +2,7 @@
 #include "PlayerItemActions.hpp"
 #include "PlayerRuntimeSystem.hpp"
 #include "NetworkSyncSystem.hpp"
+#include "../../item/TypedContainerOpening.hpp"
 #include "../components/dirty_components.hpp"
 #include "../../network/desc.h"
 #include "../../core/packet.h"
@@ -16,9 +17,9 @@ ecs::QuickSlots* GetQuickSlots(entt::entity e)
 }
 }
 namespace PlayerItemActions {
-bool CanHandleItems(entt::entity owner, bool skipRefine, bool skipObserver)
+bool CanHandleItems(entt::entity owner, bool skipRefine, bool skipObserver, bool allowContainer)
 {
-    if (!g_registry.valid(owner))
+    if (!g_registry.valid(owner) || (!allowContainer && TypedContainerOpeningActive(owner)))
         return false;
     const auto* status = g_registry.try_get<ecs::StatusFlags>(owner);
     if (!skipObserver && status && status->isObserverMode)

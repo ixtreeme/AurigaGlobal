@@ -2,7 +2,6 @@
 #include "TypedRecovery.hpp"
 #include "TypedContainerOpening.hpp"
 #include "TypedInventorySync.hpp"
-#include "TypedAccessoryClock.hpp"
 #include "TypedDrops.hpp"
 #include "ItemStore.hpp"
 #include "ItemCatalogRuntime.hpp"
@@ -26,6 +25,7 @@
 #include <item/ContainerOpening.hpp>
 #include <Core/Logging.hpp>
 #include <algorithm>
+#include <chrono>
 #include <openssl/rand.h>
 #include <tuple>
 
@@ -38,6 +38,7 @@ struct TypedContainerOpeningSession
     std::shared_ptr<const items::ItemCatalog> rewards;
     std::uint64_t token=0;items::ItemOwnerFence fence{};
     std::optional<items::PersistentItem> box,key;std::vector<std::uint64_t> keys;std::vector<std::uint16_t> won;
+    std::chrono::steady_clock::time_point expires=std::chrono::steady_clock::now()+std::chrono::minutes(5);
     bool pending=false,attempted=false;Status status=Status::Ready;
 };
 std::uint64_t Nonce(){std::uint64_t n=0;while(!n)if(RAND_bytes(reinterpret_cast<unsigned char*>(&n),sizeof(n))!=1)return 0;return n;}
@@ -55,7 +56,7 @@ entt::entity Current(std::uint32_t pid,std::uint64_t token)
 {const auto e=CHARACTER_MANAGER::instance().FindEntityByPID(pid);const auto* login=e!=entt::null && g_registry.valid(e) ? g_registry.try_get<ecs::TypedItemLogin>(e) : nullptr;return login && login->token==token ? e : entt::null;}
 bool Admitted(entt::entity e)
 {
-    if(!g_registry.valid(e) || !ecs::PlayerRuntime::IsPC(e) || CombatSystem::IsDead(e) || !PlayerItemActions::CanHandleItems(e) ||
+    if(!g_registry.valid(e) || !ecs::PlayerRuntime::IsPC(e) || CombatSystem::IsDead(e) || !PlayerItemActions::CanHandleItems(e,false,false,true) ||
        ecs::SocialSystem::HasExchange(e) || ecs::SessionSystem::IsSafeboxOpen(e) || ecs::SessionSystem::IsCubeOpen(e) ||
        ecs::SocialSystem::GetMyShop(e)!=entt::null || ecs::SocialSystem::GetShopOwner(e)!=entt::null || !g_registry.all_of<ecs::TypedItems,ecs::TypedItemLogin>(e))return false;
     const auto* flags=g_registry.try_get<ecs::StatusFlags>(e);if(flags && (flags->isObserverMode || flags->isStunned))return false;
@@ -97,14 +98,25 @@ void Reply(entt::entity e,Status status)
     const auto packet=items::EncodeContainerOpening(*c,s ? s->token : 0,s && s->box ? &*s->box : nullptr,s && s->key ? &*s->key : nullptr,
         s ? s->fence.revision : 0,status,s ? std::span<const std::uint64_t>(s->keys) : std::span<const std::uint64_t>{},
         s && status==Status::Opened ? std::span<const std::uint16_t>(s->won) : std::span<const std::uint16_t>{});
-    SendTypedInventory(e);auto* desc=g_registry.valid(e) ? ecs::PlayerRuntime::GetDesc(e) : nullptr;
+    if(status==Status::Opened || status==Status::Failed)SendTypedInventory(e);
+    auto* desc=g_registry.valid(e) ? ecs::PlayerRuntime::GetDesc(e) : nullptr;
     if(desc && desc->IsPhase(PHASE_GAME) && packet)desc->LargePacket(packet->data(),static_cast<int>(packet->size()));
 }
 void Close(entt::entity e)
 {if(!g_registry.valid(e))return;const auto* s=g_registry.try_get<TypedContainerOpeningSession>(e);if(s && s->pending){Reply(e,Status::Pending);return;}g_registry.remove<TypedContainerOpeningSession>(e);Reply(e,Status::Closed);}
 }
+bool TypedContainerOpeningActive(entt::entity e)
+{
+    return g_registry.valid(e) && g_registry.all_of<TypedContainerOpeningSession>(e);
+}
 void TickTypedContainerOpening()
-{std::vector<entt::entity> closed;for(auto e:g_registry.view<TypedContainerOpeningSession>())if(!g_registry.get<TypedContainerOpeningSession>(e).pending && !Admitted(e))closed.push_back(e);for(auto e:closed)Close(e);}
+{
+    const auto now=std::chrono::steady_clock::now();
+    std::vector<entt::entity> closed;
+    for(const auto [e,session]:g_registry.view<TypedContainerOpeningSession>().each())
+        if(!session.pending && (now>=session.expires || !Admitted(e)))closed.push_back(e);
+    for(auto e:closed)Close(e);
+}
 bool HandleTypedContainerOpeningPacket(entt::entity e,const char* data)
 {
     static_assert(sizeof(TPacketCGTypedContainerOpening)==26);const auto r=*reinterpret_cast<const TPacketCGTypedContainerOpening*>(data);if(!g_registry.valid(e))return true;
@@ -114,7 +126,8 @@ bool HandleTypedContainerOpeningPacket(entt::entity e,const char* data)
     if(r.action==1)
     {
         if(r.session){Reply(e,Status::Invalid);return true;}
-        if(!Admitted(e) || g_registry.all_of<ecs::TypedItemBusy>(e)){Reply(e,Status::Denied);return true;}
+        if(!Admitted(e)){Reply(e,Status::Denied);return true;}
+        if(g_registry.all_of<ecs::TypedItemBusy>(e)){Reply(e,Status::Busy);return true;}
         const auto* typed=g_registry.try_get<ecs::TypedItems>(e);const auto id=items::ItemInstanceId::Create(r.box);
         const auto box=id ? std::ranges::find(typed->state.items,*id,&items::PersistentItem::id) : typed->state.items.end();
         const auto* entry=box!=typed->state.items.end() ? c->Find(box->key) : nullptr;const auto* row=entry ? std::get_if<items::ItemContainerRow>(&entry->category) : nullptr;
@@ -140,6 +153,7 @@ bool HandleTypedContainerOpeningPacket(entt::entity e,const char* data)
     if(r.action==3){Close(e);return true;}if(r.action!=2){Reply(e,Status::Invalid);return true;}
     if(s->attempted){Reply(e,s->status);return true;}
     s->attempted=true;
+    s->expires=std::chrono::steady_clock::now()+std::chrono::minutes(5);
     if(!Admitted(e)){s->status=Status::Denied;Reply(e,s->status);return true;}
     if(g_registry.all_of<ecs::TypedItemBusy>(e)){s->status=Status::Busy;Reply(e,s->status);return true;}
     auto permit=ecs::resource_admission::Enter({e},auriga::resource_admission::Operation::ItemUse);
@@ -147,8 +161,15 @@ bool HandleTypedContainerOpeningPacket(entt::entity e,const char* data)
     s=g_registry.try_get<TypedContainerOpeningSession>(e);const auto* typed=g_registry.try_get<ecs::TypedItems>(e);const auto* login=g_registry.try_get<ecs::TypedItemLogin>(e);
     if(!s || s->token!=r.session || !typed || !login || !Admitted(e))return true;
     if(g_registry.all_of<ecs::TypedItemBusy>(e)){s->status=Status::Busy;Reply(e,s->status);return true;}
-    if(typed->state.fence!=s->fence)
-    {if(!OnlyTypedAccessoryClockChanges(s->fence,typed->state.fence)){s->status=Status::Stale;Reply(e,s->status);return true;}s->fence=typed->state.fence;}
+    const auto stillMatches=[&](const items::PersistentItem& item){
+        const auto i=std::ranges::find(typed->state.items,item.id,&items::PersistentItem::id);
+        return i!=typed->state.items.end() && *i==item;
+    };
+    if(!stillMatches(*s->box) || (s->key && !stillMatches(*s->key)))
+    {s->status=Status::Stale;Reply(e,s->status);return true;}
+    // Check space, wallet and rewards against the current state. Unrelated revisions
+    // must not invalidate an unchanged chest and key.
+    s->fence=typed->state.fence;
 #ifdef ENABLE_NEWSTUFF
     const bool plain=std::get<items::ItemContainerRow>(c->Find(s->box->key)->category).kind==items::ContainerKind::Use;
     if(plain && g_BoxUseTimeLimitValue && std::uint32_t(get_dword_time()-ecs::PlayerRuntime::GetBoxUseTime(e))<g_BoxUseTimeLimitValue){s->status=Status::Cooldown;Reply(e,s->status);return true;}
