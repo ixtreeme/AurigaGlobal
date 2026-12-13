@@ -188,12 +188,17 @@ bool HandleTypedContainerOpeningPacket(entt::entity e,const char* data)
     const auto operation=Operation();if(!operation){s->status=Status::Failed;Reply(e,s->status);return true;}
     const items::ContainerOpeningRequest opening{s->box->id,s->key ? std::optional(s->key->id) : std::nullopt,
         Actor(e,*c,s->box->key),TypedItemEffectNow()};
+    auto batchUnits=batch?static_cast<std::uint32_t>(r.key):1u;
+#ifdef ENABLE_NEWSTUFF
+    // An explicit gameplay cooldown still applies per chest.
+    if(plain && g_BoxUseTimeLimitValue)batchUnits=1;
+#endif
     const auto ids=store::PeekInstanceIds(items::MaxItemCommitItems);
     auto plan=[&]() -> std::expected<items::ContainerOpeningPlan,items::ContainerOpeningError> {
         if(!batch)return items::MakeContainerOpeningCommit(*base,*operation,s->fence,typed->state.storages,
             typed->state.items,typed->state.wallets,opening,ids,Draw,c.get());
         auto result=items::MakeContainerBatchCommit(*base,*operation,s->fence,typed->state.storages,
-            typed->state.items,typed->state.wallets,opening,static_cast<std::uint32_t>(r.key),ids,Draw,c.get());
+            typed->state.items,typed->state.wallets,opening,batchUnits,ids,Draw,c.get());
         if(!result)return std::unexpected(result.error());
         s->batch=items::ContainerBatchResult{result->opened,result->stop?Refusal(*result->stop):Status::Ready};
         return std::move(result->plan);
