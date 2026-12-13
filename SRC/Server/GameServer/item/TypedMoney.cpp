@@ -1,6 +1,7 @@
 #include "stdafx.h"
 #include "TypedMoney.hpp"
 #include "TypedLoot.hpp"
+#include "TypedDrops.hpp"
 #include "TypedInventorySync.hpp"
 #include "ItemCatalogRuntime.hpp"
 #include "ItemStore.hpp"
