@@ -1131,7 +1131,7 @@ std::expected<bool,E> EnsureFreshCharacterOwner(CAsyncSQL& db,const ItemCatalog&
     tx.push_back({"INSERT IGNORE INTO player.item_owner_fence(owner_kind,owner_id,session_generation,state_revision) SELECT 1,p.id,1,1 FROM player.player p WHERE p.id=? AND p.gold=0 AND p.gaya=0",{U::UInt(pid)},{},{}});
     // Initialize the newly admitted owner in the same transaction, without
     // spending state revisions on filling its initial empty storage layout.
-    for(const auto& layout:std::array<std::array<unsigned,4>,5>{{{1,5,9,8},{11,SpecialInventoryColumns,SpecialInventoryRows,SpecialInventoryPagesPerType*SpecialInventoryTypes},{2,EquipmentSlotCount,1,1},{8,5,9,3},{9,5,9,3}}})
+    for(const auto& layout:std::array<std::array<unsigned,4>,6>{{{1,5,9,8},{11,SpecialInventoryColumns,SpecialInventoryRows,SpecialInventoryPagesPerType*SpecialInventoryTypes},{12,BeltInventoryColumns,BeltInventoryRows,1},{2,EquipmentSlotCount,1,1},{8,5,9,3},{9,5,9,3}}})
         tx.push_back({"INSERT IGNORE INTO player.item_storage(owner_kind,owner_id,storage_kind,storage_id,grid_columns,grid_rows,grid_pages) SELECT 1,owner_id,?,1,?,?,? FROM player.item_owner_fence WHERE owner_kind=1 AND owner_id=? AND state_revision=1",{U::UInt(layout[0]),U::UInt(layout[1]),U::UInt(layout[2]),U::UInt(layout[3]),U::UInt(pid)},{},{}});
     tx.push_back({"INSERT IGNORE INTO player.item_wallet(owner_kind,owner_id,currency,state_revision,balance) SELECT 1,owner_id,1,1,0 FROM player.item_owner_fence WHERE owner_kind=1 AND owner_id=? AND state_revision=1",{U::UInt(pid)},{},{}});
     tx.push_back({"INSERT IGNORE INTO player.item_wallet(owner_kind,owner_id,currency,state_revision,balance) SELECT 1,owner_id,3,1,0 FROM player.item_owner_fence WHERE owner_kind=1 AND owner_id=? AND state_revision=1",{U::UInt(pid)},{},{}});
@@ -1147,7 +1147,7 @@ std::expected<void,E> EnsureRuntimeStorageOwner(CAsyncSQL& db,const ItemCatalog&
     if(!ValidItemOwner(owner))return std::unexpected(E::InvalidOwner);
     std::vector<ItemStorageLayout> layouts;std::vector<ItemWallet> wallets;
     const auto add=[&](ItemStorageKind kind,unsigned columns=5,unsigned rows=9,unsigned pages=3,std::uint64_t id=1){layouts.push_back({{owner,kind,id},static_cast<std::uint16_t>(columns),static_cast<std::uint16_t>(rows),static_cast<std::uint16_t>(pages)});};
-    if(owner.kind==ItemOwnerKind::Character){add(ItemStorageKind::Inventory,5,9,8);add(ItemStorageKind::SpecialInventory,SpecialInventoryColumns,SpecialInventoryRows,SpecialInventoryPagesPerType*SpecialInventoryTypes);add(ItemStorageKind::Equipment,EquipmentSlotCount,1,1);add(ItemStorageKind::Mail);add(ItemStorageKind::PendingAward);wallets.push_back({owner,WalletCurrency::Gold,1,0});wallets.push_back({owner,WalletCurrency::Gaya,1,0});}
+    if(owner.kind==ItemOwnerKind::Character){add(ItemStorageKind::Inventory,5,9,8);add(ItemStorageKind::SpecialInventory,SpecialInventoryColumns,SpecialInventoryRows,SpecialInventoryPagesPerType*SpecialInventoryTypes);add(ItemStorageKind::BeltInventory,BeltInventoryColumns,BeltInventoryRows,1);add(ItemStorageKind::Equipment,EquipmentSlotCount,1,1);add(ItemStorageKind::Mail);add(ItemStorageKind::PendingAward);wallets.push_back({owner,WalletCurrency::Gold,1,0});wallets.push_back({owner,WalletCurrency::Gaya,1,0});}
     else if(owner.kind==ItemOwnerKind::Account){add(ItemStorageKind::Safebox,9,5,3);add(ItemStorageKind::Mall,9,5,3);
         add(ItemStorageKind::Safebox,12,16,1,MountCollectionStorageId);
         add(ItemStorageKind::Safebox,12,16,1,PetCollectionStorageId);

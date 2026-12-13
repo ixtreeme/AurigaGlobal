@@ -33,6 +33,7 @@ const items::PersistentItem* FindShareable(const items::persistence::LoadedItemO
         case Kind::Inventory:
         case Kind::Equipment:
         case Kind::SpecialInventory:
+        case Kind::BeltInventory:
         case Kind::MountInventory:
             return &*found;
         default:

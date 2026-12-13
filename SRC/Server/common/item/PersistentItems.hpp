@@ -26,12 +26,14 @@ struct ItemOwner
 enum class ItemStorageKind : std::uint8_t
 {
     Inventory=1, Equipment=2, Safebox=3, Mall=4, GuildStorage=5,
-    MountInventory=6, TradeEscrow=7, Mail=8, PendingAward=9, PetCarrier=10, SpecialInventory=11,
+    MountInventory=6, TradeEscrow=7, Mail=8, PendingAward=9, PetCarrier=10, SpecialInventory=11, BeltInventory=12,
 };
 // Character special inventory (C47): one storage (id 1) of 9x4 pages; each special
 // type owns eight consecutive pages. Only plain items of the type's categories fit.
 inline constexpr std::uint16_t SpecialInventoryColumns=9, SpecialInventoryRows=4,
     SpecialInventoryPagesPerType=8, SpecialInventoryTypes=6;
+inline constexpr std::uint16_t BeltInventoryColumns=10, BeltInventoryRows=16;
+std::optional<std::uint8_t> BeltInventoryFamily(const ItemCatalog&,ItemKey) noexcept;
 struct ItemStorage
 {
     ItemOwner owner;
@@ -205,7 +207,8 @@ std::expected<ItemCommit,ItemPersistenceError> MakeSocketServiceCommit(const Ite
 // another inventory storage of that owner (F4 C3). Every target cell must be
 // free: no swap, no stack merge and no equipping here (each a later slice).
 std::expected<ItemCommit,ItemPersistenceError> MakeMoveCommit(const ItemCatalog&,std::array<std::uint8_t,16> operationId,
-    ItemOwnerFence,std::span<const ItemStorageLayout>,std::span<const PersistentItem>,ItemInstanceId,ItemPlacement target);
+    ItemOwnerFence,std::span<const ItemStorageLayout>,std::span<const PersistentItem>,ItemInstanceId,ItemPlacement target,
+    std::optional<std::uint16_t> actorLevel=std::nullopt);
 std::expected<ItemCommit,ItemPersistenceError> MakeSplitStackCommit(const ItemCatalog&,std::array<std::uint8_t,16> operationId,
     ItemOwnerFence,std::span<const ItemStorageLayout>,std::span<const PersistentItem>,ItemInstanceId source,
     ItemInstanceId newId,std::uint32_t expectedCount,std::uint32_t units,ItemPlacement target);

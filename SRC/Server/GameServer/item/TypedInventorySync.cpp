@@ -15,10 +15,12 @@
 #include "../entity/char_manager.h"
 #include "../core/packet.h"
 #include "../quest/questmanager.h"
+#include "../command/cmd.h"
 
 #include <item/TypedInventoryWire.hpp>
 #include <item/TypedItemDetails.hpp>
 #include <algorithm>
+#include <array>
 #include <Core/Logging.hpp>
 
 static_assert(HEADER_GC_TYPED_INVENTORY == auriga::item::TypedInventoryHeader, "GC_TYPED_INVENTORY header differs from the wire codec");
@@ -101,6 +103,37 @@ void TickTypedItemRefreshes()
 	for (auto entity : pending) PumpRemoteTypedItemRefresh(entity);
 }
 
+namespace
+{
+struct BeltInventoryClient { bool needsCatalogue=true; };
+
+std::vector<auriga::item::ItemGrant> BeltCatalogue(const auriga::item::ItemCatalog& catalog)
+{
+    using namespace auriga::item;
+    std::array<std::optional<ItemGrant>,BeltInventoryRows> families;
+    for(const auto& [key,entry]:catalog.Entries())
+    {
+        const auto family=BeltInventoryFamily(catalog,key);
+        if(!family || entry.base.retired)continue;
+        auto& representative=families[*family];
+        if(!representative || entry.base.nameKey.find("_0_")!=std::string::npos ||
+            entry.base.nameKey.starts_with("item.catalog.3.epic_pvp_card_"))
+            representative=ItemGrant{key,0,1};
+    }
+    std::vector<ItemGrant> result;
+    for(const auto& representative:families)if(representative)result.push_back(*representative);
+    return result;
+}
+}
+
+ACMD(do_typed_belt_inventory)
+{
+    if(!g_registry.valid(character) || !g_registry.all_of<ecs::TypedItems>(character) ||
+        g_registry.all_of<BeltInventoryClient>(character))return;
+    g_registry.emplace<BeltInventoryClient>(character);
+    SendTypedInventory(character);
+}
+
 void SendTypedInventory(entt::entity character)
 {
 	UpdateTypedCostumes(character);
@@ -126,8 +159,10 @@ void SendTypedInventory(entt::entity character)
 	// Escrow is server-owned ground state, never a client inventory page. The special
 	// inventory (C47) is the character's own: it travels in the same snapshot (wire v18).
 	using auriga::item::ItemStorageKind;
-	const auto clientVisible = [](ItemStorageKind kind) {
-		return kind == ItemStorageKind::Inventory || kind == ItemStorageKind::Equipment || kind == ItemStorageKind::PetCarrier || kind == ItemStorageKind::SpecialInventory;
+	const auto* beltClient=g_registry.try_get<BeltInventoryClient>(character);
+	const auto clientVisible = [beltClient](ItemStorageKind kind) {
+		return kind == ItemStorageKind::Inventory || kind == ItemStorageKind::Equipment || kind == ItemStorageKind::PetCarrier ||
+            kind == ItemStorageKind::SpecialInventory || (beltClient && kind==ItemStorageKind::BeltInventory);
 	};
 	std::vector<auriga::item::ItemStorageLayout> storages;
 	std::vector<auriga::item::PersistentItem> visible;
@@ -146,7 +181,8 @@ void SendTypedInventory(entt::entity character)
 		std::ranges::any_of(state.storages, [](const auto& storage) {
 			return storage.storage.kind == ItemStorageKind::TradeEscrow && storage.storage.id == auriga::item::OwnedGroundStorageId;
 		});
-	const auto details = auriga::item::EncodeTypedItemDetails(*catalog, visible, ownedDropEnabled, {}, scriptedUse);
+	const auto beltCatalogue=beltClient && beltClient->needsCatalogue ? BeltCatalogue(*catalog) : std::vector<auriga::item::ItemGrant>{};
+	const auto details = auriga::item::EncodeTypedItemDetails(*catalog, visible, ownedDropEnabled, beltCatalogue, scriptedUse);
 	const auto bytes = auriga::item::EncodeTypedInventory(*catalog, storages, state.wallets, visible, companion);
 	if (!details)
 	{
@@ -164,6 +200,8 @@ void SendTypedInventory(entt::entity character)
 		desc->LargePacket(bytes->data(), size);
 	else
 		desc->Packet(bytes->data(), size);
+	if(auto* optedIn=g_registry.try_get<BeltInventoryClient>(character))optedIn->needsCatalogue=false;
+	else ecs::ChatSystem::Send(character, CHAT_TYPE_COMMAND, "typed_belt_inventory 1");
 	SendTypedEquipment(character);
 	ecs::ChatSystem::Send(character, CHAT_TYPE_COMMAND, "typed_stack_split 1");
     SendTypedCostumeAppearance(character,character);

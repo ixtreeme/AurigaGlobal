@@ -288,7 +288,7 @@ void RequestTypedItemMove(entt::entity character, std::uint64_t itemId, std::uin
         items::EquipContext who{static_cast<std::uint16_t>(std::max(0,ecs::PointSystem::GetLevel(character))),ecs::PlayerRuntime::GetJob(character),ecs::PlayerRuntime::GetSex(character)};
         who.nowUtcMs=TypedItemEffectNow();who.costumeElapsed=elapsed;who.inCombat=TypedItemEffectFacts(character).actor.inCombat;
 		// One request, three operations: equip into the item's own slot, take
-		// off into the inventory, or move inside the inventory (C3/C4).
+		// off into an inventory, or move between inventory cells.
 		if (target.kind == items::ItemStorageKind::Equipment)
 		{
 
@@ -297,7 +297,7 @@ void RequestTypedItemMove(entt::entity character, std::uint64_t itemId, std::uin
 		else if (current->placement->kind == items::ItemStorageKind::Equipment)
 			commit = items::MakeUnequipCommit(*catalog, NewOperationId(), state.fence, state.storages, state.items, *id, target,who);
 		else
-			commit = items::MakeMoveCommit(*catalog, NewOperationId(), state.fence, state.storages, state.items, *id, target);
+			commit = items::MakeMoveCommit(*catalog, NewOperationId(), state.fence, state.storages, state.items, *id, target,who.level);
 	}
 	if (!commit)
 	{
@@ -305,7 +305,8 @@ void RequestTypedItemMove(entt::entity character, std::uint64_t itemId, std::uin
 		SendTypedInventory(character); // the client reverts to the authoritative layout
 		return;
 	}
-	if (target.kind == items::ItemStorageKind::Equipment)
+	if (target.kind == items::ItemStorageKind::Equipment || target.kind==items::ItemStorageKind::BeltInventory ||
+        (current!=state.items.end() && current->placement && current->placement->kind==items::ItemStorageKind::BeltInventory))
 	{
 		auto equipped = state.items;
 		for (const auto& change : commit->items)

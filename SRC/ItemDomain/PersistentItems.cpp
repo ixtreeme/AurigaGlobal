@@ -188,7 +188,7 @@ bool StorageOwner(ItemStorage s)
     switch(s.kind)
     {
     case ItemStorageKind::Inventory: case ItemStorageKind::Equipment: case ItemStorageKind::MountInventory: case ItemStorageKind::PetCarrier:
-    case ItemStorageKind::SpecialInventory:
+    case ItemStorageKind::SpecialInventory: case ItemStorageKind::BeltInventory:
         return s.owner.kind==ItemOwnerKind::Character;
     case ItemStorageKind::Safebox: case ItemStorageKind::Mall:return s.owner.kind==ItemOwnerKind::Account;
     case ItemStorageKind::GuildStorage:return s.owner.kind==ItemOwnerKind::Guild;
@@ -727,12 +727,31 @@ std::optional<std::uint8_t> SpecialInventoryType(ItemCategory c) noexcept
 }
 bool ValidItemOwner(ItemOwner o) noexcept
 {return o.id && o.kind>=ItemOwnerKind::Character && o.kind<=ItemOwnerKind::Guild;}
+std::optional<std::uint8_t> BeltInventoryFamily(const ItemCatalog& c,ItemKey key) noexcept
+{
+    const auto* entry=c.Find(key);
+    if(!entry || key.Category()!=ItemCategory::Accessory || entry->base.width!=1 || entry->base.height!=1)return {};
+    // Canonical catalogue families corresponding to the sixteen clean collection rows.
+    static constexpr std::string_view families[]={"linen_belt_","leather_belt_","magnificent_belt_","belt_of_wisdom_",
+        "king_s_belt_","shadow_belt_","rune_belt_","great_bear_belt_","souls_belt_","tourmaline_belt_",
+        "white_tiger_belt_","kyanite_belt_","aqua_belt_","zodiac_belt_","epic_pvp_card_","bloody_royal_belt_"};
+    auto name=std::string_view(entry->base.nameKey);
+    constexpr std::string_view prefix="item.catalog.3.";
+    if(!name.starts_with(prefix))return {};
+    name.remove_prefix(prefix.size());
+    for(std::uint8_t i=0;i<std::size(families);++i)if(name.starts_with(families[i]))return i;
+    if(name.starts_with("legendary_pvp_card_") || name.starts_with("ancient_pvp_card_") || name.starts_with("mystic_pvp_card_"))return 14;
+    return {};
+}
+
 bool ValidItemStorage(const ItemStorageLayout& l) noexcept
 {
     return StorageOwner(l.storage) && l.columns && l.rows && l.pages &&
         std::uint64_t{l.columns}*l.rows*l.pages<=65536 &&
         (l.storage.kind!=ItemStorageKind::Equipment || (l.rows==1 && l.pages==1)) &&
-        (l.storage.kind!=ItemStorageKind::PetCarrier || (l.columns==1 && l.rows==1 && l.pages==1));
+        (l.storage.kind!=ItemStorageKind::PetCarrier || (l.columns==1 && l.rows==1 && l.pages==1)) &&
+        (l.storage.kind!=ItemStorageKind::BeltInventory || (l.storage.id==1 && l.columns==BeltInventoryColumns &&
+            l.rows==BeltInventoryRows && l.pages==1));
 }
 bool SupportsPersistentItem(const ItemCatalog& c,const ItemCatalogEntry& e) noexcept
 {
@@ -896,6 +915,11 @@ std::expected<std::vector<std::uint32_t>,E> OccupiedItemCells(const ItemCatalog&
     }
     const auto anchor=p.placement->anchor,pageSize=std::uint32_t{l.columns}*l.rows;
     if(anchor>=std::uint64_t{pageSize}*l.pages)return std::unexpected(E::InvalidPlacement);
+    if(l.storage.kind==ItemStorageKind::BeltInventory)
+    {
+        if(!BeltInventoryFamily(c,p.key) || p.count!=1 || p.costume)return std::unexpected(E::InvalidPlacement);
+        return std::vector<std::uint32_t>{anchor};
+    }
     if(l.storage.kind==ItemStorageKind::Equipment)
     {
         std::optional<EquipmentSlot> slot;
@@ -1459,16 +1483,39 @@ std::optional<EquipmentSlot> SlotOf(const ItemCatalogEntry& entry)
     return std::nullopt;
 }
 }
+namespace
+{
+std::expected<void,E> AdmitBeltPlacement(const ItemCatalog& c,std::span<const PersistentItem> inventory,
+    const PersistentItem& source,std::optional<std::uint16_t> actorLevel)
+{
+    const auto family=BeltInventoryFamily(c,source.key);
+    if(!family || source.count!=1 || source.costume)return std::unexpected(E::InvalidPlacement);
+    if(!actorLevel || c.LevelPolicy(source.key,source.refinementLevel).minimumLevel>*actorLevel)
+        return std::unexpected(E::RequirementNotMet);
+    if(std::ranges::any_of(inventory,[&](const auto& item){
+        return item.id!=source.id && item.owner==source.owner && !item.destroyed && item.placement &&
+            item.placement->kind==ItemStorageKind::BeltInventory && BeltInventoryFamily(c,item.key)==family;
+    }))return std::unexpected(E::InvalidPlacement);
+    return {};
+}
+}
+
 std::expected<ItemCommit,E> MakeMoveCommit(const ItemCatalog& c,std::array<std::uint8_t,16> operationId,ItemOwnerFence owner,
-    std::span<const ItemStorageLayout> storages,std::span<const PersistentItem> inventory,ItemInstanceId id,ItemPlacement target)
+    std::span<const ItemStorageLayout> storages,std::span<const PersistentItem> inventory,ItemInstanceId id,ItemPlacement target,
+    std::optional<std::uint16_t> actorLevel)
 {
     if(std::ranges::all_of(operationId,[](auto b){return b==0;}))return std::unexpected(E::InvalidOperation);
-    const auto bagOrSpecial=[](ItemStorageKind k){return k==ItemStorageKind::Inventory || k==ItemStorageKind::SpecialInventory;};
-    if(!bagOrSpecial(target.kind))return std::unexpected(E::UnsupportedState);
+    const auto isInventory=[](ItemStorageKind k){return k==ItemStorageKind::Inventory || k==ItemStorageKind::SpecialInventory ||
+        k==ItemStorageKind::BeltInventory;};
+    if(!isInventory(target.kind))return std::unexpected(E::UnsupportedState);
     const auto* source=Placed(inventory,owner,id);if(!source)return std::unexpected(E::MissingItem);
-    if(!bagOrSpecial(source->placement->kind))return std::unexpected(E::UnsupportedState);
+    if(!isInventory(source->placement->kind))return std::unexpected(E::UnsupportedState);
     if(*source->placement==target)return std::unexpected(E::InvalidChange);
-    if(target.kind==ItemStorageKind::SpecialInventory)
+    if(target.kind==ItemStorageKind::BeltInventory)
+    {
+        if(auto admitted=AdmitBeltPlacement(c,inventory,*source,actorLevel);!admitted)return std::unexpected(admitted.error());
+    }
+    else if(target.kind==ItemStorageKind::SpecialInventory)
     {
         // Storage only: an item that ticks, is worn/summoned or carries a live state stays in the bag.
         const auto layout=std::ranges::find(storages,ItemStorage{owner.owner,target.kind,target.storageId},&ItemStorageLayout::storage);
@@ -2048,8 +2095,12 @@ std::expected<ItemCommit,E> MakeUnequipCommit(const ItemCatalog& c,std::array<st
     std::span<const ItemStorageLayout> storages,std::span<const PersistentItem> inventory,ItemInstanceId id,ItemPlacement target,EquipContext who)
 {
     if(std::ranges::all_of(operationId,[](auto b){return b==0;}))return std::unexpected(E::InvalidOperation);
-    if(target.kind!=ItemStorageKind::Inventory)return std::unexpected(E::UnsupportedState);
+    if(target.kind!=ItemStorageKind::Inventory && target.kind!=ItemStorageKind::BeltInventory)return std::unexpected(E::UnsupportedState);
     const auto* source=Placed(inventory,owner,id);if(!source)return std::unexpected(E::MissingItem);
+    if(target.kind==ItemStorageKind::BeltInventory)
+    {
+        if(auto admitted=AdmitBeltPlacement(c,inventory,*source,who.level);!admitted)return std::unexpected(admitted.error());
+    }
     if(FindWearableClock(c,source->key))return MakeCostumeWearCommit(c,operationId,owner,storages,inventory,id,target,who,false);
     if(source->placement->kind!=ItemStorageKind::Equipment)return std::unexpected(E::UnsupportedState);
     auto taken=*source;taken.revision++;taken.placement=target;if(taken.regalia)taken.regalia->active=false;

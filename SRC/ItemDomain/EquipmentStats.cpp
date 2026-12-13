@@ -104,6 +104,17 @@ std::expected<EquipmentStats,E> BuildEquipmentStats(const ItemCatalog& c,ItemOwn
         const auto s=c.RefinedBaseStats(key,level);return s && Add(out.flat.physicalAttackRaw,s->physicalAttackRaw) && Add(out.flat.magicalAttackRaw,s->magicalAttackRaw) &&
             Add(out.flat.physicalDefenseRaw,s->physicalDefenseRaw) && Add(out.flat.magicalDefenseRaw,s->magicalDefenseRaw) && profiles(key,level,grade);
     };
+    std::set<std::uint8_t> beltFamilies;
+    for(const auto& item:inventory)
+    {
+        if(item.destroyed || !item.placement || item.placement->kind!=ItemStorageKind::BeltInventory)continue;
+        const auto family=BeltInventoryFamily(c,item.key);
+        if(item.owner!=owner || !family || item.count!=1 || item.costume || !ValidatePersistentItem(c,item) ||
+            !ids.insert(item.id).second)return std::unexpected(E::InvalidItem);
+        if(!beltFamilies.insert(*family).second)return std::unexpected(E::Duplicate);
+        // The collection contributes only catalogue bonuses, as the original belt inventory did.
+        if(!profiles(item.key,item.refinementLevel,nullptr))return std::unexpected(E::InvalidItem);
+    }
     for(const auto* item:equipped)
     {
         const auto* d=c.Find(item->key);if(!d)return std::unexpected(E::InvalidItem);

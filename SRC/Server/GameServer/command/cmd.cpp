@@ -19,6 +19,7 @@
 ACMD(do_warrior_skill);
 ACMD(do_user_horse_ride);
 ACMD(do_typed_move);
+ACMD(do_typed_belt_inventory);
 ACMD(do_typed_equip);
 ACMD(do_typed_unequip);
 ACMD(do_typed_use);
@@ -391,6 +392,7 @@ struct command_info cmd_info[] =
     { "herbalism", do_herbalism, 0, POS_STANDING, GM_PLAYER },
     { "missionpass", do_missionpass, 0, POS_DEAD, GM_PLAYER },
     { "typed_move", do_typed_move, 0, POS_DEAD, GM_PLAYER },
+    { "typed_belt_inventory", do_typed_belt_inventory, 0, POS_DEAD, GM_PLAYER },
     { "typed_equip", do_typed_equip, 0, POS_DEAD, GM_PLAYER },
     { "typed_unequip", do_typed_unequip, 0, POS_DEAD, GM_PLAYER },
     { "typed_use", do_typed_use, 0, POS_DEAD, GM_PLAYER },
